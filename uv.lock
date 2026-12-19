@@ -405,6 +405,12 @@ requires-dist = [{ name = "dogear-worker-contract", editable = "server/worker_co
 name = "dogear-worker-contract"
 version = "0.0.0"
 source = { editable = "server/worker_contract" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.14.4" }]
 
 [[package]]
 name = "execnet"
