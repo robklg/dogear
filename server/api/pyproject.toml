@@ -3,7 +3,7 @@ name = "dogear-api"
 version = "0.0.0"
 description = "The public HTTP interface and the composition root of the core server."
 requires-python = ">=3.14"
-dependencies = ["dogear-adapters", "dogear-application", "dogear-derived", "dogear-domain", "fastapi>=0.168.3", "pydantic>=2.14.4", "starlette>=1.11.2", "typing-extensions>=4.16", "uvicorn>=0.58.0"]
+dependencies = ["dogear-adapters", "dogear-application", "dogear-derived", "dogear-domain", "fastapi>=0.168.3", "httpx>=0.29.0", "pydantic>=2.14.4", "sqlalchemy[asyncio]>=2.1.10", "starlette>=1.11.2", "typing-extensions>=4.16", "uvicorn>=0.58.0"]
 
 [tool.uv.sources]
 dogear-adapters = { workspace = true }

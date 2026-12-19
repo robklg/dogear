@@ -1,0 +1,285 @@
+"""In-memory fakes of the ports, for tests.
+
+The contract suite in ``server/adapters/tests/contract`` runs against these
+fakes and against the PostgreSQL adapters, so a test that passes on a fake
+describes what the real adapter does.
+"""
+
+from collections.abc import AsyncGenerator, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
+from typing import override
+from uuid import UUID
+
+from dogear_application.ports import (
+    Accounts,
+    Assessments,
+    AssessorRejection,
+    Books,
+    Clock,
+    Credential,
+    Database,
+    Identifiers,
+    Judgement,
+    PasswordHash,
+    PasswordHasher,
+    PendingAssessment,
+    ReadingSessions,
+    SignInToken,
+    SummaryAssessor,
+    TokenDigest,
+    Tokens,
+    UnitOfWork,
+)
+from dogear_domain.accounts import Account, AccountName
+from dogear_domain.assessment import Assessment
+from dogear_domain.books import Book
+from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
+from dogear_domain.reading import AwaitingSummary, Completed, Reading, ReadingSession, SummaryText
+from dogear_domain.rejection import Rejected
+
+
+@dataclass(slots=True)
+class FixedClock(Clock):
+    moment: datetime
+
+    @override
+    def now(self) -> datetime:
+        return self.moment
+
+    def advance(self, by: timedelta) -> None:
+        self.moment += by
+
+
+@dataclass(slots=True)
+class SequentialIdentifiers(Identifiers):
+    last: int = 0
+
+    @override
+    def new(self) -> UUID:
+        self.last += 1
+        return UUID(int=self.last)
+
+
+@dataclass(slots=True)
+class SequentialTokens(Tokens):
+    last: int = 0
+
+    @override
+    def new(self) -> SignInToken:
+        self.last += 1
+        return SignInToken(f"token-{self.last}")
+
+
+class PlainHasher(PasswordHasher):
+    """Keeps the password readable. For tests only."""
+
+    @override
+    async def hash(self, password: str) -> PasswordHash:
+        return PasswordHash(f"plain:{password}")
+
+    @override
+    async def verify(self, password: str, password_hash: PasswordHash) -> bool:
+        return password_hash == f"plain:{password}"
+
+
+@dataclass(slots=True)
+class ScriptedAssessor(SummaryAssessor):
+    """Gives the scripted answers in order, and a fixed answer once they run out."""
+
+    answers: list[Judgement | Rejected[AssessorRejection]] = field(default_factory=list)
+    assessed: list[SummaryText] = field(default_factory=list)
+
+    @override
+    async def assess(self, text: SummaryText) -> Judgement | Rejected[AssessorRejection]:
+        self.assessed.append(text)
+        if self.answers:
+            return self.answers.pop(0)
+        return Judgement(score=50, model="scripted", rubric="scripted-1")
+
+
+@dataclass(frozen=True, slots=True)
+class Due:
+    at: datetime
+    attempts: int
+
+
+@dataclass(slots=True)
+class State:
+    credentials: dict[AccountId, Credential] = field(default_factory=dict)
+    sign_ins: dict[TokenDigest, tuple[AccountId, datetime]] = field(default_factory=dict)
+    books: dict[BookId, Book] = field(default_factory=dict)
+    sessions: dict[ReadingSessionId, ReadingSession] = field(default_factory=dict)
+    pending: dict[SummaryId, Due] = field(default_factory=dict)
+    assessments: dict[SummaryId, Assessment] = field(default_factory=dict)
+
+    def copy(self) -> State:
+        return State(
+            credentials=dict(self.credentials),
+            sign_ins=dict(self.sign_ins),
+            books=dict(self.books),
+            sessions=dict(self.sessions),
+            pending=dict(self.pending),
+            assessments=dict(self.assessments),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class MemoryAccounts(Accounts):
+    state: State
+
+    @override
+    async def add(self, account: Account, password_hash: PasswordHash) -> bool:
+        if await self.credential_by_name(account.name) is not None:
+            return False
+        self.state.credentials[account.id] = Credential(account, password_hash)
+        return True
+
+    @override
+    async def credential_by_name(self, name: AccountName) -> Credential | None:
+        for credential in self.state.credentials.values():
+            if credential.account.name.lower() == name.lower():
+                return credential
+        return None
+
+    @override
+    async def record_sign_in(
+        self, digest: TokenDigest, account: AccountId, expires_at: datetime
+    ) -> None:
+        self.state.sign_ins[digest] = (account, expires_at)
+
+    @override
+    async def account_by_sign_in(self, digest: TokenDigest, at: datetime) -> Account | None:
+        sign_in = self.state.sign_ins.get(digest)
+        if sign_in is None or sign_in[1] <= at:
+            return None
+        return self.state.credentials[sign_in[0]].account
+
+    @override
+    async def end_sign_in(self, digest: TokenDigest) -> None:
+        _ = self.state.sign_ins.pop(digest, None)
+
+
+@dataclass(frozen=True, slots=True)
+class MemoryBooks(Books):
+    state: State
+
+    @override
+    async def add(self, book: Book, at: datetime) -> None:
+        self.state.books[book.id] = book
+
+    @override
+    async def get(self, book_id: BookId) -> Book | None:
+        return self.state.books.get(book_id)
+
+    @override
+    async def list_all(self) -> Sequence[Book]:
+        return list(self.state.books.values())
+
+
+@dataclass(frozen=True, slots=True)
+class MemoryReadingSessions(ReadingSessions):
+    state: State
+
+    @override
+    async def add(self, session: Reading) -> bool:
+        if session.id in self.state.sessions:
+            return False
+        self.state.sessions[session.id] = session
+        return True
+
+    @override
+    async def get(self, session_id: ReadingSessionId) -> ReadingSession | None:
+        return self.state.sessions.get(session_id)
+
+    @override
+    async def record_stop(self, session: AwaitingSummary) -> None:
+        self.state.sessions[session.id] = session
+
+    @override
+    async def record_summary(self, session: Completed) -> None:
+        self.state.sessions[session.id] = session
+
+
+@dataclass(frozen=True, slots=True)
+class MemoryAssessments(Assessments):
+    state: State
+
+    def text_of(self, summary: SummaryId) -> SummaryText:
+        for session in self.state.sessions.values():
+            if isinstance(session, Completed) and session.summary.id == summary:
+                return session.summary.text
+        raise LookupError(f"no stored summary {summary}")
+
+    @override
+    async def enqueue(self, summary: SummaryId, at: datetime) -> None:
+        self.state.pending[summary] = Due(at=at, attempts=0)
+
+    @override
+    async def claim(self, at: datetime) -> PendingAssessment | None:
+        due = [
+            (entry.at, summary) for summary, entry in self.state.pending.items() if entry.at <= at
+        ]
+        if not due:
+            return None
+        _, summary = min(due)
+        return PendingAssessment(
+            summary=summary,
+            text=self.text_of(summary),
+            attempts=self.state.pending[summary].attempts,
+        )
+
+    @override
+    async def postpone(self, pending: PendingAssessment, until: datetime) -> None:
+        entry = self.state.pending[pending.summary]
+        self.state.pending[pending.summary] = replace(entry, at=until, attempts=entry.attempts + 1)
+
+    @override
+    async def record(self, assessment: Assessment) -> None:
+        self.state.assessments[assessment.summary] = assessment
+        _ = self.state.pending.pop(assessment.summary, None)
+
+    @override
+    async def by_summary(self, summary: SummaryId) -> Assessment | None:
+        return self.state.assessments.get(summary)
+
+
+@dataclass(frozen=True, slots=True)
+class MemoryUnitOfWork(UnitOfWork):
+    state: State
+
+    @property
+    @override
+    def accounts(self) -> Accounts:
+        return MemoryAccounts(self.state)
+
+    @property
+    @override
+    def books(self) -> Books:
+        return MemoryBooks(self.state)
+
+    @property
+    @override
+    def reading_sessions(self) -> ReadingSessions:
+        return MemoryReadingSessions(self.state)
+
+    @property
+    @override
+    def assessments(self) -> Assessments:
+        return MemoryAssessments(self.state)
+
+
+@dataclass(slots=True)
+class MemoryDatabase(Database):
+    state: State = field(default_factory=State)
+
+    @override
+    @asynccontextmanager
+    async def begin(self) -> AsyncGenerator[UnitOfWork]:
+        working = self.state.copy()
+        yield MemoryUnitOfWork(working)
+        self.state = working
+
+    def pending_summaries(self) -> list[SummaryId]:
+        return list(self.state.pending)

@@ -28,6 +28,7 @@ dev = [
     "import-linter==2.18",
     "pytest==9.2.0",
     "pytest-randomly==5.1.0",
+    "pytest-asyncio==1.5.0",
     "pytest-socket==0.8.1",
     "pytest-xdist==3.9.0",
     "ruff==0.17.8",
@@ -149,8 +150,26 @@ modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "Capabilities of the application do not import each other"
+type = "independence"
+modules = [
+    "dogear_application.accounts",
+    "dogear_application.assessment",
+    "dogear_application.books",
+    "dogear_application.reading",
+]
+
+[[tool.importlinter.contracts]]
+name = "A running instance uses no fake"
+type = "forbidden"
+source_modules = ["dogear_api", "dogear_worker"]
+forbidden_modules = ["dogear_adapters.fakes"]
+
+[[tool.importlinter.contracts]]
 name = "Only adapters speak the worker contract"
 type = "forbidden"
+# The composition root imports the adapter that speaks it.
+allow_indirect_imports = true
 source_modules = ["dogear_domain", "dogear_derived", "dogear_application", "dogear_api"]
 forbidden_modules = ["dogear_worker_contract"]
 
@@ -185,7 +204,15 @@ addopts = [
     "-p", "no:cacheprovider",
 ]
 xfail_strict = true
-filterwarnings = ["error"]
+# A test that is a coroutine runs on its own event loop.
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = [
+    "error",
+    # SQLAlchemy annotates with typing.Awaitable; the run-time type checker
+    # reports that spelling for every class that takes a connection.
+    "ignore::beartype.roar.BeartypeDecorHintPep585DeprecationWarning",
+]
 markers = [
     "unit: runs with nothing but the code under test; set from the test's location",
     "contract: checks one component at its boundary; set from the test's location",

@@ -1,0 +1,173 @@
+"""The ports: what the use cases need from the world outside the core.
+
+An adapter implements a port. A test wires a fake at the same port, and one
+contract suite runs against both, so the fake behaves as the adapter does.
+
+The ports are checkable at run time, so that the tests can verify the type of
+every argument that is a port.
+"""
+
+from collections.abc import Sequence
+from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal, NewType, Protocol, runtime_checkable
+from uuid import UUID
+
+from dogear_domain.accounts import Account, AccountName
+from dogear_domain.assessment import Assessment
+from dogear_domain.books import Book
+from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
+from dogear_domain.reading import AwaitingSummary, Completed, Reading, ReadingSession, SummaryText
+from dogear_domain.rejection import Rejected
+
+PasswordHash = NewType("PasswordHash", str)
+SignInToken = NewType("SignInToken", str)
+TokenDigest = NewType("TokenDigest", bytes)
+type AssessorRejection = Literal["assessor_unavailable"]
+
+
+@runtime_checkable
+class Clock(Protocol):
+    def now(self) -> datetime: ...
+
+
+@runtime_checkable
+class Identifiers(Protocol):
+    def new(self) -> UUID: ...
+
+
+@runtime_checkable
+class Tokens(Protocol):
+    def new(self) -> SignInToken:
+        """Return a secret that cannot be guessed."""
+        ...
+
+
+@runtime_checkable
+class PasswordHasher(Protocol):
+    async def hash(self, password: str) -> PasswordHash: ...
+
+    async def verify(self, password: str, password_hash: PasswordHash) -> bool: ...
+
+
+@dataclass(frozen=True, slots=True)
+class Judgement:
+    """The answer of the assessment worker, before the domain has checked it."""
+
+    score: int
+    model: str
+    rubric: str
+
+
+@runtime_checkable
+class SummaryAssessor(Protocol):
+    async def assess(self, text: SummaryText) -> Judgement | Rejected[AssessorRejection]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class Credential:
+    account: Account
+    password_hash: PasswordHash
+
+
+@runtime_checkable
+class Accounts(Protocol):
+    async def add(self, account: Account, password_hash: PasswordHash) -> bool:
+        """Store the account. Return False when its name is taken, whatever the case."""
+        ...
+
+    async def credential_by_name(self, name: AccountName) -> Credential | None: ...
+
+    async def record_sign_in(
+        self, digest: TokenDigest, account: AccountId, expires_at: datetime
+    ) -> None: ...
+
+    async def account_by_sign_in(self, digest: TokenDigest, at: datetime) -> Account | None:
+        """Return the account of a sign-in that has not ended at the moment ``at``."""
+        ...
+
+    async def end_sign_in(self, digest: TokenDigest) -> None: ...
+
+
+@runtime_checkable
+class Books(Protocol):
+    async def add(self, book: Book, at: datetime) -> None: ...
+
+    async def get(self, book_id: BookId) -> Book | None: ...
+
+    async def list_all(self) -> Sequence[Book]:
+        """Return the books in the order in which they were added."""
+        ...
+
+
+@runtime_checkable
+class ReadingSessions(Protocol):
+    async def add(self, session: Reading) -> bool:
+        """Store the start. Return False when the identifier is in use."""
+        ...
+
+    async def get(self, session_id: ReadingSessionId) -> ReadingSession | None:
+        """Return the session and hold it until the unit of work ends.
+
+        A second unit of work that asks for the same session waits, so two
+        transitions of one session never interleave.
+        """
+        ...
+
+    async def record_stop(self, session: AwaitingSummary) -> None: ...
+
+    async def record_summary(self, session: Completed) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class PendingAssessment:
+    summary: SummaryId
+    text: SummaryText
+    attempts: int
+
+
+@runtime_checkable
+class Assessments(Protocol):
+    async def enqueue(self, summary: SummaryId, at: datetime) -> None:
+        """Make the assessment of a stored summary pending from the moment ``at``."""
+        ...
+
+    async def claim(self, at: datetime) -> PendingAssessment | None:
+        """Return one assessment that is due and hold it until the unit of work ends.
+
+        A second unit of work skips an assessment that is held.
+        """
+        ...
+
+    async def postpone(self, pending: PendingAssessment, until: datetime) -> None:
+        """Count one more attempt and make the assessment due at ``until``."""
+        ...
+
+    async def record(self, assessment: Assessment) -> None:
+        """Store the assessment. Its summary has no pending assessment afterwards."""
+        ...
+
+    async def by_summary(self, summary: SummaryId) -> Assessment | None: ...
+
+
+@runtime_checkable
+class UnitOfWork(Protocol):
+    @property
+    def accounts(self) -> Accounts: ...
+
+    @property
+    def books(self) -> Books: ...
+
+    @property
+    def reading_sessions(self) -> ReadingSessions: ...
+
+    @property
+    def assessments(self) -> Assessments: ...
+
+
+@runtime_checkable
+class Database(Protocol):
+    def begin(self) -> AbstractAsyncContextManager[UnitOfWork]:
+        """Open a unit of work: stored as a whole on a normal exit, not at all on an error."""
+        ...

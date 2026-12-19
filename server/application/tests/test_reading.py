@@ -1,0 +1,142 @@
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+import pytest
+
+from dogear_adapters.fakes import MemoryDatabase
+from dogear_application.books import BookUseCases
+from dogear_application.reading import ReadingSessionView, ReadingUseCases
+from dogear_domain.books import Book
+from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId
+from dogear_domain.reading import AwaitingSummary, Completed, Reading
+from dogear_domain.rejection import Rejected
+
+READER = AccountId(UUID(int=101))
+OTHER_READER = AccountId(UUID(int=102))
+SESSION = ReadingSessionId(UUID(int=201))
+START = datetime(2026, 3, 14, 16, 0, tzinfo=UTC)
+STOP = START + timedelta(minutes=20)
+WRITTEN = STOP + timedelta(minutes=5)
+TEXT = "A fox outwits a crow."
+
+
+@pytest.fixture
+async def book(books: BookUseCases) -> BookId:
+    added = await books.add("The Fox and the Crow", "en", 48)
+    assert isinstance(added, Book)
+    return added.id
+
+
+async def completed(reading: ReadingUseCases, book: BookId) -> ReadingSessionView:
+    _ = await reading.start(READER, SESSION, book, START)
+    _ = await reading.stop(READER, SESSION, STOP)
+    view = await reading.submit_summary(READER, SESSION, TEXT, WRITTEN)
+    assert isinstance(view, ReadingSessionView)
+    return view
+
+
+async def test_a_started_reading_session_is_stored(reading: ReadingUseCases, book: BookId) -> None:
+    started = await reading.start(READER, SESSION, book, START)
+
+    expected = ReadingSessionView(
+        Reading(id=SESSION, reader=READER, book=book, started_at=START), assessment=None
+    )
+    assert started == expected
+    assert await reading.get(READER, SESSION) == expected
+
+
+async def test_a_reading_session_needs_a_known_book(reading: ReadingUseCases) -> None:
+    started = await reading.start(READER, SESSION, BookId(UUID(int=999)), START)
+
+    assert started == Rejected("book_unknown")
+
+
+@pytest.mark.requirement("SES-003")
+async def test_a_repeated_start_returns_the_recorded_session(
+    reading: ReadingUseCases, book: BookId
+) -> None:
+    _ = await reading.start(READER, SESSION, book, START)
+    stopped = await reading.stop(READER, SESSION, STOP)
+
+    repeated = await reading.start(READER, SESSION, book, START)
+
+    assert repeated == stopped
+
+
+@pytest.mark.requirement("SES-003")
+@pytest.mark.parametrize(
+    ("reader", "at"), [(OTHER_READER, START), (READER, START + timedelta(seconds=1))]
+)
+async def test_a_start_with_a_used_identifier_and_other_content_is_refused(
+    reading: ReadingUseCases, book: BookId, reader: AccountId, at: datetime
+) -> None:
+    _ = await reading.start(READER, SESSION, book, START)
+
+    second = await reading.start(reader, SESSION, book, at)
+
+    assert second == Rejected("reading_session_conflict")
+
+
+async def test_a_stop_and_a_summary_complete_a_reading_session(
+    reading: ReadingUseCases, book: BookId
+) -> None:
+    _ = await reading.start(READER, SESSION, book, START)
+
+    stopped = await reading.stop(READER, SESSION, STOP)
+    view = await reading.submit_summary(READER, SESSION, TEXT, WRITTEN)
+
+    assert isinstance(stopped, ReadingSessionView)
+    assert isinstance(stopped.session, AwaitingSummary)
+    assert isinstance(view, ReadingSessionView)
+    assert isinstance(view.session, Completed)
+    assert (view.session.summary.text, view.assessment) == (TEXT, None)
+    assert await reading.get(READER, SESSION) == view
+
+
+async def test_a_refused_transition_changes_nothing(reading: ReadingUseCases, book: BookId) -> None:
+    started = await reading.start(READER, SESSION, book, START)
+
+    refused = await reading.submit_summary(READER, SESSION, TEXT, WRITTEN)
+
+    assert refused == Rejected("reading_session_not_awaiting_summary")
+    assert await reading.get(READER, SESSION) == started
+
+
+@pytest.mark.requirement("SES-004")
+async def test_a_reading_session_of_another_account_is_unknown(
+    reading: ReadingUseCases, book: BookId
+) -> None:
+    _ = await reading.start(READER, SESSION, book, START)
+    unknown = Rejected("reading_session_unknown")
+
+    assert await reading.get(OTHER_READER, SESSION) == unknown
+    assert await reading.stop(OTHER_READER, SESSION, STOP) == unknown
+    assert await reading.submit_summary(OTHER_READER, SESSION, TEXT, WRITTEN) == unknown
+
+
+async def test_a_reading_session_that_was_never_started_is_unknown(
+    reading: ReadingUseCases,
+) -> None:
+    assert await reading.get(READER, SESSION) == Rejected("reading_session_unknown")
+
+
+@pytest.mark.requirement("ASM-002")
+async def test_a_stored_summary_has_a_pending_assessment(
+    reading: ReadingUseCases, book: BookId, database: MemoryDatabase
+) -> None:
+    view = await completed(reading, book)
+
+    assert isinstance(view.session, Completed)
+    assert database.pending_summaries() == [view.session.summary.id]
+
+
+@pytest.mark.requirement("ASM-002")
+async def test_a_repeated_summary_queues_no_second_assessment(
+    reading: ReadingUseCases, book: BookId, database: MemoryDatabase
+) -> None:
+    view = await completed(reading, book)
+
+    repeated = await reading.submit_summary(READER, SESSION, TEXT, WRITTEN)
+
+    assert repeated == view
+    assert len(database.pending_summaries()) == 1
