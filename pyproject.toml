@@ -131,8 +131,21 @@ forbidden_modules = [
     "fastapi",
     "httpx",
     "pydantic",
+    "random",
+    "secrets",
     "sqlalchemy",
     "starlette",
+    "time",
+]
+
+[[tool.importlinter.contracts]]
+name = "Capabilities of the domain do not import each other"
+type = "independence"
+modules = [
+    "dogear_domain.accounts",
+    "dogear_domain.assessment",
+    "dogear_domain.books",
+    "dogear_domain.reading",
 ]
 
 [[tool.importlinter.contracts]]

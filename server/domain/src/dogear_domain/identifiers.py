@@ -1,0 +1,10 @@
+"""Identifiers of facts. Each is its own type, so one cannot stand in for another."""
+
+from typing import NewType
+from uuid import UUID
+
+AccountId = NewType("AccountId", UUID)
+BookId = NewType("BookId", UUID)
+ReadingSessionId = NewType("ReadingSessionId", UUID)
+SummaryId = NewType("SummaryId", UUID)
+AssessmentId = NewType("AssessmentId", UUID)

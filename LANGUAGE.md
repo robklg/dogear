@@ -15,6 +15,9 @@ _Avoid_: guardian, supervisor, caregiver
 **Household**: The readers and parents served by one instance of the app.
 _Avoid_: tenant, organisation
 
+**Account**: The identity with which a reader or a parent signs in.
+_Avoid_: user, login
+
 ## Reading
 
 **Book**: A work a reader is reading or has read, with its properties such as page count and word count.

@@ -86,7 +86,7 @@ class GenericPatterns(unittest.TestCase):
                     generic_findings(f"Built for {phrase}."), ["first-person family phrase"]
                 )
 
-    def test_general_description_of_users_is_accepted(self) -> None:
+    def test_general_description_of_the_audience_is_accepted(self) -> None:
         self.assertEqual(generic_findings("An app for kids who want to improve their reading."), [])
 
 

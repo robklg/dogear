@@ -7,7 +7,12 @@ unit test and runs without network access.
 
 import pytest
 from beartype.claw import beartype_packages
+from hypothesis import settings
 from pytest_socket import disable_socket, enable_socket
+
+# Property tests keep no examples between runs and share none between workers.
+settings.register_profile("hermetic", database=None, deadline=None)
+settings.load_profile("hermetic")
 
 # Check the type annotations of hand-written code at run time, during tests.
 beartype_packages(
