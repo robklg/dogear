@@ -1,0 +1,43 @@
+// Import rules of the browser app. Each rule states its reason in its comment.
+/** @type {import("dependency-cruiser").IConfiguration} */
+module.exports = {
+  forbidden: [
+    {
+      name: "logic-is-pure",
+      comment:
+        "Logic is tested without rendering and without a network. It imports only signals and the message keys.",
+      severity: "error",
+      from: { path: "^src/logic/", pathNot: "\\.test\\.ts$" },
+      to: { pathNot: ["^src/logic/", "^src/messages/", "node_modules/@preact/signals"] },
+    },
+    {
+      name: "one-door-to-the-http-contract",
+      comment:
+        "Only src/api calls the generated client, so a change of the contract surfaces in one place.",
+      severity: "error",
+      from: { pathNot: ["^src/api/", "^src/mock/", "^src/test/"] },
+      to: { path: "^src/api/generated/" },
+    },
+    {
+      name: "mock-api-stays-out-of-the-app",
+      comment: "The mock API is loaded on request by main.tsx and by tests, never by the app itself.",
+      severity: "error",
+      from: {
+        pathNot: ["^src/mock/", "^src/test/", "^src/api/generated/", "^src/main\\.tsx$", "\\.test\\.tsx?$"],
+      },
+      to: { path: ["^src/mock/", "^src/test/", "node_modules/msw"] },
+    },
+    {
+      name: "no-circular",
+      comment: "A cycle hides which part depends on which.",
+      severity: "error",
+      from: {},
+      to: { circular: true },
+    },
+  ],
+  options: {
+    doNotFollow: { path: "node_modules" },
+    tsConfig: { fileName: "tsconfig.json" },
+    tsPreCompilationDeps: true,
+  },
+};

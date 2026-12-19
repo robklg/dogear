@@ -1,0 +1,38 @@
+{
+  "name": "dogear-web",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "generate": "orval",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint --max-warnings 0 .",
+    "imports": "depcruise src",
+    "test": "vitest run",
+    "contract-lint": "vacuum lint --fail-severity warn --no-banner --no-clip ../api/openapi.yaml"
+  },
+  "dependencies": {
+    "@preact/signals": "2.12.0",
+    "preact": "11.3.0"
+  },
+  "devDependencies": {
+    "@faker-js/faker": "10.6.0",
+    "@quobix/vacuum": "0.43.2",
+    "@testing-library/preact": "3.2.6",
+    "dependency-cruiser": "18.9.1",
+    "eslint": "10.17.0",
+    "jsdom": "31.3.0",
+    "msw": "3.0.12",
+    "orval": "8.54.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}
