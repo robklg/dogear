@@ -541,10 +541,18 @@ version = "0.0.0"
 source = { editable = "server/worker" }
 dependencies = [
     { name = "dogear-worker-contract" },
+    { name = "fastapi" },
+    { name = "pydantic" },
+    { name = "uvicorn" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "dogear-worker-contract", editable = "server/worker_contract" }]
+requires-dist = [
+    { name = "dogear-worker-contract", editable = "server/worker_contract" },
+    { name = "fastapi", specifier = ">=0.168.3" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "uvicorn", specifier = ">=0.58.0" },
+]
 
 [[package]]
 name = "dogear-worker-contract"

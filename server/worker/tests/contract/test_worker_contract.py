@@ -1,0 +1,94 @@
+"""The assessment worker at its boundary: the worker contract over HTTP.
+
+The LLM provider is the fixed provider; everything else is the worker as it
+runs.
+"""
+
+import json
+
+import httpx
+import pytest
+from pydantic import ValidationError
+
+from dogear_worker.app import build_app
+from dogear_worker.ports import LlmProvider, ProviderUnavailable, Scored
+from dogear_worker.providers.fixed import FixedProvider
+from dogear_worker.rubrics import SUMMARY_RUBRIC
+from dogear_worker_contract.summary_assessment import (
+    SUMMARY_ASSESSMENT_PATH,
+    SUMMARY_MAX_LENGTH,
+    SummaryAssessmentRequest,
+    SummaryAssessmentResponse,
+)
+
+SUMMARY = "A fox outwits a crow."
+JSON = {"content-type": "application/json"}
+
+
+def worker(provider: LlmProvider) -> httpx.AsyncClient:
+    transport = httpx.ASGITransport(app=build_app(provider))
+    return httpx.AsyncClient(transport=transport, base_url="http://worker.test")
+
+
+async def ask(provider: LlmProvider, body: str) -> httpx.Response:
+    async with worker(provider) as client:
+        return await client.post(SUMMARY_ASSESSMENT_PATH, content=body, headers=JSON)
+
+
+@pytest.mark.requirement("ASM-005")
+async def test_a_request_of_the_contract_gets_a_response_of_the_contract() -> None:
+    provider = FixedProvider(Scored(score=70, model_id="model-a"))
+    request = SummaryAssessmentRequest(summary=SUMMARY)
+
+    response = await ask(provider, request.model_dump_json())
+
+    assert response.status_code == httpx.codes.OK
+    assert SummaryAssessmentResponse.model_validate_json(
+        response.content
+    ) == SummaryAssessmentResponse(
+        score=70, model_id="model-a", rubric_version=SUMMARY_RUBRIC.version
+    )
+
+
+async def test_the_longest_summary_of_the_contract_is_assessed() -> None:
+    request = SummaryAssessmentRequest(summary="a" * SUMMARY_MAX_LENGTH)
+
+    response = await ask(FixedProvider(), request.model_dump_json())
+
+    assert response.status_code == httpx.codes.OK
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        json.dumps({}),
+        json.dumps({"summary": ""}),
+        json.dumps({"summary": "a" * (SUMMARY_MAX_LENGTH + 1)}),
+        json.dumps({"summary": 5}),
+        "not json",
+    ],
+)
+async def test_a_request_outside_the_contract_is_refused(body: str) -> None:
+    response = await ask(FixedProvider(), body)
+
+    assert response.status_code == httpx.codes.UNPROCESSABLE_ENTITY
+
+
+@pytest.mark.requirement("PRIV-002")
+async def test_a_request_that_names_a_reader_is_refused() -> None:
+    body = json.dumps({"summary": SUMMARY, "reader": "Bookworm"})
+
+    response = await ask(FixedProvider(), body)
+
+    assert response.status_code == httpx.codes.UNPROCESSABLE_ENTITY
+
+
+@pytest.mark.requirement("ASM-006")
+async def test_an_unavailable_llm_provider_makes_the_worker_unavailable() -> None:
+    request = SummaryAssessmentRequest(summary=SUMMARY)
+
+    response = await ask(FixedProvider(ProviderUnavailable()), request.model_dump_json())
+
+    assert response.status_code == httpx.codes.SERVICE_UNAVAILABLE
+    with pytest.raises(ValidationError):
+        _ = SummaryAssessmentResponse.model_validate_json(response.content)

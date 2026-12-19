@@ -17,7 +17,7 @@ export DOGEAR_DATABASE_URL ?= postgresql+psycopg://dogear:dogear@localhost:5432/
 export DOGEAR_WORKER_URL ?= http://localhost:8001
 
 .PHONY: help setup hooks doctor generate format check check-fast lint types test-unit \
-	test-contract contract-diff run run-server run-web account db-up db-migrate db-reset \
+	test-contract contract-diff run run-server run-worker run-web account db-up db-migrate db-reset \
 	db-down clean
 
 help: ## List the targets
@@ -94,12 +94,16 @@ contract-diff: ## Report breaking changes of api/openapi.yaml against CONTRACT_B
 		echo "$(CONTRACT_BASE) has no api/openapi.yaml; nothing to compare."; \
 	fi
 
-run: db-migrate ## Start PostgreSQL, the core server and the browser app
-	@$(MAKE) -j 2 run-server run-web MOCK_API=false
+run: db-migrate ## Start PostgreSQL, the core server, the assessment worker and the browser app
+	@$(MAKE) -j 3 run-server run-worker run-web MOCK_API=false
 
 # A local instance is served without TLS, so its sign-in cookie is not marked Secure.
 run-server:
 	DOGEAR_INSECURE_COOKIE=1 $(UV) uvicorn dogear_api.composition:create_app --factory --reload --port 8000
+
+# A local worker calls no model: the fixed provider gives every summary the same score.
+run-worker:
+	DOGEAR_LLM_PROVIDER=fixed $(UV) uvicorn dogear_worker.app:create_app --factory --reload --port 8001
 
 account: db-migrate ## Create an account: make account NAME=bookworm ROLE=reader
 	@$(UV) python -m dogear_api.cli create-account "$(NAME)" "$(ROLE)"

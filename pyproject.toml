@@ -186,6 +186,22 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "The worker reaches an LLM provider only through its port"
+type = "layers"
+layers = [
+    "dogear_worker.app",
+    "dogear_worker.providers",
+    "dogear_worker.summary_assessment",
+    "dogear_worker.ports | dogear_worker.rubrics",
+]
+
+[[tool.importlinter.contracts]]
+name = "The worker stores nothing: no database access"
+type = "forbidden"
+source_modules = ["dogear_worker", "dogear_worker_contract"]
+forbidden_modules = ["alembic", "psycopg", "sqlalchemy", "sqlite3"]
+
+[[tool.importlinter.contracts]]
 name = "Endpoints reach adapters only through the composition root"
 type = "forbidden"
 source_modules = ["dogear_api.services"]
