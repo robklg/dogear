@@ -111,7 +111,7 @@ class PrivateTerms(unittest.TestCase):
 
     def test_invalid_regular_expression_is_a_configuration_error(self) -> None:
         with self.assertRaises(ConfigurationError):
-            parse_private_terms(["re: (unclosed"])
+            _ = parse_private_terms(["re: (unclosed"])
 
     def test_finding_names_the_line_of_the_term_and_never_its_text(self) -> None:
         (finding,) = self.findings(["# header", "Zebedee"], "hello zebedee")
@@ -120,7 +120,7 @@ class PrivateTerms(unittest.TestCase):
 
 
 class DiffScanning(unittest.TestCase):
-    DIFF = "\n".join(
+    DIFF: str = "\n".join(
         [
             "diff --git a/notes.txt b/notes.txt",
             "--- a/notes.txt",
@@ -161,13 +161,18 @@ class DiffScanning(unittest.TestCase):
             ]
         )
         findings = list(scan_diff(diff, "", GENERIC_RULES, parse_private_terms(["zebedee"])))
-        self.assertEqual([(finding.location, finding.line) for finding in findings], [("uv.lock", 2)])
+        self.assertEqual(
+            [(finding.location, finding.line) for finding in findings], [("uv.lock", 2)]
+        )
 
 
 class CommitMessage(unittest.TestCase):
     def rules_found(self, message: str, terms: tuple[str, ...] = ()) -> list[str]:
         private = parse_private_terms(terms)
-        return [finding.rule for finding in scan_message("commit message", message, GENERIC_RULES, private)]
+        return [
+            finding.rule
+            for finding in scan_message("commit message", message, GENERIC_RULES, private)
+        ]
 
     def test_comments_and_everything_below_the_scissors_line_are_ignored(self) -> None:
         message = "\n".join(
@@ -186,11 +191,18 @@ class CommitMessage(unittest.TestCase):
         )
 
     def test_impersonal_message_is_accepted(self) -> None:
-        message = "fix: keep the timer running while the tab is hidden\n\nBuffered I/O hid the tick.\nRefs: SES-001"
+        message = (
+            "fix: keep the timer running while the tab is hidden\n\n"
+            "Buffered I/O hid the tick.\nRefs: SES-001"
+        )
         self.assertEqual(self.rules_found(message), [])
 
     def test_narration_with_a_personal_pronoun_is_rejected(self) -> None:
-        for sentence in ("He lost the streak on his tablet.", "I saw it this morning.", "It broke for us."):
+        for sentence in (
+            "He lost the streak on his tablet.",
+            "I saw it this morning.",
+            "It broke for us.",
+        ):
             with self.subTest(sentence=sentence):
                 rules = self.rules_found(f"fix: streak\n\n{sentence}")
                 self.assertEqual(set(rules), {"personal pronoun in a commit message"})
@@ -210,6 +222,11 @@ class CommitMessage(unittest.TestCase):
 class CommandLine(unittest.TestCase):
     """The check as the git hooks and CI run it, in a temporary repository."""
 
+    root: Path
+    work_tree: Path
+    terms: Path
+    environment: dict[str, str]
+
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -217,7 +234,7 @@ class CommandLine(unittest.TestCase):
         self.work_tree = self.root / "work"
         self.work_tree.mkdir()
         self.terms = self.root / "private-terms.txt"
-        self.terms.write_text("zebedee\n", encoding="utf-8")
+        _ = self.terms.write_text("zebedee\n", encoding="utf-8")
         self.environment = {
             "PATH": os.environ["PATH"],
             "HOME": str(self.root),
@@ -233,8 +250,12 @@ class CommandLine(unittest.TestCase):
         self.git("init", "--quiet", "--initial-branch=main")
 
     def git(self, *arguments: str) -> None:
-        subprocess.run(
-            ["git", *arguments], cwd=self.work_tree, env=self.environment, check=True, capture_output=True
+        _ = subprocess.run(
+            ["git", *arguments],
+            cwd=self.work_tree,
+            env=self.environment,
+            check=True,
+            capture_output=True,
         )
 
     def check(self, *arguments: str, stdin: str = "") -> subprocess.CompletedProcess[str]:
@@ -249,7 +270,7 @@ class CommandLine(unittest.TestCase):
         )
 
     def stage(self, name: str, content: str) -> None:
-        (self.work_tree / name).write_text(content, encoding="utf-8")
+        _ = (self.work_tree / name).write_text(content, encoding="utf-8")
         self.git("add", name)
 
     def test_clean_staged_change_passes_under_a_contributor_identity(self) -> None:
@@ -278,7 +299,9 @@ class CommandLine(unittest.TestCase):
 
     def test_commit_message_with_a_family_phrase_is_rejected(self) -> None:
         message = self.root / "COMMIT_EDITMSG"
-        message.write_text(f"feat: timer\n\nRequested by {ENGLISH_FAMILY_PHRASE}.\n", encoding="utf-8")
+        _ = message.write_text(
+            f"feat: timer\n\nRequested by {ENGLISH_FAMILY_PHRASE}.\n", encoding="utf-8"
+        )
         result = self.check("message", str(message))
         self.assertEqual(result.returncode, 1)
         self.assertIn("commit message:3:", result.stderr)
@@ -297,10 +320,12 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(self.check("range", "HEAD~1").returncode, 0)
 
     def test_text_from_standard_input_is_checked_under_its_label(self) -> None:
-        result = self.check("text", "--label", "pull request title", stdin=f"fix for {PERSONAL_EMAIL}\n")
+        result = self.check(
+            "text", "--label", "pull request title", stdin=f"fix for {PERSONAL_EMAIL}\n"
+        )
         self.assertEqual(result.returncode, 1)
         self.assertIn("pull request title:1:9: email address", result.stderr)
 
 
 if __name__ == "__main__":
-    unittest.main()
+    _ = unittest.main()

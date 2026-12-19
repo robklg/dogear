@@ -57,8 +57,8 @@ class CommandLine(unittest.TestCase):
     def rewrite(self, content: str) -> str:
         with tempfile.TemporaryDirectory() as directory:
             message = Path(directory) / "COMMIT_EDITMSG"
-            message.write_text(content, encoding="utf-8")
-            subprocess.run(
+            _ = message.write_text(content, encoding="utf-8")
+            _ = subprocess.run(
                 [sys.executable, "-m", "tools.commit_signature", str(message)],
                 cwd=REPOSITORY_ROOT,
                 check=True,
@@ -75,4 +75,4 @@ class CommandLine(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    _ = unittest.main()

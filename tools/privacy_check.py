@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Reject personal information before it enters the repository.
 
@@ -30,10 +29,11 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from re import Match, Pattern
-from typing import Callable, Iterable, Iterator, Sequence
+from typing import Callable
 
 PRIVATE_TERMS_ENV = "DOGEAR_PRIVATE_TERMS"
 DEFAULT_PRIVATE_TERMS = Path("~/.config/dogear/private-terms.txt")
@@ -109,12 +109,13 @@ def email_is_allowed(address: str) -> bool:
 # Home directories of service accounts in containers and CI runners.
 ALLOWED_HOME_DIRECTORIES = frozenset({"runner", "app", "nonroot", "node"})
 
+LARGEST_OCTET = 255
 DOCUMENTATION_IPV4_PREFIXES = ("192.0.2.", "198.51.100.", "203.0.113.")
 
 
 def _ipv4_is_allowed(match: Match[str]) -> bool:
     octets = [int(group) for group in match.groups()]
-    if any(octet > 255 for octet in octets):
+    if any(octet > LARGEST_OCTET for octet in octets):
         return True  # Not an address, for example a version number.
     address = match.group(0)
     if octets[0] in (0, 127, 255):
@@ -126,9 +127,7 @@ GENERIC_RULES: tuple[Rule, ...] = (
     Rule(
         name="email address",
         advice="Use a no-reply address or an example.com address",
-        pattern=re.compile(
-            r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"
-        ),
+        pattern=re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"),
         is_allowed=lambda match: email_is_allowed(match.group(0)),
     ),
     Rule(
@@ -210,7 +209,8 @@ def parse_private_terms(lines: Iterable[str]) -> list[Rule]:
             pattern = re.compile(source, re.IGNORECASE)
         except re.error as error:
             raise ConfigurationError(
-                f"Line {number} of the private terms file is not a valid regular expression: {error}"
+                f"Line {number} of the private terms file is not a valid regular"
+                f" expression: {error}"
             ) from error
         rules.append(
             Rule(
@@ -276,9 +276,13 @@ def added_lines(diff: str) -> Iterator[tuple[str, int, str]]:
                 line_number += 1
 
 
-def scan_diff(diff: str, prefix: str, generic: Sequence[Rule], private: Sequence[Rule]) -> Iterator[Finding]:
+def scan_diff(
+    diff: str, prefix: str, generic: Sequence[Rule], private: Sequence[Rule]
+) -> Iterator[Finding]:
     for path, number, text in added_lines(diff):
-        yield from scan_lines(prefix + path, [(number, text)], rules_for_path(path, generic, private))
+        yield from scan_lines(
+            prefix + path, [(number, text)], rules_for_path(path, generic, private)
+        )
 
 
 COMMENT_PREFIX = "#"
@@ -314,17 +318,15 @@ def git(*arguments: str) -> str:
     try:
         completed = subprocess.run(
             ["git", "-c", "core.quotePath=false", *arguments],
-            check=True,
+            check=False,
             capture_output=True,
             encoding="utf-8",
             errors="replace",
         )
     except FileNotFoundError as error:
         raise ConfigurationError("git is not installed") from error
-    except subprocess.CalledProcessError as error:
-        raise ConfigurationError(
-            f"git {' '.join(arguments)} failed:\n{error.stderr.strip()}"
-        ) from error
+    if completed.returncode != 0:
+        raise ConfigurationError(f"git {' '.join(arguments)} failed:\n{completed.stderr.strip()}")
     return completed.stdout
 
 
@@ -356,7 +358,9 @@ def check_range(revisions: str, generic: Sequence[Rule], private: Sequence[Rule]
     return findings
 
 
-def check_text(label: str, text: str, generic: Sequence[Rule], private: Sequence[Rule]) -> list[Finding]:
+def check_text(
+    label: str, text: str, generic: Sequence[Rule], private: Sequence[Rule]
+) -> list[Finding]:
     numbered = enumerate(text.splitlines(), start=1)
     return list(scan_lines(label, numbered, [*private, *generic]))
 
@@ -364,22 +368,31 @@ def check_text(label: str, text: str, generic: Sequence[Rule], private: Sequence
 # --- Command line -----------------------------------------------------------
 
 
+class Arguments(argparse.Namespace):
+    """The parsed command line, typed so that no value is of an unknown type."""
+
+    command: str = ""
+    file: Path = Path()
+    revisions: str = ""
+    label: str = "text"
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="privacy_check", description="Reject personal information before it is committed."
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("staged", help="check the staged changes")
+    _ = commands.add_parser("staged", help="check the staged changes")
     message = commands.add_parser("message", help="check a commit message file")
-    message.add_argument("file", type=Path)
+    _ = message.add_argument("file", type=Path)
     revisions = commands.add_parser("range", help="check every commit in a revision range")
-    revisions.add_argument("revisions", help="for example origin/main..HEAD")
+    _ = revisions.add_argument("revisions", help="for example origin/main..HEAD")
     text = commands.add_parser("text", help="check text read from standard input")
-    text.add_argument("--label", default="text", help="name shown in findings")
+    _ = text.add_argument("--label", default="text", help="name shown in findings")
     return parser
 
 
-def run(arguments: argparse.Namespace) -> list[Finding]:
+def run(arguments: Arguments) -> list[Finding]:
     private = load_private_terms(private_terms_path())
     if arguments.command == "staged":
         return check_staged(GENERIC_RULES, private)
@@ -391,7 +404,7 @@ def run(arguments: argparse.Namespace) -> list[Finding]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    arguments = build_parser().parse_args(argv)
+    arguments = build_parser().parse_args(argv, namespace=Arguments())
     try:
         findings = run(arguments)
     except ConfigurationError as error:
@@ -403,7 +416,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     for finding in findings:
         print(f"  {finding.render()}", file=sys.stderr)
     print(
-        "The repository describes its users in general terms and holds no details about real people.",
+        "The repository describes its users in general terms and holds no details"
+        " about real people.",
         file=sys.stderr,
     )
     return EXIT_FINDINGS

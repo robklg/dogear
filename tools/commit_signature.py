@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Make the AI co-author trailer of a commit message model-neutral.
 
@@ -14,8 +13,8 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
 
 NEUTRAL_TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>"
 
@@ -51,7 +50,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     message = path.read_text(encoding="utf-8", errors="surrogateescape")
     rewritten = neutral_signature(message)
     if rewritten != message:
-        path.write_text(rewritten, encoding="utf-8", errors="surrogateescape")
+        _ = path.write_text(rewritten, encoding="utf-8", errors="surrogateescape")
     return 0
 
 

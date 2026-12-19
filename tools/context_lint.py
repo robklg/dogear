@@ -1,0 +1,393 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Check the context files, the requirements and the domain vocabulary.
+
+Goal: the requirements of the app live in the codebase and stay true. Each
+``CLAUDE.md`` holds only what a session needs, every requirement is carried
+by a test, and the code uses the terms of ``LANGUAGE.md``.
+
+Each finding names a file and a line. The exit status is non-zero when a
+check fails. The module uses the standard library only.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+import sys
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+
+from tools.files import GENERATED, working_copy
+from tools.privacy_check import ConfigurationError
+
+ROOT_CONTEXT = "CLAUDE.md"
+LANGUAGE_FILE = "LANGUAGE.md"
+HTTP_CONTRACT = "api/openapi.yaml"
+
+# A context file is read in full by every session that loads it, so it stays small.
+SIZE_BUDGETS = {"root": 100, "nested": 60, "language": 60}
+ROOT_SECTIONS = ("Requirements", "Decisions", "Core flows", "Map", "Working rules")
+NESTED_SECTIONS = ("Requirements", "Decisions")
+
+IDENTIFIER = r"[A-Z]{2,8}-\d{3}"
+REQUIREMENT_HEADING = re.compile(rf"^### ({IDENTIFIER}) \S")
+FLOW_LINE = re.compile(rf"^- ({IDENTIFIER}) \S")
+RATIONALE_PREFIX = "Rationale:"
+
+# EARS, the Easy Approach to Requirements Syntax: one statement per requirement.
+EARS_PATTERNS = (
+    re.compile(r"^The .+ shall \S"),
+    re.compile(r"^(?:When|While|Where) .+, (?:the|when|while) .+ shall \S"),
+    re.compile(r"^If .+, then the .+ shall \S"),
+)
+
+# A context file says what holds now. What it said before belongs in git history.
+HISTORY_WORDING = (
+    re.compile(r"\bno longer\b", re.IGNORECASE),
+    re.compile(r"\bpreviously\b", re.IGNORECASE),
+    re.compile(r"\bformerly\b", re.IGNORECASE),
+    re.compile(r"(?<!\bis )(?<!\bare )(?<!\bbe )(?<!\bbeen )\bused to\b", re.IGNORECASE),
+    re.compile(r"\binstead of\b", re.IGNORECASE),
+    re.compile(r"\bnot just\b", re.IGNORECASE),
+    re.compile(r"\bwas changed\b", re.IGNORECASE),
+    re.compile(r"\bas of\b", re.IGNORECASE),
+    re.compile(r"\bdeprecated\b", re.IGNORECASE),
+)
+
+# A working spec for a change lives in the session or the pull request.
+ARTIFACT_DIRECTORIES = ("spec", "specs", "plans", "docs", ".kiro", ".specify", "openspec")
+
+PYTHON_TEST = re.compile(r"(?:^|/)(?:test_[^/]+|[^/]+_test)\.py$")
+TYPESCRIPT_TEST = re.compile(r"\.(?:test|spec)\.tsx?$")
+PYTHON_CARRIES = re.compile(rf"requirement\W{{1,3}}({IDENTIFIER})\b")
+TYPESCRIPT_CARRIES = re.compile(rf"\b(?:test|it|describe)(?:\.\w+)*\(\s*[\"'`]({IDENTIFIER})\b")
+
+LANGUAGE_ENTRY = re.compile(r"^\*\*(.+?)\*\*: \S")
+AVOID_LINE = re.compile(r"^_Avoid_: (.+)$")
+TYPESCRIPT_DEFINITION = re.compile(
+    r"\b(?:const|let|var|function|class|interface|type|enum)\s+([A-Za-z_$][\w$]*)"
+    r"|^\s*([A-Za-z_$][\w$]*)\??\s*[:(]"
+)
+WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
+
+
+@dataclass(frozen=True)
+class Finding:
+    path: str
+    line: int
+    message: str
+
+    def render(self) -> str:
+        return f"{self.path}:{self.line}: {self.message}"
+
+
+@dataclass(frozen=True)
+class Requirement:
+    identifier: str
+    path: str
+    line: int
+    is_flow: bool
+
+
+@dataclass(frozen=True)
+class AvoidedTerm:
+    words: tuple[str, ...]
+    term: str
+
+    @property
+    def text(self) -> str:
+        return " ".join(self.words)
+
+
+def read_lines(root: Path, path: str) -> list[str]:
+    return (root / path).read_text(encoding="utf-8", errors="replace").splitlines()
+
+
+def outside_code_blocks(lines: Sequence[str]) -> Iterator[tuple[int, str]]:
+    in_code_block = False
+    for number, line in enumerate(lines, start=1):
+        if line.lstrip().startswith("```"):
+            in_code_block = not in_code_block
+        elif not in_code_block:
+            yield number, line
+
+
+# --- Context files ------------------------------------------------------------
+
+
+def check_size(path: str, lines: Sequence[str], budget: int) -> Iterator[Finding]:
+    if len(lines) > budget:
+        message = f"{len(lines)} lines; the budget is {budget}. Keep what a session acts on"
+        yield Finding(path, budget + 1, message)
+
+
+def check_context_file(path: str, lines: Sequence[str]) -> tuple[list[Requirement], list[Finding]]:
+    is_root = path == ROOT_CONTEXT
+    allowed = ROOT_SECTIONS if is_root else NESTED_SECTIONS
+    requirements: list[Requirement] = []
+    findings = list(check_size(path, lines, SIZE_BUDGETS["root" if is_root else "nested"]))
+    section = ""
+    for number, line in outside_code_blocks(lines):
+        if line.startswith("## "):
+            section = line[3:].strip()
+            if section not in allowed:
+                message = f'section "{section}" is not allowed; use one of: {", ".join(allowed)}'
+                findings.append(Finding(path, number, message))
+        elif line.startswith("###"):
+            match = REQUIREMENT_HEADING.match(line)
+            if section != "Requirements" or match is None:
+                message = (
+                    "heading needs an ID and a title under Requirements, such as"
+                    ' "### SES-003 Summary after a session"'
+                )
+                findings.append(Finding(path, number, message))
+            else:
+                requirement = Requirement(match.group(1), path, number, is_flow=False)
+                requirements.append(requirement)
+                findings.extend(check_statement(requirement, lines))
+        elif section == "Core flows":
+            match = FLOW_LINE.match(line)
+            if match is not None:
+                requirements.append(Requirement(match.group(1), path, number, is_flow=True))
+    return requirements, findings
+
+
+def check_statement(requirement: Requirement, lines: Sequence[str]) -> Iterator[Finding]:
+    body: list[str] = []
+    for line in lines[requirement.line :]:
+        if line.startswith("#"):
+            break
+        body.append(line.strip())
+    rationale_at = next(
+        (index for index, line in enumerate(body) if line.startswith(RATIONALE_PREFIX)), None
+    )
+    name = requirement.identifier
+    if rationale_at is None:
+        message = f'{name} has no line that starts with "{RATIONALE_PREFIX}"; state the reason'
+        yield Finding(requirement.path, requirement.line, message)
+        return
+    statement = " ".join(line for line in body[:rationale_at] if line)
+    if not any(pattern.match(statement) for pattern in EARS_PATTERNS):
+        message = (
+            f"{name} is not an EARS statement; write it as"
+            ' "The <part> shall ...", "When <event>, the <part> shall ...",'
+            ' "While <state>, the <part> shall ...", "Where <feature>, the <part> shall ..."'
+            ' or "If <fault>, then the <part> shall ..."'
+        )
+        yield Finding(requirement.path, requirement.line, message)
+
+
+def check_history_wording(path: str, lines: Sequence[str]) -> Iterator[Finding]:
+    for number, line in outside_code_blocks(lines):
+        for pattern in HISTORY_WORDING:
+            match = pattern.search(line)
+            if match is not None:
+                message = (
+                    f'"{match.group(0).lower()}" describes history; state what holds now,'
+                    " as if it were the first version"
+                )
+                yield Finding(path, number, message)
+
+
+# --- Binding of requirements to tests -----------------------------------------
+
+
+def carried_identifiers(path: str, lines: Sequence[str]) -> Iterator[tuple[str, int]]:
+    if PYTHON_TEST.search(path):
+        pattern = PYTHON_CARRIES
+    elif TYPESCRIPT_TEST.search(path):
+        pattern = TYPESCRIPT_CARRIES
+    else:
+        return
+    for number, line in enumerate(lines, start=1):
+        for match in pattern.finditer(line):
+            yield match.group(1), number
+
+
+def check_binding(
+    requirements: Sequence[Requirement], carried: Sequence[tuple[str, str, int]]
+) -> Iterator[Finding]:
+    defined: dict[str, Requirement] = {}
+    for requirement in requirements:
+        first = defined.setdefault(requirement.identifier, requirement)
+        if first is not requirement:
+            message = f"{requirement.identifier} is already defined in {first.path}"
+            yield Finding(requirement.path, requirement.line, message)
+    carrying_files: dict[str, set[str]] = {}
+    for identifier, path, line in carried:
+        if identifier in defined:
+            carrying_files.setdefault(identifier, set()).add(path)
+        else:
+            message = f"{identifier} is not defined in any {ROOT_CONTEXT} file"
+            yield Finding(path, line, message)
+    for requirement in defined.values():
+        count = len(carrying_files.get(requirement.identifier, ()))
+        if count == 0:
+            message = (
+                f"no test carries {requirement.identifier}; mark a Python test with"
+                f' @pytest.mark.requirement("{requirement.identifier}"), or start the title'
+                " of a Vitest or Playwright test with the ID"
+            )
+            yield Finding(requirement.path, requirement.line, message)
+        elif requirement.is_flow and count > 1:
+            message = (
+                f"{requirement.identifier} is carried by {count} tests; a core flow has exactly one"
+            )
+            yield Finding(requirement.path, requirement.line, message)
+
+
+# --- Domain vocabulary --------------------------------------------------------
+
+
+def check_language(lines: Sequence[str]) -> tuple[list[AvoidedTerm], list[Finding]]:
+    avoided: list[AvoidedTerm] = []
+    findings = list(check_size(LANGUAGE_FILE, lines, SIZE_BUDGETS["language"]))
+    term = ""
+    for number, line in enumerate(lines, start=1):
+        entry = LANGUAGE_ENTRY.match(line)
+        avoid = AVOID_LINE.match(line)
+        if entry is not None:
+            term = entry.group(1)
+        elif avoid is not None and term:
+            avoided.extend(
+                AvoidedTerm(tuple(text.lower().split()), term) for text in avoid.group(1).split(",")
+            )
+        elif line.strip() and not line.startswith("#") and term:
+            message = (
+                'not a term entry; write "**Term**: definition", then optionally'
+                ' "_Avoid_: synonym, synonym"'
+            )
+            findings.append(Finding(LANGUAGE_FILE, number, message))
+    return avoided, findings
+
+
+def words_of(text: str) -> list[str]:
+    return [match.group(0).lower() for match in WORD.finditer(text)]
+
+
+def find_avoided(words: Sequence[str], avoided: Sequence[AvoidedTerm]) -> AvoidedTerm | None:
+    singular = [word.removesuffix("s") for word in words]
+    for term in avoided:
+        size = len(term.words)
+        for start in range(len(words) - size + 1):
+            if term.words in (
+                tuple(words[start : start + size]),
+                tuple(singular[start : start + size]),
+            ):
+                return term
+    return None
+
+
+def python_definitions(source: str) -> Iterator[tuple[str, int]]:
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            yield node.name, node.lineno
+        elif isinstance(node, ast.arg):
+            yield node.arg, node.lineno
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            yield node.id, node.lineno
+        elif isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store):
+            yield node.attr, node.lineno
+
+
+def typescript_definitions(lines: Sequence[str]) -> Iterator[tuple[str, int]]:
+    for number, line in enumerate(lines, start=1):
+        if line.lstrip().startswith(("import ", "//", "*", "/*")):
+            continue
+        for match in TYPESCRIPT_DEFINITION.finditer(line):
+            yield match.group(1) or match.group(2), number
+
+
+def named_things(path: str, lines: Sequence[str]) -> Iterable[tuple[str, int]]:
+    """Yield the names a file defines, or every line of the HTTP contract."""
+    if path == HTTP_CONTRACT:
+        return list(zip(lines, range(1, len(lines) + 1)))
+    if path.startswith(GENERATED):
+        return []
+    if path.endswith(".py"):
+        try:
+            return list(python_definitions("\n".join(lines)))
+        except SyntaxError:
+            return []  # The type checker reports a file that does not parse.
+    if path.endswith((".ts", ".tsx")):
+        return typescript_definitions(lines)
+    return []
+
+
+def check_avoided_terms(
+    path: str, lines: Sequence[str], avoided: Sequence[AvoidedTerm]
+) -> Iterator[Finding]:
+    for name, number in named_things(path, lines):
+        term = find_avoided(words_of(name), avoided)
+        if term is not None:
+            message = f'"{term.text}" is avoided; the term is "{term.term}" ({LANGUAGE_FILE})'
+            yield Finding(path, number, message)
+
+
+# --- Specification artifacts --------------------------------------------------
+
+
+def check_artifact_directories(paths: Sequence[str]) -> Iterator[Finding]:
+    for path in paths:
+        if set(PurePosixPath(path).parts[:-1]) & set(ARTIFACT_DIRECTORIES):
+            message = (
+                "specifications and plans are not committed; a requirement lives in a"
+                f" {ROOT_CONTEXT} file, a test or a check, and a working spec in .work/"
+            )
+            yield Finding(path, 1, message)
+
+
+# --- All checks ---------------------------------------------------------------
+
+
+def is_context_file(path: str) -> bool:
+    name = PurePosixPath(path).name
+    return name in (ROOT_CONTEXT, LANGUAGE_FILE) or (
+        path.startswith(".claude/") and path.endswith(".md")
+    )
+
+
+def lint(root: Path, paths: Sequence[str]) -> list[Finding]:
+    findings = list(check_artifact_directories(paths))
+    avoided: list[AvoidedTerm] = []
+    if LANGUAGE_FILE in paths:
+        avoided, language_findings = check_language(read_lines(root, LANGUAGE_FILE))
+        findings.extend(language_findings)
+    requirements: list[Requirement] = []
+    carried: list[tuple[str, str, int]] = []
+    for path in paths:
+        if not path.endswith((".md", ".py", ".ts", ".tsx", ".yaml")):
+            continue
+        lines = read_lines(root, path)
+        if PurePosixPath(path).name == ROOT_CONTEXT:
+            found, context_findings = check_context_file(path, lines)
+            requirements.extend(found)
+            findings.extend(context_findings)
+        if is_context_file(path):
+            findings.extend(check_history_wording(path, lines))
+        carried.extend(
+            (identifier, path, line) for identifier, line in carried_identifiers(path, lines)
+        )
+        findings.extend(check_avoided_terms(path, lines, avoided))
+    findings.extend(check_binding(requirements, carried))
+    return sorted(findings, key=lambda finding: (finding.path, finding.line))
+
+
+def main() -> int:
+    try:
+        root, paths = working_copy()
+    except ConfigurationError as error:
+        print(f"context lint cannot run: {error}", file=sys.stderr)
+        return 2
+    findings = lint(root, paths)
+    for finding in findings:
+        print(finding.render(), file=sys.stderr)
+    if findings:
+        print(f"context lint: {len(findings)} findings.", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
