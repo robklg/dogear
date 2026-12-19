@@ -8,6 +8,10 @@ __pycache__/
 
 # Node
 node_modules/
+dist/
+
+# Command-line tools that `make setup` downloads
+.tools/
 
 # Operating system and editors
 .DS_Store

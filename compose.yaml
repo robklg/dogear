@@ -1,0 +1,22 @@
+# The services that `make run` needs beside the app itself.
+name: dogear
+
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_USER: dogear
+      POSTGRES_PASSWORD: dogear # local development only
+      POSTGRES_DB: dogear
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --username dogear --dbname dogear"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+volumes:
+  postgres-data:

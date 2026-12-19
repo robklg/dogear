@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "attribution": {
+    "commit": "Co-Authored-By: Claude <noreply@anthropic.com>"
+  },
+  "permissions": {
+    "ask": [
+      "Edit(/CLAUDE.md)",
+      "Edit(/LANGUAGE.md)",
+      "Edit(/Makefile)",
+      "Edit(/Brewfile)",
+      "Edit(/compose.yaml)",
+      "Edit(/conftest.py)",
+      "Edit(/tools/**)",
+      "Edit(/.claude/**)",
+      "Edit(/.github/**)",
+      "Edit(**/pyproject.toml)",
+      "Edit(/server/domain/**)",
+      "Edit(/server/adapters/**)",
+      "Edit(/server/*/tests/contract/**)",
+      "Edit(/web/eslint.config.js)",
+      "Edit(/web/.dependency-cruiser.cjs)",
+      "Edit(/web/tsconfig.json)",
+      "Edit(/web/vite.config.ts)",
+      "Edit(/web/src/test/**)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && make setup 2>&1 | tail -n 12",
+            "timeout": 600,
+            "statusMessage": "Preparing the working copy"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && python3 -m tools.agent_guard bash",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && python3 -m tools.agent_guard stop",
+            "timeout": 300,
+            "statusMessage": "Running the fast checks"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -5,14 +5,17 @@ sessions, a summary after each session, a short quiz, and progress over time.
 
 ## Setup
 
-Requires git, GNU Make and Python 3.9 or later.
+Requires git, GNU Make, Python 3.9 or later, uv and Node 22.19 or later. On
+macOS, `brew bundle` installs them. `make run` also needs a container runtime
+that provides `docker compose`.
 
 1. Create `~/.config/dogear/private-terms.txt`. List one term per line that
    must stay out of the repository, such as names and places. An empty file
    is valid. The git hooks read it.
 2. Run `make setup`.
 
-`make` lists all targets.
+`make` lists all targets. `make run-web` starts the browser app on a mock
+API. `make run` starts the whole app. `make check` runs every check.
 
 ## Licence
 
