@@ -1,13 +1,181 @@
-"""Composition root of the core server: the one place that wires real parts together."""
+"""The composition root: the one place where ports get their adapters."""
 
-from fastapi import FastAPI
+import asyncio
+import contextlib
+import os
+from collections.abc import AsyncGenerator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from dataclasses import dataclass
 
+import httpx
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response
+from sqlalchemy.ext.asyncio import AsyncEngine
+from starlette.exceptions import HTTPException
+
+from dogear_adapters.passwords import Argon2Hasher
+from dogear_adapters.postgres.migrate import DATABASE_URL_VARIABLE
+from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
+from dogear_adapters.system import SecretTokens, SystemClock, TimeOrderedIdentifiers
+from dogear_adapters.worker_client import HttpSummaryAssessor
 from dogear_api import server
+from dogear_api.background import assess_pending_summaries
+from dogear_api.services.accounts import Accounts, SignInCookie
+from dogear_api.services.authorize import Authorizer
+from dogear_api.services.books import Books
+from dogear_api.services.problems import UNAUTHORIZED, UNPROCESSABLE, ProblemCode
+from dogear_api.services.reading import ReadingSessions
 from dogear_api.services.system import System
+from dogear_application.accounts import AccountUseCases
+from dogear_application.assessment import AssessmentUseCases
+from dogear_application.books import BookUseCases
+from dogear_application.ports import (
+    Clock,
+    Database,
+    Identifiers,
+    PasswordHasher,
+    SummaryAssessor,
+    Tokens,
+)
+from dogear_application.reading import ReadingUseCases
 
-# The path under which api/openapi.yaml places every operation.
 API_PREFIX = "/api"
+WORKER_URL_VARIABLE = "DOGEAR_WORKER_URL"
+# Set for a local instance that is served without TLS.
+INSECURE_COOKIE_VARIABLE = "DOGEAR_INSECURE_COOKIE"
+WORKER_TIMEOUT_SECONDS = 120.0
+BAD_REQUEST = 400
+
+
+type Lifespan = Callable[[FastAPI], AbstractAsyncContextManager[None]]
+
+
+@dataclass(frozen=True, slots=True)
+class Wiring:
+    """An adapter for every port. The use cases follow from it."""
+
+    database: Database
+    assessor: SummaryAssessor
+    hasher: PasswordHasher
+    tokens: Tokens
+    identifiers: Identifiers
+    clock: Clock
+
+    @property
+    def accounts(self) -> AccountUseCases:
+        return AccountUseCases(
+            database=self.database,
+            hasher=self.hasher,
+            tokens=self.tokens,
+            identifiers=self.identifiers,
+            clock=self.clock,
+        )
+
+    @property
+    def books(self) -> BookUseCases:
+        return BookUseCases(database=self.database, identifiers=self.identifiers, clock=self.clock)
+
+    @property
+    def reading(self) -> ReadingUseCases:
+        return ReadingUseCases(
+            database=self.database, identifiers=self.identifiers, clock=self.clock
+        )
+
+    @property
+    def assessment(self) -> AssessmentUseCases:
+        return AssessmentUseCases(
+            database=self.database,
+            assessor=self.assessor,
+            identifiers=self.identifiers,
+            clock=self.clock,
+        )
+
+
+def problem(status: int, code: ProblemCode) -> JSONResponse:
+    return JSONResponse({"code": code}, status_code=status)
+
+
+async def malformed_request(_request: Request, _error: Exception) -> Response:
+    return problem(UNPROCESSABLE, "request_malformed")
+
+
+async def refused_request(request: Request, error: Exception) -> Response:
+    """A request without a valid sign-in gets a code; any other refusal keeps the default answer."""
+    if not isinstance(error, HTTPException):
+        raise error
+    if error.status_code == UNAUTHORIZED:
+        return problem(UNAUTHORIZED, "not_signed_in")
+    if error.status_code == BAD_REQUEST:
+        # FastAPI answers 400 to a body that it cannot parse.
+        return problem(UNPROCESSABLE, "request_malformed")
+    return await http_exception_handler(request, error)
+
+
+def build_app(
+    wiring: Wiring, *, secure_cookie: bool = True, lifespan: Lifespan | None = None
+) -> FastAPI:
+    accounts = wiring.accounts
+    return server.create_app(
+        system=System(),
+        accounts=Accounts(accounts, SignInCookie(secure=secure_cookie)),
+        books=Books(wiring.books),
+        reading=ReadingSessions(wiring.reading),
+        authorize=Authorizer(accounts),
+        prefix=API_PREFIX,
+        lifespan=lifespan,
+        exception_handlers={
+            RequestValidationError: malformed_request,
+            HTTPException: refused_request,
+        },
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Production:
+    """The adapters of a running instance, and what they hold open."""
+
+    wiring: Wiring
+    engine: AsyncEngine
+    worker: httpx.AsyncClient
+
+    async def close(self) -> None:
+        await self.worker.aclose()
+        await self.engine.dispose()
+
+
+def production() -> Production:
+    """Configure the adapters from the environment. Nothing connects before its first use."""
+    engine = create_engine(os.environ[DATABASE_URL_VARIABLE])
+    worker = httpx.AsyncClient(
+        base_url=os.environ[WORKER_URL_VARIABLE], timeout=WORKER_TIMEOUT_SECONDS
+    )
+    wiring = Wiring(
+        database=PostgresDatabase(engine),
+        assessor=HttpSummaryAssessor(worker),
+        hasher=Argon2Hasher(),
+        tokens=SecretTokens(),
+        identifiers=TimeOrderedIdentifiers(),
+        clock=SystemClock(),
+    )
+    return Production(wiring=wiring, engine=engine, worker=worker)
 
 
 def create_app() -> FastAPI:
-    return server.create_app(system=System(), prefix=API_PREFIX)
+    """The application that the server process runs."""
+    instance = production()
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+        background = asyncio.create_task(assess_pending_summaries(instance.wiring.assessment))
+        try:
+            yield
+        finally:
+            _ = background.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await background
+            await instance.close()
+
+    secure_cookie = INSECURE_COOKIE_VARIABLE not in os.environ
+    return build_app(instance.wiring, secure_cookie=secure_cookie, lifespan=lifespan)

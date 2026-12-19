@@ -15,7 +15,11 @@ that provides `docker compose`.
 2. Run `make setup`.
 
 `make` lists all targets. `make run-web` starts the browser app on a mock
-API. `make run` starts the whole app. `make check` runs every check.
+API. `make run` starts the whole app. `make check` runs every check; its
+contract tests need the container runtime.
+
+There is no public sign-up. `make account NAME=bookworm ROLE=reader` creates
+an account and asks for its password.
 
 ## Licence
 

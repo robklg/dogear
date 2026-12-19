@@ -1,0 +1,122 @@
+"""The tables of the core server.
+
+Each column is a typed name, so a query is checked against the schema by the
+type checker. A migration under ``migrations`` creates what is declared here;
+a contract test fails when the two differ.
+
+Facts are inserted once. The state of a reading session follows from its
+rows: no stop means reading, a stop without a summary means awaiting summary,
+a summary means completed.
+"""
+
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    MetaData,
+    Table,
+    Text,
+    Uuid,
+)
+
+metadata = MetaData(
+    naming_convention={
+        "pk": "%(table_name)s_pkey",
+        "uq": "%(table_name)s_%(column_0_name)s_key",
+        "fk": "%(table_name)s_%(column_0_name)s_fkey",
+        "ck": "%(table_name)s_%(constraint_name)s_check",
+    }
+)
+
+account_id: Column[UUID] = Column("id", Uuid, primary_key=True)
+account_name: Column[str] = Column("name", Text, nullable=False)
+# The name in lower case: two accounts cannot differ in case only.
+account_name_key: Column[str] = Column("name_key", Text, nullable=False, unique=True)
+account_role: Column[str] = Column("role", Text, nullable=False)
+account_password_hash: Column[str] = Column("password_hash", Text, nullable=False)
+accounts = Table(
+    "accounts",
+    metadata,
+    account_id,
+    account_name,
+    account_name_key,
+    account_role,
+    account_password_hash,
+    CheckConstraint("role IN ('reader', 'parent')", name="role"),
+)
+
+sign_in_digest: Column[bytes] = Column("token_digest", LargeBinary, primary_key=True)
+sign_in_account: Column[UUID] = Column("account_id", ForeignKey(account_id), nullable=False)
+sign_in_expires_at: Column[datetime] = Column("expires_at", DateTime(timezone=True), nullable=False)
+sign_ins = Table("sign_ins", metadata, sign_in_digest, sign_in_account, sign_in_expires_at)
+
+book_id: Column[UUID] = Column("id", Uuid, primary_key=True)
+book_title: Column[str] = Column("title", Text, nullable=False)
+book_language: Column[str] = Column("language", Text, nullable=False)
+book_page_count: Column[int | None] = Column("page_count", Integer, nullable=True)
+book_added_at: Column[datetime] = Column("added_at", DateTime(timezone=True), nullable=False)
+books = Table("books", metadata, book_id, book_title, book_language, book_page_count, book_added_at)
+
+session_id: Column[UUID] = Column("id", Uuid, primary_key=True)
+session_reader: Column[UUID] = Column("reader_id", ForeignKey(account_id), nullable=False)
+session_book: Column[UUID] = Column("book_id", ForeignKey(book_id), nullable=False)
+session_started_at: Column[datetime] = Column("started_at", DateTime(timezone=True), nullable=False)
+session_stopped_at: Column[datetime | None] = Column(
+    "stopped_at", DateTime(timezone=True), nullable=True
+)
+reading_sessions = Table(
+    "reading_sessions",
+    metadata,
+    session_id,
+    session_reader,
+    session_book,
+    session_started_at,
+    session_stopped_at,
+    CheckConstraint("stopped_at >= started_at", name="moments_in_order"),
+)
+
+summary_id: Column[UUID] = Column("id", Uuid, primary_key=True)
+summary_session: Column[UUID] = Column(
+    "reading_session_id", ForeignKey(session_id), nullable=False, unique=True
+)
+summary_text: Column[str] = Column("text", Text, nullable=False)
+summary_written_at: Column[datetime] = Column("written_at", DateTime(timezone=True), nullable=False)
+summaries = Table(
+    "summaries", metadata, summary_id, summary_session, summary_text, summary_written_at
+)
+
+assessment_id: Column[UUID] = Column("id", Uuid, primary_key=True)
+assessment_summary: Column[UUID] = Column(
+    "summary_id", ForeignKey(summary_id), nullable=False, unique=True
+)
+assessment_score: Column[int] = Column("score", Integer, nullable=False)
+assessment_model: Column[str] = Column("model_id", Text, nullable=False)
+assessment_rubric: Column[str] = Column("rubric_version", Text, nullable=False)
+assessment_assessed_at: Column[datetime] = Column(
+    "assessed_at", DateTime(timezone=True), nullable=False
+)
+assessments = Table(
+    "assessments",
+    metadata,
+    assessment_id,
+    assessment_summary,
+    assessment_score,
+    assessment_model,
+    assessment_rubric,
+    assessment_assessed_at,
+    CheckConstraint("score BETWEEN 0 AND 100", name="score_in_range"),
+)
+
+# A row exists while the assessment of a summary is outstanding.
+pending_summary: Column[UUID] = Column("summary_id", ForeignKey(summary_id), primary_key=True)
+pending_due_at: Column[datetime] = Column("due_at", DateTime(timezone=True), nullable=False)
+pending_attempts: Column[int] = Column("attempts", Integer, nullable=False)
+pending_assessments = Table(
+    "pending_assessments", metadata, pending_summary, pending_due_at, pending_attempts
+)

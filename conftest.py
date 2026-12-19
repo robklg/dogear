@@ -18,6 +18,8 @@ settings.load_profile("hermetic")
 beartype_packages(
     (
         "dogear_adapters",
+        "dogear_api.background",
+        "dogear_api.cli",
         "dogear_api.composition",
         "dogear_api.services",
         "dogear_application",

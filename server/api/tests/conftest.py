@@ -1,0 +1,47 @@
+"""The core server, wired to in-memory fakes at every port, behind an HTTP client."""
+
+from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
+
+import httpx
+import pytest
+
+from dogear_adapters.fakes import (
+    FixedClock,
+    MemoryDatabase,
+    PlainHasher,
+    ScriptedAssessor,
+    SequentialIdentifiers,
+    SequentialTokens,
+)
+from dogear_api.composition import Wiring, build_app
+
+NOW = datetime(2026, 3, 14, 17, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def wiring() -> Wiring:
+    return Wiring(
+        database=MemoryDatabase(),
+        assessor=ScriptedAssessor(),
+        hasher=PlainHasher(),
+        tokens=SequentialTokens(),
+        identifiers=SequentialIdentifiers(),
+        clock=FixedClock(NOW),
+    )
+
+
+@pytest.fixture
+async def client(wiring: Wiring) -> AsyncGenerator[httpx.AsyncClient]:
+    transport = httpx.ASGITransport(app=build_app(wiring))
+    async with httpx.AsyncClient(transport=transport, base_url="https://dogear.test/api") as client:
+        yield client
+
+
+@pytest.fixture
+async def reader(wiring: Wiring, client: httpx.AsyncClient) -> httpx.AsyncClient:
+    """A client on which a reader is signed in."""
+    _ = await wiring.accounts.create("Bookworm", "reader", "open sesame")
+    response = await client.post("/sign-in", json={"name": "Bookworm", "password": "open sesame"})
+    assert response.status_code == httpx.codes.OK
+    return client

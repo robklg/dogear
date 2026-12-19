@@ -11,9 +11,14 @@ UV := uv run --locked --all-packages
 NPM := npm --prefix web --silent
 # The revision whose HTTP contract must stay compatible.
 CONTRACT_BASE ?= main
+# The local PostgreSQL of compose.yaml and the local assessment worker.
+# Set these to work against another instance.
+export DOGEAR_DATABASE_URL ?= postgresql+psycopg://dogear:dogear@localhost:5432/dogear
+export DOGEAR_WORKER_URL ?= http://localhost:8001
 
 .PHONY: help setup hooks doctor generate format check check-fast lint types test-unit \
-	test-contract contract-diff run run-server run-web db-up db-down clean
+	test-contract contract-diff run run-server run-web account db-up db-migrate db-reset \
+	db-down clean
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  make %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -77,7 +82,8 @@ test-unit: ## Run the unit tests
 	$(UV) pytest -q -m unit
 	$(NPM) run test
 
-test-contract: ## Run the contract tests of each component
+# Each run creates a database of its own on the local PostgreSQL and removes it.
+test-contract: db-up ## Run the contract tests of each component, on PostgreSQL
 	$(UV) pytest -q -m contract
 
 contract-diff: ## Report breaking changes of api/openapi.yaml against CONTRACT_BASE
@@ -88,11 +94,15 @@ contract-diff: ## Report breaking changes of api/openapi.yaml against CONTRACT_B
 		echo "$(CONTRACT_BASE) has no api/openapi.yaml; nothing to compare."; \
 	fi
 
-run: db-up ## Start PostgreSQL, the core server and the browser app
+run: db-migrate ## Start PostgreSQL, the core server and the browser app
 	@$(MAKE) -j 2 run-server run-web MOCK_API=false
 
+# A local instance is served without TLS, so its sign-in cookie is not marked Secure.
 run-server:
-	$(UV) uvicorn dogear_api.composition:create_app --factory --reload --port 8000
+	DOGEAR_INSECURE_COOKIE=1 $(UV) uvicorn dogear_api.composition:create_app --factory --reload --port 8000
+
+account: db-migrate ## Create an account: make account NAME=bookworm ROLE=reader
+	@$(UV) python -m dogear_api.cli create-account "$(NAME)" "$(ROLE)"
 
 MOCK_API ?= true
 run-web: ## Start the browser app alone, on the mock API
@@ -100,6 +110,13 @@ run-web: ## Start the browser app alone, on the mock API
 
 db-up:
 	docker compose up --detach --wait postgres
+
+db-migrate: db-up ## Apply the migrations to the local database
+	$(UV) python -m dogear_adapters.postgres.migrate
+
+db-reset: ## Recreate the local database without its data
+	docker compose down --volumes
+	@$(MAKE) db-migrate
 
 db-down: ## Stop PostgreSQL and keep its data
 	docker compose down

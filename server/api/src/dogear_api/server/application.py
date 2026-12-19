@@ -6,28 +6,52 @@
 from ._generated.contract import OperationDependencies
 from ._generated.openapi import serve_source_openapi
 from ._runtime.server.application import build, error_handlers, validation_error_handler
-from .routers import system
-from .services import SystemService
+from ._runtime.server.security import (
+    AsyncAuthorize,
+    Authorize,
+    Credentials,
+    PrincipalT,
+    RequirementSets,
+)
+from .routers import accounts, books, reading, system
+from .services import AccountsService, BooksService, ReadingService, SystemService
 from collections.abc import Sequence
 from fastapi import APIRouter, FastAPI, params
-from typing import Any, Final, TypedDict
+from typing import Any, Final, Generic, TypedDict
 
 
-class Services(TypedDict):
+class Services(TypedDict, Generic[PrincipalT]):
     """The service of each router group, as the route adders read it."""
 
     system: SystemService
+    accounts: AccountsService[PrincipalT]
+    books: BooksService[PrincipalT]
+    reading: ReadingService[PrincipalT]
 
 
 ROUTES: Final = (
     *system.LITERAL_ROUTES,
+    *accounts.LITERAL_ROUTES,
+    *books.LITERAL_ROUTES,
+    *reading.LITERAL_ROUTES,
     *system.TEMPLATED_ROUTES,
+    *accounts.TEMPLATED_ROUTES,
+    *books.TEMPLATED_ROUTES,
+    *reading.TEMPLATED_ROUTES,
 )
 INFO: Final[dict[str, Any]] = {
     "title": "Dogear",
     "description": "Public HTTP contract of the core server.",
-    "version": "0.1.0",
-    "openapi_tags": [{"name": "system", "description": "Operations about the running instance."}],
+    "version": "0.2.0",
+    "openapi_tags": [
+        {"name": "system", "description": "Operations about the running instance."},
+        {
+            "name": "accounts",
+            "description": "Signing in and out, and the account that is signed in.",
+        },
+        {"name": "books", "description": "The books of the household."},
+        {"name": "reading", "description": "Reading sessions, their summaries and assessments."},
+    ],
     "servers": [
         {
             "url": "/api",
@@ -41,6 +65,10 @@ INFO: Final[dict[str, Any]] = {
 def build_router(
     *,
     system: SystemService,
+    accounts: AccountsService[PrincipalT],
+    books: BooksService[PrincipalT],
+    reading: ReadingService[PrincipalT],
+    authorize: Authorize[PrincipalT] | AsyncAuthorize[PrincipalT],
     dependencies: Sequence[params.Depends] = (),
     operation_dependencies: OperationDependencies | None = None,
     prefix: str = "",
@@ -48,7 +76,8 @@ def build_router(
     """Register every operation on a new router, literal paths first."""
     return build(
         ROUTES,
-        services=Services(system=system),
+        services=Services(system=system, accounts=accounts, books=books, reading=reading),
+        authorize=authorize,
         dependencies=dependencies,
         operation_dependencies=operation_dependencies,
         prefix=prefix,
@@ -58,6 +87,10 @@ def build_router(
 def create_app(
     *,
     system: SystemService,
+    accounts: AccountsService[PrincipalT],
+    books: BooksService[PrincipalT],
+    reading: ReadingService[PrincipalT],
+    authorize: Authorize[PrincipalT] | AsyncAuthorize[PrincipalT],
     operation_dependencies: OperationDependencies | None = None,
     prefix: str = "",
     source_openapi: bool = True,
@@ -73,6 +106,10 @@ def create_app(
     app.include_router(
         build_router(
             system=system,
+            accounts=accounts,
+            books=books,
+            reading=reading,
+            authorize=authorize,
             operation_dependencies=operation_dependencies,
             prefix=prefix,
         )
@@ -83,7 +120,11 @@ def create_app(
 
 
 __all__ = [
+    "AsyncAuthorize",
+    "Authorize",
+    "Credentials",
     "OperationDependencies",
+    "RequirementSets",
     "build_router",
     "create_app",
     "serve_source_openapi",

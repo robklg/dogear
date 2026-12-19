@@ -1,0 +1,178 @@
+from uuid import UUID
+
+import httpx
+import pytest
+
+from dogear_api import models
+from dogear_api.composition import Wiring
+
+SESSION = "/reading-sessions/018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f"
+START = "2026-03-14T16:00:00Z"
+STOP = "2026-03-14T16:20:00Z"
+WRITTEN = "2026-03-14T16:25:00Z"
+SUMMARY = {"text": "A fox outwits a crow.", "writtenAt": WRITTEN}
+
+
+def problem(response: httpx.Response) -> str:
+    return models.Problem.model_validate_json(response.content).code
+
+
+def session(response: httpx.Response) -> models.ReadingSession:
+    assert response.status_code == httpx.codes.OK
+    return models.ReadingSession.model_validate_json(response.content)
+
+
+async def added_book(client: httpx.AsyncClient) -> UUID:
+    response = await client.post("/books", json={"title": "The Fox and the Crow", "language": "en"})
+    assert response.status_code == httpx.codes.CREATED
+    return models.Book.model_validate_json(response.content).id
+
+
+async def started(client: httpx.AsyncClient) -> models.ReadingSession:
+    book = await added_book(client)
+    return session(await client.put(SESSION, json={"bookId": str(book), "startedAt": START}))
+
+
+async def test_an_added_book_is_listed(reader: httpx.AsyncClient) -> None:
+    body = {"title": " The Fox and the Crow ", "language": "en", "pageCount": 48}
+
+    added = await reader.post("/books", json=body)
+    listed = await reader.get("/books")
+
+    book = models.Book.model_validate_json(added.content)
+    assert added.status_code == httpx.codes.CREATED
+    assert (book.title, book.language, book.pageCount) == ("The Fox and the Crow", "en", 48)
+    assert models.BookList.model_validate_json(listed.content).books == [book]
+
+
+async def test_a_book_without_a_page_count_leaves_the_field_out(reader: httpx.AsyncClient) -> None:
+    response = await reader.post("/books", json={"title": "De vos en de raaf", "language": "nl"})
+
+    assert "pageCount" not in response.text
+
+
+@pytest.mark.requirement("API-001")
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        ({"title": "  ", "language": "en"}, "book_title_blank"),
+        ({"title": "The Fox and the Crow", "language": "english"}, "language_malformed"),
+        (
+            {"title": "The Fox and the Crow", "language": "en", "pageCount": 0},
+            "book_page_count_out_of_range",
+        ),
+        ({"title": "The Fox and the Crow"}, "request_malformed"),
+    ],
+)
+async def test_a_refused_book_names_the_reason_as_a_code(
+    reader: httpx.AsyncClient, body: dict[str, str | int], code: str
+) -> None:
+    response = await reader.post("/books", json=body)
+
+    assert response.status_code == httpx.codes.UNPROCESSABLE_ENTITY
+    assert problem(response) == code
+
+
+async def test_a_reader_records_a_reading_session_from_start_to_assessment(
+    wiring: Wiring, reader: httpx.AsyncClient
+) -> None:
+    reading = await started(reader)
+
+    awaiting = session(await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP}))
+    completed = session(await reader.put(f"{SESSION}/summary", json=SUMMARY))
+    handled = await wiring.assessment.assess_next()
+    assessed = session(await reader.get(SESSION))
+
+    assert handled
+    assert (reading.state, awaiting.state, completed.state) == (
+        "reading",
+        "awaiting_summary",
+        "completed",
+    )
+    assert (reading.stoppedAt, awaiting.summary, completed.assessment) == (None, None, None)
+    assert assessed.summary is not None
+    assert assessed.summary.text == "A fox outwits a crow."
+    assert assessed.assessment == models.Assessment(score=50)
+
+
+async def test_a_parent_records_a_reading_session_too(
+    wiring: Wiring, client: httpx.AsyncClient
+) -> None:
+    _ = await wiring.accounts.create("Elder", "parent", "open sesame")
+    _ = await client.post("/sign-in", json={"name": "Elder", "password": "open sesame"})
+
+    reading = await started(client)
+
+    assert reading.state == "reading"
+
+
+@pytest.mark.requirement("SES-003")
+async def test_every_repeated_request_returns_the_recorded_reading_session(
+    reader: httpx.AsyncClient,
+) -> None:
+    reading = await started(reader)
+    start = {"bookId": str(reading.bookId), "startedAt": START}
+
+    again = session(await reader.put(SESSION, json=start))
+    awaiting = session(await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP}))
+    awaiting_again = session(await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP}))
+    completed = session(await reader.put(f"{SESSION}/summary", json=SUMMARY))
+    completed_again = session(await reader.put(f"{SESSION}/summary", json=SUMMARY))
+
+    assert (again, awaiting_again, completed_again) == (reading, awaiting, completed)
+
+
+@pytest.mark.requirement("API-001")
+async def test_a_refused_transition_names_the_reason_as_a_code(reader: httpx.AsyncClient) -> None:
+    reading = await started(reader)
+    later = {"bookId": str(reading.bookId), "startedAt": STOP}
+
+    conflict = await reader.put(SESSION, json=later)
+    too_early = await reader.put(f"{SESSION}/summary", json=SUMMARY)
+    backwards = await reader.put(f"{SESSION}/stop", json={"stoppedAt": "2026-03-14T15:00:00Z"})
+    _ = await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP})
+    stopped_twice = await reader.put(f"{SESSION}/stop", json={"stoppedAt": WRITTEN})
+    blank = await reader.put(f"{SESSION}/summary", json={"text": " ", "writtenAt": WRITTEN})
+
+    assert [
+        (response.status_code, problem(response))
+        for response in (conflict, too_early, backwards, stopped_twice, blank)
+    ] == [
+        (409, "reading_session_conflict"),
+        (409, "reading_session_not_awaiting_summary"),
+        (422, "reading_session_stopped_before_start"),
+        (409, "reading_session_not_reading"),
+        (422, "summary_blank"),
+    ]
+
+
+async def test_a_reading_session_needs_a_known_book(reader: httpx.AsyncClient) -> None:
+    body = {"bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e", "startedAt": START}
+
+    response = await reader.put(SESSION, json=body)
+
+    assert (response.status_code, problem(response)) == (422, "book_unknown")
+
+
+@pytest.mark.requirement("SES-004")
+async def test_a_reading_session_of_another_account_is_unknown(
+    wiring: Wiring, reader: httpx.AsyncClient
+) -> None:
+    _ = await started(reader)
+    _ = await wiring.accounts.create("Elder", "parent", "open sesame")
+    _ = await reader.post("/sign-in", json={"name": "Elder", "password": "open sesame"})
+
+    response = await reader.get(SESSION)
+
+    assert (response.status_code, problem(response)) == (404, "reading_session_unknown")
+
+
+@pytest.mark.requirement("API-001")
+async def test_a_moment_without_a_time_zone_is_malformed(reader: httpx.AsyncClient) -> None:
+    book = await added_book(reader)
+
+    response = await reader.put(
+        SESSION, json={"bookId": str(book), "startedAt": "2026-03-14T16:00:00"}
+    )
+
+    assert (response.status_code, problem(response)) == (422, "request_malformed")

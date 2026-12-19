@@ -2,7 +2,8 @@
 #   filename:  openapi.yaml
 
 from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel, SecretStr
+from uuid import UUID
 
 
 class Health(BaseModel):
@@ -12,3 +13,260 @@ class Health(BaseModel):
     status: Annotated[
         Literal["ok"], Field(description="The state of the core server.", examples=["ok"])
     ]
+
+
+class Problem(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    code: Annotated[
+        Literal[
+            "request_malformed",
+            "not_signed_in",
+            "credentials_rejected",
+            "book_title_blank",
+            "book_title_too_long",
+            "book_page_count_out_of_range",
+            "book_unknown",
+            "language_malformed",
+            "reading_session_unknown",
+            "reading_session_conflict",
+            "reading_session_not_reading",
+            "reading_session_not_awaiting_summary",
+            "reading_session_stopped_before_start",
+            "summary_blank",
+            "summary_too_long",
+            "summary_written_before_stop",
+        ],
+        Field(description="The reason of the refusal.", examples=["book_title_blank"]),
+    ]
+
+
+class Credentials(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(description="The name of the account.", examples=["bookworm"])]
+    password: Annotated[
+        SecretStr,
+        Field(
+            description="The password of the account.", examples=["correct horse battery staple"]
+        ),
+    ]
+
+
+class Account(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the account.",
+            examples=["018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d"],
+        ),
+    ]
+    name: Annotated[str, Field(description="The name of the account.", examples=["bookworm"])]
+    role: Annotated[
+        Literal["reader", "parent"],
+        Field(
+            description="Whether the account belongs to a reader or to a parent.",
+            examples=["reader"],
+        ),
+    ]
+
+
+class NewBook(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    title: Annotated[
+        str,
+        Field(
+            description="The title of the book. The core server holds its bounds.",
+            examples=["The Fox and the Crow"],
+        ),
+    ]
+    language: Annotated[
+        str, Field(description="The language of the book as an ISO 639 code.", examples=["en"])
+    ]
+    pageCount: Annotated[
+        int | None, Field(description="The number of pages of the book.", examples=[48])
+    ] = None
+
+
+class Book(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the book.",
+            examples=["018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"],
+        ),
+    ]
+    title: Annotated[
+        str, Field(description="The title of the book.", examples=["The Fox and the Crow"])
+    ]
+    language: Annotated[
+        str, Field(description="The language of the book as an ISO 639 code.", examples=["en"])
+    ]
+    pageCount: Annotated[
+        int | None, Field(description="The number of pages of the book.", examples=[48])
+    ] = None
+
+
+class BookList(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    books: Annotated[
+        list[Book],
+        Field(
+            description="The books, in the order in which they were added.",
+            examples=[
+                [
+                    {
+                        "id": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+                        "title": "The Fox and the Crow",
+                        "language": "en",
+                        "pageCount": 48,
+                    }
+                ]
+            ],
+        ),
+    ]
+
+
+class ReadingStart(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    bookId: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the book that the reader reads.",
+            examples=["018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"],
+        ),
+    ]
+    startedAt: Annotated[
+        AwareDatetime,
+        Field(
+            description="The moment the reader started to read.", examples=["2026-03-14T16:00:00Z"]
+        ),
+    ]
+
+
+class ReadingStop(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    stoppedAt: Annotated[
+        AwareDatetime,
+        Field(
+            description="The moment the reader stopped reading.", examples=["2026-03-14T16:20:00Z"]
+        ),
+    ]
+
+
+class NewSummary(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    text: Annotated[
+        str,
+        Field(
+            description="The text of the summary. The core server holds its bounds.",
+            examples=["A fox outwits a crow."],
+        ),
+    ]
+    writtenAt: Annotated[
+        AwareDatetime,
+        Field(
+            description="The moment the reader finished the summary.",
+            examples=["2026-03-14T16:25:00Z"],
+        ),
+    ]
+
+
+class Summary(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    text: Annotated[
+        str, Field(description="The text of the summary.", examples=["A fox outwits a crow."])
+    ]
+    writtenAt: Annotated[
+        AwareDatetime,
+        Field(
+            description="The moment the reader submitted the summary.",
+            examples=["2026-03-14T16:25:00Z"],
+        ),
+    ]
+
+
+class Assessment(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    score: Annotated[
+        int,
+        Field(
+            description="How well the summary reflects what the reader read.",
+            examples=[70],
+            ge=0,
+            le=100,
+        ),
+    ]
+
+
+type ReadingSessionIdParameter = UUID
+
+
+class SignInPostResponse200SetCookieHeader(RootModel[str]):
+    root: Annotated[
+        str, Field(examples=["dogear_sign_in=4f2a; HttpOnly; SameSite=Strict; Path=/api"])
+    ]
+
+
+type SignOutPostCookieDogearSignInParameter = str
+
+
+class ReadingSession(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the reading session.",
+            examples=["018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f"],
+        ),
+    ]
+    bookId: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the book that the reader reads.",
+            examples=["018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"],
+        ),
+    ]
+    state: Annotated[
+        Literal["reading", "awaiting_summary", "completed"],
+        Field(description="How far the reading session has come.", examples=["completed"]),
+    ]
+    startedAt: Annotated[
+        AwareDatetime,
+        Field(
+            description="The moment the reader started to read.", examples=["2026-03-14T16:00:00Z"]
+        ),
+    ]
+    stoppedAt: Annotated[
+        AwareDatetime | None,
+        Field(
+            description="The moment the reader stopped reading. Present after the state reading.",
+            examples=["2026-03-14T16:20:00Z"],
+        ),
+    ] = None
+    summary: Summary | None = None
+    assessment: Assessment | None = None

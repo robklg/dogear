@@ -9,12 +9,16 @@ The server supports the `pydantic_v2.BaseModel` and `pydantic_v2.dataclass` mode
 
 ## Next steps
 
-`main.py` serves the application: it imports your implementation of each router group from the `dogear_api.services` package beside this package, and passes them to `create_app`.
+`main.py` serves the application: it imports your implementation of each router group and your `authorize` function from the `dogear_api.services` package beside this package, and passes them to `create_app`.
 Generation writes each of these modules that is missing, with a stub for each method that raises `NotImplementedError`, and never overwrites or deletes one.
 
 | Module | File | Defines |
 | --- | --- | --- |
 | `dogear_api.services.system` | `../services/system.py` | `class System(SystemService)` |
+| `dogear_api.services.accounts` | `../services/accounts.py` | `class Accounts(AccountsService[object])` |
+| `dogear_api.services.books` | `../services/books.py` | `class Books(BooksService[object])` |
+| `dogear_api.services.reading` | `../services/reading.py` | `class Reading(ReadingService[object])` |
+| `dogear_api.services.authorize` | `../services/authorize.py` | `def authorize(requirement_sets, credentials)` |
 
 The file paths are relative to this README.
 Replace each stub with your code, then run the application with an ASGI server, from the directory that holds the top-level package (add `--app-dir src` for a `src` layout):
@@ -58,6 +62,202 @@ class System(SystemService):
         raise NotImplementedError
 ```
 
+### `dogear_api.services.accounts`
+
+```python
+"""Implement AccountsService of dogear_api.server.services; dogear_api.server.main imports Accounts from this module.
+
+datamodel-code-generator wrote this module once, with a stub for each method, and never overwrites it. Generating the
+server again updates the Protocol, so type checkers point at the methods to change.
+"""
+
+from __future__ import annotations
+
+from dogear_api import models
+from dogear_api.server import HTTPResult
+from dogear_api.server.services import AccountsService
+from fastapi.responses import Response
+from typing_extensions import override
+
+
+class Accounts(AccountsService[object]):
+    """Implement the accounts operations."""
+
+    @override
+    async def sign_in(
+        self,
+        *,
+        body: models.Credentials,
+    ) -> models.Account | HTTPResult[models.Account | models.Problem] | Response:
+        """
+        Handle POST /sign-in.
+        """
+        raise NotImplementedError
+
+    @override
+    async def sign_out(
+        self,
+        *,
+        dogear_sign_in: str | None,
+    ) -> None | HTTPResult[None] | Response:
+        """
+        Handle POST /sign-out.
+        """
+        raise NotImplementedError
+
+    @override
+    async def get_account(
+        self,
+        *,
+        principal: object,
+    ) -> models.Account | HTTPResult[models.Account | models.Problem] | Response:
+        """
+        Handle GET /account.
+        """
+        raise NotImplementedError
+```
+
+### `dogear_api.services.books`
+
+```python
+"""Implement BooksService of dogear_api.server.services; dogear_api.server.main imports Books from this module.
+
+datamodel-code-generator wrote this module once, with a stub for each method, and never overwrites it. Generating the
+server again updates the Protocol, so type checkers point at the methods to change.
+"""
+
+from __future__ import annotations
+
+from dogear_api import models
+from dogear_api.server import HTTPResult
+from dogear_api.server.services import BooksService
+from fastapi.responses import Response
+from typing_extensions import override
+
+
+class Books(BooksService[object]):
+    """Implement the books operations."""
+
+    @override
+    async def list_books(
+        self,
+        *,
+        principal: object,
+    ) -> models.BookList | HTTPResult[models.BookList | models.Problem] | Response:
+        """
+        Handle GET /books.
+        """
+        raise NotImplementedError
+
+    @override
+    async def add_book(
+        self,
+        *,
+        principal: object,
+        body: models.NewBook,
+    ) -> models.Book | HTTPResult[models.Book | models.Problem] | Response:
+        """
+        Handle POST /books.
+        """
+        raise NotImplementedError
+```
+
+### `dogear_api.services.reading`
+
+```python
+"""Implement ReadingService of dogear_api.server.services; dogear_api.server.main imports Reading from this module.
+
+datamodel-code-generator wrote this module once, with a stub for each method, and never overwrites it. Generating the
+server again updates the Protocol, so type checkers point at the methods to change.
+"""
+
+from __future__ import annotations
+
+from dogear_api import models
+from dogear_api.server import HTTPResult
+from dogear_api.server.services import ReadingService
+from fastapi.responses import Response
+from typing_extensions import override
+from uuid import UUID
+
+
+class Reading(ReadingService[object]):
+    """Implement the reading operations."""
+
+    @override
+    async def start_reading_session(
+        self,
+        *,
+        principal: object,
+        readingSessionId: UUID,
+        body: models.ReadingStart,
+    ) -> models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response:
+        """
+        Handle PUT /reading-sessions/{readingSessionId}.
+        """
+        raise NotImplementedError
+
+    @override
+    async def get_reading_session(
+        self,
+        *,
+        principal: object,
+        readingSessionId: UUID,
+    ) -> models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response:
+        """
+        Handle GET /reading-sessions/{readingSessionId}.
+        """
+        raise NotImplementedError
+
+    @override
+    async def stop_reading(
+        self,
+        *,
+        principal: object,
+        readingSessionId: UUID,
+        body: models.ReadingStop,
+    ) -> models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response:
+        """
+        Handle PUT /reading-sessions/{readingSessionId}/stop.
+        """
+        raise NotImplementedError
+
+    @override
+    async def submit_summary(
+        self,
+        *,
+        principal: object,
+        readingSessionId: UUID,
+        body: models.NewSummary,
+    ) -> models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response:
+        """
+        Handle PUT /reading-sessions/{readingSessionId}/summary.
+        """
+        raise NotImplementedError
+```
+
+### `dogear_api.services.authorize`
+
+```python
+"""Authorize the secured operations of dogear_api.server; dogear_api.server.main imports authorize from this module.
+
+datamodel-code-generator wrote this module once, with a stub, and never overwrites it.
+"""
+
+from __future__ import annotations
+
+from dogear_api.server import Credentials, RequirementSets
+
+
+def authorize(requirement_sets: RequirementSets, credentials: Credentials) -> object:
+    """Return the principal of the credentials, or raise HTTPException to refuse the request.
+
+    A secured operation passes its requirement sets whose every scheme presented a credential, in declaration order,
+    and the credentials by scheme name; its service method receives the principal as its principal argument.
+    """
+    raise NotImplementedError
+```
+
 ## Dependencies
 
 The package needs these distributions at run time:
@@ -79,6 +279,15 @@ Running the application also needs an ASGI server: `uvicorn`, or `fastapi[standa
 | Service | Method | HTTP method | Path | Operation reference |
 | --- | --- | --- | --- | --- |
 | `SystemService` | `get_health` | GET | `/health` | `/paths/~1health/get` |
+| `AccountsService` | `sign_in` | POST | `/sign-in` | `/paths/~1sign-in/post` |
+| `AccountsService` | `sign_out` | POST | `/sign-out` | `/paths/~1sign-out/post` |
+| `AccountsService` | `get_account` | GET | `/account` | `/paths/~1account/get` |
+| `BooksService` | `list_books` | GET | `/books` | `/paths/~1books/get` |
+| `BooksService` | `add_book` | POST | `/books` | `/paths/~1books/post` |
+| `ReadingService` | `start_reading_session` | PUT | `/reading-sessions/{readingSessionId}` | `/paths/~1reading-sessions~1{readingSessionId}/put` |
+| `ReadingService` | `get_reading_session` | GET | `/reading-sessions/{readingSessionId}` | `/paths/~1reading-sessions~1{readingSessionId}/get` |
+| `ReadingService` | `stop_reading` | PUT | `/reading-sessions/{readingSessionId}/stop` | `/paths/~1reading-sessions~1{readingSessionId}~1stop/put` |
+| `ReadingService` | `submit_summary` | PUT | `/reading-sessions/{readingSessionId}/summary` | `/paths/~1reading-sessions~1{readingSessionId}~1summary/put` |
 
 `operation_dependencies` takes the method names, the keys of `OperationDependencies`; the per-operation generation settings, such as `--server-handler-modes`, take the operation references.
 
@@ -89,6 +298,7 @@ A method takes the operation's arguments as keywords, with `None` for an optiona
 `main.py` passes an instance of each group's class to `create_app` under the group's name.
 Subclass the Protocol, so that type checkers report a missing or mismatched method and Python refuses to create an instance while a method is missing; any other object with the same methods is checked where you pass it.
 The package looks each method up when it registers the routes, and refuses a coroutine function where the operation's handler mode needs a plain method, or the reverse, and a method that cannot take the keyword arguments of its operation; type checkers check their types.
+The Protocols of groups with secured operations take the type of the principal your `authorize` callback returns.
 
 Call `create_app` yourself to pass other instances.
 Tests pass fakes, as this pytest test does with FastAPI's `TestClient`, which needs `httpx2`: each fake subclasses your class of its group and overrides the methods the test calls.
@@ -97,16 +307,35 @@ An application that builds its services with arguments, such as a database pool 
 ```python
 from fastapi.testclient import TestClient
 
-from dogear_api.server import create_app
+from dogear_api.server import Credentials, RequirementSets, create_app
 from dogear_api.services.system import System
+from dogear_api.services.accounts import Accounts
+from dogear_api.services.books import Books
+from dogear_api.services.reading import Reading
 
 
 class FakeSystem(System):
     """Override the methods the test calls, such as `get_health`."""
 
 
+class FakeAccounts(Accounts):
+    """Override the methods the test calls, such as `sign_in`."""
+
+
+class FakeBooks(Books):
+    """Override the methods the test calls, such as `list_books`."""
+
+
+class FakeReading(Reading):
+    """Override the methods the test calls, such as `start_reading_session`."""
+
+
+def authorize(requirement_sets: RequirementSets, credentials: Credentials) -> object:
+    ...
+
+
 def test_app() -> None:
-    with TestClient(create_app(system=FakeSystem())) as client:
+    with TestClient(create_app(system=FakeSystem(), accounts=FakeAccounts(), books=FakeBooks(), reading=FakeReading(), authorize=authorize)) as client:
         ...
 ```
 
@@ -118,10 +347,26 @@ from fastapi import FastAPI
 
 from dogear_api.server import build_router
 from dogear_api.services.system import System
+from dogear_api.services.accounts import Accounts
+from dogear_api.services.books import Books
+from dogear_api.services.reading import Reading
+from dogear_api.services.authorize import authorize
 
 app = FastAPI()
-app.include_router(build_router(system=System()))
+app.include_router(build_router(system=System(), accounts=Accounts(), books=Books(), reading=Reading(), authorize=authorize))
 ```
+
+## Authentication
+
+The secured operations use these security schemes:
+
+- `signIn`: an API key in the `dogear_sign_in` cookie
+
+`security.py` declares one FastAPI dependency for each scheme; replace one with `app.dependency_overrides`, for example to read a scheme no FastAPI class reads.
+Each secured operation calls `authorize` once with its requirement sets whose every scheme presented a credential, in declaration order, and the credentials by scheme name, and receives the principal it returns.
+`authorize` checks the credentials, tokens, and scopes, and rejects a request by raising `HTTPException`, such as `403`; it may be a coroutine function.
+A request that presents no complete requirement set answers `401`, unless the operation also accepts no credentials, in which case it receives `None`.
+The package never contacts a token endpoint.
 
 ## Served OpenAPI document
 

@@ -14,6 +14,9 @@ export default defineConfig({
       mock: true,
       baseUrl: "/api",
       clean: true,
+      // An optional property is left out of mock data, never set to undefined,
+      // as the compiler option exactOptionalPropertyTypes requires.
+      override: { mock: { exactOptional: true } },
     },
   },
 });

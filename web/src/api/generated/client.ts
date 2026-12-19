@@ -3,12 +3,51 @@
  * Do not edit manually.
  * Dogear
  * Public HTTP contract of the core server.
- * OpenAPI spec version: 0.1.0
+ * OpenAPI spec version: 0.2.0
  */
 import type {
-  Health
+  Account,
+  Book,
+  BookList,
+  Credentials,
+  Health,
+  NewBook,
+  NewSummary,
+  NotSignedInResponse,
+  Problem,
+  ReadingSession,
+  ReadingSessionUnknownResponse,
+  ReadingStart,
+  ReadingStop,
+  RefusedResponse
 } from './client.schemas';
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
+const jsonRequestOptions = <Method extends string>(method: Method, body: unknown, headers: globalThis.Parameters<typeof getHeaders>[number]) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+});
 
 export type getHealthResponse200 = {
   data: Health
@@ -49,6 +88,505 @@ export const getHealth = async ( options?: RequestInit): Promise<getHealthRespon
 
   const data: getHealthResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getHealthResponse
+}
+
+
+
+export type signInResponse200 = {
+  data: Account
+  status: 200
+}
+
+export type signInResponse401 = {
+  data: Problem
+  status: 401
+}
+
+export type signInResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type signInResponseSuccess = (signInResponse200) & {
+  headers: Headers;
+};
+export type signInResponseError = (signInResponse401 | signInResponse422) & {
+  headers: Headers;
+};
+
+export type signInResponse = (signInResponseSuccess | signInResponseError)
+
+export const getSignInUrl = () => {
+
+
+
+
+  return `/api/sign-in`
+}
+
+/**
+ * @summary Sign in with the name and password of an account
+ */
+export const signIn = async (credentials: Credentials, options?: RequestInit): Promise<signInResponse> => {
+
+  const res = await fetch(getSignInUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', credentials, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: signInResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as signInResponse
+}
+
+
+
+export type signOutResponse204 = {
+  data: void
+  status: 204
+}
+
+export type signOutResponseSuccess = (signOutResponse204) & {
+  headers: Headers;
+};
+;
+
+export type signOutResponse = (signOutResponseSuccess)
+
+export const getSignOutUrl = () => {
+
+
+
+
+  return `/api/sign-out`
+}
+
+/**
+ * @summary End the sign-in of this browser
+ */
+export const signOut = async ( options?: RequestInit): Promise<signOutResponse> => {
+
+  const res = await fetch(getSignOutUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: signOutResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as signOutResponse
+}
+
+
+
+export type getAccountResponse200 = {
+  data: Account
+  status: 200
+}
+
+export type getAccountResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type getAccountResponseSuccess = (getAccountResponse200) & {
+  headers: Headers;
+};
+export type getAccountResponseError = (getAccountResponse401) & {
+  headers: Headers;
+};
+
+export type getAccountResponse = (getAccountResponseSuccess | getAccountResponseError)
+
+export const getGetAccountUrl = () => {
+
+
+
+
+  return `/api/account`
+}
+
+/**
+ * @summary Return the account that is signed in
+ */
+export const getAccount = async ( options?: RequestInit): Promise<getAccountResponse> => {
+
+  const res = await fetch(getGetAccountUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getAccountResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getAccountResponse
+}
+
+
+
+export type listBooksResponse200 = {
+  data: BookList
+  status: 200
+}
+
+export type listBooksResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type listBooksResponseSuccess = (listBooksResponse200) & {
+  headers: Headers;
+};
+export type listBooksResponseError = (listBooksResponse401) & {
+  headers: Headers;
+};
+
+export type listBooksResponse = (listBooksResponseSuccess | listBooksResponseError)
+
+export const getListBooksUrl = () => {
+
+
+
+
+  return `/api/books`
+}
+
+/**
+ * @summary List the books of the household
+ */
+export const listBooks = async ( options?: RequestInit): Promise<listBooksResponse> => {
+
+  const res = await fetch(getListBooksUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listBooksResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listBooksResponse
+}
+
+
+
+export type addBookResponse201 = {
+  data: Book
+  status: 201
+}
+
+export type addBookResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type addBookResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type addBookResponseSuccess = (addBookResponse201) & {
+  headers: Headers;
+};
+export type addBookResponseError = (addBookResponse401 | addBookResponse422) & {
+  headers: Headers;
+};
+
+export type addBookResponse = (addBookResponseSuccess | addBookResponseError)
+
+export const getAddBookUrl = () => {
+
+
+
+
+  return `/api/books`
+}
+
+/**
+ * @summary Add a book to the household
+ */
+export const addBook = async (newBook: NewBook, options?: RequestInit): Promise<addBookResponse> => {
+
+  const res = await fetch(getAddBookUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newBook, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: addBookResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as addBookResponse
+}
+
+
+
+export type startReadingSessionResponse200 = {
+  data: ReadingSession
+  status: 200
+}
+
+export type startReadingSessionResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type startReadingSessionResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type startReadingSessionResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type startReadingSessionResponseSuccess = (startReadingSessionResponse200) & {
+  headers: Headers;
+};
+export type startReadingSessionResponseError = (startReadingSessionResponse401 | startReadingSessionResponse409 | startReadingSessionResponse422) & {
+  headers: Headers;
+};
+
+export type startReadingSessionResponse = (startReadingSessionResponseSuccess | startReadingSessionResponseError)
+
+export const getStartReadingSessionUrl = (readingSessionId: string,) => {
+
+
+
+
+  return `/api/reading-sessions/${readingSessionId}`
+}
+
+/**
+ * The browser app chooses the identifier and records the moment, so it can repeat the request until the core server confirms it. A repeat with the same content returns the recorded reading session.
+ * @summary Record the start of a reading session
+ */
+export const startReadingSession = async (readingSessionId: string,
+    readingStart: ReadingStart, options?: RequestInit): Promise<startReadingSessionResponse> => {
+
+  const res = await fetch(getStartReadingSessionUrl(readingSessionId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', readingStart, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: startReadingSessionResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as startReadingSessionResponse
+}
+
+
+
+export type getReadingSessionResponse200 = {
+  data: ReadingSession
+  status: 200
+}
+
+export type getReadingSessionResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type getReadingSessionResponse404 = {
+  data: ReadingSessionUnknownResponse
+  status: 404
+}
+
+export type getReadingSessionResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type getReadingSessionResponseSuccess = (getReadingSessionResponse200) & {
+  headers: Headers;
+};
+export type getReadingSessionResponseError = (getReadingSessionResponse401 | getReadingSessionResponse404 | getReadingSessionResponse422) & {
+  headers: Headers;
+};
+
+export type getReadingSessionResponse = (getReadingSessionResponseSuccess | getReadingSessionResponseError)
+
+export const getGetReadingSessionUrl = (readingSessionId: string,) => {
+
+
+
+
+  return `/api/reading-sessions/${readingSessionId}`
+}
+
+/**
+ * @summary Return one reading session of the account that is signed in
+ */
+export const getReadingSession = async (readingSessionId: string, options?: RequestInit): Promise<getReadingSessionResponse> => {
+
+  const res = await fetch(getGetReadingSessionUrl(readingSessionId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getReadingSessionResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getReadingSessionResponse
+}
+
+
+
+export type stopReadingResponse200 = {
+  data: ReadingSession
+  status: 200
+}
+
+export type stopReadingResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type stopReadingResponse404 = {
+  data: ReadingSessionUnknownResponse
+  status: 404
+}
+
+export type stopReadingResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type stopReadingResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type stopReadingResponseSuccess = (stopReadingResponse200) & {
+  headers: Headers;
+};
+export type stopReadingResponseError = (stopReadingResponse401 | stopReadingResponse404 | stopReadingResponse409 | stopReadingResponse422) & {
+  headers: Headers;
+};
+
+export type stopReadingResponse = (stopReadingResponseSuccess | stopReadingResponseError)
+
+export const getStopReadingUrl = (readingSessionId: string,) => {
+
+
+
+
+  return `/api/reading-sessions/${readingSessionId}/stop`
+}
+
+/**
+ * A repeat with the same moment returns the recorded reading session.
+ * @summary Record the moment the reader stopped reading
+ */
+export const stopReading = async (readingSessionId: string,
+    readingStop: ReadingStop, options?: RequestInit): Promise<stopReadingResponse> => {
+
+  const res = await fetch(getStopReadingUrl(readingSessionId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', readingStop, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: stopReadingResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as stopReadingResponse
+}
+
+
+
+export type submitSummaryResponse200 = {
+  data: ReadingSession
+  status: 200
+}
+
+export type submitSummaryResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type submitSummaryResponse404 = {
+  data: ReadingSessionUnknownResponse
+  status: 404
+}
+
+export type submitSummaryResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type submitSummaryResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type submitSummaryResponseSuccess = (submitSummaryResponse200) & {
+  headers: Headers;
+};
+export type submitSummaryResponseError = (submitSummaryResponse401 | submitSummaryResponse404 | submitSummaryResponse409 | submitSummaryResponse422) & {
+  headers: Headers;
+};
+
+export type submitSummaryResponse = (submitSummaryResponseSuccess | submitSummaryResponseError)
+
+export const getSubmitSummaryUrl = (readingSessionId: string,) => {
+
+
+
+
+  return `/api/reading-sessions/${readingSessionId}/summary`
+}
+
+/**
+ * A repeat with the same content returns the recorded reading session.
+ * @summary Complete a reading session with a summary of the passage
+ */
+export const submitSummary = async (readingSessionId: string,
+    newSummary: NewSummary, options?: RequestInit): Promise<submitSummaryResponse> => {
+
+  const res = await fetch(getSubmitSummaryUrl(readingSessionId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', newSummary, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: submitSummaryResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as submitSummaryResponse
 }
 
 

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Dogear
-  version: 0.1.0
+  version: 0.2.0
   description: Public HTTP contract of the core server.
   license:
     name: GPL-3.0-or-later
@@ -12,12 +12,21 @@ servers:
 tags:
   - name: system
     description: Operations about the running instance.
+  - name: accounts
+    description: Signing in and out, and the account that is signed in.
+  - name: books
+    description: The books of the household.
+  - name: reading
+    description: Reading sessions, their summaries and assessments.
+security:
+  - signIn: []
 paths:
   /health:
     get:
       operationId: getHealth
       summary: Report whether the core server can serve requests
       tags: [system]
+      security: []
       responses:
         "200":
           description: The core server can serve requests.
@@ -27,7 +36,342 @@ paths:
                 $ref: "#/components/schemas/Health"
               example:
                 status: ok
+  /sign-in:
+    post:
+      operationId: signIn
+      summary: Sign in with the name and password of an account
+      tags: [accounts]
+      security: []
+      requestBody:
+        description: The name and password of the account.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+            example:
+              name: bookworm
+              password: correct horse battery staple
+      responses:
+        "200":
+          description: The account is signed in. The cookie carries the sign-in.
+          headers:
+            Set-Cookie:
+              description: The sign-in cookie, readable by the core server only.
+              schema:
+                type: string
+                example: dogear_sign_in=4f2a; HttpOnly; SameSite=Strict; Path=/api
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+              example:
+                id: 018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d
+                name: bookworm
+                role: reader
+        "401":
+          description: The name or the password is wrong.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: credentials_rejected
+        "422":
+          $ref: "#/components/responses/Refused"
+  /sign-out:
+    post:
+      operationId: signOut
+      summary: End the sign-in of this browser
+      tags: [accounts]
+      security: []
+      parameters:
+        - name: dogear_sign_in
+          in: cookie
+          required: false
+          description: The sign-in to end. Without it the request changes nothing.
+          schema:
+            type: string
+          example: 4f2a
+      responses:
+        "204":
+          description: No account is signed in.
+  /account:
+    get:
+      operationId: getAccount
+      summary: Return the account that is signed in
+      tags: [accounts]
+      responses:
+        "200":
+          description: The account that is signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+              example:
+                id: 018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d
+                name: bookworm
+                role: reader
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+  /books:
+    get:
+      operationId: listBooks
+      summary: List the books of the household
+      tags: [books]
+      responses:
+        "200":
+          description: The books of the household.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookList"
+              example:
+                books:
+                  - id: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                    title: The Fox and the Crow
+                    language: en
+                    pageCount: 48
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+    post:
+      operationId: addBook
+      summary: Add a book to the household
+      tags: [books]
+      requestBody:
+        description: The properties of the book.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewBook"
+            example:
+              title: The Fox and the Crow
+              language: en
+              pageCount: 48
+      responses:
+        "201":
+          description: The book is added.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Book"
+              example:
+                id: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                title: The Fox and the Crow
+                language: en
+                pageCount: 48
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "422":
+          $ref: "#/components/responses/Refused"
+  /reading-sessions/{readingSessionId}:
+    parameters:
+      - $ref: "#/components/parameters/ReadingSessionId"
+    put:
+      operationId: startReadingSession
+      summary: Record the start of a reading session
+      description: >-
+        The browser app chooses the identifier and records the moment, so it
+        can repeat the request until the core server confirms it. A repeat
+        with the same content returns the recorded reading session.
+      tags: [reading]
+      requestBody:
+        description: The book and the moment the reader started to read.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReadingStart"
+            example:
+              bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+              startedAt: "2026-03-14T16:00:00Z"
+      responses:
+        "200":
+          description: The start is recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadingSession"
+              example:
+                id: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+                bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                state: reading
+                startedAt: "2026-03-14T16:00:00Z"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "409":
+          description: A reading session with this identifier exists with another book or start.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: reading_session_conflict
+        "422":
+          $ref: "#/components/responses/Refused"
+    get:
+      operationId: getReadingSession
+      summary: Return one reading session of the account that is signed in
+      tags: [reading]
+      responses:
+        "200":
+          description: The reading session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadingSession"
+              example:
+                id: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+                bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                state: completed
+                startedAt: "2026-03-14T16:00:00Z"
+                stoppedAt: "2026-03-14T16:20:00Z"
+                summary:
+                  text: A fox outwits a crow.
+                  writtenAt: "2026-03-14T16:25:00Z"
+                assessment:
+                  score: 70
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/ReadingSessionUnknown"
+        "422":
+          $ref: "#/components/responses/Refused"
+  /reading-sessions/{readingSessionId}/stop:
+    parameters:
+      - $ref: "#/components/parameters/ReadingSessionId"
+    put:
+      operationId: stopReading
+      summary: Record the moment the reader stopped reading
+      description: A repeat with the same moment returns the recorded reading session.
+      tags: [reading]
+      requestBody:
+        description: The moment the reader stopped reading.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReadingStop"
+            example:
+              stoppedAt: "2026-03-14T16:20:00Z"
+      responses:
+        "200":
+          description: The stop is recorded. The reading session awaits a summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadingSession"
+              example:
+                id: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+                bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                state: awaiting_summary
+                startedAt: "2026-03-14T16:00:00Z"
+                stoppedAt: "2026-03-14T16:20:00Z"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/ReadingSessionUnknown"
+        "409":
+          description: The reading session is not in the state reading.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: reading_session_not_reading
+        "422":
+          $ref: "#/components/responses/Refused"
+  /reading-sessions/{readingSessionId}/summary:
+    parameters:
+      - $ref: "#/components/parameters/ReadingSessionId"
+    put:
+      operationId: submitSummary
+      summary: Complete a reading session with a summary of the passage
+      description: A repeat with the same content returns the recorded reading session.
+      tags: [reading]
+      requestBody:
+        description: The summary in the reader's own words, and the moment it was written.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewSummary"
+            example:
+              text: A fox outwits a crow.
+              writtenAt: "2026-03-14T16:25:00Z"
+      responses:
+        "200":
+          description: The summary is stored. Its assessment follows.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadingSession"
+              example:
+                id: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+                bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                state: completed
+                startedAt: "2026-03-14T16:00:00Z"
+                stoppedAt: "2026-03-14T16:20:00Z"
+                summary:
+                  text: A fox outwits a crow.
+                  writtenAt: "2026-03-14T16:25:00Z"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/ReadingSessionUnknown"
+        "409":
+          description: The reading session does not await a summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: reading_session_not_awaiting_summary
+        "422":
+          $ref: "#/components/responses/Refused"
 components:
+  securitySchemes:
+    signIn:
+      type: apiKey
+      in: cookie
+      name: dogear_sign_in
+      description: The cookie that the core server sets when an account signs in.
+  parameters:
+    ReadingSessionId:
+      name: readingSessionId
+      in: path
+      required: true
+      description: The identifier of a reading session. The browser app chooses it.
+      schema:
+        type: string
+        format: uuid
+      example: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+  responses:
+    NotSignedIn:
+      description: No account is signed in.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            code: not_signed_in
+    ReadingSessionUnknown:
+      description: The account that is signed in has no reading session with this identifier.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            code: reading_session_unknown
+    Refused:
+      description: The request is malformed, or the core server refuses its content.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            code: request_malformed
   schemas:
     Health:
       type: object
@@ -40,3 +384,229 @@ components:
           enum: [ok]
           description: The state of the core server.
           example: ok
+    Problem:
+      type: object
+      description: Why the core server refused a request, as a code. The browser app holds the text.
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          description: The reason of the refusal.
+          enum:
+            - request_malformed
+            - not_signed_in
+            - credentials_rejected
+            - book_title_blank
+            - book_title_too_long
+            - book_page_count_out_of_range
+            - book_unknown
+            - language_malformed
+            - reading_session_unknown
+            - reading_session_conflict
+            - reading_session_not_reading
+            - reading_session_not_awaiting_summary
+            - reading_session_stopped_before_start
+            - summary_blank
+            - summary_too_long
+            - summary_written_before_stop
+          example: book_title_blank
+    Credentials:
+      type: object
+      description: What an account signs in with.
+      additionalProperties: false
+      required: [name, password]
+      properties:
+        name:
+          type: string
+          description: The name of the account.
+          example: bookworm
+        password:
+          type: string
+          format: password
+          description: The password of the account.
+          example: correct horse battery staple
+    Account:
+      type: object
+      description: The identity with which a reader or a parent signs in.
+      additionalProperties: false
+      required: [id, name, role]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The identifier of the account.
+          example: 018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d
+        name:
+          type: string
+          description: The name of the account.
+          example: bookworm
+        role:
+          type: string
+          enum: [reader, parent]
+          description: Whether the account belongs to a reader or to a parent.
+          example: reader
+    NewBook:
+      type: object
+      description: The properties of a book to add.
+      additionalProperties: false
+      required: [title, language]
+      properties:
+        title:
+          type: string
+          description: The title of the book. The core server holds its bounds.
+          example: The Fox and the Crow
+        language:
+          type: string
+          description: The language of the book as an ISO 639 code.
+          example: en
+        pageCount:
+          type: integer
+          format: int32
+          description: The number of pages of the book.
+          example: 48
+    Book:
+      type: object
+      description: A work a reader is reading or has read.
+      additionalProperties: false
+      required: [id, title, language]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The identifier of the book.
+          example: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+        title:
+          type: string
+          description: The title of the book.
+          example: The Fox and the Crow
+        language:
+          type: string
+          description: The language of the book as an ISO 639 code.
+          example: en
+        pageCount:
+          type: integer
+          format: int32
+          description: The number of pages of the book.
+          example: 48
+    BookList:
+      type: object
+      description: The books of the household.
+      additionalProperties: false
+      required: [books]
+      properties:
+        books:
+          type: array
+          description: The books, in the order in which they were added.
+          example:
+            - id: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+              title: The Fox and the Crow
+              language: en
+              pageCount: 48
+          items:
+            $ref: "#/components/schemas/Book"
+    ReadingStart:
+      type: object
+      description: The start of a reading session, as the device of the reader recorded it.
+      additionalProperties: false
+      required: [bookId, startedAt]
+      properties:
+        bookId:
+          type: string
+          format: uuid
+          description: The identifier of the book that the reader reads.
+          example: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+        startedAt:
+          type: string
+          format: date-time
+          description: The moment the reader started to read.
+          example: "2026-03-14T16:00:00Z"
+    ReadingStop:
+      type: object
+      description: The end of the reading, as the device of the reader recorded it.
+      additionalProperties: false
+      required: [stoppedAt]
+      properties:
+        stoppedAt:
+          type: string
+          format: date-time
+          description: The moment the reader stopped reading.
+          example: "2026-03-14T16:20:00Z"
+    ReadingSession:
+      type: object
+      description: A timed period in which a reader reads one book. It ends with a summary.
+      additionalProperties: false
+      required: [id, bookId, state, startedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The identifier of the reading session.
+          example: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+        bookId:
+          type: string
+          format: uuid
+          description: The identifier of the book that the reader reads.
+          example: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+        state:
+          type: string
+          enum: [reading, awaiting_summary, completed]
+          description: How far the reading session has come.
+          example: completed
+        startedAt:
+          type: string
+          format: date-time
+          description: The moment the reader started to read.
+          example: "2026-03-14T16:00:00Z"
+        stoppedAt:
+          type: string
+          format: date-time
+          description: The moment the reader stopped reading. Present after the state reading.
+          example: "2026-03-14T16:20:00Z"
+        summary:
+          $ref: "#/components/schemas/Summary"
+        assessment:
+          $ref: "#/components/schemas/Assessment"
+    NewSummary:
+      type: object
+      description: What a reader writes in their own words about the passage they read.
+      additionalProperties: false
+      required: [text, writtenAt]
+      properties:
+        text:
+          type: string
+          description: The text of the summary. The core server holds its bounds.
+          example: A fox outwits a crow.
+        writtenAt:
+          type: string
+          format: date-time
+          description: The moment the reader finished the summary.
+          example: "2026-03-14T16:25:00Z"
+    Summary:
+      type: object
+      description: The summary of a completed reading session.
+      additionalProperties: false
+      required: [text, writtenAt]
+      properties:
+        text:
+          type: string
+          description: The text of the summary.
+          example: A fox outwits a crow.
+        writtenAt:
+          type: string
+          format: date-time
+          description: The moment the reader submitted the summary.
+          example: "2026-03-14T16:25:00Z"
+    Assessment:
+      type: object
+      description: The judgement of a summary. Present once the assessment worker has answered.
+      additionalProperties: false
+      required: [score]
+      properties:
+        score:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+          description: How well the summary reflects what the reader read.
+          example: 70

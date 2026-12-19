@@ -1,0 +1,26 @@
+# API
+
+The endpoints of the HTTP contract and the composition root of the core
+server.
+
+## Requirements
+
+### API-001 A refusal is a code
+The core server shall answer every request that it refuses with a status and
+a code that the HTTP contract lists.
+Rationale: the browser app turns the code into text in the language of the
+reader.
+
+### ACC-004 The sign-in travels in a protected cookie
+The core server shall give a sign-in to the browser in a cookie that scripts
+cannot read and that other sites cannot send.
+Rationale: a script injected into the page cannot take over the account.
+
+## Decisions
+
+- `models.py` and `server/` are generated from `api/openapi.yaml`. An
+  endpoint is a method of a class in `services/` that implements the
+  generated interface and calls one use case.
+- The bounds of a value, such as the length of a title, live in the domain
+  and not in the HTTP contract. Reason: the browser app receives the specific
+  code of a refusal.

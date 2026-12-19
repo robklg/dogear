@@ -11,16 +11,28 @@ from ._runtime.server.application import missing_implementation
 from .application import create_app
 
 try:
+    from dogear_api.services.accounts import Accounts
+    from dogear_api.services.authorize import authorize
+    from dogear_api.services.books import Books
+    from dogear_api.services.reading import Reading
     from dogear_api.services.system import System
 except ImportError as error:
     missing_implementation(
         error,
         {
             "dogear_api.services.system": "System",
+            "dogear_api.services.accounts": "Accounts",
+            "dogear_api.services.books": "Books",
+            "dogear_api.services.reading": "Reading",
+            "dogear_api.services.authorize": "authorize",
         },
     )
     raise
 
 app = create_app(
     system=System(),
+    accounts=Accounts(),
+    books=Books(),
+    reading=Reading(),
+    authorize=authorize,
 )

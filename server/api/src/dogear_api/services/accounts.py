@@ -1,0 +1,69 @@
+"""Signing in and out, and the account that is signed in."""
+
+from dataclasses import dataclass
+from typing import override
+
+from fastapi.responses import Response
+
+from dogear_api import models
+from dogear_api.server import HTTPResult
+from dogear_api.server.services import AccountsService
+from dogear_api.services.problems import refused
+from dogear_application.accounts import SIGN_IN_LIFETIME, AccountUseCases
+from dogear_domain.accounts import Account
+from dogear_domain.rejection import Rejected
+
+COOKIE_NAME = "dogear_sign_in"
+
+
+def account_model(account: Account) -> models.Account:
+    return models.Account(id=account.id, name=account.name, role=account.role)
+
+
+@dataclass(frozen=True, slots=True)
+class SignInCookie:
+    """Scripts cannot read the cookie, and no other site can send it.
+
+    ``secure`` is off only for a local instance that is served without TLS.
+    """
+
+    secure: bool = True
+
+    def header(self, token: str, max_age: int) -> str:
+        attributes = [f"{COOKIE_NAME}={token}", f"Max-Age={max_age}", "Path=/api", "HttpOnly"]
+        attributes.append("SameSite=Strict")
+        if self.secure:
+            attributes.append("Secure")
+        return "; ".join(attributes)
+
+
+@dataclass(frozen=True, slots=True)
+class Accounts(AccountsService[Account]):
+    use_cases: AccountUseCases
+    cookie: SignInCookie
+
+    @override
+    async def sign_in(
+        self, *, body: models.Credentials
+    ) -> models.Account | HTTPResult[models.Account | models.Problem] | Response:
+        signed_in = await self.use_cases.sign_in(body.name, body.password.get_secret_value())
+        if isinstance(signed_in, Rejected):
+            return refused(signed_in.code)
+        lifetime = int(SIGN_IN_LIFETIME.total_seconds())
+        return HTTPResult(
+            200,
+            account_model(signed_in.account),
+            headers={"set-cookie": self.cookie.header(signed_in.token, lifetime)},
+        )
+
+    @override
+    async def sign_out(self, *, dogear_sign_in: str | None) -> HTTPResult[None] | Response | None:
+        if dogear_sign_in is not None:
+            await self.use_cases.sign_out(dogear_sign_in)
+        return HTTPResult(204, headers={"set-cookie": self.cookie.header("", max_age=0)})
+
+    @override
+    async def get_account(
+        self, *, principal: Account
+    ) -> models.Account | HTTPResult[models.Account | models.Problem] | Response:
+        return account_model(principal)

@@ -1,0 +1,415 @@
+"""The storage ports on PostgreSQL.
+
+A unit of work is one transaction. A row read through ``ReadingSessions.get``
+or ``Assessments.claim`` stays locked until the transaction ends, so
+concurrent writes are resolved by PostgreSQL and never in memory.
+"""
+
+from collections.abc import AsyncGenerator, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import override
+
+from sqlalchemy import NullPool, delete, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
+
+from dogear_adapters.postgres.schema import (
+    account_id,
+    account_name,
+    account_name_key,
+    account_password_hash,
+    account_role,
+    accounts,
+    assessment_assessed_at,
+    assessment_id,
+    assessment_model,
+    assessment_rubric,
+    assessment_score,
+    assessment_summary,
+    assessments,
+    book_added_at,
+    book_language,
+    book_page_count,
+    book_title,
+    books,
+    pending_assessments,
+    pending_attempts,
+    pending_due_at,
+    pending_summary,
+    reading_sessions,
+    session_book,
+    session_reader,
+    session_started_at,
+    session_stopped_at,
+    sign_in_account,
+    sign_in_digest,
+    sign_in_expires_at,
+    sign_ins,
+    summaries,
+    summary_id,
+    summary_session,
+    summary_text,
+    summary_written_at,
+)
+from dogear_adapters.postgres.schema import book_id as book_key
+from dogear_adapters.postgres.schema import session_id as session_key
+from dogear_application.ports import (
+    Accounts,
+    Assessments,
+    Books,
+    Credential,
+    Database,
+    PasswordHash,
+    PendingAssessment,
+    ReadingSessions,
+    TokenDigest,
+    UnitOfWork,
+)
+from dogear_domain.accounts import Account, AccountName, Role
+from dogear_domain.assessment import Assessment, ModelId, Origin, RubricVersion, Score
+from dogear_domain.books import Book, BookTitle, PageCount
+from dogear_domain.identifiers import (
+    AccountId,
+    AssessmentId,
+    BookId,
+    ReadingSessionId,
+    SummaryId,
+)
+from dogear_domain.language import Language
+from dogear_domain.reading import (
+    AwaitingSummary,
+    Completed,
+    Reading,
+    ReadingSession,
+    Summary,
+    SummaryText,
+)
+
+
+def create_engine(database_url: str, *, pooled: bool = True) -> AsyncEngine:
+    """Every connection reports moments in UTC. A test asks for no pool."""
+    return create_async_engine(
+        database_url,
+        connect_args={"options": "-c timezone=utc"},
+        poolclass=None if pooled else NullPool,
+    )
+
+
+def utc(moment: datetime) -> datetime:
+    return moment.astimezone(UTC)
+
+
+def role_of(stored: str) -> Role:
+    if stored == "reader":
+        return "reader"
+    if stored == "parent":
+        return "parent"
+    raise ValueError(f"the database holds an unknown role: {stored}")
+
+
+@dataclass(frozen=True, slots=True)
+class PostgresAccounts(Accounts):
+    connection: AsyncConnection
+
+    @override
+    async def add(self, account: Account, password_hash: PasswordHash) -> bool:
+        statement = (
+            insert(accounts)
+            .values(
+                {
+                    account_id: account.id,
+                    account_name: account.name,
+                    account_name_key: account.name.lower(),
+                    account_role: account.role,
+                    account_password_hash: password_hash,
+                }
+            )
+            .on_conflict_do_nothing(index_elements=[account_name_key])
+            .returning(account_id)
+        )
+        return (await self.connection.execute(statement)).one_or_none() is not None
+
+    @override
+    async def credential_by_name(self, name: AccountName) -> Credential | None:
+        statement = select(account_id, account_name, account_role, account_password_hash).where(
+            account_name_key == name.lower()
+        )
+        row = (await self.connection.execute(statement)).one_or_none()
+        if row is None:
+            return None
+        identifier, stored_name, role, password_hash = row
+        account = Account(
+            id=AccountId(identifier), name=AccountName(stored_name), role=role_of(role)
+        )
+        return Credential(account=account, password_hash=PasswordHash(password_hash))
+
+    @override
+    async def record_sign_in(
+        self, digest: TokenDigest, account: AccountId, expires_at: datetime
+    ) -> None:
+        statement = insert(sign_ins).values(
+            {sign_in_digest: digest, sign_in_account: account, sign_in_expires_at: expires_at}
+        )
+        _ = await self.connection.execute(statement)
+
+    @override
+    async def account_by_sign_in(self, digest: TokenDigest, at: datetime) -> Account | None:
+        statement = (
+            select(account_id, account_name, account_role)
+            .join_from(sign_ins, accounts, sign_in_account == account_id)
+            .where(sign_in_digest == digest, sign_in_expires_at > at)
+        )
+        row = (await self.connection.execute(statement)).one_or_none()
+        if row is None:
+            return None
+        identifier, name, role = row
+        return Account(id=AccountId(identifier), name=AccountName(name), role=role_of(role))
+
+    @override
+    async def end_sign_in(self, digest: TokenDigest) -> None:
+        _ = await self.connection.execute(delete(sign_ins).where(sign_in_digest == digest))
+
+
+def book_of(identifier: BookId, title: str, language: str, page_count: int | None) -> Book:
+    return Book(
+        id=identifier,
+        title=BookTitle(title),
+        language=Language(language),
+        page_count=None if page_count is None else PageCount(page_count),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class PostgresBooks(Books):
+    connection: AsyncConnection
+
+    @override
+    async def add(self, book: Book, at: datetime) -> None:
+        statement = insert(books).values(
+            {
+                book_key: book.id,
+                book_title: book.title,
+                book_language: book.language,
+                book_page_count: book.page_count,
+                book_added_at: at,
+            }
+        )
+        _ = await self.connection.execute(statement)
+
+    @override
+    async def get(self, book_id: BookId) -> Book | None:
+        statement = select(book_title, book_language, book_page_count).where(book_key == book_id)
+        row = (await self.connection.execute(statement)).one_or_none()
+        if row is None:
+            return None
+        title, language, page_count = row
+        return book_of(book_id, title, language, page_count)
+
+    @override
+    async def list_all(self) -> Sequence[Book]:
+        statement = select(book_key, book_title, book_language, book_page_count).order_by(
+            book_added_at, book_key
+        )
+        rows = (await self.connection.execute(statement)).all()
+        return [
+            book_of(BookId(identifier), title, language, page_count)
+            for identifier, title, language, page_count in rows
+        ]
+
+
+@dataclass(frozen=True, slots=True)
+class PostgresReadingSessions(ReadingSessions):
+    connection: AsyncConnection
+
+    @override
+    async def add(self, session: Reading) -> bool:
+        statement = (
+            insert(reading_sessions)
+            .values(
+                {
+                    session_key: session.id,
+                    session_reader: session.reader,
+                    session_book: session.book,
+                    session_started_at: session.started_at,
+                }
+            )
+            .on_conflict_do_nothing(index_elements=[session_key])
+            .returning(session_key)
+        )
+        return (await self.connection.execute(statement)).one_or_none() is not None
+
+    @override
+    async def get(self, session_id: ReadingSessionId) -> ReadingSession | None:
+        held = (
+            select(session_reader, session_book, session_started_at, session_stopped_at)
+            .where(session_key == session_id)
+            .with_for_update()
+        )
+        row = (await self.connection.execute(held)).one_or_none()
+        if row is None:
+            return None
+        reader, book, started_at, stopped_at = row
+        reading = Reading(
+            id=session_id, reader=AccountId(reader), book=BookId(book), started_at=utc(started_at)
+        )
+        if stopped_at is None:
+            return reading
+        awaiting = AwaitingSummary(
+            id=reading.id,
+            reader=reading.reader,
+            book=reading.book,
+            started_at=reading.started_at,
+            stopped_at=utc(stopped_at),
+        )
+        written = select(summary_id, summary_text, summary_written_at).where(
+            summary_session == session_id
+        )
+        summary = (await self.connection.execute(written)).one_or_none()
+        if summary is None:
+            return awaiting
+        identifier, text, written_at = summary
+        return Completed(
+            id=awaiting.id,
+            reader=awaiting.reader,
+            book=awaiting.book,
+            started_at=awaiting.started_at,
+            stopped_at=awaiting.stopped_at,
+            summary=Summary(
+                id=SummaryId(identifier), text=SummaryText(text), written_at=utc(written_at)
+            ),
+        )
+
+    @override
+    async def record_stop(self, session: AwaitingSummary) -> None:
+        statement = (
+            update(reading_sessions)
+            .where(session_key == session.id)
+            .values({session_stopped_at: session.stopped_at})
+        )
+        _ = await self.connection.execute(statement)
+
+    @override
+    async def record_summary(self, session: Completed) -> None:
+        statement = insert(summaries).values(
+            {
+                summary_id: session.summary.id,
+                summary_session: session.id,
+                summary_text: session.summary.text,
+                summary_written_at: session.summary.written_at,
+            }
+        )
+        _ = await self.connection.execute(statement)
+
+
+@dataclass(frozen=True, slots=True)
+class PostgresAssessments(Assessments):
+    connection: AsyncConnection
+
+    @override
+    async def enqueue(self, summary: SummaryId, at: datetime) -> None:
+        statement = insert(pending_assessments).values(
+            {pending_summary: summary, pending_due_at: at, pending_attempts: 0}
+        )
+        _ = await self.connection.execute(statement)
+
+    @override
+    async def claim(self, at: datetime) -> PendingAssessment | None:
+        statement = (
+            select(pending_summary, summary_text, pending_attempts)
+            .join_from(pending_assessments, summaries, pending_summary == summary_id)
+            .where(pending_due_at <= at)
+            .order_by(pending_due_at)
+            .limit(1)
+            .with_for_update(of=pending_assessments, skip_locked=True)
+        )
+        row = (await self.connection.execute(statement)).one_or_none()
+        if row is None:
+            return None
+        summary, text, attempts = row
+        return PendingAssessment(
+            summary=SummaryId(summary), text=SummaryText(text), attempts=attempts
+        )
+
+    @override
+    async def postpone(self, pending: PendingAssessment, until: datetime) -> None:
+        statement = (
+            update(pending_assessments)
+            .where(pending_summary == pending.summary)
+            .values({pending_due_at: until, pending_attempts: pending.attempts + 1})
+        )
+        _ = await self.connection.execute(statement)
+
+    @override
+    async def record(self, assessment: Assessment) -> None:
+        stored = insert(assessments).values(
+            {
+                assessment_id: assessment.id,
+                assessment_summary: assessment.summary,
+                assessment_score: assessment.score,
+                assessment_model: assessment.origin.model,
+                assessment_rubric: assessment.origin.rubric,
+                assessment_assessed_at: assessment.assessed_at,
+            }
+        )
+        _ = await self.connection.execute(stored)
+        done = delete(pending_assessments).where(pending_summary == assessment.summary)
+        _ = await self.connection.execute(done)
+
+    @override
+    async def by_summary(self, summary: SummaryId) -> Assessment | None:
+        statement = select(
+            assessment_id,
+            assessment_score,
+            assessment_model,
+            assessment_rubric,
+            assessment_assessed_at,
+        ).where(assessment_summary == summary)
+        row = (await self.connection.execute(statement)).one_or_none()
+        if row is None:
+            return None
+        identifier, score, model, rubric, assessed_at = row
+        return Assessment(
+            id=AssessmentId(identifier),
+            summary=summary,
+            score=Score(score),
+            origin=Origin(model=ModelId(model), rubric=RubricVersion(rubric)),
+            assessed_at=utc(assessed_at),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class PostgresUnitOfWork(UnitOfWork):
+    connection: AsyncConnection
+
+    @property
+    @override
+    def accounts(self) -> Accounts:
+        return PostgresAccounts(self.connection)
+
+    @property
+    @override
+    def books(self) -> Books:
+        return PostgresBooks(self.connection)
+
+    @property
+    @override
+    def reading_sessions(self) -> ReadingSessions:
+        return PostgresReadingSessions(self.connection)
+
+    @property
+    @override
+    def assessments(self) -> Assessments:
+        return PostgresAssessments(self.connection)
+
+
+@dataclass(frozen=True, slots=True)
+class PostgresDatabase(Database):
+    engine: AsyncEngine
+
+    @override
+    @asynccontextmanager
+    async def begin(self) -> AsyncGenerator[UnitOfWork]:
+        async with self.engine.begin() as connection:
+            yield PostgresUnitOfWork(connection)

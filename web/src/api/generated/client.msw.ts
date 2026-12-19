@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Dogear
  * Public HTTP contract of the core server.
- * OpenAPI spec version: 0.1.0
+ * OpenAPI spec version: 0.2.0
  */
 import {
   HttpResponse,
@@ -11,18 +11,36 @@ import {
 } from 'msw';
 import type {
   HttpResponseResolver,
+  PathParams,
   RequestHandlerOptions
 } from 'msw';
 
 import {
-  getGetHealthResponseMock
+  getAddBookResponseMock,
+  getGetAccountResponseMock,
+  getGetHealthResponseMock,
+  getGetReadingSessionResponseMock,
+  getListBooksResponseMock,
+  getSignInResponseMock,
+  getStartReadingSessionResponseMock,
+  getStopReadingResponseMock,
+  getSubmitSummaryResponseMock
 } from './client.faker';
 
 import type {
-  Health
+  Account,
+  Book,
+  BookList,
+  Credentials,
+  Health,
+  NewBook,
+  NewSummary,
+  ReadingSession,
+  ReadingStart,
+  ReadingStop
 } from './client.schemas';
 
-export { getGetHealthResponseMock } from './client.faker';
+export { getGetHealthResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListBooksResponseMock, getAddBookResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getSubmitSummaryResponseMock } from './client.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -36,5 +54,120 @@ export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Para
       })
   }, options)
 }
+
+export const getSignInMockHandler = (overrideResponse?: Account | ((info: Parameters<HttpResponseResolver<PathParams, Credentials>>[0]) => Promise<Account> | Account), options?: RequestHandlerOptions) => {
+  return http.post<PathParams, Credentials>('*/sign-in', async (info: Parameters<HttpResponseResolver<PathParams, Credentials>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getSignInResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getSignOutMockHandler = (overrideResponse?: void | ((info: Parameters<HttpResponseResolver>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.post('*/sign-out', async (info: Parameters<HttpResponseResolver>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
+      })
+  }, options)
+}
+
+export const getGetAccountMockHandler = (overrideResponse?: Account | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Account> | Account), options?: RequestHandlerOptions) => {
+  return http.get('*/account', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetAccountResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getListBooksMockHandler = (overrideResponse?: BookList | ((info: Parameters<HttpResponseResolver>[0]) => Promise<BookList> | BookList), options?: RequestHandlerOptions) => {
+  return http.get('*/books', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListBooksResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getAddBookMockHandler = (overrideResponse?: Book | ((info: Parameters<HttpResponseResolver<PathParams, NewBook>>[0]) => Promise<Book> | Book), options?: RequestHandlerOptions) => {
+  return http.post<PathParams, NewBook>('*/books', async (info: Parameters<HttpResponseResolver<PathParams, NewBook>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getAddBookResponseMock(),
+      { status: 201
+      })
+  }, options)
+}
+
+export const getStartReadingSessionMockHandler = (overrideResponse?: ReadingSession | ((info: Parameters<HttpResponseResolver<{ readingSessionId: string }, ReadingStart>>[0]) => Promise<ReadingSession> | ReadingSession), options?: RequestHandlerOptions) => {
+  return http.put<{ readingSessionId: string }, ReadingStart>('*/reading-sessions/:readingSessionId', async (info: Parameters<HttpResponseResolver<{ readingSessionId: string }, ReadingStart>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getStartReadingSessionResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getGetReadingSessionMockHandler = (overrideResponse?: ReadingSession | ((info: Parameters<HttpResponseResolver<{ readingSessionId: string }>>[0]) => Promise<ReadingSession> | ReadingSession), options?: RequestHandlerOptions) => {
+  return http.get<{ readingSessionId: string }>('*/reading-sessions/:readingSessionId', async (info: Parameters<HttpResponseResolver<{ readingSessionId: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetReadingSessionResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getStopReadingMockHandler = (overrideResponse?: ReadingSession | ((info: Parameters<HttpResponseResolver<{ readingSessionId: string }, ReadingStop>>[0]) => Promise<ReadingSession> | ReadingSession), options?: RequestHandlerOptions) => {
+  return http.put<{ readingSessionId: string }, ReadingStop>('*/reading-sessions/:readingSessionId/stop', async (info: Parameters<HttpResponseResolver<{ readingSessionId: string }, ReadingStop>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getStopReadingResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getSubmitSummaryMockHandler = (overrideResponse?: ReadingSession | ((info: Parameters<HttpResponseResolver<{ readingSessionId: string }, NewSummary>>[0]) => Promise<ReadingSession> | ReadingSession), options?: RequestHandlerOptions) => {
+  return http.put<{ readingSessionId: string }, NewSummary>('*/reading-sessions/:readingSessionId/summary', async (info: Parameters<HttpResponseResolver<{ readingSessionId: string }, NewSummary>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getSubmitSummaryResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
 export const getDogearMock = () => [
-  getGetHealthMockHandler()]
+  getGetHealthMockHandler(),
+  getSignInMockHandler(),
+  getSignOutMockHandler(),
+  getGetAccountMockHandler(),
+  getListBooksMockHandler(),
+  getAddBookMockHandler(),
+  getStartReadingSessionMockHandler(),
+  getGetReadingSessionMockHandler(),
+  getStopReadingMockHandler(),
+  getSubmitSummaryMockHandler()]

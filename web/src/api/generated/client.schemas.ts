@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Dogear
  * Public HTTP contract of the core server.
- * OpenAPI spec version: 0.1.0
+ * OpenAPI spec version: 0.2.0
  */
 /**
  * The state of the core server.
@@ -22,4 +22,199 @@ export interface Health {
   /** The state of the core server. */
   status: HealthStatus;
 }
+
+/**
+ * The reason of the refusal.
+ */
+export type ProblemCode = typeof ProblemCode[keyof typeof ProblemCode];
+
+
+export const ProblemCode = {
+  request_malformed: 'request_malformed',
+  not_signed_in: 'not_signed_in',
+  credentials_rejected: 'credentials_rejected',
+  book_title_blank: 'book_title_blank',
+  book_title_too_long: 'book_title_too_long',
+  book_page_count_out_of_range: 'book_page_count_out_of_range',
+  book_unknown: 'book_unknown',
+  language_malformed: 'language_malformed',
+  reading_session_unknown: 'reading_session_unknown',
+  reading_session_conflict: 'reading_session_conflict',
+  reading_session_not_reading: 'reading_session_not_reading',
+  reading_session_not_awaiting_summary: 'reading_session_not_awaiting_summary',
+  reading_session_stopped_before_start: 'reading_session_stopped_before_start',
+  summary_blank: 'summary_blank',
+  summary_too_long: 'summary_too_long',
+  summary_written_before_stop: 'summary_written_before_stop',
+} as const;
+
+/**
+ * Why the core server refused a request, as a code. The browser app holds the text.
+ */
+export interface Problem {
+  /** The reason of the refusal. */
+  code: ProblemCode;
+}
+
+/**
+ * What an account signs in with.
+ */
+export interface Credentials {
+  /** The name of the account. */
+  name: string;
+  /** The password of the account. */
+  password: string;
+}
+
+/**
+ * Whether the account belongs to a reader or to a parent.
+ */
+export type AccountRole = typeof AccountRole[keyof typeof AccountRole];
+
+
+export const AccountRole = {
+  reader: 'reader',
+  parent: 'parent',
+} as const;
+
+/**
+ * The identity with which a reader or a parent signs in.
+ */
+export interface Account {
+  /** The identifier of the account. */
+  id: string;
+  /** The name of the account. */
+  name: string;
+  /** Whether the account belongs to a reader or to a parent. */
+  role: AccountRole;
+}
+
+/**
+ * The properties of a book to add.
+ */
+export interface NewBook {
+  /** The title of the book. The core server holds its bounds. */
+  title: string;
+  /** The language of the book as an ISO 639 code. */
+  language: string;
+  /** The number of pages of the book. */
+  pageCount?: number;
+}
+
+/**
+ * A work a reader is reading or has read.
+ */
+export interface Book {
+  /** The identifier of the book. */
+  id: string;
+  /** The title of the book. */
+  title: string;
+  /** The language of the book as an ISO 639 code. */
+  language: string;
+  /** The number of pages of the book. */
+  pageCount?: number;
+}
+
+/**
+ * The books of the household.
+ */
+export interface BookList {
+  /** The books, in the order in which they were added. */
+  books: Book[];
+}
+
+/**
+ * The start of a reading session, as the device of the reader recorded it.
+ */
+export interface ReadingStart {
+  /** The identifier of the book that the reader reads. */
+  bookId: string;
+  /** The moment the reader started to read. */
+  startedAt: string;
+}
+
+/**
+ * The end of the reading, as the device of the reader recorded it.
+ */
+export interface ReadingStop {
+  /** The moment the reader stopped reading. */
+  stoppedAt: string;
+}
+
+/**
+ * How far the reading session has come.
+ */
+export type ReadingSessionState = typeof ReadingSessionState[keyof typeof ReadingSessionState];
+
+
+export const ReadingSessionState = {
+  reading: 'reading',
+  awaiting_summary: 'awaiting_summary',
+  completed: 'completed',
+} as const;
+
+/**
+ * The summary of a completed reading session.
+ */
+export interface Summary {
+  /** The text of the summary. */
+  text: string;
+  /** The moment the reader submitted the summary. */
+  writtenAt: string;
+}
+
+/**
+ * The judgement of a summary. Present once the assessment worker has answered.
+ */
+export interface Assessment {
+  /**
+     * How well the summary reflects what the reader read.
+     * @minimum 0
+     * @maximum 100
+     */
+  score: number;
+}
+
+/**
+ * A timed period in which a reader reads one book. It ends with a summary.
+ */
+export interface ReadingSession {
+  /** The identifier of the reading session. */
+  id: string;
+  /** The identifier of the book that the reader reads. */
+  bookId: string;
+  /** How far the reading session has come. */
+  state: ReadingSessionState;
+  /** The moment the reader started to read. */
+  startedAt: string;
+  /** The moment the reader stopped reading. Present after the state reading. */
+  stoppedAt?: string;
+  summary?: Summary;
+  assessment?: Assessment;
+}
+
+/**
+ * What a reader writes in their own words about the passage they read.
+ */
+export interface NewSummary {
+  /** The text of the summary. The core server holds its bounds. */
+  text: string;
+  /** The moment the reader finished the summary. */
+  writtenAt: string;
+}
+
+/**
+ * No account is signed in.
+ */
+export type NotSignedInResponse = Problem;
+
+/**
+ * The account that is signed in has no reading session with this identifier.
+ */
+export type ReadingSessionUnknownResponse = Problem;
+
+/**
+ * The request is malformed, or the core server refuses its content.
+ */
+export type RefusedResponse = Problem;
 

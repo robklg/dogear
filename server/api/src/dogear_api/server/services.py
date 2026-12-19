@@ -10,6 +10,10 @@ from abc import abstractmethod
 from dogear_api import models
 from fastapi.responses import Response
 from typing import Protocol
+from typing_extensions import TypeVar
+from uuid import UUID
+
+PrincipalT_contra = TypeVar("PrincipalT_contra", contravariant=True)
 
 
 class SystemService(Protocol):
@@ -21,4 +25,114 @@ class SystemService(Protocol):
     ) -> models.Health | HTTPResult[models.Health] | Response:
         """
         Handle GET /health.
+        """
+
+
+class AccountsService(Protocol[PrincipalT_contra]):
+    """Implement the accounts operations: subclass this Protocol, or give an object its methods."""
+
+    @abstractmethod
+    async def sign_in(
+        self,
+        *,
+        body: models.Credentials,
+    ) -> models.Account | HTTPResult[models.Account | models.Problem] | Response:
+        """
+        Handle POST /sign-in.
+        """
+
+    @abstractmethod
+    async def sign_out(
+        self,
+        *,
+        dogear_sign_in: str | None,
+    ) -> None | HTTPResult[None] | Response:
+        """
+        Handle POST /sign-out.
+        """
+
+    @abstractmethod
+    async def get_account(
+        self,
+        *,
+        principal: PrincipalT_contra,
+    ) -> models.Account | HTTPResult[models.Account | models.Problem] | Response:
+        """
+        Handle GET /account.
+        """
+
+
+class BooksService(Protocol[PrincipalT_contra]):
+    """Implement the books operations: subclass this Protocol, or give an object its methods."""
+
+    @abstractmethod
+    async def list_books(
+        self,
+        *,
+        principal: PrincipalT_contra,
+    ) -> models.BookList | HTTPResult[models.BookList | models.Problem] | Response:
+        """
+        Handle GET /books.
+        """
+
+    @abstractmethod
+    async def add_book(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        body: models.NewBook,
+    ) -> models.Book | HTTPResult[models.Book | models.Problem] | Response:
+        """
+        Handle POST /books.
+        """
+
+
+class ReadingService(Protocol[PrincipalT_contra]):
+    """Implement the reading operations: subclass this Protocol, or give an object its methods."""
+
+    @abstractmethod
+    async def start_reading_session(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        readingSessionId: UUID,
+        body: models.ReadingStart,
+    ) -> models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response:
+        """
+        Handle PUT /reading-sessions/{readingSessionId}.
+        """
+
+    @abstractmethod
+    async def get_reading_session(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        readingSessionId: UUID,
+    ) -> models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response:
+        """
+        Handle GET /reading-sessions/{readingSessionId}.
+        """
+
+    @abstractmethod
+    async def stop_reading(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        readingSessionId: UUID,
+        body: models.ReadingStop,
+    ) -> models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response:
+        """
+        Handle PUT /reading-sessions/{readingSessionId}/stop.
+        """
+
+    @abstractmethod
+    async def submit_summary(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        readingSessionId: UUID,
+        body: models.NewSummary,
+    ) -> models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response:
+        """
+        Handle PUT /reading-sessions/{readingSessionId}/summary.
         """

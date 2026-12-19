@@ -15,6 +15,15 @@ OperationDependencies = TypedDict(
     "OperationDependencies",
     {
         "get_health": Sequence[params.Depends],
+        "sign_in": Sequence[params.Depends],
+        "sign_out": Sequence[params.Depends],
+        "get_account": Sequence[params.Depends],
+        "list_books": Sequence[params.Depends],
+        "add_book": Sequence[params.Depends],
+        "start_reading_session": Sequence[params.Depends],
+        "get_reading_session": Sequence[params.Depends],
+        "stop_reading": Sequence[params.Depends],
+        "submit_summary": Sequence[params.Depends],
     },
     total=False,
 )
@@ -25,4 +34,113 @@ class GetHealth:
 
     RESPONSES: Final = OperationResponses(
         responses={"200": Declared(media_type="application/json", model=models.Health)},
+    )
+
+
+class SignIn:
+    """Plans of the sign_in operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.Account),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+        },
+    )
+
+
+class SignOut:
+    """Plans of the sign_out operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={"204": Declared()},
+        primary=204,
+    )
+
+
+class GetAccount:
+    """Plans of the get_account operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.Account),
+            "401": Declared(media_type="application/json", model=models.Problem),
+        },
+    )
+
+
+class ListBooks:
+    """Plans of the list_books operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.BookList),
+            "401": Declared(media_type="application/json", model=models.Problem),
+        },
+    )
+
+
+class AddBook:
+    """Plans of the add_book operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "201": Declared(media_type="application/json", model=models.Book),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+        },
+    )
+
+
+class StartReadingSession:
+    """Plans of the start_reading_session operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.ReadingSession),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "409": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+        },
+    )
+
+
+class GetReadingSession:
+    """Plans of the get_reading_session operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.ReadingSession),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+        },
+    )
+
+
+class StopReading:
+    """Plans of the stop_reading operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.ReadingSession),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "409": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+        },
+    )
+
+
+class SubmitSummary:
+    """Plans of the submit_summary operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.ReadingSession),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "409": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+        },
     )

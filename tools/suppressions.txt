@@ -1,5 +1,5 @@
 # Suppression comments that the maintainer accepted: path, count, reason.
 # `make check` rejects a suppression that is not recorded here.
 
-server/api/tests/contract/test_http_contract.py 2 Schemathesis publishes incomplete types
+server/api/tests/contract/test_http_contract.py 3 Schemathesis publishes incomplete types
 tools/agent_guard.py 1 The JSON parser of the standard library returns Any
