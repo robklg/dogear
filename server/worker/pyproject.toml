@@ -1,0 +1,13 @@
+[project]
+name = "dogear-worker"
+version = "0.0.0"
+description = "Document extraction and LLM calls for assessments."
+requires-python = ">=3.14"
+dependencies = ["dogear-worker-contract"]
+
+[tool.uv.sources]
+dogear-worker-contract = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.11.16,<0.12"]
+build-backend = "uv_build"

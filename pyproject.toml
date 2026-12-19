@@ -1,0 +1,201 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Workspace root. The tool sections below are guardrails: Python's guarantees
+# live in this configuration, so a change here needs the maintainer's review.
+
+[project]
+name = "dogear"
+version = "0.0.0"
+description = "A web application for kids who want to improve their reading."
+requires-python = ">=3.14"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["server/*"]
+
+# Tools are pinned to an exact version. Renovate updates them in groups.
+[dependency-groups]
+dev = [
+    "basedpyright==1.40.2",
+    "beartype==0.23.1",
+    "datamodel-code-generator==0.114.0",
+    "deptry==0.25.1",
+    "httpx==0.29.0",
+    "hypothesis==6.177.1",
+    "import-linter==2.18",
+    "pytest==9.2.0",
+    "pytest-randomly==5.1.0",
+    "pytest-socket==0.8.1",
+    "pytest-xdist==3.9.0",
+    "ruff==0.17.8",
+    "schemathesis==4.36.4",
+]
+
+# --- Types -----------------------------------------------------------------
+# Mode "all" turns every rule into an error, including the rules against Any
+# and against a suppression comment that names no rule.
+[tool.basedpyright]
+typeCheckingMode = "all"
+pythonVersion = "3.14"
+include = ["server", "tools", "conftest.py"]
+# Generated from api/openapi.yaml. Code that uses it is checked against it.
+exclude = ["**/__pycache__", "server/api/src/dogear_api/models.py", "server/api/src/dogear_api/server"]
+failOnWarnings = true
+# Ruff's ISC rules own string concatenation; the two tools disagree on style.
+reportImplicitStringConcatenation = false
+executionEnvironments = [
+    # The git hooks run on the Python that macOS ships. It has no `override`,
+    # and its unittest classes initialise their attributes in `setUp`.
+    { root = "tools", pythonVersion = "3.9", extraPaths = ["."], reportImplicitOverride = false, reportUninitializedInstanceVariable = false },
+    { root = "server" },
+]
+
+# --- Lint ------------------------------------------------------------------
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+extend-exclude = ["server/api/src/dogear_api/models.py", "server/api/src/dogear_api/server"]
+
+[tool.ruff.per-file-target-version]
+"tools/**" = "py39"
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "COM812", # conflicts with the formatter
+    "CPY",    # the licence is stated once, in LICENSE
+    "D",      # behaviour is described by tests and requirements, not docstrings
+    "EM",     # an exception message may be written where it is raised
+    "TC",     # Pydantic and FastAPI read annotations at run time
+    "TRY003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = [
+    "INP001",  # test directories are not packages; pytest imports them by path
+    "PLR2004", # a literal value in an assertion is the example
+    "S101",    # tests assert
+]
+"tools/tests/**" = [
+    "FLY002", # sample values are assembled at run time, so the privacy check passes
+    "PT009", # these tests use unittest, so they run on a bare Python
+    "PT027",
+]
+"tools/**" = [
+    "S603", # the tools run git with fixed arguments
+    "S607",
+    "T201", # the tools report on standard output
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["dogear_*", "tools"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"typing.cast".msg = "A cast overrides the type checker. Narrow the type with a check or parse the value."
+"typing.Any".msg = "Any switches type checking off. Name the type, or use object for a value of unknown type."
+
+# --- Layers ----------------------------------------------------------------
+# Dependencies point inward. The reason for each contract is in its name.
+[tool.importlinter]
+root_packages = [
+    "dogear_adapters",
+    "dogear_api",
+    "dogear_application",
+    "dogear_derived",
+    "dogear_domain",
+    "dogear_worker",
+    "dogear_worker_contract",
+]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Core server layers import inward only"
+type = "layers"
+layers = [
+    "dogear_api",
+    "dogear_adapters",
+    "dogear_application",
+    "dogear_derived",
+    "dogear_domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain and derived calculations stay pure: no framework, no input or output"
+type = "forbidden"
+source_modules = ["dogear_domain", "dogear_derived"]
+forbidden_modules = [
+    "asyncio",
+    "fastapi",
+    "httpx",
+    "pydantic",
+    "sqlalchemy",
+    "starlette",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only adapters speak the worker contract"
+type = "forbidden"
+source_modules = ["dogear_domain", "dogear_derived", "dogear_application", "dogear_api"]
+forbidden_modules = ["dogear_worker_contract"]
+
+[[tool.importlinter.contracts]]
+name = "The worker shares only the worker contract with the core server"
+type = "forbidden"
+source_modules = ["dogear_worker", "dogear_worker_contract"]
+forbidden_modules = [
+    "dogear_adapters",
+    "dogear_api",
+    "dogear_application",
+    "dogear_derived",
+    "dogear_domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Endpoints reach adapters only through the composition root"
+type = "forbidden"
+source_modules = ["dogear_api.services"]
+forbidden_modules = ["dogear_adapters"]
+
+# --- Tests -----------------------------------------------------------------
+# Tests are hermetic: random order, parallel runs, and no network in unit tests.
+[tool.pytest]
+minversion = "9.0"
+testpaths = ["server", "tools/tests"]
+addopts = [
+    "--import-mode=importlib",
+    "--strict-markers",
+    "--strict-config",
+    "--numprocesses=auto",
+    "-p", "no:cacheprovider",
+]
+xfail_strict = true
+filterwarnings = ["error"]
+markers = [
+    "unit: runs with nothing but the code under test; set from the test's location",
+    "contract: checks one component at its boundary; set from the test's location",
+    "requirement(id): the requirement in a CLAUDE.md file that this test verifies",
+]
+
+# --- HTTP contract ---------------------------------------------------------
+# api/openapi.yaml is the source of truth. `make generate` writes the models
+# and the server interface from it; `make check` fails when they are stale.
+[tool.datamodel-codegen]
+input = "api/openapi.yaml"
+input-file-type = "openapi"
+output = "server/api/src/dogear_api/models.py"
+output-model-type = "pydantic_v2.BaseModel"
+target-python-version = "3.14"
+openapi-scopes = ["schemas", "api"]
+use-annotated = true
+extra-fields = "forbid"
+enum-field-as-literal = "all"
+disable-timestamp = true
+formatters = ["ruff-format"]
+generate-server = "fastapi"
+server-output = "server/api/src/dogear_api/server"
+server-package = "dogear_api.server"
+server-model-package = "dogear_api.models"
+server-handler-mode = "async"

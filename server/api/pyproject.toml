@@ -1,0 +1,16 @@
+[project]
+name = "dogear-api"
+version = "0.0.0"
+description = "The public HTTP interface and the composition root of the core server."
+requires-python = ">=3.14"
+dependencies = ["dogear-adapters", "dogear-application", "dogear-derived", "dogear-domain", "fastapi>=0.168.3", "pydantic>=2.14.4", "starlette>=1.11.2", "typing-extensions>=4.16", "uvicorn>=0.58.0"]
+
+[tool.uv.sources]
+dogear-adapters = { workspace = true }
+dogear-application = { workspace = true }
+dogear-derived = { workspace = true }
+dogear-domain = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.11.16,<0.12"]
+build-backend = "uv_build"

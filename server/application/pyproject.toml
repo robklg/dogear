@@ -1,0 +1,14 @@
+[project]
+name = "dogear-application"
+version = "0.0.0"
+description = "Use cases and the ports they need."
+requires-python = ">=3.14"
+dependencies = ["dogear-domain", "dogear-derived"]
+
+[tool.uv.sources]
+dogear-domain = { workspace = true }
+dogear-derived = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.11.16,<0.12"]
+build-backend = "uv_build"

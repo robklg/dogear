@@ -1,0 +1,13 @@
+[project]
+name = "dogear-derived"
+version = "0.0.0"
+description = "Pure calculations over facts."
+requires-python = ">=3.14"
+dependencies = ["dogear-domain"]
+
+[tool.uv.sources]
+dogear-domain = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.11.16,<0.12"]
+build-backend = "uv_build"

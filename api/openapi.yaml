@@ -1,0 +1,42 @@
+openapi: 3.1.0
+info:
+  title: Dogear
+  version: 0.1.0
+  description: Public HTTP contract of the core server.
+  license:
+    name: GPL-3.0-or-later
+    identifier: GPL-3.0-or-later
+servers:
+  - url: /api
+    description: The core server, relative to the origin of the browser app.
+tags:
+  - name: system
+    description: Operations about the running instance.
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Report whether the core server can serve requests
+      tags: [system]
+      responses:
+        "200":
+          description: The core server can serve requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: ok
+components:
+  schemas:
+    Health:
+      type: object
+      description: Whether the core server can serve requests.
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+          description: The state of the core server.
+          example: ok
