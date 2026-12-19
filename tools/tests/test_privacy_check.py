@@ -1,0 +1,306 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Tests for requirement PRIV-001: the repository holds no details about real people.
+
+Sample values that the check rejects are assembled at run time, so this file
+passes the check it tests.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools import privacy_check
+from tools.privacy_check import (
+    GENERIC_RULES,
+    ConfigurationError,
+    Finding,
+    added_lines,
+    message_lines,
+    parse_private_terms,
+    scan_diff,
+    scan_lines,
+    scan_message,
+)
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+
+PERSONAL_EMAIL = "someone" + "@" + "mailbox.nl"
+NO_REPLY_EMAIL = "1234+login" + "@" + "users.noreply.github.com"
+CONTRIBUTOR = "Zebedee Example <" + PERSONAL_EMAIL + ">"
+HOME_PATH = "/Us" + "ers/" + "somebody/project"
+PRIVATE_NETWORK_ADDRESS = "192.168." + "1.20"
+INTERNATIONAL_PHONE = "+31 6 " + "1234 5678"
+MOBILE_PHONE = "06-" + "12345678"
+ENGLISH_FAMILY_PHRASE = "my" + " son"
+DUTCH_FAMILY_PHRASE = "Mijn" + " dochter"
+
+
+def generic_findings(text: str) -> list[str]:
+    return [finding.rule for finding in scan_lines("sample", [(1, text)], GENERIC_RULES)]
+
+
+class GenericPatterns(unittest.TestCase):
+    def test_personal_email_address_is_rejected(self) -> None:
+        self.assertEqual(generic_findings(f"contact {PERSONAL_EMAIL} now"), ["email address"])
+
+    def test_no_reply_and_example_addresses_are_accepted(self) -> None:
+        for address in (
+            NO_REPLY_EMAIL,
+            "noreply" + "@" + "anthropic.com",
+            "reader" + "@" + "example.com",
+            "reader" + "@" + "school.example",
+        ):
+            with self.subTest(address=address):
+                self.assertEqual(generic_findings(f"Author <{address}>"), [])
+
+    def test_package_version_is_not_an_email_address(self) -> None:
+        self.assertEqual(generic_findings("npx orval@8.54.0 and actions/checkout@v4.1.0"), [])
+
+    def test_home_directory_path_is_rejected(self) -> None:
+        self.assertEqual(generic_findings(f"open {HOME_PATH}/file"), ["home directory path"])
+
+    def test_service_account_home_directory_is_accepted(self) -> None:
+        self.assertEqual(generic_findings("WORKDIR /home/app and /home/runner/work"), [])
+
+    def test_phone_numbers_are_rejected(self) -> None:
+        for number in (INTERNATIONAL_PHONE, MOBILE_PHONE):
+            with self.subTest(number=number):
+                self.assertEqual(generic_findings(f"call {number}"), ["phone number"])
+
+    def test_private_network_address_is_rejected(self) -> None:
+        self.assertEqual(generic_findings(f"host: {PRIVATE_NETWORK_ADDRESS}"), ["IP address"])
+
+    def test_loopback_documentation_and_version_numbers_are_accepted(self) -> None:
+        text = "listen 127.0.0.1 or 0.0.0.0, example 192.0.2.7, browser 131.0.6778.85"
+        self.assertEqual(generic_findings(text), [])
+
+    def test_first_person_family_phrases_are_rejected_in_english_and_dutch(self) -> None:
+        for phrase in (ENGLISH_FAMILY_PHRASE, DUTCH_FAMILY_PHRASE):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(
+                    generic_findings(f"Built for {phrase}."), ["first-person family phrase"]
+                )
+
+    def test_general_description_of_users_is_accepted(self) -> None:
+        self.assertEqual(generic_findings("An app for kids who want to improve their reading."), [])
+
+
+class PrivateTerms(unittest.TestCase):
+    def findings(self, terms: list[str], text: str) -> list[Finding]:
+        return list(scan_lines("sample", [(1, text)], parse_private_terms(terms)))
+
+    def test_term_matches_as_a_whole_word_in_any_letter_case(self) -> None:
+        self.assertEqual(len(self.findings(["Zebedee"], "written by ZEBEDEE.")), 1)
+
+    def test_term_inside_a_longer_word_does_not_match(self) -> None:
+        self.assertEqual(self.findings(["zeb"], "the zebra and the Zebedee"), [])
+
+    def test_term_next_to_punctuation_or_underscore_matches(self) -> None:
+        self.assertEqual(len(self.findings(["zebedee"], "path/zebedee_notes and zebedee-1")), 2)
+
+    def test_regular_expression_line_matches(self) -> None:
+        self.assertEqual(len(self.findings(["re: zeb\\w+ street"], "at Zebra Street 4")), 1)
+
+    def test_blank_lines_and_comments_are_skipped(self) -> None:
+        self.assertEqual(parse_private_terms(["", "   ", "# names", "#zebedee"]), [])
+
+    def test_invalid_regular_expression_is_a_configuration_error(self) -> None:
+        with self.assertRaises(ConfigurationError):
+            parse_private_terms(["re: (unclosed"])
+
+    def test_finding_names_the_line_of_the_term_and_never_its_text(self) -> None:
+        (finding,) = self.findings(["# header", "Zebedee"], "hello zebedee")
+        self.assertIn("line 2 of the private terms file", finding.rule)
+        self.assertNotIn("zebedee", finding.render().lower())
+
+
+class DiffScanning(unittest.TestCase):
+    DIFF = "\n".join(
+        [
+            "diff --git a/notes.txt b/notes.txt",
+            "--- a/notes.txt",
+            "+++ b/notes.txt",
+            "@@ -3,0 +4,2 @@ context",
+            "+first added line",
+            "+++ b/not-a-header",
+            "@@ -10 +12 @@",
+            "-removed line",
+            "+replacement line",
+            "diff --git a/old.txt b/old.txt",
+            "--- a/old.txt",
+            "+++ /dev/null",
+            "@@ -1 +0,0 @@",
+            "-deleted",
+        ]
+    )
+
+    def test_added_lines_carry_their_path_and_line_number(self) -> None:
+        self.assertEqual(
+            list(added_lines(self.DIFF)),
+            [
+                ("notes.txt", 4, "first added line"),
+                ("notes.txt", 5, "++ b/not-a-header"),
+                ("notes.txt", 12, "replacement line"),
+            ],
+        )
+
+    def test_lockfile_is_exempt_from_generic_patterns_but_not_from_private_terms(self) -> None:
+        diff = "\n".join(
+            [
+                "diff --git a/uv.lock b/uv.lock",
+                "--- a/uv.lock",
+                "+++ b/uv.lock",
+                "@@ -0,0 +1,2 @@",
+                f"+address = {PRIVATE_NETWORK_ADDRESS}",
+                "+owner = zebedee",
+            ]
+        )
+        findings = list(scan_diff(diff, "", GENERIC_RULES, parse_private_terms(["zebedee"])))
+        self.assertEqual([(finding.location, finding.line) for finding in findings], [("uv.lock", 2)])
+
+
+class CommitMessage(unittest.TestCase):
+    def rules_found(self, message: str, terms: tuple[str, ...] = ()) -> list[str]:
+        private = parse_private_terms(terms)
+        return [finding.rule for finding in scan_message("commit message", message, GENERIC_RULES, private)]
+
+    def test_comments_and_everything_below_the_scissors_line_are_ignored(self) -> None:
+        message = "\n".join(
+            [
+                "feat: add timer",
+                "# a comment",
+                "",
+                "Reason for the change.",
+                privacy_check.SCISSORS,
+                "+a diff line shown by git commit --verbose",
+            ]
+        )
+        self.assertEqual(
+            list(message_lines(message)),
+            [(1, "feat: add timer"), (3, ""), (4, "Reason for the change.")],
+        )
+
+    def test_impersonal_message_is_accepted(self) -> None:
+        message = "fix: keep the timer running while the tab is hidden\n\nBuffered I/O hid the tick.\nRefs: SES-001"
+        self.assertEqual(self.rules_found(message), [])
+
+    def test_narration_with_a_personal_pronoun_is_rejected(self) -> None:
+        for sentence in ("He lost the streak on his tablet.", "I saw it this morning.", "It broke for us."):
+            with self.subTest(sentence=sentence):
+                rules = self.rules_found(f"fix: streak\n\n{sentence}")
+                self.assertEqual(set(rules), {"personal pronoun in a commit message"})
+
+    def test_identity_trailer_may_name_a_contributor(self) -> None:
+        message = f"feat: add timer\n\nCo-authored-by: {CONTRIBUTOR}\nSigned-off-by: {CONTRIBUTOR}"
+        self.assertEqual(self.rules_found(message, terms=("zebedee",)), [])
+
+    def test_contributor_named_outside_a_trailer_is_rejected(self) -> None:
+        rules = self.rules_found("fix: bug that Zebedee found", terms=("zebedee",))
+        self.assertEqual(rules, ["private term (line 1 of the private terms file)"])
+
+    def test_personal_pronoun_in_a_file_is_accepted(self) -> None:
+        self.assertEqual(generic_findings("label: My books"), [])
+
+
+class CommandLine(unittest.TestCase):
+    """The check as the git hooks and CI run it, in a temporary repository."""
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.work_tree = self.root / "work"
+        self.work_tree.mkdir()
+        self.terms = self.root / "private-terms.txt"
+        self.terms.write_text("zebedee\n", encoding="utf-8")
+        self.environment = {
+            "PATH": os.environ["PATH"],
+            "HOME": str(self.root),
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "Zebedee Example",
+            "GIT_AUTHOR_EMAIL": PERSONAL_EMAIL,
+            "GIT_COMMITTER_NAME": "Zebedee Example",
+            "GIT_COMMITTER_EMAIL": PERSONAL_EMAIL,
+            "PYTHONPATH": str(REPOSITORY_ROOT),
+            privacy_check.PRIVATE_TERMS_ENV: str(self.terms),
+        }
+        self.git("init", "--quiet", "--initial-branch=main")
+
+    def git(self, *arguments: str) -> None:
+        subprocess.run(
+            ["git", *arguments], cwd=self.work_tree, env=self.environment, check=True, capture_output=True
+        )
+
+    def check(self, *arguments: str, stdin: str = "") -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "-m", "tools.privacy_check", *arguments],
+            cwd=self.work_tree,
+            env=self.environment,
+            input=stdin,
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+
+    def stage(self, name: str, content: str) -> None:
+        (self.work_tree / name).write_text(content, encoding="utf-8")
+        self.git("add", name)
+
+    def test_clean_staged_change_passes_under_a_contributor_identity(self) -> None:
+        self.stage("readme.txt", "An app for kids who want to improve their reading.\n")
+        result = self.check("staged")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+    def test_staged_private_term_is_rejected_without_printing_it(self) -> None:
+        self.stage("readme.txt", "line one\nMade by Zebedee.\n")
+        result = self.check("staged")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("readme.txt:2:9: private term", result.stderr)
+        self.assertNotIn("zebedee", result.stderr.lower())
+
+    def test_private_term_in_a_file_name_is_rejected(self) -> None:
+        self.stage("zebedee-notes.txt", "nothing personal\n")
+        result = self.check("staged")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("(file name)", result.stderr)
+
+    def test_missing_private_terms_file_stops_the_check(self) -> None:
+        self.terms.unlink()
+        result = self.check("staged")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("private terms file is missing", result.stderr)
+
+    def test_commit_message_with_a_family_phrase_is_rejected(self) -> None:
+        message = self.root / "COMMIT_EDITMSG"
+        message.write_text(f"feat: timer\n\nRequested by {ENGLISH_FAMILY_PHRASE}.\n", encoding="utf-8")
+        result = self.check("message", str(message))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("commit message:3:", result.stderr)
+
+    def test_revision_range_checks_content_and_message_of_each_commit(self) -> None:
+        self.stage("a.txt", "clean\n")
+        self.git("commit", "--quiet", "-m", "chore: first")
+        self.stage("b.txt", f"server at {PRIVATE_NETWORK_ADDRESS}\n")
+        self.git("commit", "--quiet", "-m", "chore: by zebedee")
+        result = self.check("range", "HEAD~1..HEAD")
+        self.assertEqual(result.returncode, 1)
+        for expected in ("message of ", ":b.txt:1:11: IP address"):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, result.stderr)
+        self.assertNotIn("zebedee", result.stderr.lower())
+        self.assertEqual(self.check("range", "HEAD~1").returncode, 0)
+
+    def test_text_from_standard_input_is_checked_under_its_label(self) -> None:
+        result = self.check("text", "--label", "pull request title", stdin=f"fix for {PERSONAL_EMAIL}\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("pull request title:1:9: email address", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

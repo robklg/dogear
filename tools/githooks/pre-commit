@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Rejects a commit whose staged changes hold personal information. Git runs
+# this from the top of the working tree.
+exec python3 -m tools.privacy_check staged
