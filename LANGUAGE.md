@@ -1,0 +1,53 @@
+# Language
+
+The terms of the domain. Code, tests, the HTTP contract, translations and
+commit messages use these terms. An `_Avoid_` line lists synonyms that are
+not used for the term.
+
+## People
+
+**Reader**: A child who reads books and records reading sessions in the app.
+_Avoid_: student, pupil, learner
+
+**Parent**: An adult in the household who follows a reader's progress and manages accounts.
+_Avoid_: guardian, supervisor, caregiver
+
+**Household**: The readers and parents served by one instance of the app.
+_Avoid_: tenant, organisation
+
+## Reading
+
+**Book**: A work a reader is reading or has read, with its properties such as page count and word count.
+
+**Reading session**: A timed period in which a reader reads one book. It ends with a summary.
+_Avoid_: sitting, reading block
+
+**Passage**: The text a reader read during one reading session. The app uses it for an assessment and does not store it.
+_Avoid_: excerpt, fragment, book text
+
+**Summary**: What a reader writes in their own words after a reading session.
+_Avoid_: recap, synopsis
+
+**Quiz**: A short set of questions about a passage that tests comprehension.
+_Avoid_: exam, questionnaire
+
+**Assessment**: A judgement of a summary or of quiz answers against the passage, with the model and rubric that produced it.
+_Avoid_: grade, verdict, marking
+
+## Progress
+
+**Fact**: A stored record of something that happened: a reading session, a summary, a quiz answer, an assessment.
+
+**Derived value**: A value computed from facts and never stored as a source of truth, such as reading speed or a streak.
+_Avoid_: cached value, aggregate
+
+**Streak**: The number of consecutive days on which a reader completed a reading session.
+_Avoid_: chain
+
+**Reward**: Something a reader earns from derived values, such as points or a badge.
+_Avoid_: prize, achievement, trophy
+
+## Project
+
+**Core flow**: A journey through the app that the maintainers have named as essential. One integration test protects it.
+_Avoid_: happy path, critical path, golden path

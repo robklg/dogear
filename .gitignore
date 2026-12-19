@@ -1,0 +1,15 @@
+# Scratch space for working specs and notes. Never committed.
+.work/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Node
+node_modules/
+
+# Operating system and editors
+.DS_Store
+.idea/
+.vscode/
