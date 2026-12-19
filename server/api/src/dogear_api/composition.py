@@ -3,7 +3,8 @@
 import asyncio
 import contextlib
 import os
-from collections.abc import AsyncGenerator, Callable
+import re
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 
@@ -47,6 +48,9 @@ WORKER_URL_VARIABLE = "DOGEAR_WORKER_URL"
 INSECURE_COOKIE_VARIABLE = "DOGEAR_INSECURE_COOKIE"
 WORKER_TIMEOUT_SECONDS = 120.0
 BAD_REQUEST = 400
+# PostgreSQL stores no U+0000 in text. In JSON the character is the escape
+# \u0000 after an even number of backslashes.
+NULL_CHARACTER = re.compile(rb"(?<!\\)(?:\\\\)*\\u0000")
 
 
 type Lifespan = Callable[[FastAPI], AbstractAsyncContextManager[None]]
@@ -113,11 +117,19 @@ async def refused_request(request: Request, error: Exception) -> Response:
     return await http_exception_handler(request, error)
 
 
+async def refuse_null_characters(
+    request: Request, handle: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    if NULL_CHARACTER.search(await request.body()):
+        return problem(UNPROCESSABLE, "request_malformed")
+    return await handle(request)
+
+
 def build_app(
     wiring: Wiring, *, secure_cookie: bool = True, lifespan: Lifespan | None = None
 ) -> FastAPI:
     accounts = wiring.accounts
-    return server.create_app(
+    app = server.create_app(
         system=System(),
         accounts=Accounts(accounts, SignInCookie(secure=secure_cookie)),
         books=Books(wiring.books),
@@ -130,6 +142,8 @@ def build_app(
             HTTPException: refused_request,
         },
     )
+    _ = app.middleware("http")(refuse_null_characters)
+    return app
 
 
 @dataclass(frozen=True, slots=True)

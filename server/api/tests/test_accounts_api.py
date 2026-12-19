@@ -104,6 +104,26 @@ async def test_a_malformed_request_is_refused_with_a_code(
     assert problem(response) == "request_malformed"
 
 
+@pytest.mark.requirement("API-001")
+@pytest.mark.parametrize("name", ["\x00", "Book\x00worm", "\\\x00"])
+async def test_text_with_a_null_character_is_refused_as_malformed(
+    client: httpx.AsyncClient, name: str
+) -> None:
+    response = await client.post("/sign-in", json={"name": name, "password": "open sesame"})
+
+    assert response.status_code == httpx.codes.UNPROCESSABLE_ENTITY
+    assert problem(response) == "request_malformed"
+
+
+async def test_text_that_spells_out_the_escape_of_a_null_character_is_read_as_text(
+    client: httpx.AsyncClient,
+) -> None:
+    response = await client.post("/sign-in", json={"name": "\\u0000", "password": "open sesame"})
+
+    assert response.status_code == httpx.codes.UNAUTHORIZED
+    assert problem(response) == "credentials_rejected"
+
+
 @pytest.mark.requirement("ACC-002")
 async def test_a_sign_out_ends_the_sign_in(reader: httpx.AsyncClient) -> None:
     token = reader.cookies["dogear_sign_in"]

@@ -24,3 +24,5 @@ Rationale: a script injected into the page cannot take over the account.
 - The bounds of a value, such as the length of a title, live in the domain
   and not in the HTTP contract. Reason: the browser app receives the specific
   code of a refusal.
+- A request body that holds the character U+0000 in a text is malformed.
+  Reason: PostgreSQL stores no such character in text.
