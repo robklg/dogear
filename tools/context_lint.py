@@ -4,7 +4,9 @@
 Goal: the requirements of the app live in the codebase and stay true. Each
 ``CLAUDE.md`` holds only what a session needs, every requirement is carried
 by a test, every core flow by exactly one flow test, and the code uses the
-terms of ``LANGUAGE.md``.
+terms of ``LANGUAGE.md``. A rule under a ``.claude/rules`` directory loads
+for the files it is scoped to, and for no other, and points at files that
+exist.
 
 Each finding names a file and a line. The exit status is non-zero when a
 check fails. The module uses the standard library only.
@@ -27,7 +29,7 @@ LANGUAGE_FILE = "LANGUAGE.md"
 HTTP_CONTRACT = "api/openapi.yaml"
 
 # A context file is read in full by every session that loads it, so it stays small.
-SIZE_BUDGETS = {"root": 100, "nested": 60, "language": 60}
+SIZE_BUDGETS = {"root": 100, "nested": 60, "language": 60, "rule": 40}
 ROOT_SECTIONS = ("Requirements", "Decisions", "Core flows", "Map", "Working rules")
 NESTED_SECTIONS = ("Requirements", "Decisions")
 
@@ -58,6 +60,27 @@ HISTORY_WORDING = (
     re.compile(r"\bas of\b", re.IGNORECASE),
     re.compile(r"\bdeprecated\b", re.IGNORECASE),
 )
+
+# Claude Code loads a rule when a session reads or edits a file that one of
+# the globs of its frontmatter matches. A rule without them loads in every
+# session, and so does a rule whose frontmatter Claude Code cannot read. A
+# glob starts at the directory that holds `.claude`.
+RULE_FILE = re.compile(r"^(?P<scope>(?:.*/)?)\.claude/rules/.+$")
+RULE_SUFFIX = ".md"
+CLAUDE_CODE_DIRECTORY = re.compile(r"(?:^|/)\.claude/")
+# No scope names these files, so a glob that matches both matches every file.
+ANY_FILE = ("file", "directory/file")
+FRONTMATTER_FENCE = "---"
+PATHS_FIELD = "paths:"
+PATHS_ITEM = re.compile(r'^  - "([^"]+)"$')
+# The closing fence follows the opening fence, the field and one glob or more.
+EARLIEST_CLOSING_FENCE = 3
+FRONTMATTER_FORM = (
+    f'a rule starts with the paths it holds for: a line "{FRONTMATTER_FENCE}", a line'
+    f' "{PATHS_FIELD}", a line \'  - "<glob>"\' for each glob and a line "{FRONTMATTER_FENCE}"'
+)
+GLOB_PART = re.compile(r"\*\*/|\*\*|\*|\?|\{[^{}]*\}|[^*?{]+|\{")
+CODE_SPAN = re.compile(r"`([^`\s]+)`")
 
 # A working spec for a change lives in the session or the pull request.
 ARTIFACT_DIRECTORIES = ("spec", "specs", "plans", "docs", ".kiro", ".specify", "openspec")
@@ -228,6 +251,104 @@ def check_history_wording(path: str, lines: Sequence[str]) -> Iterator[Finding]:
                     " as if it were the first version"
                 )
                 yield Finding(path, number, message)
+
+
+# --- Rules --------------------------------------------------------------------
+
+
+def glob_expression(glob: str) -> str:
+    """Translate a glob: * stays in one directory, ** crosses them, {a,b} is a or b."""
+    parts: list[str] = []
+    for match in GLOB_PART.finditer(glob):
+        part = match.group(0)
+        if part == "**/":
+            parts.append("(?:.*/)?")
+        elif part == "**":
+            parts.append(".*")
+        elif part == "*":
+            parts.append("[^/]*")
+        elif part == "?":
+            parts.append("[^/]")
+        elif part.startswith("{") and part.endswith("}"):
+            choices = "|".join(glob_expression(choice) for choice in part[1:-1].split(","))
+            parts.append(f"(?:{choices})")
+        else:
+            parts.append(re.escape(part))
+    return "".join(parts)
+
+
+def files_matching(glob: str, files: Sequence[str]) -> list[str]:
+    """Return the files that a glob of Claude Code matches, from the root of the working copy."""
+    anywhere = "" if "/" in glob else "(?:.*/)?"
+    pattern = re.compile(anywhere + glob_expression(glob.lstrip("/")))
+    return [file for file in files if pattern.fullmatch(file)]
+
+
+def check_rule_scope(path: str, lines: Sequence[str], files: Sequence[str]) -> Iterator[Finding]:
+    closing = lines.index(FRONTMATTER_FENCE, 1) if FRONTMATTER_FENCE in lines[1:] else 0
+    if lines[:1] != [FRONTMATTER_FENCE] or closing < EARLIEST_CLOSING_FENCE:
+        yield Finding(path, 1, FRONTMATTER_FORM)
+        return
+    if lines[1] != PATHS_FIELD:
+        yield Finding(path, 2, FRONTMATTER_FORM)
+        return
+    for number, line in enumerate(lines[2:closing], start=3):
+        item = PATHS_ITEM.match(line)
+        if item is None:
+            yield Finding(path, number, "write each glob of paths as '  - \"<glob>\"'")
+        elif len(files_matching(item.group(1), ANY_FILE)) == len(ANY_FILE):
+            message = (
+                f'"{item.group(1)}" matches every file, so the rule loads in every session;'
+                " name the files that the rule holds for"
+            )
+            yield Finding(path, number, message)
+        elif not files_matching(item.group(1), files):
+            message = f'"{item.group(1)}" matches no file, so the rule never loads'
+            yield Finding(path, number, message)
+
+
+def is_named(name: str, files: Sequence[str]) -> bool:
+    """Whether a file, a directory or a glob with this name exists in the working copy."""
+    directory = name.rstrip("/") + "/"
+    return (
+        name in files
+        or any(file.startswith(directory) for file in files)
+        or bool(files_matching("/" + name, files))
+    )
+
+
+def check_named_paths(path: str, lines: Sequence[str], files: Sequence[str]) -> Iterator[Finding]:
+    """A rule points at files of the reference feature. A file that moved takes its rule along."""
+    at_root = {file.split("/", 1)[0] for file in files}
+    for number, line in outside_code_blocks(lines):
+        for span in CODE_SPAN.finditer(line):
+            name = span.group(1)
+            if name.split("/", 1)[0] in at_root and not is_named(name, files):
+                message = (
+                    f'"{name}" names no file of the working copy; point the rule at the file'
+                    " that shows the pattern now"
+                )
+                yield Finding(path, number, message)
+
+
+def check_rule(
+    path: str, scope: str, lines: Sequence[str], files: Sequence[str]
+) -> Iterator[Finding]:
+    """Check a rule of the directory `scope`. The paths in its text start at the root."""
+    in_scope = [file[len(scope) :] for file in files if file.startswith(scope)]
+    yield from check_size(path, lines, SIZE_BUDGETS["rule"])
+    yield from check_rule_scope(path, lines, in_scope)
+    yield from check_named_paths(path, lines, files)
+
+
+def check_rule_names(paths: Sequence[str]) -> Iterator[Finding]:
+    for path in paths:
+        if RULE_FILE.match(path) and not path.endswith(RULE_SUFFIX):
+            message = (
+                f"Claude Code loads a rule from a file that ends in {RULE_SUFFIX} and from no"
+                " other; rename the file or move it out of the rules"
+            )
+            yield Finding(path, 1, message)
 
 
 # --- Binding of requirements to tests -----------------------------------------
@@ -458,12 +579,12 @@ def check_artifact_directories(paths: Sequence[str]) -> Iterator[Finding]:
 def is_context_file(path: str) -> bool:
     name = PurePosixPath(path).name
     return name in (ROOT_CONTEXT, LANGUAGE_FILE) or (
-        path.startswith(".claude/") and path.endswith(".md")
+        CLAUDE_CODE_DIRECTORY.search(path) is not None and path.endswith(".md")
     )
 
 
 def lint(root: Path, paths: Sequence[str]) -> list[Finding]:
-    findings = list(check_artifact_directories(paths))
+    findings = [*check_artifact_directories(paths), *check_rule_names(paths)]
     avoided: list[AvoidedTerm] = []
     if LANGUAGE_FILE in paths:
         avoided, language_findings = check_language(read_lines(root, LANGUAGE_FILE))
@@ -480,6 +601,9 @@ def lint(root: Path, paths: Sequence[str]) -> list[Finding]:
             findings.extend(context_findings)
         if is_context_file(path):
             findings.extend(check_history_wording(path, lines))
+        rule = RULE_FILE.match(path)
+        if rule is not None and path.endswith(RULE_SUFFIX):
+            findings.extend(check_rule(path, rule.group("scope"), lines, paths))
         carried.extend(carried_identifiers(path, lines))
         findings.extend(check_avoided_terms(path, lines, avoided))
     findings.extend(check_binding(requirements, carried))

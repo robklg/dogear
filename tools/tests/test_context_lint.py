@@ -44,6 +44,19 @@ def test_summary_is_requested() -> None:
 """
 
 CORE_FLOWS = "\n## Core flows\n\n- FLOW-001 A reader reads.\n"
+
+RULE_FILE = ".claude/rules/python.md"
+RULE = """---
+paths:
+  - "server/**/*.py"
+---
+
+# Python
+
+Goal: new code follows the patterns of the reference feature.
+
+- A test carries its requirement, as `server/tests/test_session.py` shows.
+"""
 FLOW_TEST = 'test("FLOW-001 a reader reads", () => {});\n'
 
 
@@ -333,6 +346,138 @@ class Lint(unittest.TestCase):
             "CLAUDE.md",
             ROOT_CONTEXT + "\n## Decisions\n\n- A passage is used to produce an assessment.\n",
         )
+        self.assertEqual(self.findings(), [])
+
+    # --- Rules ---------------------------------------------------------------
+
+    def test_rule_that_is_scoped_and_points_at_files_that_exist_has_no_findings(self) -> None:
+        self.write(RULE_FILE, RULE)
+        self.assertEqual(self.findings(), [])
+
+    def test_rule_over_its_size_budget_is_rejected(self) -> None:
+        self.write(RULE_FILE, RULE + "- A line.\n" * 31)
+        self.assert_one_finding(f"{RULE_FILE}:41: 41 lines; the budget is 40")
+
+    def test_history_wording_is_rejected_in_a_rule(self) -> None:
+        self.write(RULE_FILE, RULE + "- A port was previously an abstract class.\n")
+        self.assert_one_finding(f'{RULE_FILE}:11: "previously" describes history')
+
+    def test_rule_without_frontmatter_is_rejected(self) -> None:
+        self.write(RULE_FILE, RULE.split("---\n")[2])
+        self.assert_one_finding(f"{RULE_FILE}:1: a rule starts with the paths it holds for")
+
+    def test_frontmatter_that_is_never_closed_is_rejected(self) -> None:
+        self.write(RULE_FILE, RULE.replace('"\n---\n', '"\n'))
+        self.assert_one_finding(f"{RULE_FILE}:1: a rule starts with the paths it holds for")
+
+    def test_frontmatter_without_a_glob_is_rejected(self) -> None:
+        self.write(RULE_FILE, RULE.replace('  - "server/**/*.py"\n', ""))
+        self.assert_one_finding(f"{RULE_FILE}:1: a rule starts with the paths it holds for")
+
+    def test_frontmatter_field_other_than_paths_is_rejected(self) -> None:
+        self.write(RULE_FILE, RULE.replace("paths:\n", "description: Python\npaths:\n"))
+        self.assert_one_finding(f"{RULE_FILE}:2: a rule starts with the paths it holds for")
+
+    def test_glob_that_is_not_a_quoted_list_item_is_rejected(self) -> None:
+        self.write(RULE_FILE, RULE.replace('  - "server/**/*.py"', "  - server/**/*.py"))
+        self.assert_one_finding(f"{RULE_FILE}:3: write each glob of paths as")
+
+    def test_glob_that_matches_no_file_is_rejected(self) -> None:
+        self.write(RULE_FILE, RULE.replace("server/**/*.py", "backend/**/*.py"))
+        self.assert_one_finding(
+            f'{RULE_FILE}:3: "backend/**/*.py" matches no file, so the rule never loads'
+        )
+
+    def test_globs_match_as_claude_code_matches_them(self) -> None:
+        self.write("web/src/logic/books.ts", "export const books = 1;\n")
+        self.write("web/src/components/Screen.tsx", "export const screen = 1;\n")
+        matching = (
+            "*.py",
+            "/CLAUDE.md",
+            "server/**",
+            "server/**/*",
+            "server/tests/*.py",
+            "server/tests/test_?ession.py",
+            "web/src/**/*.{ts,tsx}",
+            "web/src/{logic,components}/*.ts*",
+        )
+        for glob in matching:
+            with self.subTest(glob=glob):
+                self.write(RULE_FILE, RULE.replace("server/**/*.py", glob))
+                self.assertEqual(self.findings(), [])
+        matching_nothing = (
+            "/*.py",
+            "server/*.py",
+            "tests/*.py",
+            "web/*.ts",
+            "web/src/**/*.{js,jsx}",
+        )
+        for glob in matching_nothing:
+            with self.subTest(glob=glob):
+                self.write(RULE_FILE, RULE.replace("server/**/*.py", glob))
+                self.assert_one_finding(f'{RULE_FILE}:3: "{glob}" matches no file')
+
+    def test_glob_that_matches_every_file_is_rejected(self) -> None:
+        for glob in ("**", "*", "**/*", "/**", "{**,server/**}"):
+            with self.subTest(glob=glob):
+                self.write(RULE_FILE, RULE.replace("server/**/*.py", glob))
+                self.assert_one_finding(f'{RULE_FILE}:3: "{glob}" matches every file')
+
+    def test_file_of_a_rules_directory_that_claude_code_does_not_load_is_rejected(self) -> None:
+        for name in ("python.txt", "python.mdc", "python.md.bak", "python", "web/screens.yaml"):
+            with self.subTest(name=name):
+                path = f".claude/rules/{name}"
+                self.write(path, RULE)
+                self.assert_one_finding(f"{path}:1: Claude Code loads a rule from a file that ends")
+                (self.root / path).unlink()
+
+    def test_rule_in_a_directory_of_the_rules_directory_is_checked(self) -> None:
+        path = ".claude/rules/server/python.md"
+        self.write(path, RULE.replace("server/**/*.py", "backend/**/*.py"))
+        self.assert_one_finding(f'{path}:3: "backend/**/*.py" matches no file')
+
+    def test_rule_of_a_directory_holds_for_the_files_of_that_directory(self) -> None:
+        path = "server/.claude/rules/python.md"
+        self.write(path, RULE.replace("server/**/*.py", "tests/*.py"))
+        self.assertEqual(self.findings(), [])
+        self.write(path, RULE)
+        self.assert_one_finding(f'{path}:3: "server/**/*.py" matches no file')
+
+    def test_rule_of_a_directory_is_checked_as_the_rules_of_the_root(self) -> None:
+        path = "server/.claude/rules/python.md"
+        rule = RULE.replace("server/**/*.py", "tests/*.py")
+        self.write(path, rule + "- A port was previously an abstract class.\n" + "- A line.\n" * 30)
+        self.write("server/.claude/rules/python.txt", rule)
+        found = self.findings()
+        self.assertEqual(len(found), 3, found)
+        self.assertIn(f'{path}:11: "previously" describes history', found[0])
+        self.assertIn(f"{path}:41: 41 lines; the budget is 40", found[1])
+        self.assertIn("server/.claude/rules/python.txt:1: Claude Code loads a rule", found[2])
+
+    def test_rule_that_names_a_file_that_does_not_exist_is_rejected(self) -> None:
+        self.write(RULE_FILE, RULE.replace("test_session.py", "test_reading.py"))
+        self.assert_one_finding(
+            f'{RULE_FILE}:10: "server/tests/test_reading.py" names no file of the working copy'
+        )
+
+    def test_rule_may_name_a_directory_a_file_at_the_root_and_a_glob(self) -> None:
+        named = "- See `server/tests/`, `server/tests`, `LANGUAGE.md` and `server/*/test_*.py`.\n"
+        self.write(RULE_FILE, RULE + named)
+        self.assertEqual(self.findings(), [])
+
+    def test_rule_that_names_a_glob_that_matches_no_file_is_rejected(self) -> None:
+        self.write(RULE_FILE, RULE + "- See `server/*/contract/*.py`.\n")
+        self.assert_one_finding(
+            f'{RULE_FILE}:11: "server/*/contract/*.py" names no file of the working copy'
+        )
+
+    def test_code_that_is_not_a_path_of_the_working_copy_is_not_checked(self) -> None:
+        code = "- Run `make check`. Use `@preact/signals`, `Rejected[Code]` and `async`/`await`.\n"
+        self.write(RULE_FILE, RULE + code)
+        self.assertEqual(self.findings(), [])
+
+    def test_named_paths_are_checked_in_rules_only(self) -> None:
+        self.write("server/CLAUDE.md", "# Server\n\nSee `server/gone.py`.\n")
         self.assertEqual(self.findings(), [])
 
     # --- Domain vocabulary ---------------------------------------------------
