@@ -5,7 +5,6 @@ import pytest
 
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
 from dogear_domain.reading import (
-    SUMMARY_MAX_LENGTH,
     AwaitingSummary,
     Completed,
     Reading,
@@ -150,17 +149,13 @@ def test_a_blank_summary_is_refused(text: str) -> None:
 
 @pytest.mark.requirement("SUM-001")
 def test_a_summary_of_the_maximum_length_is_accepted() -> None:
-    completed = complete_with_summary(
-        AWAITING_SUMMARY, SUMMARY, "a" * SUMMARY_MAX_LENGTH, at=WRITTEN
-    )
+    completed = complete_with_summary(AWAITING_SUMMARY, SUMMARY, "a" * 4000, at=WRITTEN)
 
     assert isinstance(completed, Completed)
 
 
 @pytest.mark.requirement("SUM-001")
 def test_a_summary_longer_than_the_maximum_is_refused() -> None:
-    completed = complete_with_summary(
-        AWAITING_SUMMARY, SUMMARY, "a" * (SUMMARY_MAX_LENGTH + 1), at=WRITTEN
-    )
+    completed = complete_with_summary(AWAITING_SUMMARY, SUMMARY, "a" * 4001, at=WRITTEN)
 
     assert completed == Rejected("summary_too_long")

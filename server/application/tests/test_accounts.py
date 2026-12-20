@@ -3,7 +3,7 @@ from datetime import timedelta
 import pytest
 
 from dogear_adapters.fakes import FixedClock
-from dogear_application.accounts import SIGN_IN_LIFETIME, AccountUseCases, SignedIn
+from dogear_application.accounts import AccountUseCases, SignedIn
 from dogear_domain.accounts import Account
 from dogear_domain.rejection import Rejected
 
@@ -75,7 +75,7 @@ async def test_a_sign_in_ends_after_its_lifetime(
 ) -> None:
     result = await signed_in(accounts)
 
-    clock.advance(SIGN_IN_LIFETIME - timedelta(seconds=1))
+    clock.advance(timedelta(days=90) - timedelta(seconds=1))
     before = await accounts.signed_in_account(result.token)
     clock.advance(timedelta(seconds=1))
     after = await accounts.signed_in_account(result.token)

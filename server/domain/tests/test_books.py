@@ -3,8 +3,6 @@ from uuid import UUID
 import pytest
 
 from dogear_domain.books import (
-    PAGE_COUNT_MAX,
-    TITLE_MAX_LENGTH,
     Book,
     BookTitle,
     PageCount,
@@ -49,14 +47,21 @@ def test_a_blank_title_is_refused(title: str) -> None:
 
 
 @pytest.mark.requirement("BOOK-001")
+def test_a_title_of_the_maximum_length_is_accepted() -> None:
+    book = new_book(BOOK, "a" * 200, "en", page_count=48)
+
+    assert isinstance(book, Book)
+
+
+@pytest.mark.requirement("BOOK-001")
 def test_a_title_longer_than_the_maximum_is_refused() -> None:
-    book = new_book(BOOK, "a" * (TITLE_MAX_LENGTH + 1), "en", page_count=48)
+    book = new_book(BOOK, "a" * 201, "en", page_count=48)
 
     assert book == Rejected("book_title_too_long")
 
 
 @pytest.mark.requirement("BOOK-001")
-@pytest.mark.parametrize("page_count", [1, PAGE_COUNT_MAX])
+@pytest.mark.parametrize("page_count", [1, 100_000])
 def test_a_page_count_at_a_bound_is_accepted(page_count: int) -> None:
     book = new_book(BOOK, TITLE, "en", page_count=page_count)
 
@@ -64,7 +69,7 @@ def test_a_page_count_at_a_bound_is_accepted(page_count: int) -> None:
 
 
 @pytest.mark.requirement("BOOK-001")
-@pytest.mark.parametrize("page_count", [-1, 0, PAGE_COUNT_MAX + 1])
+@pytest.mark.parametrize("page_count", [-1, 0, 100_001])
 def test_a_page_count_outside_the_bounds_is_refused(page_count: int) -> None:
     book = new_book(BOOK, TITLE, "en", page_count=page_count)
 
