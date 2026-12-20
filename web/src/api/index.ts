@@ -2,7 +2,8 @@
 // values that the logic understands.
 import * as v from "valibot";
 
-import { isRejectionCode, type Answer } from "../logic/ports";
+import { errorName, faultOf, reportFault } from "../logic/faults";
+import { isRejectionCode, type Answer, type Operation } from "../logic/ports";
 import { isRecord } from "../logic/shape";
 import * as client from "./generated/client";
 import type {
@@ -70,66 +71,81 @@ function names(readingSessionId: string): (data: unknown) => data is WrittenRead
   return (data): data is WrittenReadingSession => isRecord(data) && data["id"] === readingSessionId;
 }
 
-function refusalOf(answer: HttpAnswer): Answer<never> {
-  const code = isRecord(answer.data) ? answer.data["code"] : undefined;
-  if (answer.status < 400 || answer.status >= 500) {
+// What a request throws when the core server gave no answer in time, the
+// network failed or the body is not JSON.
+const NO_ANSWER: readonly string[] = ["TypeError", "SyntaxError", "TimeoutError", "AbortError"];
+
+// An answer that the HTTP contract does not describe is a fault. The request
+// counts as unanswered, so a write stays on the device and is repeated.
+function outsideContract(operation: Operation, status: number): Answer<never> {
+  reportFault({ kind: "outsideContract", operation, status });
+  return unreachable;
+}
+
+function refusalOf(operation: Operation, answer: HttpAnswer): Answer<never> {
+  const { status } = answer;
+  if (status >= 500) {
     return unreachable;
   }
-  if (code === "not_signed_in") {
+  const code = isRecord(answer.data) ? answer.data["code"] : undefined;
+  if (status >= 400 && code === "not_signed_in") {
     return { kind: "notSignedIn" };
   }
-  return isRejectionCode(code) ? { kind: "rejected", code } : unreachable;
+  return status >= 400 && isRejectionCode(code)
+    ? { kind: "rejected", code }
+    : outsideContract(operation, status);
 }
 
 async function answerTo<Data>(
-  request: Promise<HttpAnswer>,
+  operation: Operation,
+  send: () => Promise<HttpAnswer>,
   confirmedStatus: number,
   isData: (data: unknown) => data is Data,
 ): Promise<Answer<Data>> {
   let answer: HttpAnswer;
   try {
-    answer = await request;
-  } catch {
-    // No answer in time, or a body that is not JSON.
+    // The request is made here, so that no function of this module throws.
+    answer = await send();
+  } catch (error) {
+    if (!NO_ANSWER.includes(errorName(error))) {
+      // A defect of this app. The logic goes on as after an outage.
+      reportFault(faultOf(error));
+    }
     return unreachable;
   }
   if (answer.status !== confirmedStatus) {
-    return refusalOf(answer);
+    return refusalOf(operation, answer);
   }
-  return isData(answer.data) ? { kind: "confirmed", data: answer.data } : unreachable;
-}
-
-export async function isServerHealthy(): Promise<boolean> {
-  try {
-    // The generated type promises the status 200. The network does not.
-    const status: number = (await client.getHealth(inTime())).status;
-    return status === 200;
-  } catch {
-    // No answer, or an answer that is not the contract's: the server is unreachable.
-    return false;
-  }
+  return isData(answer.data)
+    ? { kind: "confirmed", data: answer.data }
+    : outsideContract(operation, answer.status);
 }
 
 export function signIn(credentials: Credentials): Promise<Answer<Account>> {
-  return answerTo(client.signIn(credentials, inTime()), 200, shaped(contract.SignInResponse));
+  return answerTo("signIn", () => client.signIn(credentials, inTime()), 200, shaped(contract.SignInResponse));
 }
 
 export function signOut(): Promise<Answer<undefined>> {
-  return answerTo(client.signOut(inTime()), 204, isNoContent);
+  return answerTo("signOut", () => client.signOut(inTime()), 204, isNoContent);
 }
 
 export function getAccount(): Promise<Answer<Account>> {
-  return answerTo(client.getAccount(inTime()), 200, shaped(contract.GetAccountResponse));
+  return answerTo("getAccount", () => client.getAccount(inTime()), 200, shaped(contract.GetAccountResponse));
 }
 
 /** The books of the household, in the order in which they were added. */
 export async function listBooks(): Promise<Answer<readonly Book[]>> {
-  const answer = await answerTo(client.listBooks(inTime()), 200, shaped(contract.ListBooksResponse));
+  const answer = await answerTo(
+    "listBooks",
+    () => client.listBooks(inTime()),
+    200,
+    shaped(contract.ListBooksResponse),
+  );
   return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.books } : answer;
 }
 
 export function addBook(book: NewBook): Promise<Answer<Book>> {
-  return answerTo(client.addBook(book, inTime()), 201, shaped(contract.AddBookResponse));
+  return answerTo("addBook", () => client.addBook(book, inTime()), 201, shaped(contract.AddBookResponse));
 }
 
 export function startReadingSession(
@@ -137,7 +153,8 @@ export function startReadingSession(
   start: ReadingStart,
 ): Promise<Answer<WrittenReadingSession>> {
   return answerTo(
-    client.startReadingSession(readingSessionId, start, inTime()),
+    "startReadingSession",
+    () => client.startReadingSession(readingSessionId, start, inTime()),
     200,
     names(readingSessionId),
   );
@@ -147,18 +164,30 @@ export function stopReading(
   readingSessionId: string,
   stop: ReadingStop,
 ): Promise<Answer<WrittenReadingSession>> {
-  return answerTo(client.stopReading(readingSessionId, stop, inTime()), 200, names(readingSessionId));
+  return answerTo(
+    "stopReading",
+    () => client.stopReading(readingSessionId, stop, inTime()),
+    200,
+    names(readingSessionId),
+  );
 }
 
 export function submitSummary(
   readingSessionId: string,
   summary: NewSummary,
 ): Promise<Answer<WrittenReadingSession>> {
-  return answerTo(client.submitSummary(readingSessionId, summary, inTime()), 200, names(readingSessionId));
+  return answerTo(
+    "submitSummary",
+    () => client.submitSummary(readingSessionId, summary, inTime()),
+    200,
+    names(readingSessionId),
+  );
 }
 
 export function getReadingSession(readingSessionId: string): Promise<Answer<ReadingSession>> {
-  return answerTo(client.getReadingSession(readingSessionId, inTime()),
+  return answerTo(
+    "getReadingSession",
+    () => client.getReadingSession(readingSessionId, inTime()),
     200,
     shaped(contract.GetReadingSessionResponse),
   );

@@ -63,7 +63,10 @@ function parse(text: string): Household {
   try {
     const value: unknown = JSON.parse(text);
     return isHousehold(value) ? value : EMPTY;
-  } catch {
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) {
+      throw error;
+    }
     return EMPTY;
   }
 }

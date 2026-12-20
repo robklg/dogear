@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, test, vi, type MockInstance } from "vitest";
 
+import { takeFaults } from "../logic/faults";
 import { problemCodes, roles } from "../logic/ports";
 import { mockApi } from "../test/setup";
 import {
@@ -19,7 +20,6 @@ import {
   addBook,
   getAccount,
   getReadingSession,
-  isServerHealthy,
   listBooks,
   signIn,
   signOut,
@@ -64,11 +64,8 @@ const requests = [
 
 const signedInRequests = requests.filter(([name]) => name !== "signIn" && name !== "signOut");
 
-// The health check gives a boolean and no answer, so it has tests of its own.
-const requestsWithoutAnAnswer = ["isServerHealthy"];
-
 test("every function of the API module has a row in the table of requests", () => {
-  const rows: readonly string[] = [...requests.map(([name]) => name), ...requestsWithoutAnAnswer];
+  const rows: readonly string[] = requests.map(([name]) => name);
   const functions = Object.entries(api).flatMap(([name, exported]) =>
     typeof exported === "function" ? [name] : [],
   );
@@ -268,20 +265,22 @@ describe("a request that the core server does not answer within the contract", (
   );
 
   test.each(requests)(
-    "%s is unreachable when the data has another shape",
-    async (_name, method, path, send) => {
+    "FAULT-001 %s is unreachable and a fault when the data has another shape",
+    async (operation, method, path, send) => {
       mockApi.use(http[method](path, () => HttpResponse.json({ status: "ok" })));
 
       expect(await send()).toEqual({ kind: "unreachable" });
+      expect(takeFaults()).toEqual([{ kind: "outsideContract", operation, status: 200 }]);
     },
   );
 
   test.each(requests)(
-    "%s is unreachable when the refusal has no known code",
-    async (_name, method, path, send) => {
+    "FAULT-001 %s is unreachable and a fault when the refusal has no known code",
+    async (operation, method, path, send) => {
       mockApi.use(http[method](path, () => HttpResponse.json({ code: "teapot" }, { status: 418 })));
 
       expect(await send()).toEqual({ kind: "unreachable" });
+      expect(takeFaults()).toEqual([{ kind: "outsideContract", operation, status: 418 }]);
     },
   );
 
@@ -297,12 +296,20 @@ describe("a request that the core server does not answer within the contract", (
     mockApi.use(http.get("*/reading-sessions/:id", () => HttpResponse.json({ ...completed, ...property })));
 
     expect(await getReadingSession(readingSessionId)).toEqual({ kind: "unreachable" });
+    expect(takeFaults()).toEqual([{ kind: "outsideContract", operation: "getReadingSession", status: 200 }]);
   });
 
   test.each([
-    ["a failure of the core server", 503],
-    ["a status that refuses nothing", 201],
-  ])("a problem code under %s is no rejection", async (_name, status) => {
+    ["a failure of the core server", 503, []],
+    [
+      "a status that refuses nothing",
+      201,
+      [
+        { kind: "outsideContract", operation: "stopReading", status: 201 },
+        { kind: "outsideContract", operation: "getAccount", status: 201 },
+      ],
+    ],
+  ])("a problem code under %s is no rejection", async (_name, status, faults) => {
     mockApi.use(
       http.put("*/reading-sessions/:id/stop", () =>
         HttpResponse.json({ code: "reading_session_not_reading" }, { status }),
@@ -312,12 +319,14 @@ describe("a request that the core server does not answer within the contract", (
 
     expect(await stopReading(readingSessionId, stop)).toEqual({ kind: "unreachable" });
     expect(await getAccount()).toEqual({ kind: "unreachable" });
+    expect(takeFaults()).toEqual(faults);
   });
 
   test("listBooks is unreachable when one book has another shape", async () => {
     mockApi.use(http.get("*/books", () => HttpResponse.json({ books: [book, { id: bookId }] })));
 
     expect(await listBooks()).toEqual({ kind: "unreachable" });
+    expect(takeFaults()).toEqual([{ kind: "outsideContract", operation: "listBooks", status: 200 }]);
   });
 });
 
@@ -339,13 +348,26 @@ describe("the answer to a write of a reading session", () => {
   );
 
   test.each(writes)(
-    "%s is unreachable when the answer names another reading session",
-    async (_name, path, send) => {
+    "%s is unreachable and a fault when the answer names another reading session",
+    async (operation, path, send) => {
       mockApi.use(http.put(path, () => HttpResponse.json({ ...completed, id: bookId })));
 
       expect(await send()).toEqual({ kind: "unreachable" });
+      expect(takeFaults()).toEqual([{ kind: "outsideContract", operation, status: 200 }]);
     },
   );
+});
+
+test("FAULT-001 a defect during a request is a fault, and the request counts as unanswered", async () => {
+  const defect = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+    throw new RangeError("Bookworm");
+  });
+
+  const answer = await getAccount();
+
+  defect.mockRestore();
+  expect(answer).toEqual({ kind: "unreachable" });
+  expect(takeFaults()).toEqual([expect.objectContaining({ kind: "uncaught", error: "RangeError" })]);
 });
 
 describe("a request that the core server does not answer in time", () => {
@@ -366,14 +388,6 @@ describe("a request that the core server does not answer in time", () => {
     mockApi.use(http[method](path, neverAnswers));
 
     expect(await send()).toEqual({ kind: "unreachable" });
-    expect(timeout).toHaveBeenCalledWith(10_000);
-  });
-
-  test("the core server is not healthy after ten seconds", async () => {
-    const timeout = passTimeoutsAtOnce();
-    mockApi.use(http.get("*/health", neverAnswers));
-
-    expect(await isServerHealthy()).toBe(false);
     expect(timeout).toHaveBeenCalledWith(10_000);
   });
 });

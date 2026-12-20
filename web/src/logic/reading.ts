@@ -18,7 +18,7 @@ import {
   type Rejection,
 } from "./device-record";
 import type { Answer, Clock, KeyValueStorage, ReadingSessionWrites, Scheduler, UuidSource } from "./ports";
-import { jsonOf, readStoredText, writeStored, writeStoredText } from "./stored";
+import { readStored, writeStored } from "./stored";
 
 /** The account whose record the device shows, and whether the core server confirmed its sign-in. */
 export interface Owner {
@@ -91,15 +91,7 @@ export function createReading(ports: ReadingPorts): Reading {
 
   /** The record as the storage holds it now, or null when it holds none that this code can read. */
   function readRecord(accountId: string): DeviceRecord | null {
-    const key = recordKey(accountId);
-    const text = readStoredText(storage, key);
-    const stored = parseRecord(jsonOf(text), accountId);
-    if (text !== null && stored === null) {
-      // The next change overwrites the record, so its text is kept for code
-      // or a person that can read it.
-      writeStoredText(storage, `${key}.unreadable`, text);
-    }
-    return stored;
+    return readStored(storage, recordKey(accountId), "readingSession", (data) => parseRecord(data, accountId));
   }
 
   // Another tab may have changed the record since this tab read it, so a

@@ -33,9 +33,27 @@ account's sign-in.
 Rationale: the readers of a household share a device, and the core server
 records a write for the account whose sign-in carries it.
 
+### FAULT-001 A fault is recorded and told
+If the browser app meets an error that no code handles, an answer outside
+the HTTP contract, a stored value that it cannot read or a storage that
+refuses, then the browser app shall record the fault, tell the person and
+keep the state on the device.
+Rationale: a defect that looks like an outage or an empty screen is found
+by nobody, and a reload after it loses no reading time and no typed text.
+
+### FAULT-002 A fault record names no person
+The browser app shall record of a fault only its kind, the operation, the
+HTTP status, the name of the error and the places in the code.
+Rationale: the message of an error and the data of an answer can hold a
+name, a book title or the text of a summary.
+
 ## Decisions
 
 - Until the core server has said who is signed in, the browser app shows the
   stored state of the account that signed in last on the device, and sends
   nothing. Reason: after a reload during an outage of the core server a
   reader sees the running reading session.
+- An expected outcome is a value. A fault is reported with `reportFault` of
+  `src/logic/faults.ts`, or thrown to the fault boundary of `src/start.tsx`.
+  Only `src/api/index.ts` and `src/logic/stored.ts` catch. Reason: a `catch`
+  elsewhere hides a defect, and one place records every fault.

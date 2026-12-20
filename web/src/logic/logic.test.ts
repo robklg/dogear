@@ -17,6 +17,7 @@ import {
   type FakeScheduler,
   type FakeStorage,
 } from "../test/fakes";
+import { takeFaults } from "./faults";
 import { createLogic, type Account, type Logic } from ".";
 
 const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader" };
@@ -60,7 +61,16 @@ function device(): Device {
     clock,
     open: () => {
       const scheduler = fakeScheduler();
-      return { logic: createLogic({ api: server, storage, clock, scheduler, newId, bookLanguage: "en" }), scheduler };
+      const logic = createLogic({
+        api: server,
+        storage,
+        clock,
+        scheduler,
+        newId,
+        bookLanguage: "en",
+        reload: () => undefined,
+      });
+      return { logic, scheduler };
     },
   };
 }
@@ -146,7 +156,7 @@ describe("the reading session on the device", () => {
   test.each([
     ["is no JSON", '{"readingSession": '],
     ["has a later version", JSON.stringify({ version: 2, accountId: bookworm.id, sessions: [] })],
-  ])("a stored record that %s is absent, and its text is kept under a second key", async (_name, text) => {
+  ])("FAULT-001 a stored record that %s is absent and a fault, and its text is kept", async (_name, text) => {
     const { storage, open } = device();
     storage.setItem(recordKey, text);
     const { logic } = open();
@@ -158,6 +168,7 @@ describe("the reading session on the device", () => {
     logic.reading.start(bookId);
     expect(storage.getItem(recordKey)).not.toBe(text);
     expect(storage.getItem(`${recordKey}.unreadable`)).toBe(text);
+    expect(takeFaults()).toEqual([{ kind: "unreadableStoredValue", value: "readingSession" }]);
   });
 
   test("a stored rejection that cannot be read is dropped, and the rest of the record stays", async () => {
@@ -219,9 +230,12 @@ describe("the reading session on the device", () => {
       stoppedAt: afterTwentyMinutes,
       draft: "A fox outwits a crow.",
     });
+    // The answers to the writes change the record too.
+    await logic.reading.flush();
+    expect(takeFaults()).toEqual([{ kind: "storageRefused", action: "write", error: "Error" }]);
   });
 
-  test("a storage that refuses writes does not stop a reading session", async () => {
+  test("FAULT-001 a storage that refuses writes is a fault and does not stop a reading session", async () => {
     const { server, storage, logic } = await deviceOfBookworm();
     storage.refuseWrites();
 
@@ -230,6 +244,7 @@ describe("the reading session on the device", () => {
 
     expect(logic.reading.session.value).toHaveProperty("kind", "reading");
     expect(received(server)).toEqual([`bookworm start ${first}`]);
+    expect(takeFaults()).toEqual([{ kind: "storageRefused", action: "write", error: "Error" }]);
   });
 
   test("nothing starts while no account is signed in", async () => {
@@ -307,6 +322,7 @@ describe("the reading session on the device", () => {
     await logic.storageChanged(recordKey);
 
     expect(logic.reading.session.value).toMatchObject({ kind: "reading", id: first });
+    expect(takeFaults()).toEqual([{ kind: "storageRefused", action: "write", error: "Error" }]);
   });
 
   test("a page that missed the changes of another tab takes over the record and the sign-in", async () => {
@@ -743,6 +759,7 @@ describe("a device that accounts share", () => {
 
     expect(logic.reading.session.value).toEqual({ kind: "none" });
     expect(received(server)).toEqual([]);
+    expect(takeFaults()).toEqual([{ kind: "unreadableStoredValue", value: "readingSession" }]);
   });
 });
 

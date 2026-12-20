@@ -54,6 +54,10 @@ export const en = {
   noticesLabel: "Messages",
   unsentNotice: "Saved on this device. The app sends it as soon as it can.",
   dismissAction: "OK",
+  faultDefect: "Something went wrong in the app.",
+  faultStorage: "This device cannot save what you do right now. Keep this page open.",
+  faultStoredValue: "The app could not read what it saved on this device before, so it starts without it.",
+  reloadAction: "Reload the page",
 
   rejectionRequestMalformed: "Something went wrong. That did not work.",
   rejectionCredentials: "That name or password is not right. Try again.",

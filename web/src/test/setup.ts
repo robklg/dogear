@@ -3,8 +3,9 @@
 import { faker } from "@faker-js/faker";
 import { cleanup } from "@testing-library/preact";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect } from "vitest";
 
+import { takeFaults } from "../logic/faults";
 import { locale } from "../messages";
 import { mockApiHandlers } from "../mock/handlers";
 
@@ -22,11 +23,15 @@ beforeAll(() => {
 beforeEach(() => {
   faker.seed(1);
   locale.value = "en";
+  takeFaults();
 });
 
 afterEach(() => {
   cleanup();
   mockApi.resetHandlers();
+  // A test that causes a fault takes it with `takeFaults` and asserts it. A
+  // fault that is left here is one that the test did not expect.
+  expect(takeFaults(), "faults that the test left").toEqual([]);
 });
 
 afterAll(() => {

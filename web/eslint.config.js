@@ -30,6 +30,28 @@ const WHOLE_PAGE = "The accessibility check covers the whole page with every rul
 const FLOW_TEST_IMPORTS =
   "A flow test imports from its own directory, @playwright/test and @axe-core/playwright, so these rules cover all of its code.";
 
+const ONLY_TWO_MODULES_CATCH =
+  "Only src/api/index.ts and src/logic/stored.ts catch: there the network and the storage enter the app. Elsewhere return the outcome as a value, or let the error reach the fault boundary of src/start.tsx.";
+const A_CATCH_REPORTS =
+  "A catch names what it caught. It turns the one error it expects into an outcome and throws the rest, or it reports a fault with reportFault.";
+
+// A catch, in each of its forms.
+const catches = [
+  { selector: "CatchClause", message: ONLY_TWO_MODULES_CATCH },
+  { selector: "CallExpression[callee.property.name='catch']", message: ONLY_TWO_MODULES_CATCH },
+  {
+    selector: "CallExpression[callee.property.name='then'][arguments.length>1]",
+    message: ONLY_TWO_MODULES_CATCH,
+  },
+];
+// A catch that hides what it caught.
+const silentCatches = [
+  { selector: "CatchClause[param=null]", message: A_CATCH_REPORTS },
+  {
+    selector: "CatchClause:not(:has(ThrowStatement, CallExpression[callee.name='reportFault']))",
+    message: A_CATCH_REPORTS,
+  },
+];
 const snapshotAssertions = {
   selector:
     "CallExpression[callee.property.name=/^(toMatchSnapshot|toMatchInlineSnapshot|toMatchFileSnapshot|toThrowErrorMatchingSnapshot|toThrowErrorMatchingInlineSnapshot|toHaveScreenshot|toMatchScreenshot|toMatchAriaSnapshot)$/]",
@@ -165,7 +187,13 @@ export default tseslint.config(
           patterns: [{ group: ["react/*", "react-dom/*", "preact/compat/*"], message: NO_REACT }],
         },
       ],
-      "no-restricted-syntax": ["error", snapshotAssertions],
+      "no-restricted-syntax": ["error", snapshotAssertions, ...catches],
+      // A fault reaches the fault boundary of src/start.tsx, which records it once.
+      "no-console": "error",
+      "no-empty": "error",
+      "no-useless-catch": "error",
+      "no-unsafe-finally": "error",
+      "preserve-caught-error": "error",
       "@typescript-eslint/explicit-module-boundary-types": "error",
       "@typescript-eslint/switch-exhaustiveness-check": "error",
       // The compiler compares the parameters of a property with those of the
@@ -174,18 +202,29 @@ export default tseslint.config(
     },
   },
   {
+    // The modules where the network and the storage enter the app, and the
+    // storage of the mock API.
+    files: ["src/api/index.ts", "src/logic/stored.ts", "src/mock/household.ts"],
+    rules: { "no-restricted-syntax": ["error", snapshotAssertions, ...silentCatches] },
+  },
+  {
+    // Where a person who maintains the app finds the record of a fault.
+    files: ["src/main.tsx"],
+    rules: { "no-console": ["error", { allow: ["error"] }] },
+  },
+  {
     // Components render; they hold no logic. The limit pushes decisions into src/logic.
     files: ["src/components/**/*.{ts,tsx}"],
     ignores: ["**/*.test.{ts,tsx}"],
     rules: {
       complexity: ["error", 4],
-      "no-restricted-syntax": ["error", snapshotAssertions, ...hardCodedText],
+      "no-restricted-syntax": ["error", snapshotAssertions, ...catches, ...hardCodedText],
     },
   },
   {
     // A screen test stays green under a new translation and a redesign.
     files: ["src/**/*.test.tsx", "src/test/**"],
-    rules: { "no-restricted-syntax": ["error", snapshotAssertions, textLocators] },
+    rules: { "no-restricted-syntax": ["error", snapshotAssertions, ...catches, textLocators] },
   },
   {
     // A flow test protects a journey through the app. It stays green under a

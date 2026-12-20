@@ -49,7 +49,15 @@ export function device(householdBooks: readonly Book[] = [fox]): Device {
     clock,
     open: async () => {
       const scheduler = fakeScheduler();
-      const logic = createLogic({ api: server, storage, clock, scheduler, newId, bookLanguage: "en" });
+      const logic = createLogic({
+        api: server,
+        storage,
+        clock,
+        scheduler,
+        newId,
+        bookLanguage: "en",
+        reload: () => undefined,
+      });
       const { unmount } = render(<App logic={logic} />);
       await logic.wake();
       return { logic, scheduler, close: unmount };

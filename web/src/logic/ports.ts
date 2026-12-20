@@ -109,6 +109,11 @@ export interface ReadingSessionReads {
   getReadingSession: (readingSessionId: string) => Promise<Answer<RecordedReadingSession>>;
 }
 
+/** Every operation of the core server that the logic uses. */
+export type Api = AccountApi & ReadingSessionWrites & BookApi & ReadingSessionReads;
+
+export type Operation = keyof Api;
+
 /** The part of the browser's `Storage` that the logic uses. */
 export interface KeyValueStorage {
   getItem: (key: string) => string | null;

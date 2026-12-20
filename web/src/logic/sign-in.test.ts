@@ -10,6 +10,7 @@ import {
   type FakeScheduler,
   type FakeStorage,
 } from "../test/fakes";
+import { takeFaults } from "./faults";
 import { roles, type Account, type AccountApi, type Answer } from "./ports";
 import { createSignIn, type SignIn } from "./sign-in";
 
@@ -147,18 +148,20 @@ test.each(roles)("the browser app reads a stored account with the role %s", (rol
   expect(restarted().state.value).toEqual({ kind: "unknown", lastAccount: { ...bookworm, role } });
 });
 
-test("a stored account that cannot be read is absent", () => {
+test("FAULT-001 a stored account that cannot be read is absent and a fault", () => {
   const { storage, restarted } = device();
   storage.setItem("dogear.account", '{"id": 5');
 
   expect(restarted().state.value).toEqual({ kind: "unknown", lastAccount: null });
+  expect(takeFaults()).toEqual([{ kind: "unreadableStoredValue", value: "account" }]);
 });
 
-test("a stored account of another shape is absent", () => {
+test("FAULT-001 a stored account of another shape is absent and a fault", () => {
   const { storage, restarted } = device();
   storage.setItem("dogear.account", JSON.stringify({ ...bookworm, role: "visitor" }));
 
   expect(restarted().state.value).toEqual({ kind: "unknown", lastAccount: null });
+  expect(takeFaults()).toEqual([{ kind: "unreadableStoredValue", value: "account" }]);
 });
 
 test("a sign-out signs the account out and forgets it", async () => {

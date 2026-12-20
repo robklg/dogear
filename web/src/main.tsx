@@ -11,12 +11,27 @@ async function start(): Promise<void> {
     api,
     events: window,
     timers: window,
-    storage: localStorage,
+    // A browser that blocks its storage refuses each call, and the app tells it.
+    storage: {
+      getItem: (key) => localStorage.getItem(key),
+      setItem: (key, value) => {
+        localStorage.setItem(key, value);
+      },
+      removeItem: (key) => {
+        localStorage.removeItem(key);
+      },
+    },
     languages: navigator.languages,
     page: document.documentElement,
     root: document.getElementById("app"),
     now: () => Date.now(),
     newId: () => crypto.randomUUID(),
+    recordFault: (fault) => {
+      console.error("Dogear fault", fault);
+    },
+    reload: () => {
+      location.reload();
+    },
   });
 }
 

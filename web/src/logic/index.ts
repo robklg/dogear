@@ -3,16 +3,8 @@ import { computed } from "@preact/signals";
 
 import { createAssessment, submissionToAssess, type Assessment } from "./assessment";
 import { createBooks, type Books } from "./books";
-import type {
-  AccountApi,
-  BookApi,
-  Clock,
-  KeyValueStorage,
-  ReadingSessionReads,
-  ReadingSessionWrites,
-  Scheduler,
-  UuidSource,
-} from "./ports";
+import { createFaultNotices, type FaultNotices } from "./faults";
+import type { Api, Clock, KeyValueStorage, Scheduler, UuidSource } from "./ports";
 import { createReading, recordKey, type Owner, type Reading } from "./reading";
 import { ACCOUNT_KEY, createSignIn, type SignIn } from "./sign-in";
 import { createSignInForm, type SignInForm } from "./sign-in-form";
@@ -22,12 +14,15 @@ import { createView, type View } from "./view";
 export type { Assessment, AssessmentState } from "./assessment";
 export type { BookForm, Books } from "./books";
 export { rejectionKey } from "./device-record";
+export { faultOf, faults, reportFault, takeFaults } from "./faults";
+export type { Fault, FaultNotices } from "./faults";
 export type { DeviceReadingSession, PendingWrite, Rejection } from "./device-record";
 export { bookLanguages, languageMessage, rejectionMessage, type BookLanguage } from "./message-keys";
 export type {
   Account,
   AccountApi,
   Answer,
+  Api,
   Book,
   BookApi,
   Clock,
@@ -50,13 +45,15 @@ export type { SignOut } from "./sign-out";
 export type { View } from "./view";
 
 export interface LogicPorts {
-  readonly api: AccountApi & ReadingSessionWrites & BookApi & ReadingSessionReads;
+  readonly api: Api;
   readonly storage: KeyValueStorage;
   readonly clock: Clock;
   readonly scheduler: Scheduler;
   readonly newId: UuidSource;
   /** The language that the form for a book starts with, as an ISO 639 code. */
   readonly bookLanguage: string;
+  /** Load the page again. The app starts from the state on the device. */
+  readonly reload: () => void;
 }
 
 export interface Logic {
@@ -67,6 +64,8 @@ export interface Logic {
   readonly books: Books;
   /** The assessment of the submitted reading session on the device. */
   readonly assessment: Assessment;
+  /** What to tell the person about the faults of this page. */
+  readonly faults: FaultNotices;
   readonly view: View;
   /**
    * Ask who is signed in, send the pending writes and repeat the reads that
@@ -152,6 +151,7 @@ export function createLogic(ports: LogicPorts): Logic {
     reading,
     books,
     assessment,
+    faults: createFaultNotices(ports.reload),
     view,
     wake,
     storageChanged: async (key) => {

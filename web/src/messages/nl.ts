@@ -53,6 +53,10 @@ export const nl: Messages = {
   noticesLabel: "Berichten",
   unsentNotice: "Opgeslagen op dit apparaat. De app verstuurt het zodra dat kan.",
   dismissAction: "Oké",
+  faultDefect: "Er ging iets mis in de app.",
+  faultStorage: "Dit apparaat kan nu niet opslaan wat je doet. Houd deze pagina open.",
+  faultStoredValue: "De app kon niet lezen wat hij eerder op dit apparaat bewaarde en begint daarom zonder.",
+  reloadAction: "Laad de pagina opnieuw",
 
   rejectionRequestMalformed: "Er ging iets mis. Dat is niet gelukt.",
   rejectionCredentials: "Die naam of dat wachtwoord klopt niet. Probeer het opnieuw.",

@@ -1,0 +1,43 @@
+import type { ComponentChildren, JSX } from "preact";
+import { useErrorBoundary } from "preact/hooks";
+
+import { faultOf, reportFault } from "../logic";
+import { messages } from "../messages";
+
+interface ReloadProps {
+  readonly reload: () => void;
+}
+
+export function ReloadButton({ reload }: ReloadProps): JSX.Element {
+  return (
+    <button type="button" onClick={reload}>
+      {messages.value.reloadAction}
+    </button>
+  );
+}
+
+/** What the page shows in place of an app that cannot be rendered. */
+function FaultScreen({ reload }: ReloadProps): JSX.Element {
+  return (
+    <main>
+      <p role="alert">{messages.value.faultDefect}</p>
+      <ReloadButton reload={reload} />
+    </main>
+  );
+}
+
+interface FaultBoundaryProps extends ReloadProps {
+  readonly children: ComponentChildren;
+}
+
+/**
+ * The fault boundary of rendering. An error in a component is reported as a
+ * fault, and the app gives way to the fault screen: what the components held
+ * is not trusted after it, and a reload restores the state from the device.
+ */
+export function FaultBoundary({ children, reload }: FaultBoundaryProps): JSX.Element {
+  const caught: readonly [unknown, () => void] = useErrorBoundary((error: unknown) => {
+    reportFault(faultOf(error));
+  });
+  return caught[0] === undefined ? <>{children}</> : <FaultScreen reload={reload} />;
+}

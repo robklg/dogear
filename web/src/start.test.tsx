@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/preact";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
+import { reportFault, takeFaults, type Fault } from "./logic";
 import { locale } from "./messages";
 import { startApp, type BrowserTimers, type StartedApp } from "./start";
 import { bookworm, fox, heading, press, said } from "./test/app";
@@ -61,6 +62,9 @@ interface Page {
   readonly timers: FakeTimers;
   /** The root element of the document, which carries its language. */
   readonly page: { lang: string };
+  /** The faults that the app recorded, oldest first. */
+  readonly recorded: Fault[];
+  readonly reload: () => void;
   readonly app: StartedApp;
 }
 
@@ -79,6 +83,8 @@ function start(prepare: (server: FakeCoreServer) => void = () => undefined, lang
   const timers = fakeTimers();
   const page = { lang: "" };
   const root = document.body.appendChild(document.createElement("div"));
+  const recorded: Fault[] = [];
+  const reload = vi.fn<() => void>();
   const app = startApp({
     api: server,
     events: window,
@@ -89,9 +95,11 @@ function start(prepare: (server: FakeCoreServer) => void = () => undefined, lang
     root,
     now: () => clock.now(),
     newId: fakeUuidSource(),
+    recordFault: (fault) => recorded.push(fault),
+    reload,
   });
   started = app;
-  return { server, clock, timers, page, app };
+  return { server, clock, timers, page, recorded, reload, app };
 }
 
 test("the app speaks the first supported language that the person prefers, and the document says which", async () => {
@@ -217,6 +225,76 @@ test("a document without the element for the app is refused", () => {
       root: null,
       now: () => 0,
       newId: fakeUuidSource(),
+      recordFault: () => undefined,
+      reload: () => undefined,
     }),
   ).toThrow("no element");
+});
+
+const uncaught = { kind: "uncaught", error: "TypeError" };
+
+test.each([
+  ["an error that no code handles", () => new ErrorEvent("error", { error: new TypeError("Bookworm") })],
+  [
+    "a promise that is rejected and that no code handles",
+    () => Object.assign(new Event("unhandledrejection"), { reason: new TypeError("Bookworm") }),
+  ],
+])("FAULT-001 %s is recorded and told, with the way to reload", async (_name, event) => {
+  const { recorded, reload } = start();
+  await heading("Sign in");
+
+  window.dispatchEvent(event());
+
+  await waitFor(() => {
+    expect(said().alerts).toEqual(["Something went wrong in the app."]);
+  });
+  expect(recorded).toEqual([expect.objectContaining(uncaught)]);
+  press("Reload the page");
+  expect(reload).toHaveBeenCalledOnce();
+  expect(takeFaults()).toEqual([expect.objectContaining(uncaught)]);
+});
+
+test("FAULT-001 a fault that a module reports is recorded once", async () => {
+  const { recorded } = start();
+  await heading("Sign in");
+  const fault: Fault = { kind: "outsideContract", operation: "listBooks", status: 200 };
+
+  reportFault(fault);
+  reportFault({ kind: "unreadableStoredValue", value: "account" });
+  reportFault(fault);
+
+  expect(recorded).toEqual([fault, { kind: "unreadableStoredValue", value: "account" }]);
+  expect(takeFaults()).toHaveLength(2);
+});
+
+test("FAULT-001 a storage that refuses is told without the way to reload", async () => {
+  start();
+  await heading("Sign in");
+
+  reportFault({ kind: "storageRefused", action: "write", error: "QuotaExceededError" });
+  reportFault({ kind: "uncaught", error: "TypeError", frames: [] });
+
+  // One live region tells every fault.
+  const told = [
+    "Something went wrong in the app.",
+    "This device cannot save what you do right now. Keep this page open.",
+  ];
+  await waitFor(() => {
+    expect(said().alerts).toEqual([told.join("")]);
+  });
+  // A reload would lose what the storage did not take.
+  expect(screen.queryByRole("button", { name: "Reload the page" })).toBeNull();
+  takeFaults();
+});
+
+test("FAULT-001 an app that is stopped records no fault", async () => {
+  const { recorded, app } = start();
+  await heading("Sign in");
+
+  app.stop();
+  window.dispatchEvent(new ErrorEvent("error", { error: new TypeError("Bookworm") }));
+  reportFault({ kind: "unreadableStoredValue", value: "account" });
+
+  expect(recorded).toEqual([]);
+  expect(takeFaults()).toEqual([{ kind: "unreadableStoredValue", value: "account" }]);
 });

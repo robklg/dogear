@@ -59,7 +59,7 @@ function accountOf(value: unknown): Account | null {
 
 export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
   function stored(): SignInState {
-    return { kind: "unknown", lastAccount: accountOf(readStored(storage, ACCOUNT_KEY)) };
+    return { kind: "unknown", lastAccount: readStored(storage, ACCOUNT_KEY, "account", accountOf) };
   }
 
   const state = signal(stored());

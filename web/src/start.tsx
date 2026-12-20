@@ -3,7 +3,18 @@
 import { render } from "preact";
 
 import { App } from "./components/App";
-import { createLogic, type KeyValueStorage, type Logic, type LogicPorts, type UuidSource } from "./logic";
+import { FaultBoundary } from "./components/FaultBoundary";
+import {
+  createLogic,
+  faultOf,
+  faults,
+  reportFault,
+  type Fault,
+  type KeyValueStorage,
+  type Logic,
+  type LogicPorts,
+  type UuidSource,
+} from "./logic";
 import { followLocale, locale, localeFor } from "./messages";
 
 const TICK_MILLISECONDS = 1_000;
@@ -32,6 +43,10 @@ export interface Browser {
   /** The current moment in milliseconds since the epoch. */
   readonly now: () => number;
   readonly newId: UuidSource;
+  /** Keep the record of a fault where a person who maintains the app finds it. */
+  readonly recordFault: (fault: Fault) => void;
+  /** Load the page again. */
+  readonly reload: () => void;
 }
 
 export interface StartedApp {
@@ -45,6 +60,29 @@ export function startApp(browser: Browser): StartedApp {
   if (root === null) {
     throw new Error("The document has no element for the app.");
   }
+  const listening = new AbortController();
+  const { signal } = listening;
+  // The fault boundary, before anything else can fail: every error that no
+  // code handles and every fault that a module reports is recorded once.
+  events.addEventListener(
+    "error",
+    (event) => {
+      reportFault(faultOf(event.error));
+    },
+    { signal },
+  );
+  events.addEventListener(
+    "unhandledrejection",
+    (event) => {
+      reportFault(faultOf(event.reason));
+    },
+    { signal },
+  );
+  let recorded = 0;
+  const stopRecording = faults.subscribe((all) => {
+    all.slice(recorded).forEach(browser.recordFault);
+    recorded = all.length;
+  });
   locale.value = localeFor(browser.languages);
   // Assistive technology reads the text in the language of the document.
   const stopFollowingLocale = followLocale(browser.page);
@@ -62,9 +100,8 @@ export function startApp(browser: Browser): StartedApp {
     },
     newId: browser.newId,
     bookLanguage: locale.value,
+    reload: browser.reload,
   });
-  const listening = new AbortController();
-  const { signal } = listening;
   events.addEventListener("online", () => void logic.wake(), { signal });
   // Fires when another tab of this browser changed the storage.
   events.addEventListener("storage", (event) => void logic.storageChanged(event.key), { signal });
@@ -79,12 +116,18 @@ export function startApp(browser: Browser): StartedApp {
     { signal },
   );
   const ticking = timers.setInterval(logic.reading.tick, TICK_MILLISECONDS);
-  render(<App logic={logic} />, root);
+  render(
+    <FaultBoundary reload={browser.reload}>
+      <App logic={logic} />
+    </FaultBoundary>,
+    root,
+  );
   void logic.wake();
   return {
     logic,
     stop: () => {
       listening.abort();
+      stopRecording();
       timers.clearInterval(ticking);
       stopFollowingLocale();
       render(null, root);

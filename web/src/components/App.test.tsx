@@ -103,6 +103,7 @@ test("a reader goes through the first flow against the mock API", async () => {
     scheduler,
     newId: fakeUuidSource(),
     bookLanguage: "en",
+    reload: () => undefined,
   });
   render(<App logic={logic} />);
   await logic.wake();
