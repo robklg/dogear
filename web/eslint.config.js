@@ -30,18 +30,18 @@ const WHOLE_PAGE = "The accessibility check covers the whole page with every rul
 const FLOW_TEST_IMPORTS =
   "A flow test imports from its own directory, @playwright/test and @axe-core/playwright, so these rules cover all of its code.";
 
-const ONLY_TWO_MODULES_CATCH =
-  "Only src/api/index.ts and src/logic/stored.ts catch: there the network and the storage enter the app. Elsewhere return the outcome as a value, or let the error reach the fault boundary of src/start.tsx.";
+const ONLY_NAMED_MODULES_CATCH =
+  "Only src/api/index.ts, src/logic/stored.ts and src/mock/household.ts catch: there the network and the storage enter the app. Elsewhere return the outcome as a value, or let the error reach the fault boundary of src/start.tsx.";
 const A_CATCH_REPORTS =
   "A catch names what it caught. It turns the one error it expects into an outcome and throws the rest, or it reports a fault with reportFault.";
 
 // A catch, in each of its forms.
 const catches = [
-  { selector: "CatchClause", message: ONLY_TWO_MODULES_CATCH },
-  { selector: "CallExpression[callee.property.name='catch']", message: ONLY_TWO_MODULES_CATCH },
+  { selector: "CatchClause", message: ONLY_NAMED_MODULES_CATCH },
+  { selector: "CallExpression[callee.property.name='catch']", message: ONLY_NAMED_MODULES_CATCH },
   {
     selector: "CallExpression[callee.property.name='then'][arguments.length>1]",
-    message: ONLY_TWO_MODULES_CATCH,
+    message: ONLY_NAMED_MODULES_CATCH,
   },
 ];
 // A catch that hides what it caught.
