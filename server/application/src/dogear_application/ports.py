@@ -108,11 +108,15 @@ class ReadingSessions(Protocol):
         ...
 
     async def get(self, session_id: ReadingSessionId) -> ReadingSession | None:
-        """Return the session and hold it until the unit of work ends.
+        """Return the session for a transition and hold it until the unit of work ends.
 
         A second unit of work that asks for the same session waits, so two
         transitions of one session never interleave.
         """
+        ...
+
+    async def read(self, session_id: ReadingSessionId) -> ReadingSession | None:
+        """Return the session without a hold, so a read waits for no transition."""
         ...
 
     async def record_stop(self, session: AwaitingSummary) -> None: ...

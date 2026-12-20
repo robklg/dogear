@@ -242,12 +242,20 @@ class PostgresReadingSessions(ReadingSessions):
 
     @override
     async def get(self, session_id: ReadingSessionId) -> ReadingSession | None:
-        held = (
-            select(session_reader, session_book, session_started_at, session_stopped_at)
-            .where(session_key == session_id)
-            .with_for_update()
-        )
-        row = (await self.connection.execute(held)).one_or_none()
+        return await self.stored(session_id, held=True)
+
+    @override
+    async def read(self, session_id: ReadingSessionId) -> ReadingSession | None:
+        return await self.stored(session_id, held=False)
+
+    async def stored(self, session_id: ReadingSessionId, *, held: bool) -> ReadingSession | None:
+        """Return the session, with a lock on its row when it is held for a transition."""
+        started = select(
+            session_reader, session_book, session_started_at, session_stopped_at
+        ).where(session_key == session_id)
+        if held:
+            started = started.with_for_update()
+        row = (await self.connection.execute(started)).one_or_none()
         if row is None:
             return None
         reader, book, started_at, stopped_at = row

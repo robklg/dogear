@@ -38,8 +38,14 @@ class ReadingSessionView:
 async def owned_session(
     work: UnitOfWork, reader: AccountId, session_id: ReadingSessionId
 ) -> ReadingSession | Rejected[Unknown]:
-    """A session of another account gets the answer of a session that does not exist."""
-    session = await work.reading_sessions.get(session_id)
+    """Hold a session for a transition.
+
+    A session of another account gets the answer of a session that does not exist.
+    """
+    return owned(await work.reading_sessions.get(session_id), reader)
+
+
+def owned(session: ReadingSession | None, reader: AccountId) -> ReadingSession | Rejected[Unknown]:
     if session is None or session.reader != reader:
         return Rejected("reading_session_unknown")
     return session
@@ -80,7 +86,7 @@ class ReadingUseCases:
         self, reader: AccountId, session_id: ReadingSessionId
     ) -> ReadingSessionView | Rejected[Unknown]:
         async with self.database.begin() as work:
-            session = await owned_session(work, reader, session_id)
+            session = owned(await work.reading_sessions.read(session_id), reader)
             if isinstance(session, Rejected):
                 return session
             return await view_of(work, session)

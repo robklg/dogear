@@ -45,6 +45,19 @@ async def test_a_started_reading_session_is_stored(reading: ReadingUseCases, boo
     assert await reading.get(READER, SESSION) == expected
 
 
+async def test_a_reading_session_is_held_for_a_transition_and_not_for_a_read(
+    reading: ReadingUseCases, book: BookId, database: MemoryDatabase
+) -> None:
+    _ = await reading.start(READER, SESSION, book, START)
+
+    _ = await reading.get(READER, SESSION)
+    held_by_a_read = database.held_sessions()
+    _ = await reading.stop(READER, SESSION, STOP)
+    held_by_a_transition = database.held_sessions()
+
+    assert (held_by_a_read, held_by_a_transition) == ([], [SESSION])
+
+
 async def test_a_reading_session_needs_a_known_book(reading: ReadingUseCases) -> None:
     started = await reading.start(READER, SESSION, BookId(UUID(int=999)), START)
 

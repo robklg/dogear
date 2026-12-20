@@ -4,6 +4,7 @@ The same tests run on the in-memory fake and on PostgreSQL, so a use case
 tested on the fake behaves the same on the real database.
 """
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -29,10 +30,19 @@ from dogear_domain.identifiers import (
     SummaryId,
 )
 from dogear_domain.language import Language
-from dogear_domain.reading import AwaitingSummary, Completed, Reading, Summary, SummaryText
+from dogear_domain.reading import (
+    AwaitingSummary,
+    Completed,
+    Reading,
+    ReadingSession,
+    Summary,
+    SummaryText,
+)
 
 NOW = datetime(2026, 3, 14, 16, 0, tzinfo=UTC)
 MINUTE = timedelta(minutes=1)
+# A read that waits for a held row waits until the holder ends, so it never ends in this time.
+WAIT_FOR_A_READ = 5
 ACCOUNT = Account(id=AccountId(UUID(int=1)), name=AccountName("Bookworm"), role="reader")
 HASH = PasswordHash("a hash")
 DIGEST = TokenDigest(b"\x01\x02")
@@ -161,6 +171,34 @@ class StorageContract:
         assert (reading, awaiting, completed, missing) == (READING, AWAITING, COMPLETED, None)
 
     @pytest.mark.requirement("SES-003")
+    async def test_a_read_of_a_reading_session_waits_for_no_unit_of_work_that_holds_it(
+        self, database: Database
+    ) -> None:
+        async def read_while_held() -> tuple[ReadingSession | None, ReadingSession | None]:
+            async with database.begin() as holder, database.begin() as reader:
+                held = await holder.reading_sessions.get(READING.id)
+                async with asyncio.timeout(WAIT_FOR_A_READ):
+                    return held, await reader.reading_sessions.read(READING.id)
+
+        async with database.begin() as work:
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            await work.books.add(BOOK, NOW)
+            _ = await work.reading_sessions.add(READING)
+        reading = await read_while_held()
+        async with database.begin() as work:
+            await work.reading_sessions.record_stop(AWAITING)
+        awaiting = await read_while_held()
+        async with database.begin() as work:
+            await work.reading_sessions.record_summary(COMPLETED)
+        completed = await read_while_held()
+        async with database.begin() as work:
+            missing = await work.reading_sessions.read(ReadingSessionId(UUID(int=99)))
+
+        assert reading == (READING, READING)
+        assert awaiting == (AWAITING, AWAITING)
+        assert completed == (COMPLETED, COMPLETED)
+        assert missing is None
+
     async def test_an_identifier_in_use_keeps_its_reading_session(self, database: Database) -> None:
         other = Reading(id=READING.id, reader=ACCOUNT.id, book=BOOK.id, started_at=NOW + MINUTE)
         async with database.begin() as work:

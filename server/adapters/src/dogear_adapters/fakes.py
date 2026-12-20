@@ -113,6 +113,8 @@ class State:
     sessions: dict[ReadingSessionId, ReadingSession] = field(default_factory=dict)
     pending: dict[SummaryId, Due] = field(default_factory=dict)
     assessments: dict[SummaryId, Assessment] = field(default_factory=dict)
+    # The reading sessions that this unit of work held. The next one starts with none.
+    held: list[ReadingSessionId] = field(default_factory=list)
 
     def copy(self) -> State:
         return State(
@@ -191,6 +193,12 @@ class MemoryReadingSessions(ReadingSessions):
 
     @override
     async def get(self, session_id: ReadingSessionId) -> ReadingSession | None:
+        if session_id in self.state.sessions and session_id not in self.state.held:
+            self.state.held.append(session_id)
+        return self.state.sessions.get(session_id)
+
+    @override
+    async def read(self, session_id: ReadingSessionId) -> ReadingSession | None:
         return self.state.sessions.get(session_id)
 
     @override
@@ -283,3 +291,7 @@ class MemoryDatabase(Database):
 
     def pending_summaries(self) -> list[SummaryId]:
         return list(self.state.pending)
+
+    def held_sessions(self) -> list[ReadingSessionId]:
+        """Return the reading sessions that the last unit of work held."""
+        return list(self.state.held)
