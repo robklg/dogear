@@ -22,11 +22,6 @@ reader finds each thing where it expects it. Copy the file a pattern names.
   as a `Literal`. A caller tests `isinstance(result, Rejected)` and returns
   it. `server/api/src/dogear_api/services/problems.py` turns a code into an
   answer; a new code is added there and to `api/openapi.yaml`.
-- A fault raises, as in `server/derived/src/dogear_derived/reading.py`. The
-  domain, a calculation and a use case catch nothing. The adapter of another
-  service turns its outage into a `Rejected`:
-  `server/adapters/src/dogear_adapters/worker_client.py`. The storage
-  adapter lets an error of PostgreSQL rise (DUR-001).
 - The domain and derived calculations are synchronous pure functions of the
   type they need, such as `StoppedReadingSession`. Use cases are `async`.
 - Time, random values and new IDs arrive as arguments, or through a port of

@@ -23,7 +23,7 @@ function and a new mock handler each get a test of their own.
    no write of its reading session is pending: `web/src/logic/assessment.ts`.
 3. Add one function for an operation to `web/src/api/index.ts`. It returns
    an `Answer`, and `shaped` checks the data with the generated validator. The
-   logic names the function in a port and branches on the `kind` of the answer.
+   logic names it in a port, branches on the `kind` and catches nothing.
 4. A component renders signals of the logic and passes events to it:
    `web/src/components/BooksScreen.tsx`. It holds no state, no bound, no
    decision and no format. A value as a person reads it is a signal of the
