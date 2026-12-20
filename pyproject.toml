@@ -260,6 +260,8 @@ forbidden_modules = [
 [tool.pytest]
 minversion = "9.0"
 testpaths = ["server", "tools/tests"]
+# conftest.py at the root imports from tools, before a test does.
+pythonpath = ["."]
 addopts = [
     "--import-mode=importlib",
     "--strict-markers",

@@ -17,6 +17,44 @@ GENERATED = (
 )
 
 
+def package_directories(root: Path) -> list[Path]:
+    """Return the directory of each package of the server, in the order of their names."""
+    packages = [
+        directory
+        for directory in root.glob("server/*/src/*")
+        if (directory / "__init__.py").is_file()
+    ]
+    return sorted(packages, key=lambda directory: directory.name)
+
+
+def server_packages(root: Path) -> list[str]:
+    """Name each package of the server."""
+    return [directory.name for directory in package_directories(root)]
+
+
+def hand_written_code(root: Path) -> list[str]:
+    """Name the code of the server that a person wrote.
+
+    A package is named whole. A package that holds generated code is named
+    by each of its other modules, so that a new module joins without a list.
+    """
+    names: list[str] = []
+    for directory in package_directories(root):
+        place = directory.relative_to(root).as_posix()
+        generated = [path.rstrip("/") for path in GENERATED if path.startswith(f"{place}/")]
+        if not generated:
+            names.append(directory.name)
+            continue
+        names.extend(
+            f"{directory.name}.{module.stem}"
+            for module in sorted(directory.iterdir())
+            if (module.suffix == ".py" or (module / "__init__.py").is_file())
+            and not module.name.startswith("__")
+            and f"{place}/{module.name}" not in generated
+        )
+    return sorted(names)
+
+
 # What `git status --porcelain=v2 --branch` prints for a branch without a commit.
 NO_COMMIT = "# branch.oid (initial)"
 
