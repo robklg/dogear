@@ -4,13 +4,12 @@ import asyncio
 import contextlib
 import os
 import re
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -98,16 +97,23 @@ class Wiring:
         )
 
 
-def problem(status: int, code: ProblemCode) -> JSONResponse:
-    return JSONResponse({"code": code}, status_code=status)
+def problem(
+    status: int, code: ProblemCode, headers: Mapping[str, str] | None = None
+) -> JSONResponse:
+    return JSONResponse({"code": code}, status_code=status, headers=headers)
 
 
 async def malformed_request(_request: Request, _error: Exception) -> Response:
     return problem(UNPROCESSABLE, "request_malformed")
 
 
-async def refused_request(request: Request, error: Exception) -> Response:
-    """A request without a valid sign-in gets a code; any other refusal keeps the default answer."""
+async def refused_request(_request: Request, error: Exception) -> Response:
+    """A refusal by the web framework gets a code, as every other refusal does.
+
+    Without a valid sign-in the code says so. Any other refusal, such as an
+    unknown path, keeps its status: the HTTP contract does not describe the
+    request.
+    """
     if not isinstance(error, HTTPException):
         raise error
     if error.status_code == UNAUTHORIZED:
@@ -115,7 +121,7 @@ async def refused_request(request: Request, error: Exception) -> Response:
     if error.status_code == BAD_REQUEST:
         # FastAPI answers 400 to a body that it cannot parse.
         return problem(UNPROCESSABLE, "request_malformed")
-    return await http_exception_handler(request, error)
+    return problem(error.status_code, "request_malformed", error.headers)
 
 
 async def refuse_null_characters(
