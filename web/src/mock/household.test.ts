@@ -1,0 +1,193 @@
+import { expect, test } from "vitest";
+
+import * as api from "../api";
+import { fakeStorage } from "../test/fakes";
+import { mockApi } from "../test/setup";
+import { mockHouseholdHandlers } from "./household";
+
+const first = "00000000-0000-4000-8000-000000000001";
+const startedAt = "2026-03-14T16:00:00.000Z";
+const stoppedAt = "2026-03-14T16:20:00.000Z";
+const writtenAt = "2026-03-14T16:25:00.000Z";
+const later = "2026-03-14T16:30:00.000Z";
+const summary = { text: "A fox outwits a crow.", writtenAt };
+const notSignedIn = { kind: "notSignedIn" };
+
+function rejected(code: string): { readonly kind: string; readonly code: string } {
+  return { kind: "rejected", code };
+}
+
+/** Load the page of a browser tab: the household answers from what the tab stored. */
+function loadPage(storage = fakeStorage()): ReturnType<typeof fakeStorage> {
+  mockApi.use(...mockHouseholdHandlers(storage));
+  return storage;
+}
+
+async function signIn(name: string): Promise<string> {
+  const answer = await api.signIn({ name, password: "any password" });
+  return answer.kind === "confirmed" ? answer.data.id : answer.kind;
+}
+
+async function addFox(): Promise<string> {
+  const answer = await api.addBook({ title: "The Fox and the Crow", language: "en" });
+  return answer.kind === "confirmed" ? answer.data.id : answer.kind;
+}
+
+/** The household with Bookworm signed in and reading the one book. */
+async function reading(): Promise<{ readonly storage: ReturnType<typeof fakeStorage>; readonly bookId: string }> {
+  const storage = loadPage();
+  await signIn("Bookworm");
+  const bookId = await addFox();
+  await api.startReadingSession(first, { bookId, startedAt });
+  return { storage, bookId };
+}
+
+async function recorded(): Promise<unknown> {
+  const answer = await api.getReadingSession(first);
+  return answer.kind === "confirmed" ? answer.data : answer;
+}
+
+test("nothing is answered before an account signs in", async () => {
+  loadPage();
+
+  expect(await api.getAccount()).toEqual(notSignedIn);
+  expect(await api.listBooks()).toEqual(notSignedIn);
+  expect(await api.addBook({ title: "The Fox and the Crow", language: "en" })).toEqual(notSignedIn);
+  expect(await api.startReadingSession(first, { bookId: first, startedAt })).toEqual(notSignedIn);
+  expect(await api.stopReading(first, { stoppedAt })).toEqual(notSignedIn);
+  expect(await api.submitSummary(first, summary)).toEqual(notSignedIn);
+  expect(await api.getReadingSession(first)).toEqual(notSignedIn);
+});
+
+test("a page that is loaded again finds the sign-in, the books and the reading sessions", async () => {
+  const { storage, bookId } = await reading();
+
+  loadPage(storage);
+
+  expect(await api.getAccount()).toMatchObject({ kind: "confirmed", data: { name: "Bookworm" } });
+  expect(await api.listBooks()).toMatchObject({ kind: "confirmed", data: [{ id: bookId }] });
+  expect(await recorded()).toEqual({ id: first, bookId, state: "reading", startedAt });
+});
+
+test("a sign-out ends the sign-in, also after the page is loaded again", async () => {
+  const { storage } = await reading();
+
+  await api.signOut();
+  loadPage(storage);
+
+  expect(await api.getAccount()).toEqual(notSignedIn);
+});
+
+test("two names are two accounts, and a name is the same account every time", async () => {
+  loadPage();
+
+  const bookworm = await signIn("Bookworm");
+  const storyteller = await signIn("Storyteller");
+
+  expect(storyteller).not.toBe(bookworm);
+  expect(await signIn("Bookworm")).toBe(bookworm);
+  expect(bookworm).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+test("the books are those of the household, and a reading session is that of its account", async () => {
+  const { bookId } = await reading();
+
+  await signIn("Storyteller");
+
+  expect(await api.listBooks()).toMatchObject({ kind: "confirmed", data: [{ id: bookId }] });
+  expect(await api.getReadingSession(first)).toEqual(rejected("reading_session_unknown"));
+  expect(await api.stopReading(first, { stoppedAt })).toEqual(rejected("reading_session_unknown"));
+  expect(await api.startReadingSession(first, { bookId, startedAt })).toEqual(
+    rejected("reading_session_conflict"),
+  );
+});
+
+test("a reading session goes from reading over awaiting a summary to completed", async () => {
+  const { bookId } = await reading();
+
+  expect(await api.stopReading(first, { stoppedAt })).toMatchObject({ kind: "confirmed", data: { id: first } });
+  expect(await recorded()).toEqual({ id: first, bookId, state: "awaiting_summary", startedAt, stoppedAt });
+  expect(await api.submitSummary(first, summary)).toMatchObject({ kind: "confirmed", data: { id: first } });
+  expect(await recorded()).toEqual({ id: first, bookId, state: "completed", startedAt, stoppedAt, summary });
+});
+
+test("the assessment of a completed reading session is there at the second request", async () => {
+  await reading();
+  await api.stopReading(first, { stoppedAt });
+  await api.submitSummary(first, summary);
+
+  expect(await recorded()).not.toHaveProperty("assessment");
+  expect(await recorded()).toMatchObject({ state: "completed", assessment: { score: 70 } });
+  expect(await recorded()).toMatchObject({ state: "completed", assessment: { score: 70 } });
+});
+
+test("a write of a reading session that was never started is rejected as unknown", async () => {
+  loadPage();
+  await signIn("Bookworm");
+
+  expect(await api.stopReading(first, { stoppedAt })).toEqual(rejected("reading_session_unknown"));
+  expect(await api.submitSummary(first, summary)).toEqual(rejected("reading_session_unknown"));
+  expect(await api.getReadingSession(first)).toEqual(rejected("reading_session_unknown"));
+});
+
+test("a start again with the same content is answered with the recorded state, and another start is a conflict", async () => {
+  const { bookId } = await reading();
+  await api.stopReading(first, { stoppedAt });
+
+  expect(await api.startReadingSession(first, { bookId, startedAt: "2026-03-14T16:00:00Z" })).toMatchObject({
+    kind: "confirmed",
+    data: { id: first },
+  });
+  expect(await recorded()).toMatchObject({ state: "awaiting_summary" });
+  expect(await api.startReadingSession(first, { bookId, startedAt: later })).toEqual(
+    rejected("reading_session_conflict"),
+  );
+  expect(await api.startReadingSession(first, { bookId: first, startedAt })).toEqual(
+    rejected("reading_session_conflict"),
+  );
+});
+
+test("a stop again at the same moment is answered with the recorded state, and a stop at another moment is rejected", async () => {
+  await reading();
+  await api.stopReading(first, { stoppedAt });
+
+  expect(await api.stopReading(first, { stoppedAt })).toMatchObject({ kind: "confirmed" });
+  expect(await api.stopReading(first, { stoppedAt: later })).toEqual(rejected("reading_session_not_reading"));
+  expect(await recorded()).toMatchObject({ state: "awaiting_summary", stoppedAt });
+
+  await api.submitSummary(first, summary);
+  expect(await api.stopReading(first, { stoppedAt })).toMatchObject({ kind: "confirmed" });
+  expect(await recorded()).toMatchObject({ state: "completed" });
+});
+
+test("a summary of a reading session that is not stopped is rejected", async () => {
+  await reading();
+
+  expect(await api.submitSummary(first, summary)).toEqual(rejected("reading_session_not_awaiting_summary"));
+  expect(await recorded()).toMatchObject({ state: "reading" });
+});
+
+test("a summary again with the same content is answered with the recorded state, and another summary is rejected", async () => {
+  await reading();
+  await api.stopReading(first, { stoppedAt });
+  await api.submitSummary(first, summary);
+
+  expect(await api.submitSummary(first, summary)).toMatchObject({ kind: "confirmed" });
+  expect(await api.submitSummary(first, { text: "A crow outwits a fox.", writtenAt })).toEqual(
+    rejected("reading_session_not_awaiting_summary"),
+  );
+  expect(await api.submitSummary(first, { ...summary, writtenAt: later })).toEqual(
+    rejected("reading_session_not_awaiting_summary"),
+  );
+  expect(await recorded()).toMatchObject({ summary });
+});
+
+test("a stored household that cannot be read is an empty household", async () => {
+  const storage = fakeStorage();
+  storage.setItem("dogear.mock.household", "{ not a household");
+  loadPage(storage);
+
+  expect(await api.getAccount()).toEqual(notSignedIn);
+  expect(await signIn("Bookworm")).toHaveLength(36);
+  expect(await api.listBooks()).toEqual({ kind: "confirmed", data: [] });
+});

@@ -1,0 +1,93 @@
+// The app in a page of the browser: the logic on the parts of the browser,
+// and the components on the logic. main.tsx passes the browser in.
+import { render } from "preact";
+
+import { App } from "./components/App";
+import { createLogic, type KeyValueStorage, type Logic, type LogicPorts, type UuidSource } from "./logic";
+import { followLocale, locale, localeFor } from "./messages";
+
+const TICK_MILLISECONDS = 1_000;
+
+/** The timers of the window. */
+export interface BrowserTimers {
+  setTimeout(task: () => void, milliseconds: number): number;
+  clearTimeout(timer: number): void;
+  setInterval(task: () => void, milliseconds: number): number;
+  clearInterval(timer: number): void;
+}
+
+/** What the app uses of the browser. */
+export interface Browser {
+  readonly api: LogicPorts["api"];
+  /** The window, for its events. */
+  readonly events: Pick<Window, "addEventListener">;
+  readonly timers: BrowserTimers;
+  readonly storage: KeyValueStorage;
+  /** The languages that the person prefers, the most preferred first. */
+  readonly languages: readonly string[];
+  /** The root element of the document, which carries its language. */
+  readonly page: { lang: string };
+  /** The element that the app renders in. */
+  readonly root: Element | null;
+  /** The current moment in milliseconds since the epoch. */
+  readonly now: () => number;
+  readonly newId: UuidSource;
+}
+
+export interface StartedApp {
+  readonly logic: Logic;
+  /** Take the app off the page and stop following the browser. */
+  readonly stop: () => void;
+}
+
+export function startApp(browser: Browser): StartedApp {
+  const { events, timers, root } = browser;
+  if (root === null) {
+    throw new Error("The document has no element for the app.");
+  }
+  locale.value = localeFor(browser.languages);
+  // Assistive technology reads the text in the language of the document.
+  const stopFollowingLocale = followLocale(browser.page);
+  const logic = createLogic({
+    api: browser.api,
+    storage: browser.storage,
+    clock: { now: browser.now },
+    scheduler: {
+      schedule: (task, delayMilliseconds) => {
+        const timer = timers.setTimeout(task, delayMilliseconds);
+        return () => {
+          timers.clearTimeout(timer);
+        };
+      },
+    },
+    newId: browser.newId,
+    bookLanguage: locale.value,
+  });
+  const listening = new AbortController();
+  const { signal } = listening;
+  events.addEventListener("online", () => void logic.wake(), { signal });
+  // Fires when another tab of this browser changed the storage.
+  events.addEventListener("storage", (event) => void logic.storageChanged(event.key), { signal });
+  // A page in the back/forward cache receives no storage events.
+  events.addEventListener(
+    "pageshow",
+    (event) => {
+      if (event.persisted) {
+        void logic.storageChanged(null);
+      }
+    },
+    { signal },
+  );
+  const ticking = timers.setInterval(logic.reading.tick, TICK_MILLISECONDS);
+  render(<App logic={logic} />, root);
+  void logic.wake();
+  return {
+    logic,
+    stop: () => {
+      listening.abort();
+      timers.clearInterval(ticking);
+      stopFollowingLocale();
+      render(null, root);
+    },
+  };
+}

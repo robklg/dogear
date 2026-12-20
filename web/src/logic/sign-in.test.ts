@@ -395,3 +395,17 @@ test("a retry of a check that waits is not asked again by an unanswered sign-out
 
   expect(scheduler.delays()).toEqual([1_000]);
 });
+
+test("a check without an answer is known as unanswered until the core server answers", async () => {
+  const { server, scheduler, signIn } = device();
+  server.goDown();
+  expect(signIn.unanswered.value).toBe(false);
+
+  await signIn.check();
+  expect(signIn.unanswered.value).toBe(true);
+
+  server.comeUp();
+  scheduler.runNext();
+  await settled();
+  expect(signIn.unanswered.value).toBe(false);
+});

@@ -14,6 +14,8 @@ export type SignInState =
 // The functions are properties, so a component can pass one on as a handler.
 export interface SignIn {
   readonly state: ReadonlySignal<SignInState>;
+  /** Whether the core server left the last check unanswered, so the state is still unknown. */
+  readonly unanswered: ReadonlySignal<boolean>;
   /** Ask the core server who is signed in. While it gives no answer, the question is repeated. */
   readonly check: () => Promise<void>;
   readonly signIn: (credentials: Credentials) => Promise<Answer<Account>>;
@@ -53,6 +55,7 @@ export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
   }
 
   const state = signal(stored());
+  const unanswered = signal(false);
   const retry = createBackoff(scheduler);
   // The requests about the sign-in leave one at a time, so each answer
   // describes the sign-in that the request before it left behind.
@@ -81,12 +84,14 @@ export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
 
   function signedIn(account: Account): void {
     retry.reset();
+    unanswered.value = false;
     writeStored(storage, ACCOUNT_KEY, account);
     state.value = { kind: "signedIn", account };
   }
 
   function signedOut(): void {
     retry.reset();
+    unanswered.value = false;
     removeStored(storage, ACCOUNT_KEY);
     state.value = { kind: "signedOut" };
   }
@@ -108,6 +113,7 @@ export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
         } else if (answer.kind === "notSignedIn") {
           signedOut();
         } else if (state.value.kind === "unknown") {
+          unanswered.value = true;
           retry.later(() => void check());
         }
       },
@@ -120,6 +126,7 @@ export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
 
   return {
     state,
+    unanswered,
     check,
     signIn: (credentials) =>
       inTurn(

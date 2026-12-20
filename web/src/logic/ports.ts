@@ -72,6 +72,34 @@ export interface ReadingSessionWrites {
   ): Promise<Answer<unknown>>;
 }
 
+export interface Book {
+  readonly id: string;
+  readonly title: string;
+  /** An ISO 639 code. */
+  readonly language: string;
+  readonly pageCount?: number;
+}
+
+export type NewBook = Omit<Book, "id">;
+
+export interface BookApi {
+  /** The books of the household, in the order in which they were added. */
+  listBooks(): Promise<Answer<readonly Book[]>>;
+  /** Not idempotent: a repeat adds the book a second time. */
+  addBook(book: NewBook): Promise<Answer<Book>>;
+}
+
+/** What the logic reads of a reading session that the core server recorded. */
+export interface RecordedReadingSession {
+  readonly state: "reading" | "awaiting_summary" | "completed";
+  /** Present once the assessment worker has answered. */
+  readonly assessment?: { readonly score: number };
+}
+
+export interface ReadingSessionReads {
+  getReadingSession(readingSessionId: string): Promise<Answer<RecordedReadingSession>>;
+}
+
 /** The part of the browser's `Storage` that the logic uses. */
 export interface KeyValueStorage {
   getItem(key: string): string | null;

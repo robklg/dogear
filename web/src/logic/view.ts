@@ -1,0 +1,68 @@
+import { computed, signal, type ReadonlySignal } from "@preact/signals";
+
+import type { MessageKey } from "../messages";
+import type { Books } from "./books";
+import { formatElapsed } from "./format";
+import type { Reading } from "./reading";
+import { bookIdOf, draftOf, screenFor, summaryIsSaved, summaryOf, type Screen } from "./screen";
+import type { SignIn } from "./sign-in";
+
+/** What the screens show of the sign-in and of the reading session on the device. */
+export interface View {
+  readonly screen: ReadonlySignal<Screen>;
+  /** What to say while the core server has not said who is signed in. */
+  readonly checkingNotice: ReadonlySignal<MessageKey>;
+  /** The title of the book of the reading session. Empty while the app does not know it. */
+  readonly bookTitle: ReadonlySignal<string>;
+  /** The elapsed reading time, as a reader reads it. */
+  readonly elapsed: ReadonlySignal<string>;
+  readonly draft: ReadonlySignal<string>;
+  readonly summary: ReadonlySignal<string>;
+  /** Whether the device holds a submitted summary that the core server has not rejected. */
+  readonly summarySaved: ReadonlySignal<boolean>;
+  /** That writes stay on the device for now, or null. */
+  readonly unsentNotice: ReadonlySignal<MessageKey | null>;
+  /** Leave the screen of the submitted reading session. */
+  readonly showBooks: () => void;
+}
+
+export interface ViewPorts {
+  readonly signIn: Pick<SignIn, "state" | "unanswered">;
+  readonly reading: Pick<Reading, "session" | "elapsedMilliseconds" | "waitingWrites" | "rejections">;
+  readonly books: Pick<Books, "titleOf">;
+}
+
+export function createView({ signIn, reading, books }: ViewPorts): View {
+  const { session } = reading;
+  // The submitted reading session whose screen the reader left. Not stored:
+  // after a restart the app shows the reading session with its assessment again.
+  const leftReadingSessionId = signal<string | null>(null);
+  // The account whose sign-in the core server confirmed last in this page.
+  const confirmedAccountId = signal<string | null>(null);
+  signIn.state.subscribe((state) => {
+    if (state.kind === "signedIn") {
+      confirmedAccountId.value = state.account.id;
+    } else if (state.kind === "signedOut") {
+      confirmedAccountId.value = null;
+    }
+  });
+
+  return {
+    screen: computed(() =>
+      screenFor(signIn.state.value, session.value, leftReadingSessionId.value, confirmedAccountId.value),
+    ),
+    checkingNotice: computed(() => (signIn.unanswered.value ? "serverUnreachable" : "serverChecking")),
+    bookTitle: computed(() => books.titleOf(bookIdOf(session.value)) ?? ""),
+    elapsed: computed(() => formatElapsed(reading.elapsedMilliseconds.value)),
+    draft: computed(() => draftOf(session.value)),
+    summary: computed(() => summaryOf(session.value)),
+    summarySaved: computed(() => summaryIsSaved(session.value, reading.rejections.value)),
+    unsentNotice: computed(() => (reading.waitingWrites.value.length > 0 ? "unsentNotice" : null)),
+    showBooks: () => {
+      const shown = session.peek();
+      if (shown.kind === "submitted") {
+        leftReadingSessionId.value = shown.id;
+      }
+    },
+  };
+}

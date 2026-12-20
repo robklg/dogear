@@ -1,0 +1,118 @@
+import { screen, waitFor } from "@testing-library/preact";
+import { expect, test } from "vitest";
+
+import {
+  deviceOfBookworm,
+  enter,
+  heading,
+  liveRegion,
+  press,
+  said,
+  type Device,
+  type OpenApp,
+} from "../test/app";
+
+const minutes = 60_000;
+const summaryLabel = "Say in your own words what happened.";
+const unsent = "Saved on this device. The app sends it as soon as it can.";
+
+/** A device on which bookworm reads the book of the household. */
+async function deviceOfReader(): Promise<Device & OpenApp> {
+  const made = await deviceOfBookworm();
+  press("Start reading The Fox and the Crow");
+  await heading("You are reading");
+  return made;
+}
+
+function readingTime(): string | null {
+  return screen.getByRole("timer", { name: "Reading time" }).textContent;
+}
+
+test("the reading screen names the book and shows the elapsed reading time", async () => {
+  const { clock, logic } = await deviceOfReader();
+  expect(screen.getByRole("main").textContent).toContain("The Fox and the Crow");
+  expect(readingTime()).toBe("0:00");
+
+  clock.advance(20 * minutes + 5_000);
+  logic.reading.tick();
+
+  await waitFor(() => {
+    expect(readingTime()).toBe("20:05");
+  });
+});
+
+test("a reader who stops reading is asked for a summary", async () => {
+  await deviceOfReader();
+
+  press("Stop reading");
+
+  expect(await heading("What did you read?")).toBeDefined();
+});
+
+test("SCREEN-002 an outage of the core server does not keep a reader from reading, stopping and submitting", async () => {
+  const { server, clock, logic } = await deviceOfBookworm();
+  server.goDown();
+
+  press("Start reading The Fox and the Crow");
+  await heading("You are reading");
+  clock.advance(20 * minutes);
+  press("Stop reading");
+  await heading("What did you read?");
+  enter(summaryLabel, "A fox outwits a crow.");
+  press("Hand in");
+  await heading("Well done!");
+
+  server.comeUp();
+  await logic.wake();
+  expect(server.received.map((write) => write.kind)).toEqual(["start", "stop", "summary"]);
+});
+
+test("SCREEN-002 a reload during an outage shows the running reading session", async () => {
+  const { server, clock, open, close } = await deviceOfReader();
+  server.goDown();
+  clock.advance(20 * minutes);
+  close();
+
+  await open();
+
+  await heading("You are reading");
+  expect(readingTime()).toBe("20:00");
+  press("Stop reading");
+  expect(await heading("What did you read?")).toBeDefined();
+});
+
+test("SCREEN-003 a write that waits for the core server is told as saved on the device until it is sent", async () => {
+  const { server, logic } = await deviceOfBookworm();
+  const regionsOfBooks = screen.getAllByRole("status");
+  expect(said().statuses).toEqual([]);
+  server.goDown();
+
+  press("Start reading The Fox and the Crow");
+  await heading("You are reading");
+  await waitFor(() => {
+    expect(said().statuses).toEqual([unsent]);
+  });
+  // Assistive technology announces text that appears in a region it knows.
+  expect(regionsOfBooks).toContain(liveRegion("status", unsent));
+
+  server.comeUp();
+  await logic.wake();
+  await waitFor(() => {
+    expect(said().statuses).toEqual([]);
+  });
+});
+
+test("a write that is under way to a core server that answers is not told as waiting", async () => {
+  const { server, logic } = await deviceOfBookworm();
+  server.pause();
+
+  press("Start reading The Fox and the Crow");
+  await heading("You are reading");
+
+  expect(logic.reading.pendingWrites.value).toHaveLength(1);
+  expect(said().statuses).toEqual([]);
+  server.resume();
+  await logic.reading.flush();
+  expect(logic.reading.pendingWrites.value).toEqual([]);
+  expect(said().statuses).toEqual([]);
+});

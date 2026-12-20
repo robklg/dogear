@@ -169,6 +169,11 @@ function afterRejection(
   write: PendingWrite,
   code: RejectionCode,
 ): DeviceReadingSession {
+  if (session.kind === "reading" && write.kind === "start" && write.readingSessionId === session.id) {
+    // The core server holds no such reading session, so the reader does not
+    // go on reading in one. A reader who has stopped keeps what they made.
+    return { kind: "none" };
+  }
   if (
     session.kind === "submitted" &&
     write.kind === "summary" &&
@@ -200,6 +205,11 @@ export function settle(record: DeviceRecord, write: PendingWrite, settlement: Se
     outbox,
     rejections: [...record.rejections, { write, code: settlement.code }],
   };
+}
+
+/** A text that is the same for the same write and differs between the rejections of a record. */
+export function rejectionKey(rejection: Rejection): string {
+  return JSON.stringify(contentOf(rejection.write));
 }
 
 export function dismiss(record: DeviceRecord, rejection: Rejection): DeviceRecord {

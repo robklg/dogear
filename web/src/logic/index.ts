@@ -1,46 +1,77 @@
 // The logic of the browser app, as the components and main.tsx use it.
 import { computed } from "@preact/signals";
 
+import { createAssessment, submissionToAssess, type Assessment } from "./assessment";
+import { createBooks, type Books } from "./books";
 import type {
   AccountApi,
+  BookApi,
   Clock,
   KeyValueStorage,
+  ReadingSessionReads,
   ReadingSessionWrites,
   Scheduler,
   UuidSource,
 } from "./ports";
 import { createReading, recordKey, type Owner, type Reading } from "./reading";
 import { ACCOUNT_KEY, createSignIn, type SignIn } from "./sign-in";
+import { createSignInForm, type SignInForm } from "./sign-in-form";
+import { createSignOut, type SignOut } from "./sign-out";
+import { createView, type View } from "./view";
 
+export type { Assessment, AssessmentState } from "./assessment";
+export type { BookForm, Books } from "./books";
+export { rejectionKey } from "./device-record";
 export type { DeviceReadingSession, PendingWrite, Rejection } from "./device-record";
+export { bookLanguages, languageMessage, rejectionMessage, type BookLanguage } from "./message-keys";
 export type {
   Account,
   AccountApi,
   Answer,
+  Book,
+  BookApi,
   Clock,
   Credentials,
   KeyValueStorage,
+  NewBook,
   ProblemCode,
+  ReadingSessionReads,
   ReadingSessionWrites,
+  RecordedReadingSession,
   RejectionCode,
   Scheduler,
   UuidSource,
 } from "./ports";
 export type { Reading } from "./reading";
+export type { Screen } from "./screen";
 export type { SignIn, SignInState } from "./sign-in";
+export type { SignInForm } from "./sign-in-form";
+export type { SignOut } from "./sign-out";
+export type { View } from "./view";
 
 export interface LogicPorts {
-  readonly api: AccountApi & ReadingSessionWrites;
+  readonly api: AccountApi & ReadingSessionWrites & BookApi & ReadingSessionReads;
   readonly storage: KeyValueStorage;
   readonly clock: Clock;
   readonly scheduler: Scheduler;
   readonly newId: UuidSource;
+  /** The language that the form for a book starts with, as an ISO 639 code. */
+  readonly bookLanguage: string;
 }
 
 export interface Logic {
   readonly signIn: SignIn;
+  readonly signInForm: SignInForm;
+  readonly signOut: SignOut;
   readonly reading: Reading;
-  /** Ask who is signed in and send the pending writes: at the start of the app and when the network returns. */
+  readonly books: Books;
+  /** The assessment of the submitted reading session on the device. */
+  readonly assessment: Assessment;
+  readonly view: View;
+  /**
+   * Ask who is signed in, send the pending writes and repeat the reads that
+   * wait: at the start of the app and when the network returns.
+   */
   readonly wake: () => Promise<void>;
   /**
    * Take over what another tab of the browser stored under the key. With a
@@ -50,7 +81,8 @@ export interface Logic {
   readonly storageChanged: (key: string | null) => Promise<void>;
 }
 
-export function createLogic({ api, storage, clock, scheduler, newId }: LogicPorts): Logic {
+export function createLogic(ports: LogicPorts): Logic {
+  const { api, storage, clock, scheduler, newId } = ports;
   const signIn = createSignIn({ api, storage, scheduler });
   // Until the core server has said who is signed in, the device shows the
   // record of the account that signed in last, and sends nothing.
@@ -75,14 +107,52 @@ export function createLogic({ api, storage, clock, scheduler, newId }: LogicPort
     onNotSignedIn: signIn.expire,
   });
 
+  const books = createBooks({
+    api,
+    scheduler,
+    formLanguage: ports.bookLanguage,
+    accountId: computed(() => {
+      const state = signIn.state.value;
+      return state.kind === "signedIn" ? state.account.id : null;
+    }),
+    onNotSignedIn: signIn.expire,
+  });
+  const assessment = createAssessment({
+    reads: api,
+    scheduler,
+    readingSessionId: computed(() =>
+      submissionToAssess(reading.session.value, reading.pendingWrites.value),
+    ),
+    maySend: computed(() => owner.value?.maySend === true),
+    onNotSignedIn: signIn.expire,
+  });
+
+  const signInForm = createSignInForm(signIn);
+  const view = createView({ signIn, reading, books });
+  // What a form says belongs to the visit of its screen, and the sign-in form
+  // holds a password.
+  view.screen.subscribe((screen) => {
+    if (screen !== "books") {
+      books.form.clearMessages();
+    }
+    if (screen !== "signIn") {
+      signInForm.clear();
+    }
+  });
+
   async function wake(): Promise<void> {
     await signIn.check();
-    await reading.flush();
+    await Promise.all([reading.flush(), books.wake(), assessment.wake()]);
   }
 
   return {
     signIn,
+    signInForm,
+    signOut: createSignOut(signIn),
     reading,
+    books,
+    assessment,
+    view,
     wake,
     storageChanged: async (key) => {
       const shown = owner.peek();

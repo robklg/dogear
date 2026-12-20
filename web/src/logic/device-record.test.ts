@@ -7,6 +7,7 @@ import {
   elapsedMilliseconds,
   emptyRecord,
   parseRecord,
+  rejectionKey,
   settle,
   startReading,
   stopReading,
@@ -146,11 +147,36 @@ describe("the answer to a write", () => {
   });
 
   test("a rejected write leaves the outbox and its code is kept", () => {
+    const settled = settle(awaitingSummary, startWrite, { kind: "rejected", code: "book_unknown" });
+
+    expect(settled.outbox).toEqual([stopWrite]);
+    expect(settled.rejections).toEqual([{ write: startWrite, code: "book_unknown" }]);
+  });
+
+  test("a rejected start ends the reading session that the device shows as reading", () => {
     const settled = settle(reading, startWrite, { kind: "rejected", code: "book_unknown" });
 
+    expect(settled.readingSession).toEqual({ kind: "none" });
     expect(settled.outbox).toEqual([]);
     expect(settled.rejections).toEqual([{ write: startWrite, code: "book_unknown" }]);
-    expect(settled.readingSession).toEqual(reading.readingSession);
+    expect(canStart(settled.readingSession)).toBe(true);
+  });
+
+  test.each([
+    ["stopped", awaitingSummary],
+    ["submitted", submitted],
+  ])("a rejected start leaves a reading session that the reader has %s", (_name, record) => {
+    const settled = settle(record, startWrite, { kind: "rejected", code: "book_unknown" });
+
+    expect(settled.readingSession).toEqual(record.readingSession);
+  });
+
+  test("a rejected start of an earlier reading session leaves the one that the device shows", () => {
+    const next = startReading(submitted, second, bookId, t0 + 30 * minutes);
+
+    const settled = settle(next, startWrite, { kind: "rejected", code: "book_unknown" });
+
+    expect(settled.readingSession).toEqual(next.readingSession);
   });
 
   test.each(["summary_blank", "summary_too_long"] as const)(
@@ -206,9 +232,9 @@ describe("the answer to a write", () => {
     const tooLong = { kind: "rejected", code: "summary_too_long" } as const;
     const next = startReading(submitted, second, bookId, t0 + 30 * minutes);
     const startOfNext = next.outbox.at(-1) ?? startWrite;
-    const earlierRejected = settle(next, summaryWrite, tooLong);
+    const earlierRejected = settle(stopReading(next, t0 + 40 * minutes), summaryWrite, tooLong);
     const startRejected = settle(earlierRejected, startOfNext, { kind: "rejected", code: "book_unknown" });
-    const resubmitted = submitSummary(stopReading(startRejected, t0 + 40 * minutes), t0 + 45 * minutes);
+    const resubmitted = submitSummary(startRejected, t0 + 45 * minutes);
     const summaryOfNext = resubmitted.outbox.at(-1) ?? summaryWrite;
     const rejected = settle(resubmitted, summaryOfNext, tooLong);
     expect(rejected.rejections).toHaveLength(3);
@@ -340,4 +366,18 @@ test("a rejection that cannot be read is dropped from a stored record, and the r
   };
 
   expect(parseRecord(stored, accountId)).toEqual({ ...drafted, rejections: [rejection] });
+});
+
+test("the key of a rejection tells the rejections of a record apart, and stays the same for the same write", () => {
+  const rejections = [
+    { write: startWrite, code: "book_unknown" },
+    { write: stopWrite, code: "reading_session_unknown" },
+    { write: summaryWrite, code: "reading_session_unknown" },
+    { write: { ...summaryWrite, text: "A fox wins." }, code: "reading_session_unknown" },
+  ] as const;
+
+  const keys = rejections.map(rejectionKey);
+
+  expect(new Set(keys).size).toBe(4);
+  expect(rejectionKey({ write: { ...startWrite }, code: "book_unknown" })).toBe(keys[0]);
 });

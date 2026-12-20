@@ -8,6 +8,8 @@ import {
   fakeStorage,
   fakeUuidSource,
   PASSWORD,
+  SCORE,
+  fakeBookId,
   fakeUuid,
   settled,
   type FakeClock,
@@ -26,6 +28,7 @@ const storyteller: Account = {
 const asBookworm = { name: bookworm.name, password: PASSWORD };
 const asStoryteller = { name: storyteller.name, password: PASSWORD };
 const bookId = "00000000-0000-4000-8000-00000000000b";
+const fox = { id: bookId, title: "The Fox and the Crow", language: "en", pageCount: 48 };
 const recordKey = `dogear.reading.${bookworm.id}`;
 const first = fakeUuid(1);
 const second = fakeUuid(2);
@@ -47,7 +50,7 @@ interface Device {
 }
 
 function device(): Device {
-  const server = fakeCoreServer([bookworm, storyteller]);
+  const server = fakeCoreServer([bookworm, storyteller], [fox]);
   const storage = fakeStorage();
   const clock = fakeClock();
   const newId = fakeUuidSource();
@@ -57,7 +60,7 @@ function device(): Device {
     clock,
     open: () => {
       const scheduler = fakeScheduler();
-      return { logic: createLogic({ api: server, storage, clock, scheduler, newId }), scheduler };
+      return { logic: createLogic({ api: server, storage, clock, scheduler, newId, bookLanguage: "en" }), scheduler };
     },
   };
 }
@@ -159,23 +162,33 @@ describe("the reading session on the device", () => {
 
   test("a stored rejection that cannot be read is dropped, and the rest of the record stays", async () => {
     const { server, storage, clock, logic, open } = await deviceOfBookworm();
-    server.rejectNext("start", "book_unknown");
     logic.reading.start(bookId);
-    await logic.reading.flush();
-    server.goDown();
     clock.advance(20 * minutes);
+    server.rejectNext("stop", "reading_session_not_reading");
     logic.reading.stop();
+    await logic.reading.flush();
+    expect(logic.reading.rejections.value).toHaveLength(1);
+    server.goDown();
     logic.reading.changeDraft("A fox outwits a crow.");
-    storage.setItem(recordKey, (storage.getItem(recordKey) ?? "").replace("book_unknown", "book_gone"));
+    logic.reading.submit();
+    storage.setItem(
+      recordKey,
+      (storage.getItem(recordKey) ?? "").replace("reading_session_not_reading", "reading_session_gone"),
+    );
 
     const restarted = open().logic;
 
     expect(restarted.reading.session.value).toMatchObject({
-      kind: "awaitingSummary",
-      draft: "A fox outwits a crow.",
+      kind: "submitted",
+      summary: "A fox outwits a crow.",
     });
     expect(restarted.reading.pendingWrites.value).toEqual([
-      { kind: "stop", readingSessionId: first, stoppedAt: afterTwentyMinutes },
+      {
+        kind: "summary",
+        readingSessionId: first,
+        text: "A fox outwits a crow.",
+        writtenAt: afterTwentyMinutes,
+      },
     ]);
     expect(restarted.reading.rejections.value).toEqual([]);
   });
@@ -564,6 +577,55 @@ describe("the outbox", () => {
   });
 });
 
+describe("the writes that wait", () => {
+  test("a write that is under way does not wait", async () => {
+    const { server, logic } = await deviceOfBookworm();
+    server.pause();
+
+    logic.reading.start(bookId);
+
+    expect(logic.reading.pendingWrites.value).toHaveLength(1);
+    expect(logic.reading.waitingWrites.value).toEqual([]);
+    server.resume();
+    await logic.reading.flush();
+  });
+
+  test("a write waits from the moment the core server leaves it unanswered until it answers", async () => {
+    const { server, clock, logic } = await deviceOfBookworm();
+    server.goDown();
+    logic.reading.start(bookId);
+    await logic.reading.flush();
+    expect(logic.reading.waitingWrites.value).toMatchObject([{ kind: "start" }]);
+
+    clock.advance(20 * minutes);
+    logic.reading.stop();
+    expect(logic.reading.waitingWrites.value).toMatchObject([{ kind: "start" }, { kind: "stop" }]);
+
+    server.comeUp();
+    await logic.wake();
+    expect(logic.reading.waitingWrites.value).toEqual([]);
+  });
+
+  test("the writes wait while the core server has not confirmed the sign-in", async () => {
+    const { server, logic, open } = await deviceOfBookworm();
+    server.goDown();
+    logic.reading.start(bookId);
+
+    const restarted = open().logic;
+
+    expect(restarted.reading.waitingWrites.value).toMatchObject([{ kind: "start" }]);
+  });
+
+  test("a device without pending writes has none that wait, with or without a confirmed sign-in", async () => {
+    const { server, logic, open } = await deviceOfBookworm();
+    logic.reading.start(bookId);
+    await logic.reading.flush();
+    server.goDown();
+
+    expect(open().logic.reading.waitingWrites.value).toEqual([]);
+  });
+});
+
 describe("a device that accounts share", () => {
   test("DEVICE-004 the state of one account is neither shown nor sent while another is signed in", async () => {
     const { server, logic, scheduler } = await deviceOfBookworm();
@@ -681,5 +743,286 @@ describe("a device that accounts share", () => {
 
     expect(logic.reading.session.value).toEqual({ kind: "none" });
     expect(received(server)).toEqual([]);
+  });
+});
+
+describe("what the screens show", () => {
+  test("the screen follows the sign-in and the reading session", async () => {
+    const { clock, open } = device();
+    const { logic } = open();
+    const screens: string[] = [logic.view.screen.value];
+    const see = (): number => screens.push(logic.view.screen.value);
+
+    await logic.wake();
+    see();
+    await logic.signIn.signIn(asBookworm);
+    see();
+    logic.reading.start(bookId);
+    see();
+    clock.advance(20 * minutes);
+    logic.reading.stop();
+    see();
+    logic.reading.submit();
+    see();
+    logic.view.showBooks();
+    see();
+
+    expect(screens).toEqual(["checkingSignIn", "signIn", "books", "reading", "summary", "submitted", "books"]);
+  });
+
+  test("the next submitted reading session is shown after the reader left the previous one", async () => {
+    const { clock, logic } = await deviceOfBookworm();
+    readAndSummarize(logic, clock, "A fox outwits a crow.");
+    logic.view.showBooks();
+
+    readAndSummarize(logic, clock, "The crow learns a lesson.");
+
+    expect(logic.view.screen.value).toBe("submitted");
+  });
+
+  test("leaving a screen other than the submitted summary changes nothing", async () => {
+    const { logic } = await deviceOfBookworm();
+    logic.reading.start(bookId);
+
+    logic.view.showBooks();
+
+    expect(logic.view.screen.value).toBe("reading");
+  });
+
+  test("the reading session is told with its book, its reading time, its draft and its summary", async () => {
+    const { clock, logic } = await deviceOfBookworm();
+    await settled();
+    logic.reading.start(bookId);
+    clock.advance(20 * minutes + 5_000);
+    logic.reading.tick();
+    expect([logic.view.bookTitle.value, logic.view.elapsed.value]).toEqual(["The Fox and the Crow", "20:05"]);
+
+    logic.reading.stop();
+    logic.reading.changeDraft("A fox");
+    expect([logic.view.draft.value, logic.view.summary.value]).toEqual(["A fox", ""]);
+
+    logic.reading.submit();
+    expect([logic.view.draft.value, logic.view.summary.value]).toEqual(["", "A fox"]);
+  });
+
+  test("a book that the list does not hold has no title to show", async () => {
+    const { logic } = await deviceOfBookworm();
+    await settled();
+
+    logic.reading.start(fakeBookId(9));
+
+    expect(logic.view.bookTitle.value).toBe("");
+  });
+
+  test("the messages of the book form go when the reader leaves the books", async () => {
+    const { logic } = await deviceOfBookworm();
+    await settled();
+    logic.books.form.changeTitle("The Tortoise and the Hare");
+    await logic.books.form.submit();
+    expect(logic.books.form.success.value).toBe("bookAdded");
+
+    logic.reading.start(bookId);
+
+    expect(logic.books.form.success.value).toBeNull();
+  });
+
+  test("the sign-in form is emptied when another tab signs an account in", async () => {
+    const { server, open } = device();
+    const { logic } = open();
+    await logic.wake();
+    logic.signInForm.changeName("bookworm");
+    logic.signInForm.changePassword("a wrong password");
+    await logic.signInForm.submit();
+    expect(logic.signInForm.failure.value).toBe("rejectionCredentials");
+
+    server.holdSignIn(bookworm);
+    await logic.storageChanged(null);
+
+    expect(logic.view.screen.value).toBe("books");
+    expect([logic.signInForm.name.value, logic.signInForm.password.value]).toEqual(["", ""]);
+    expect(logic.signInForm.failure.value).toBeNull();
+  });
+
+  test("the books and the form stay while the core server confirms the same account once more", async () => {
+    const { server, logic } = await deviceOfBookworm();
+    await settled();
+    logic.books.form.changeTitle("The Tortoise and the Hare");
+    server.pause();
+
+    // The page returns from the back/forward cache.
+    const changed = logic.storageChanged(null);
+
+    expect(logic.signIn.state.value.kind).toBe("unknown");
+    expect(logic.view.screen.value).toBe("books");
+    server.resume();
+    await changed;
+    expect(logic.view.screen.value).toBe("books");
+    expect(logic.books.form.title.value).toBe("The Tortoise and the Hare");
+    expect(logic.books.list.value).toEqual([fox]);
+  });
+
+  test("the app checks the sign-in when another tab signed another account in", async () => {
+    const { server, storage, logic } = await deviceOfBookworm();
+    await settled();
+    logic.books.form.changeTitle("The Tortoise and the Hare");
+    storage.setItem("dogear.account", JSON.stringify(storyteller));
+    server.holdSignIn(storyteller);
+    server.pause();
+
+    const changed = logic.storageChanged("dogear.account");
+
+    expect(logic.view.screen.value).toBe("checkingSignIn");
+    server.resume();
+    await changed;
+    expect(logic.view.screen.value).toBe("books");
+    expect(logic.books.form.title.value).toBe("");
+  });
+
+  test("a rejected start brings the reader back to the books, with the rejection", async () => {
+    const { server, logic } = await deviceOfBookworm();
+    server.rejectNext("start", "book_unknown");
+
+    logic.reading.start(bookId);
+    expect(logic.view.screen.value).toBe("reading");
+    await logic.reading.flush();
+
+    expect(logic.view.screen.value).toBe("books");
+    expect(logic.reading.rejections.value).toMatchObject([{ code: "book_unknown" }]);
+  });
+
+  test("a reading session whose start was rejected after the reader stopped is unknown to the core server", async () => {
+    const { server, clock, logic } = await deviceOfBookworm();
+    server.goDown();
+    readAndSummarize(logic, clock, "A fox outwits a crow.");
+    await logic.reading.flush();
+    expect(logic.view.summarySaved.value).toBe(true);
+    server.comeUp();
+    server.rejectNext("start", "book_unknown");
+
+    await logic.wake();
+    await settled();
+
+    expect(logic.reading.rejections.value.map((rejection) => [rejection.write.kind, rejection.code])).toEqual([
+      ["start", "book_unknown"],
+      ["stop", "reading_session_unknown"],
+      ["summary", "reading_session_unknown"],
+    ]);
+    expect(logic.view.screen.value).toBe("submitted");
+    expect(logic.view.summarySaved.value).toBe(false);
+    expect(logic.assessment.state.value).toEqual({ kind: "absent" });
+  });
+
+  test("the check of the sign-in says so when the core server does not answer", async () => {
+    const { server, open } = device();
+    server.goDown();
+    const { logic } = open();
+    expect(logic.view.checkingNotice.value).toBe("serverChecking");
+
+    await logic.wake();
+
+    expect(logic.view.checkingNotice.value).toBe("serverUnreachable");
+  });
+
+  test("writes that wait are told as saved on the device", async () => {
+    const { server, logic } = await deviceOfBookworm();
+    expect(logic.view.unsentNotice.value).toBeNull();
+    server.goDown();
+
+    logic.reading.start(bookId);
+    await logic.reading.flush();
+
+    expect(logic.view.unsentNotice.value).toBe("unsentNotice");
+  });
+});
+
+describe("what the browser app reads from the core server", () => {
+  test("the books are asked for when the core server has confirmed the sign-in", async () => {
+    const { logic } = await deviceOfBookworm();
+    await settled();
+
+    expect(logic.books.list.value).toEqual([fox]);
+  });
+
+  test("books that wait for a retry are asked for when the app wakes", async () => {
+    const { server, open } = device();
+    server.holdSignIn(bookworm);
+    const { logic } = open();
+    server.pause();
+    const waking = logic.wake();
+    server.resume();
+    server.goDown();
+    await waking;
+    await settled();
+    expect(logic.books.notice.value).toBe("booksUnreachable");
+
+    server.comeUp();
+    await logic.wake();
+
+    expect(logic.books.list.value).toEqual([fox]);
+  });
+
+  test("a request for the books that is answered 'not signed in' ends the sign-in", async () => {
+    const { server, logic } = await deviceOfBookworm();
+    await settled();
+    server.endSignIn();
+
+    await logic.books.form.submit();
+
+    expect(logic.signIn.state.value).toEqual({ kind: "signedOut" });
+  });
+
+  test("the assessment is asked for once the core server has confirmed the summary", async () => {
+    const { server, clock, logic } = await deviceOfBookworm();
+    server.goDown();
+    readAndSummarize(logic, clock, "A fox outwits a crow.");
+    await logic.reading.flush();
+    expect(logic.assessment.state.value).toEqual({ kind: "none" });
+
+    server.comeUp();
+    await logic.wake();
+    await settled();
+
+    expect(logic.assessment.state.value).toEqual({ kind: "arrived", score: SCORE });
+  });
+
+  test("an assessment that the assessment worker has not given is asked for again when the app wakes", async () => {
+    const { server, clock, logic } = await deviceOfBookworm();
+    server.withholdAssessments();
+    readAndSummarize(logic, clock, "A fox outwits a crow.");
+    await logic.reading.flush();
+    await settled();
+    expect(logic.assessment.state.value).toEqual({ kind: "awaited" });
+
+    server.assess();
+    await logic.wake();
+
+    expect(logic.assessment.state.value).toEqual({ kind: "arrived", score: SCORE });
+  });
+
+  test("the assessment is asked for again after a restart", async () => {
+    const { clock, logic, open } = await deviceOfBookworm();
+    readAndSummarize(logic, clock, "A fox outwits a crow.");
+    await logic.reading.flush();
+
+    const restarted = open().logic;
+    expect(restarted.assessment.state.value).toEqual({ kind: "none" });
+    await restarted.wake();
+    await settled();
+
+    expect(restarted.assessment.state.value).toEqual({ kind: "arrived", score: SCORE });
+  });
+
+  test("a request for the assessment that is answered 'not signed in' ends the sign-in", async () => {
+    const { server, clock, logic } = await deviceOfBookworm();
+    server.withholdAssessments();
+    readAndSummarize(logic, clock, "A fox outwits a crow.");
+    await logic.reading.flush();
+    await settled();
+    server.endSignIn();
+
+    await logic.assessment.wake();
+
+    expect(logic.signIn.state.value).toEqual({ kind: "signedOut" });
+    expect(logic.assessment.state.value).toEqual({ kind: "none" });
   });
 });

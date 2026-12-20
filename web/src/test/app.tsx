@@ -1,0 +1,126 @@
+// The browser app on a device, for screen tests: the components on the logic,
+// the logic on the fakes.
+import { fireEvent, render, screen } from "@testing-library/preact";
+
+import { App } from "../components/App";
+import { createLogic, type Account, type Book, type Logic } from "../logic";
+import {
+  fakeBookId,
+  fakeClock,
+  fakeCoreServer,
+  fakeScheduler,
+  fakeStorage,
+  fakeUuidSource,
+  PASSWORD,
+  type FakeClock,
+  type FakeCoreServer,
+  type FakeScheduler,
+} from "./fakes";
+
+export const bookworm: Account = {
+  id: "00000000-0000-4000-8000-00000000000a",
+  name: "Bookworm",
+  role: "reader",
+};
+export const fox: Book = { id: fakeBookId(1), title: "The Fox and the Crow", language: "en", pageCount: 48 };
+
+export interface OpenApp {
+  readonly logic: Logic;
+  readonly scheduler: FakeScheduler;
+  /** Close the page, as a reader does before a reload. */
+  readonly close: () => void;
+}
+
+export interface Device {
+  readonly server: FakeCoreServer;
+  readonly clock: FakeClock;
+  /** Open the browser app on the device and let it ask who is signed in: a first visit or a reload. */
+  readonly open: () => Promise<OpenApp>;
+}
+
+/** A device of a household with one account, bookworm, and the given books. */
+export function device(householdBooks: readonly Book[] = [fox]): Device {
+  const server = fakeCoreServer([bookworm], householdBooks);
+  const storage = fakeStorage();
+  const clock = fakeClock();
+  const newId = fakeUuidSource();
+  return {
+    server,
+    clock,
+    open: async () => {
+      const scheduler = fakeScheduler();
+      const logic = createLogic({ api: server, storage, clock, scheduler, newId, bookLanguage: "en" });
+      const { unmount } = render(<App logic={logic} />);
+      await logic.wake();
+      return { logic, scheduler, close: unmount };
+    },
+  };
+}
+
+/** A device on which the core server holds the sign-in of bookworm, with the app open on the listed books. */
+export async function deviceOfBookworm(householdBooks?: readonly Book[]): Promise<Device & OpenApp> {
+  const made = device(householdBooks);
+  made.server.holdSignIn(bookworm);
+  const app = await made.open();
+  await heading("Books");
+  for (const book of made.server.books) {
+    await screen.findByRole("button", { name: `Start reading ${book.title}` });
+  }
+  return { ...made, ...app };
+}
+
+/** The level-one heading with this name, once the app shows it. */
+export function heading(name: string): Promise<HTMLElement> {
+  return screen.findByRole("heading", { level: 1, name });
+}
+
+export function enter(label: string, value: string): void {
+  fireEvent.input(screen.getByLabelText(label), { target: { value } });
+}
+
+export function choose(label: string, option: string): void {
+  const value = screen.getByRole<HTMLOptionElement>("option", { name: option }).value;
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+export function press(name: string): void {
+  fireEvent.click(screen.getByRole("button", { name }));
+}
+
+/** Submit the form with this name as the browser does, and say whether the app kept the browser from sending it. */
+export function submitIsHandled(form: string): boolean {
+  return !fireEvent.submit(screen.getByRole("form", { name: form }));
+}
+
+/** Put the focus on a button and press it, as a reader with a keyboard does. */
+export function pressWithFocus(button: HTMLElement): void {
+  button.focus();
+  fireEvent.click(button);
+}
+
+export function valueOf(label: string): string {
+  return screen.getByLabelText<HTMLInputElement>(label).value;
+}
+
+function textsOf(role: "status" | "alert"): string[] {
+  return screen
+    .queryAllByRole(role)
+    .map((region) => region.textContent)
+    .filter((text) => text !== "");
+}
+
+/** The live region that says this text, or undefined. */
+export function liveRegion(role: "status" | "alert", text: string): HTMLElement | undefined {
+  return screen.queryAllByRole(role).find((region) => region.textContent === text);
+}
+
+/** What the live regions of the page say, without the empty ones. */
+export function said(): { readonly statuses: string[]; readonly alerts: string[] } {
+  return { statuses: textsOf("status"), alerts: textsOf("alert") };
+}
+
+export function signInAsBookworm(): void {
+  enter("Name", "Bookworm");
+  enter("Password", PASSWORD);
+  press("Sign in");
+}

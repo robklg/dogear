@@ -77,3 +77,39 @@ test("a new retry replaces the one that waits", () => {
 
   expect([first.runs(), second.runs()]).toEqual([0, 1]);
 });
+
+test("a retry that waits runs at once on demand, and not again after its wait", () => {
+  const scheduler = fakeScheduler();
+  const backoff = createBackoff(scheduler);
+  const task = countingTask();
+  backoff.later(task.run);
+
+  backoff.now();
+
+  expect(task.runs()).toBe(1);
+  expect(scheduler.delays()).toEqual([]);
+});
+
+test("without a retry that waits, nothing runs on demand", () => {
+  const scheduler = fakeScheduler();
+  const backoff = createBackoff(scheduler);
+  const task = countingTask();
+  backoff.later(task.run);
+  scheduler.runNext();
+
+  backoff.now();
+
+  expect(task.runs()).toBe(1);
+});
+
+test("a retry that ran on demand leaves the next wait as it was", () => {
+  const scheduler = fakeScheduler();
+  const backoff = createBackoff(scheduler);
+  const task = countingTask();
+  backoff.later(task.run);
+
+  backoff.now();
+  backoff.later(task.run);
+
+  expect(scheduler.delays()).toEqual([2_000]);
+});

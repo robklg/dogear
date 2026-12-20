@@ -124,3 +124,65 @@ test("a write of one account that is answered 'not signed in' does not end the s
   await settled();
   expect(ended).toBe(1);
 });
+
+test("a late answer 'not signed in' does not end a new sign-in of the same account, and the write is sent again", async () => {
+  const owner = signal<Owner | null>({ accountId: bookworm, maySend: true });
+  const answers: ((answer: Answer<unknown>) => void)[] = [];
+  const send = (): Promise<Answer<unknown>> =>
+    new Promise((resolve) => {
+      answers.push(resolve);
+    });
+  let ended = 0;
+  const reading = createReading({
+    writes: { startReadingSession: send, stopReading: send, submitSummary: send },
+    storage: fakeStorage(),
+    clock: fakeClock(),
+    scheduler: fakeScheduler(),
+    newId: fakeUuidSource(),
+    owner,
+    onNotSignedIn: () => {
+      ended += 1;
+    },
+  });
+  reading.start(bookId);
+
+  // The account signs out and in again while the write is under way.
+  owner.value = null;
+  owner.value = { accountId: bookworm, maySend: true };
+  answers[0]?.({ kind: "notSignedIn" });
+  await settled();
+
+  expect(ended).toBe(0);
+  expect(answers).toHaveLength(2);
+  answers[1]?.({ kind: "confirmed", data: null });
+  await settled();
+  expect(reading.pendingWrites.value).toEqual([]);
+});
+
+test("a check that confirms the same sign-in again leaves a write under way as it is", async () => {
+  const owner = signal<Owner | null>({ accountId: bookworm, maySend: true });
+  const answers: ((answer: Answer<unknown>) => void)[] = [];
+  const send = (): Promise<Answer<unknown>> =>
+    new Promise((resolve) => {
+      answers.push(resolve);
+    });
+  let ended = 0;
+  const reading = createReading({
+    writes: { startReadingSession: send, stopReading: send, submitSummary: send },
+    storage: fakeStorage(),
+    clock: fakeClock(),
+    scheduler: fakeScheduler(),
+    newId: fakeUuidSource(),
+    owner,
+    onNotSignedIn: () => {
+      ended += 1;
+    },
+  });
+  reading.start(bookId);
+
+  owner.value = { accountId: bookworm, maySend: true };
+  answers[0]?.({ kind: "notSignedIn" });
+  await settled();
+
+  expect(ended).toBe(1);
+});

@@ -1,40 +1,145 @@
-import { render, screen } from "@testing-library/preact";
-import { http, HttpResponse } from "msw";
+import { render, screen, waitFor } from "@testing-library/preact";
 import { expect, test } from "vitest";
 
-import { isServerHealthy } from "../api";
-import { createServerStatus } from "../logic/server-status";
+import * as api from "../api";
+import { createLogic } from "../logic";
 import { locale } from "../messages";
+import { mockHouseholdHandlers } from "../mock/household";
+import { device, enter, heading, press, said, signInAsBookworm } from "../test/app";
+import { fakeClock, fakeScheduler, fakeStorage, fakeUuidSource } from "../test/fakes";
 import { mockApi } from "../test/setup";
 import { App } from "./App";
 
-async function renderApp(): Promise<void> {
-  const status = createServerStatus();
-  render(<App status={status} />);
-  await status.check(isServerHealthy);
+const summaryLabel = "Say in your own words what happened.";
+
+/** Wait for the screen with this heading, and check what holds for every screen. */
+async function shown(name: string): Promise<void> {
+  const title = await heading(name);
+  await waitFor(() => {
+    expect(document.activeElement).toBe(title);
+  });
+  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  expect(screen.getAllByRole("main")).toHaveLength(1);
 }
 
-test("the app says it is ready when the core server is healthy", async () => {
-  await renderApp();
+test("SCREEN-001 the focus moves to the one heading of each screen of the flow", async () => {
+  const { open } = device();
+  await open();
 
-  expect(await screen.findByRole("status")).toHaveProperty("textContent", "Ready to read.");
+  await shown("Sign in");
+  signInAsBookworm();
+  await shown("Books");
+  press("Start reading The Fox and the Crow");
+  await shown("You are reading");
+  press("Stop reading");
+  await shown("What did you read?");
+  enter(summaryLabel, "A fox outwits a crow.");
+  press("Hand in");
+  await shown("Well done!");
+  press("Back to the books");
+  await shown("Books");
+  press("Sign out");
+  await shown("Sign in");
 });
 
-test("the app says so when it cannot reach the core server", async () => {
-  mockApi.use(http.get("*/health", () => HttpResponse.error()));
+test("SCREEN-001 the focus is on the heading while the app asks who is signed in", async () => {
+  const { server, open } = device();
+  server.goDown();
 
-  await renderApp();
+  await open();
 
-  expect(await screen.findByRole("status")).toHaveProperty(
-    "textContent",
-    "The app cannot reach its server.",
-  );
+  await shown("Just a moment");
+});
+
+test("the app says that it connects, and says so when the core server does not answer", async () => {
+  const { server, open } = device();
+  server.goDown();
+  server.pause();
+  const opening = open();
+  await heading("Just a moment");
+  expect(said().statuses).toEqual(["Connecting…"]);
+
+  server.resume();
+  const { scheduler } = await opening;
+  await waitFor(() => {
+    expect(said().statuses).toEqual(["The app cannot reach its server. It keeps trying."]);
+  });
+
+  server.comeUp();
+  scheduler.runNext();
+  await heading("Sign in");
+});
+
+test("the app greets the account that is signed in, and no account before that", async () => {
+  const { open } = device();
+  await open();
+  await heading("Sign in");
+  expect(screen.getByRole("banner").textContent).toBe("Dogear");
+
+  signInAsBookworm();
+  await heading("Books");
+
+  expect(screen.getByRole("banner").textContent).toContain("Hello, Bookworm!");
 });
 
 test("the app speaks Dutch in the Dutch locale", async () => {
   locale.value = "nl";
+  const { open } = device();
 
-  await renderApp();
+  await open();
 
-  expect(await screen.findByRole("status")).toHaveProperty("textContent", "Klaar om te lezen.");
+  expect(await heading("Inloggen")).toBeDefined();
+  expect(screen.getByRole("button", { name: "Inloggen" })).toBeDefined();
 });
+
+test("a reader goes through the first flow against the mock API", async () => {
+  mockApi.use(...mockHouseholdHandlers(fakeStorage()));
+  const clock = fakeClock();
+  const scheduler = fakeScheduler();
+  const logic = createLogic({
+    api,
+    storage: fakeStorage(),
+    clock,
+    scheduler,
+    newId: fakeUuidSource(),
+    bookLanguage: "en",
+  });
+  render(<App logic={logic} />);
+  await logic.wake();
+
+  await heading("Sign in");
+  signInAsBookworm();
+
+  await heading("Books");
+  await waitFor(() => {
+    expect(said().statuses).toEqual(["There are no books yet. Add the book you are reading."]);
+  });
+  enter("Title", "The Fox and the Crow");
+  enter("Number of pages (you can skip this)", "48");
+  press("Add book");
+  await screen.findByRole("button", { name: "Start reading The Fox and the Crow" });
+  press("Start reading The Fox and the Crow");
+
+  await heading("You are reading");
+  clock.advance(20 * 60_000);
+  press("Stop reading");
+
+  await heading("What did you read?");
+  enter(summaryLabel, "A fox outwits a crow.");
+  press("Hand in");
+
+  await heading("Well done!");
+  await waitFor(() => {
+    expect(said().statuses).toEqual(["Your score is on its way…"]);
+  });
+  // The assessment worker has not answered the first request. The app asks again.
+  await waitFor(() => {
+    expect(scheduler.delays()).toEqual([1_000]);
+  });
+  scheduler.runNext();
+  await waitFor(() => {
+    expect(said().statuses).toEqual(["Your score: 70 out of 100."]);
+  });
+  expect(said().alerts).toEqual([]);
+});
+

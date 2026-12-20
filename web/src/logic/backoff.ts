@@ -7,6 +7,8 @@ export const LONGEST_RETRY_MILLISECONDS = 60_000;
 export interface Backoff {
   /** Run the task after the current wait. The wait after that is twice as long, up to the cap. */
   later(task: () => void): void;
+  /** Run the task that waits now: when the network returns. Without one, do nothing. */
+  now(): void;
   /** Drop the retry that waits, and start again from the first wait. */
   reset(): void;
   /** Drop the retry that waits. */
@@ -15,21 +17,27 @@ export interface Backoff {
 
 export function createBackoff(scheduler: Scheduler): Backoff {
   let wait = FIRST_RETRY_MILLISECONDS;
-  let cancelWaiting: (() => void) | null = null;
+  let waiting: { readonly task: () => void; readonly cancel: () => void } | null = null;
 
   function cancel(): void {
-    cancelWaiting?.();
-    cancelWaiting = null;
+    waiting?.cancel();
+    waiting = null;
   }
 
   return {
     later(task) {
       cancel();
-      cancelWaiting = scheduler.schedule(() => {
-        cancelWaiting = null;
+      const cancelScheduled = scheduler.schedule(() => {
+        waiting = null;
         task();
       }, wait);
+      waiting = { task, cancel: cancelScheduled };
       wait = Math.min(wait * 2, LONGEST_RETRY_MILLISECONDS);
+    },
+    now() {
+      const task = waiting?.task;
+      cancel();
+      task?.();
     },
     reset() {
       cancel();

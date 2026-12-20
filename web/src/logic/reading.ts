@@ -36,6 +36,11 @@ export interface Reading {
   readonly canStart: ReadonlySignal<boolean>;
   /** The writes that the core server has not answered, oldest first. */
   readonly pendingWrites: ReadonlySignal<readonly PendingWrite[]>;
+  /**
+   * The pending writes that stay on the device for now: the core server left
+   * the last one unanswered, or it has not confirmed the sign-in.
+   */
+  readonly waitingWrites: ReadonlySignal<readonly PendingWrite[]>;
   /** The writes that the core server rejected, until a reader dismisses them. */
   readonly rejections: ReadonlySignal<readonly Rejection[]>;
   readonly start: (bookId: string) => void;
@@ -63,6 +68,7 @@ export interface ReadingPorts {
 }
 
 const NO_READING_SESSION: DeviceReadingSession = { kind: "none" };
+const NO_WRITES: readonly PendingWrite[] = [];
 
 /** Where the browser's storage holds the record of an account. */
 export function recordKey(accountId: string): string {
@@ -74,9 +80,14 @@ export function createReading(ports: ReadingPorts): Reading {
   const record = signal<DeviceRecord | null>(null);
   const now = signal(clock.now());
   const retry = createBackoff(ports.scheduler);
+  // Whether the core server left the last write unanswered.
+  const unanswered = signal(false);
   // Whether the storage refused the last change, so that the memory holds the newer record.
   let aheadOfStorage = false;
   let sending: Promise<void> | null = null;
+  // The account whose sign-in the core server confirmed, and how often that changed.
+  let confirmedAccountId: string | null = null;
+  let signIns = 0;
 
   /** The record as the storage holds it now, or null when it holds none that this code can read. */
   function readRecord(accountId: string): DeviceRecord | null {
@@ -133,16 +144,24 @@ export function createReading(ports: ReadingPorts): Reading {
       for (let next: PendingWrite | undefined = first; next !== undefined; next = nextWrite()) {
         const write = next;
         const accountId = record.peek()?.accountId;
+        const signIn = signIns;
         const answer = await send(write);
         if (record.peek()?.accountId !== accountId) {
           // Another account took over the device. The write stays in the
           // stored record of its account and is sent again under its sign-in.
           continue;
         }
+        if (answer.kind === "notSignedIn" && signIn !== signIns) {
+          // The sign-in of the request ended and the account signed in again
+          // since. The answer says nothing about the sign-in of now.
+          continue;
+        }
         if (answer.kind === "unreachable") {
+          unanswered.value = true;
           retry.later(() => void flush());
           return;
         }
+        unanswered.value = false;
         retry.reset();
         if (answer.kind === "notSignedIn") {
           ports.onNotSignedIn();
@@ -176,20 +195,29 @@ export function createReading(ports: ReadingPorts): Reading {
   }
 
   owner.subscribe((shown) => {
+    const confirmed = shown?.maySend === true ? shown.accountId : null;
+    if (confirmed !== confirmedAccountId) {
+      confirmedAccountId = confirmed;
+      signIns += 1;
+    }
     if (shown?.accountId !== record.peek()?.accountId) {
       retry.reset();
+      unanswered.value = false;
       record.value = shown === null ? null : (readRecord(shown.accountId) ?? emptyRecord(shown.accountId));
     }
     void flush();
   });
 
   const session = computed(() => record.value?.readingSession ?? NO_READING_SESSION);
+  const pendingWrites = computed(() => record.value?.outbox ?? NO_WRITES);
+  const staysOnDevice = computed(() => unanswered.value || owner.value?.maySend !== true);
 
   return {
     session,
     elapsedMilliseconds: computed(() => elapsedMilliseconds(session.value, now.value)),
     canStart: computed(() => record.value !== null && canStart(session.value)),
-    pendingWrites: computed(() => record.value?.outbox ?? []),
+    pendingWrites,
+    waitingWrites: computed(() => (staysOnDevice.value ? pendingWrites.value : NO_WRITES)),
     rejections: computed(() => record.value?.rejections ?? []),
     start: (bookId) => {
       act((current) =>

@@ -1,0 +1,222 @@
+import { screen, waitFor } from "@testing-library/preact";
+import { afterEach, expect, test } from "vitest";
+
+import { locale } from "./messages";
+import { startApp, type BrowserTimers, type StartedApp } from "./start";
+import { bookworm, fox, heading, press, said } from "./test/app";
+import { fakeClock, fakeCoreServer, fakeStorage, fakeUuidSource, settled, type FakeCoreServer } from "./test/fakes";
+
+interface FakeTimers extends BrowserTimers {
+  /** The waits of the tasks that run once, in the order in which they were set. */
+  readonly waits: () => number[];
+  /** The periods of the tasks that repeat. */
+  readonly periods: () => number[];
+  /** Run every task that waits to run once, as if its wait had passed. */
+  readonly runOnce: () => void;
+  /** Run every task that repeats, as if its period had passed. */
+  readonly runRepeating: () => void;
+}
+
+function fakeTimers(): FakeTimers {
+  const once = new Map<number, { readonly task: () => void; readonly wait: number }>();
+  const repeating = new Map<number, { readonly task: () => void; readonly period: number }>();
+  let timers = 0;
+  return {
+    setTimeout: (task, wait) => {
+      timers += 1;
+      once.set(timers, { task, wait });
+      return timers;
+    },
+    clearTimeout: (timer) => {
+      once.delete(timer);
+    },
+    setInterval: (task, period) => {
+      timers += 1;
+      repeating.set(timers, { task, period });
+      return timers;
+    },
+    clearInterval: (timer) => {
+      repeating.delete(timer);
+    },
+    waits: () => [...once.values()].map(({ wait }) => wait),
+    periods: () => [...repeating.values()].map(({ period }) => period),
+    runOnce: () => {
+      const due = [...once.values()];
+      once.clear();
+      due.forEach(({ task }) => {
+        task();
+      });
+    },
+    runRepeating: () => {
+      repeating.forEach(({ task }) => {
+        task();
+      });
+    },
+  };
+}
+
+interface Page {
+  readonly server: FakeCoreServer;
+  readonly clock: ReturnType<typeof fakeClock>;
+  readonly timers: FakeTimers;
+  /** The root element of the document, which carries its language. */
+  readonly page: { lang: string };
+  readonly app: StartedApp;
+}
+
+let started: StartedApp | null = null;
+
+afterEach(() => {
+  started?.stop();
+  started = null;
+});
+
+/** Start the app in a page of the browser, as main.tsx does. */
+function start(prepare: (server: FakeCoreServer) => void = () => undefined, languages = ["en-GB"]): Page {
+  const server = fakeCoreServer([bookworm], [fox]);
+  prepare(server);
+  const clock = fakeClock();
+  const timers = fakeTimers();
+  const page = { lang: "" };
+  const root = document.body.appendChild(document.createElement("div"));
+  const app = startApp({
+    api: server,
+    events: window,
+    timers,
+    storage: fakeStorage(),
+    languages,
+    page,
+    root,
+    now: () => clock.now(),
+    newId: fakeUuidSource(),
+  });
+  started = app;
+  return { server, clock, timers, page, app };
+}
+
+test("the app speaks the first supported language that the person prefers, and the document says which", async () => {
+  const { page } = start(undefined, ["fr-FR", "nl-NL"]);
+
+  expect(await heading("Inloggen")).toBeDefined();
+  expect(page.lang).toBe("nl");
+});
+
+test("the form for a book starts in the language of the app", async () => {
+  start((server) => {
+    server.holdSignIn(bookworm);
+  }, ["nl-NL"]);
+  await heading("Boeken");
+
+  expect(screen.getByLabelText<HTMLSelectElement>("Taal").value).toBe("nl");
+});
+
+test("the reading time follows the clock every second", async () => {
+  const { clock, timers } = start((server) => {
+    server.holdSignIn(bookworm);
+  });
+  await screen.findByRole("button", { name: "Start reading The Fox and the Crow" });
+  press("Start reading The Fox and the Crow");
+  await heading("You are reading");
+
+  clock.advance(5_000);
+  timers.runRepeating();
+
+  await waitFor(() => {
+    expect(screen.getByRole("timer", { name: "Reading time" }).textContent).toBe("0:05");
+  });
+  expect(timers.periods()).toEqual([1_000]);
+});
+
+test("a question that the core server leaves unanswered is asked again after its wait, and not once it is answered", async () => {
+  const { server, timers } = start((down) => {
+    down.goDown();
+  });
+  await waitFor(() => {
+    expect(said().statuses).toEqual(["The app cannot reach its server. It keeps trying."]);
+  });
+  expect(timers.waits()).toEqual([1_000]);
+
+  timers.runOnce();
+  await settled();
+  expect(timers.waits()).toEqual([2_000]);
+
+  server.comeUp();
+  window.dispatchEvent(new Event("online"));
+  expect(await heading("Sign in")).toBeDefined();
+  expect(timers.waits()).toEqual([]);
+});
+
+test("the app asks who is signed in when the network returns", async () => {
+  const { server } = start((down) => {
+    down.goDown();
+  });
+  await heading("Just a moment");
+  server.comeUp();
+
+  window.dispatchEvent(new Event("online"));
+
+  expect(await heading("Sign in")).toBeDefined();
+});
+
+test("the app takes over the sign-in that another tab stored", async () => {
+  const { server } = start();
+  await heading("Sign in");
+  server.holdSignIn(bookworm);
+
+  window.dispatchEvent(new StorageEvent("storage", { key: "dogear.account" }));
+
+  expect(await heading("Books")).toBeDefined();
+});
+
+test("a page that returns from the back/forward cache takes over the sign-in of the browser", async () => {
+  const { server } = start();
+  await heading("Sign in");
+  server.holdSignIn(bookworm);
+
+  window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+
+  expect(await heading("Books")).toBeDefined();
+});
+
+test("a page that is shown for the first time asks nothing more", async () => {
+  const { server, app } = start();
+  await heading("Sign in");
+  server.holdSignIn(bookworm);
+
+  window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false }));
+  await settled();
+
+  expect(app.logic.signIn.state.value).toEqual({ kind: "signedOut" });
+});
+
+test("an app that is stopped leaves the page and follows the browser no more", async () => {
+  const { server, timers, page, app } = start();
+  await heading("Sign in");
+  server.holdSignIn(bookworm);
+
+  app.stop();
+  window.dispatchEvent(new Event("online"));
+  await settled();
+
+  expect(screen.queryByRole("main")).toBeNull();
+  expect(app.logic.signIn.state.value).toEqual({ kind: "signedOut" });
+  expect(timers.periods()).toEqual([]);
+  locale.value = "nl";
+  expect(page.lang).toBe("en");
+});
+
+test("a document without the element for the app is refused", () => {
+  expect(() =>
+    startApp({
+      api: fakeCoreServer([bookworm]),
+      events: window,
+      timers: fakeTimers(),
+      storage: fakeStorage(),
+      languages: [],
+      page: { lang: "" },
+      root: null,
+      now: () => 0,
+      newId: fakeUuidSource(),
+    }),
+  ).toThrow("no element");
+});
