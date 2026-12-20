@@ -42,10 +42,19 @@ export type Answer<Data> =
   /** No answer, a failure of the core server, or an answer outside the HTTP contract. */
   | { readonly kind: "unreachable" };
 
+/** The roles of an account, as the HTTP contract lists them. */
+export const roles = ["reader", "parent"] as const;
+
+export type Role = (typeof roles)[number];
+
+export function isRole(value: unknown): value is Role {
+  return roles.some((role) => role === value);
+}
+
 export interface Account {
   readonly id: string;
   readonly name: string;
-  readonly role: "reader" | "parent";
+  readonly role: Role;
 }
 
 export interface Credentials {
@@ -54,22 +63,22 @@ export interface Credentials {
 }
 
 export interface AccountApi {
-  signIn(credentials: Credentials): Promise<Answer<Account>>;
-  signOut(): Promise<Answer<unknown>>;
-  getAccount(): Promise<Answer<Account>>;
+  signIn: (credentials: Credentials) => Promise<Answer<Account>>;
+  signOut: () => Promise<Answer<unknown>>;
+  getAccount: () => Promise<Answer<Account>>;
 }
 
 /** The idempotent writes of a reading session. A moment is an ISO 8601 date-time. */
 export interface ReadingSessionWrites {
-  startReadingSession(
+  startReadingSession: (
     readingSessionId: string,
     start: { readonly bookId: string; readonly startedAt: string },
-  ): Promise<Answer<unknown>>;
-  stopReading(readingSessionId: string, stop: { readonly stoppedAt: string }): Promise<Answer<unknown>>;
-  submitSummary(
+  ) => Promise<Answer<unknown>>;
+  stopReading: (readingSessionId: string, stop: { readonly stoppedAt: string }) => Promise<Answer<unknown>>;
+  submitSummary: (
     readingSessionId: string,
     summary: { readonly text: string; readonly writtenAt: string },
-  ): Promise<Answer<unknown>>;
+  ) => Promise<Answer<unknown>>;
 }
 
 export interface Book {
@@ -84,9 +93,9 @@ export type NewBook = Omit<Book, "id">;
 
 export interface BookApi {
   /** The books of the household, in the order in which they were added. */
-  listBooks(): Promise<Answer<readonly Book[]>>;
+  listBooks: () => Promise<Answer<readonly Book[]>>;
   /** Not idempotent: a repeat adds the book a second time. */
-  addBook(book: NewBook): Promise<Answer<Book>>;
+  addBook: (book: NewBook) => Promise<Answer<Book>>;
 }
 
 /** What the logic reads of a reading session that the core server recorded. */
@@ -97,24 +106,24 @@ export interface RecordedReadingSession {
 }
 
 export interface ReadingSessionReads {
-  getReadingSession(readingSessionId: string): Promise<Answer<RecordedReadingSession>>;
+  getReadingSession: (readingSessionId: string) => Promise<Answer<RecordedReadingSession>>;
 }
 
 /** The part of the browser's `Storage` that the logic uses. */
 export interface KeyValueStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+  removeItem: (key: string) => void;
 }
 
 export interface Clock {
   /** The current moment in milliseconds since the epoch. */
-  now(): number;
+  now: () => number;
 }
 
 export interface Scheduler {
   /** Run the task once after the delay. The returned function cancels it. */
-  schedule(task: () => void, delayMilliseconds: number): () => void;
+  schedule: (task: () => void, delayMilliseconds: number) => () => void;
 }
 
 export type UuidSource = () => string;

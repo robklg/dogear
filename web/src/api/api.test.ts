@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, test, vi, type MockInstance } from "vitest";
 
-import { problemCodes } from "../logic/ports";
+import { problemCodes, roles } from "../logic/ports";
 import { mockApi } from "../test/setup";
 import {
   getAddBookMockHandler,
@@ -13,7 +13,7 @@ import {
   getStopReadingMockHandler,
   getSubmitSummaryMockHandler,
 } from "./generated/client.msw";
-import { ProblemCode } from "./generated/client.schemas";
+import { AccountRole, ProblemCode } from "./generated/client.schemas";
 import * as api from ".";
 import {
   addBook,
@@ -83,6 +83,10 @@ test("every function of the API module has a row in the table of requests", () =
 
 test("the logic names the problem codes of the HTTP contract", () => {
   expect([...problemCodes].sort()).toEqual(Object.values(ProblemCode).sort());
+});
+
+test("the logic names the roles of the HTTP contract", () => {
+  expect([...roles].sort()).toEqual(Object.values(AccountRole).sort());
 });
 
 describe("a confirmed request", () => {

@@ -168,6 +168,9 @@ export default tseslint.config(
       "no-restricted-syntax": ["error", snapshotAssertions],
       "@typescript-eslint/explicit-module-boundary-types": "error",
       "@typescript-eslint/switch-exhaustiveness-check": "error",
+      // The compiler compares the parameters of a property with those of the
+      // function assigned to it. It lets a method take a narrower parameter.
+      "@typescript-eslint/method-signature-style": ["error", "property"],
     },
   },
   {

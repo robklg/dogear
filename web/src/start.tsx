@@ -10,10 +10,10 @@ const TICK_MILLISECONDS = 1_000;
 
 /** The timers of the window. */
 export interface BrowserTimers {
-  setTimeout(task: () => void, milliseconds: number): number;
-  clearTimeout(timer: number): void;
-  setInterval(task: () => void, milliseconds: number): number;
-  clearInterval(timer: number): void;
+  setTimeout: (task: () => void, milliseconds: number) => number;
+  clearTimeout: (timer: number) => void;
+  setInterval: (task: () => void, milliseconds: number) => number;
+  clearInterval: (timer: number) => void;
 }
 
 /** What the app uses of the browser. */

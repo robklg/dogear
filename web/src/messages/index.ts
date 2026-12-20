@@ -9,6 +9,13 @@ const catalogs = { en, nl } as const satisfies Record<string, Messages>;
 
 export type Locale = keyof typeof catalogs;
 
+function isLocale(code: string | undefined): code is Locale {
+  return code !== undefined && Object.hasOwn(catalogs, code);
+}
+
+/** The locales that have a catalog. */
+export const locales: readonly Locale[] = Object.keys(catalogs).filter(isLocale);
+
 export const locale = signal<Locale>("en");
 
 /** The user-facing text in the current locale. */
@@ -18,7 +25,7 @@ export const messages = computed<Messages>(() => catalogs[locale.value]);
 export function localeFor(languages: readonly string[]): Locale {
   for (const language of languages) {
     const code = language.toLowerCase().split("-")[0];
-    if (code === "nl" || code === "en") {
+    if (isLocale(code)) {
       return code;
     }
   }

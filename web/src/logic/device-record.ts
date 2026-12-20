@@ -232,50 +232,74 @@ function isMoment(value: unknown): value is string {
   return isString(value) && !Number.isNaN(Date.parse(value));
 }
 
-function readingSessionOf(value: unknown): DeviceReadingSession | null {
+type StoredValue = Readonly<Record<string, unknown>>;
+
+// One parser for each kind. A kind without a parser does not compile, so a
+// new kind cannot be written to the storage and then not be read from it.
+type ParserOfEachKind<Stored extends { readonly kind: string }> = {
+  readonly [Kind in Stored["kind"]]: (value: StoredValue) => Extract<Stored, { kind: Kind }> | null;
+};
+
+function parserOf<Stored extends { readonly kind: string }>(
+  parsers: ParserOfEachKind<Stored>,
+  value: unknown,
+): Stored | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { kind, id, bookId, startedAt, stoppedAt, draft, summary } = value;
-  if (kind === "none") {
-    return { kind };
-  }
-  if (!isString(id) || !isString(bookId) || !isMoment(startedAt)) {
-    return null;
-  }
-  if (kind === "reading") {
-    return { kind, id, bookId, startedAt };
-  }
-  if (!isMoment(stoppedAt)) {
-    return null;
-  }
-  if (kind === "awaitingSummary" && isString(draft)) {
-    return { kind, id, bookId, startedAt, stoppedAt, draft };
-  }
-  if (kind === "submitted" && isString(summary)) {
-    return { kind, id, bookId, startedAt, stoppedAt, summary };
-  }
-  return null;
+  const kind = value["kind"];
+  const kinds: readonly Stored["kind"][] = Object.keys(parsers);
+  const known = kinds.find((name) => name === kind);
+  return known === undefined ? null : parsers[known](value);
 }
 
+function startedOf({ id, bookId, startedAt }: StoredValue): Started | null {
+  return isString(id) && isString(bookId) && isMoment(startedAt) ? { id, bookId, startedAt } : null;
+}
+
+function stoppedOf(value: StoredValue): Stopped | null {
+  const started = startedOf(value);
+  const { stoppedAt } = value;
+  return started !== null && isMoment(stoppedAt) ? { ...started, stoppedAt } : null;
+}
+
+const readingSessionParsers: ParserOfEachKind<DeviceReadingSession> = {
+  none: () => ({ kind: "none" }),
+  reading: (value) => {
+    const started = startedOf(value);
+    return started === null ? null : { kind: "reading", ...started };
+  },
+  awaitingSummary: (value) => {
+    const stopped = stoppedOf(value);
+    const { draft } = value;
+    return stopped !== null && isString(draft) ? { kind: "awaitingSummary", ...stopped, draft } : null;
+  },
+  submitted: (value) => {
+    const stopped = stoppedOf(value);
+    const { summary } = value;
+    return stopped !== null && isString(summary) ? { kind: "submitted", ...stopped, summary } : null;
+  },
+};
+
+function readingSessionOf(value: unknown): DeviceReadingSession | null {
+  return parserOf(readingSessionParsers, value);
+}
+
+const writeParsers: ParserOfEachKind<PendingWrite> = {
+  start: ({ readingSessionId, bookId, startedAt }) =>
+    isString(readingSessionId) && isString(bookId) && isMoment(startedAt)
+      ? { kind: "start", readingSessionId, bookId, startedAt }
+      : null,
+  stop: ({ readingSessionId, stoppedAt }) =>
+    isString(readingSessionId) && isMoment(stoppedAt) ? { kind: "stop", readingSessionId, stoppedAt } : null,
+  summary: ({ readingSessionId, text, writtenAt }) =>
+    isString(readingSessionId) && isString(text) && isMoment(writtenAt)
+      ? { kind: "summary", readingSessionId, text, writtenAt }
+      : null,
+};
+
 function writeOf(value: unknown): PendingWrite | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-  const { kind, readingSessionId, bookId, startedAt, stoppedAt, text, writtenAt } = value;
-  if (!isString(readingSessionId)) {
-    return null;
-  }
-  if (kind === "start" && isString(bookId) && isMoment(startedAt)) {
-    return { kind, readingSessionId, bookId, startedAt };
-  }
-  if (kind === "stop" && isMoment(stoppedAt)) {
-    return { kind, readingSessionId, stoppedAt };
-  }
-  if (kind === "summary" && isString(text) && isMoment(writtenAt)) {
-    return { kind, readingSessionId, text, writtenAt };
-  }
-  return null;
+  return parserOf(writeParsers, value);
 }
 
 function rejectionOf(value: unknown): Rejection | null {

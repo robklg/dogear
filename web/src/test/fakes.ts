@@ -18,7 +18,7 @@ import type {
 
 export interface FakeStorage extends KeyValueStorage {
   /** Make every later write fail, as a browser does when its storage is full. */
-  refuseWrites(): void;
+  refuseWrites: () => void;
 }
 
 export function fakeStorage(): FakeStorage {
@@ -42,7 +42,7 @@ export function fakeStorage(): FakeStorage {
 }
 
 export interface FakeClock extends Clock {
-  advance(milliseconds: number): void;
+  advance: (milliseconds: number) => void;
 }
 
 export const CLOCK_START = "2026-03-14T16:00:00.000Z";
@@ -59,9 +59,9 @@ export function fakeClock(): FakeClock {
 
 export interface FakeScheduler extends Scheduler {
   /** The delays of the tasks that wait, in the order in which they were scheduled. */
-  delays(): readonly number[];
+  delays: () => readonly number[];
   /** Run the task that was scheduled first, as if its delay had passed. */
-  runNext(): void;
+  runNext: () => void;
 }
 
 export function fakeScheduler(): FakeScheduler {
@@ -120,21 +120,21 @@ export interface FakeCoreServer extends AccountApi, ReadingSessionWrites, BookAp
   readonly received: readonly ReceivedWrite[];
   /** The books of the household, in the order in which they were added. */
   readonly books: readonly Book[];
-  goDown(): void;
-  comeUp(): void;
+  goDown: () => void;
+  comeUp: () => void;
   /** Keep every answer back until `resume`, as a slow network does. */
-  pause(): void;
-  resume(): void;
+  pause: () => void;
+  resume: () => void;
   /** End the sign-in that the browser holds, as the core server does after 90 days. */
-  endSignIn(): void;
+  endSignIn: () => void;
   /** Hold the sign-in of an account, as after a sign-in in another tab or an earlier visit. */
-  holdSignIn(account: Account): void;
-  rejectNext(kind: WriteKind, code: RejectionCode): void;
-  rejectNextBook(code: RejectionCode): void;
+  holdSignIn: (account: Account) => void;
+  rejectNext: (kind: WriteKind, code: RejectionCode) => void;
+  rejectNextBook: (code: RejectionCode) => void;
   /** Keep every assessment back, as an assessment worker that has not answered. */
-  withholdAssessments(): void;
+  withholdAssessments: () => void;
   /** Give every summary its assessment, as the assessment worker does when it answers. */
-  assess(): void;
+  assess: () => void;
 }
 
 /**

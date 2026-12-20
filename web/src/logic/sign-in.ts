@@ -1,7 +1,15 @@
 import { signal, type ReadonlySignal } from "@preact/signals";
 
 import { createBackoff } from "./backoff";
-import type { Account, AccountApi, Answer, Credentials, KeyValueStorage, Scheduler } from "./ports";
+import {
+  isRole,
+  type Account,
+  type AccountApi,
+  type Answer,
+  type Credentials,
+  type KeyValueStorage,
+  type Scheduler,
+} from "./ports";
 import { isRecord, isString } from "./shape";
 import { readStored, removeStored, writeStored } from "./stored";
 
@@ -43,7 +51,7 @@ function accountOf(value: unknown): Account | null {
     return null;
   }
   const { id, name, role } = value;
-  if (!isString(id) || !isString(name) || (role !== "reader" && role !== "parent")) {
+  if (!isString(id) || !isString(name) || !isRole(role)) {
     return null;
   }
   return { id, name, role };

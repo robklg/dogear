@@ -1,11 +1,14 @@
 import { expect, test } from "vitest";
 
-import { fill, followLocale, locale, localeFor } from ".";
+import { fill, followLocale, locale, localeFor, locales, messages } from ".";
 import { en, type Messages } from "./en";
-import { nl } from "./nl";
 
 test("the first supported language a user prefers is the locale", () => {
   expect(localeFor(["fr-FR", "nl-NL", "en-GB"])).toBe("nl");
+});
+
+test.each(locales)("a user who prefers the language of the locale %s gets it", (code) => {
+  expect(localeFor([`${code.toUpperCase()}-XX`])).toBe(code);
 });
 
 test("the locale is English when a user prefers no supported language", () => {
@@ -26,11 +29,12 @@ test("a placeholder without a value stays", () => {
   expect(fill("Hello, {name}!", {})).toBe("Hello, {name}!");
 });
 
-test("the catalogs name the same placeholders", () => {
+test.each(locales)("the catalog of the locale %s names the placeholders of the English one", (code) => {
   const placeholders = (catalog: Messages): [string, string[]][] =>
     Object.entries(catalog).map(([key, text]) => [key, (text.match(/\{\w+\}/g) ?? []).sort()]);
+  locale.value = code;
 
-  expect(Object.fromEntries(placeholders(nl))).toEqual(Object.fromEntries(placeholders(en)));
+  expect(Object.fromEntries(placeholders(messages.value))).toEqual(Object.fromEntries(placeholders(en)));
 });
 
 test("the language of the document follows the locale", () => {

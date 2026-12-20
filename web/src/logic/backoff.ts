@@ -6,13 +6,13 @@ export const LONGEST_RETRY_MILLISECONDS = 60_000;
 /** Retries of a request to a core server that does not answer, further apart each time. */
 export interface Backoff {
   /** Run the task after the current wait. The wait after that is twice as long, up to the cap. */
-  later(task: () => void): void;
+  later: (task: () => void) => void;
   /** Run the task that waits now: when the network returns. Without one, do nothing. */
-  now(): void;
+  now: () => void;
   /** Drop the retry that waits, and start again from the first wait. */
-  reset(): void;
+  reset: () => void;
   /** Drop the retry that waits. */
-  cancel(): void;
+  cancel: () => void;
 }
 
 export function createBackoff(scheduler: Scheduler): Backoff {

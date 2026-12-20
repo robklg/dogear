@@ -1,12 +1,12 @@
 import { expect, test } from "vitest";
 
-import { locale, messages } from "../messages";
+import { locale, locales, messages } from "../messages";
 import { bookLanguages, failureMessage, languageMessage, rejectionMessage } from "./message-keys";
 import { isRejectionCode, problemCodes } from "./ports";
 
 const rejectionCodes = problemCodes.filter(isRejectionCode);
 
-test.each(["en", "nl"] as const)("every rejection code has a message of its own in the locale %s", (code) => {
+test.each(locales)("every rejection code has a message of its own in the locale %s", (code) => {
   locale.value = code;
 
   const texts = rejectionCodes.map((rejection) => messages.value[rejectionMessage[rejection]]);

@@ -10,7 +10,7 @@ import {
   type FakeScheduler,
   type FakeStorage,
 } from "../test/fakes";
-import type { Account, AccountApi, Answer } from "./ports";
+import { roles, type Account, type AccountApi, type Answer } from "./ports";
 import { createSignIn, type SignIn } from "./sign-in";
 
 const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader" };
@@ -138,6 +138,13 @@ test("the browser app remembers the account that signed in on this device", asyn
   server.goDown();
 
   expect(restarted().state.value).toEqual({ kind: "unknown", lastAccount: bookworm });
+});
+
+test.each(roles)("the browser app reads a stored account with the role %s", (role) => {
+  const { storage, restarted } = device();
+  storage.setItem("dogear.account", JSON.stringify({ ...bookworm, role }));
+
+  expect(restarted().state.value).toEqual({ kind: "unknown", lastAccount: { ...bookworm, role } });
 });
 
 test("a stored account that cannot be read is absent", () => {
