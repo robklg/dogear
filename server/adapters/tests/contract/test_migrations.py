@@ -5,9 +5,10 @@ from collections.abc import Generator
 import pytest
 from alembic.config import Config
 from pytest_alembic import MigrationContext, tests
-from sqlalchemy import Connection, Engine, Text, create_engine, event, func, select
+from sqlalchemy import Connection, Engine, Text, create_engine, event, func, inspect, select
 
 from dogear_adapters.postgres.migrate import migration_config, upgrade
+from dogear_adapters.postgres.schema import metadata
 from dogear_adapters.postgres.temporary import empty_database
 
 
@@ -42,6 +43,33 @@ def test_the_migrations_build_a_database_from_nothing(alembic_runner: MigrationC
 @pytest.mark.requirement("MIG-001")
 def test_the_migrations_build_the_declared_schema(alembic_runner: MigrationContext) -> None:
     tests.test_model_definitions_match_ddl(alembic_runner)
+
+
+def check_constraints(database_url: str) -> set[tuple[str, str | None, str]]:
+    """Each check constraint as PostgreSQL holds it: its table, its name and its expression."""
+    engine = create_engine(database_url)
+    inspector = inspect(engine)
+    found = {
+        (table, constraint["name"], constraint["sqltext"])
+        for table in inspector.get_table_names()
+        for constraint in inspector.get_check_constraints(table)
+    }
+    engine.dispose()
+    return found
+
+
+@pytest.mark.requirement("MIG-001")
+def test_the_migrations_build_the_declared_check_constraints(
+    database_url: str, empty_database_url: str
+) -> None:
+    """The comparison of Alembic leaves check constraints out."""
+    engine = create_engine(empty_database_url)
+    metadata.create_all(engine)
+    engine.dispose()
+    declared = check_constraints(empty_database_url)
+
+    assert declared
+    assert check_constraints(database_url) == declared
 
 
 @pytest.mark.requirement("MIG-002")

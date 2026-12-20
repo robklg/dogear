@@ -3,3 +3,4 @@
 
 server/api/tests/contract/test_http_contract.py 3 Schemathesis publishes incomplete types
 tools/agent_guard.py 1 The JSON parser of the standard library returns Any
+server/adapters/src/dogear_adapters/postgres/migrations/versions/0002_declared_check_constraint_names.py 1 No client names a check constraint, so the rename breaks none
