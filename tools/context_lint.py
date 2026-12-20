@@ -6,7 +6,9 @@ Goal: the requirements of the app live in the codebase and stay true. Each
 by a test, every core flow by exactly one flow test, and the code uses the
 terms of ``LANGUAGE.md``. A rule under a ``.claude/rules`` directory loads
 for the files it is scoped to, and for no other, and points at files that
-exist.
+exist. A skill under a ``.claude/skills`` directory is a file that Claude
+Code reads, with a description by which a session finds it, and points at
+files that exist.
 
 Each finding names a file and a line. The exit status is non-zero when a
 check fails. The module uses the standard library only.
@@ -29,7 +31,7 @@ LANGUAGE_FILE = "LANGUAGE.md"
 HTTP_CONTRACT = "api/openapi.yaml"
 
 # A context file is read in full by every session that loads it, so it stays small.
-SIZE_BUDGETS = {"root": 100, "nested": 60, "language": 60, "rule": 40}
+SIZE_BUDGETS = {"root": 100, "nested": 60, "language": 60, "rule": 40, "skill": 70}
 ROOT_SECTIONS = ("Requirements", "Decisions", "Core flows", "Map", "Working rules")
 NESTED_SECTIONS = ("Requirements", "Decisions")
 
@@ -78,6 +80,51 @@ EARLIEST_CLOSING_FENCE = 3
 FRONTMATTER_FORM = (
     f'a rule starts with the paths it holds for: a line "{FRONTMATTER_FENCE}", a line'
     f' "{PATHS_FIELD}", a line \'  - "<glob>"\' for each glob and a line "{FRONTMATTER_FENCE}"'
+)
+# Claude Code reads a skill from the file SKILL.md of a directory of a
+# `.claude/skills` directory. It shows the description to the model, which
+# decides by it when to follow the skill, and a person runs the skill as a
+# slash and the name of the directory. Claude Code reads the frontmatter as
+# YAML. It drops every field when the YAML is malformed, and it ignores a
+# field that it does not know, both without a message.
+SKILLS_DIRECTORY = re.compile(
+    r"^(?P<skills>(?:.*/)?\.claude/skills/)(?P<name>[^/]+)(?P<file>/.+)?$"
+)
+SKILL_FILE_NAME = "/SKILL.md"
+SKILL_PLACE = ".claude/skills/<name>/SKILL.md"
+SKILL_NAME = "name"
+SKILL_DESCRIPTION = "description"
+# The fields of a skill whose value fits on one line.
+SKILL_FIELDS = (
+    SKILL_NAME,
+    SKILL_DESCRIPTION,
+    "when_to_use",
+    "argument-hint",
+    "arguments",
+    "disable-model-invocation",
+    "user-invocable",
+    "allowed-tools",
+    "disallowed-tools",
+    "model",
+    "effort",
+    "context",
+    "agent",
+    "background",
+    "paths",
+    "shell",
+    "license",
+    "compatibility",
+)
+SKILL_FIELD = re.compile(r"^([^\s:]+): (\S.*)$")
+# Text that YAML reads as it stands: its start opens no quote, list, map,
+# block, anchor or tag, and nothing in it starts a comment or a map.
+PLAIN_VALUE = re.compile(r"""^(?![-?:,\[\]{}#&*!|>'"%@`])(?:(?!: | #).)*(?<!:)$""")
+# The closing fence follows the opening fence and one field or more.
+EARLIEST_SKILL_CLOSING_FENCE = 2
+SKILL_FORM = (
+    f'a skill starts with its frontmatter: a line "{FRONTMATTER_FENCE}", a line'
+    f' "{SKILL_DESCRIPTION}: <what the skill does and when to use it>", a line'
+    f' "<field>: <value>" for each other field and a line "{FRONTMATTER_FENCE}"'
 )
 GLOB_PART = re.compile(r"\*\*/|\*\*|\*|\?|\{[^{}]*\}|[^*?{]+|\{")
 CODE_SPAN = re.compile(r"`([^`\s]+)`")
@@ -318,15 +365,15 @@ def is_named(name: str, files: Sequence[str]) -> bool:
 
 
 def check_named_paths(path: str, lines: Sequence[str], files: Sequence[str]) -> Iterator[Finding]:
-    """A rule points at files of the reference feature. A file that moved takes its rule along."""
+    """A rule and a skill point at files. A file that moved takes them along."""
     at_root = {file.split("/", 1)[0] for file in files}
     for number, line in outside_code_blocks(lines):
         for span in CODE_SPAN.finditer(line):
             name = span.group(1)
             if name.split("/", 1)[0] in at_root and not is_named(name, files):
                 message = (
-                    f'"{name}" names no file of the working copy; point the rule at the file'
-                    " that shows the pattern now"
+                    f'"{name}" names no file of the working copy; point at the file that'
+                    " holds it now"
                 )
                 yield Finding(path, number, message)
 
@@ -347,6 +394,75 @@ def check_rule_names(paths: Sequence[str]) -> Iterator[Finding]:
             message = (
                 f"Claude Code loads a rule from a file that ends in {RULE_SUFFIX} and from no"
                 " other; rename the file or move it out of the rules"
+            )
+            yield Finding(path, 1, message)
+
+
+# --- Skills -------------------------------------------------------------------
+
+
+def check_skill_frontmatter(path: str, name: str, lines: Sequence[str]) -> Iterator[Finding]:
+    closing = lines.index(FRONTMATTER_FENCE, 1) if FRONTMATTER_FENCE in lines[1:] else 0
+    if lines[:1] != [FRONTMATTER_FENCE] or closing < EARLIEST_SKILL_CLOSING_FENCE:
+        yield Finding(path, 1, SKILL_FORM)
+        return
+    fields: list[str] = []
+    for number, line in enumerate(lines[1:closing], start=2):
+        field = SKILL_FIELD.match(line)
+        if field is None:
+            yield Finding(path, number, 'write a field as "<field>: <value>", on one line')
+            continue
+        fields.append(field.group(1))
+        if field.group(1) not in SKILL_FIELDS:
+            message = (
+                f'"{field.group(1)}" is no field of a skill, and Claude Code ignores it'
+                f" without a message; the fields are: {', '.join(SKILL_FIELDS)}"
+            )
+            yield Finding(path, number, message)
+        elif PLAIN_VALUE.match(field.group(2)) is None:
+            message = (
+                "Claude Code reads the frontmatter as YAML and drops every field of a skill"
+                " when one value is malformed; write the value as plain text on one line,"
+                ' with a letter or "<" first, without ": " and " #", and without a colon last'
+            )
+            yield Finding(path, number, message)
+        elif field.group(1) == SKILL_NAME and field.group(2) != name:
+            message = (
+                f'a person runs this skill as "/{name}", the name of its directory;'
+                f' leave out the field, or write "{SKILL_NAME}: {name}"'
+            )
+            yield Finding(path, number, message)
+    if SKILL_DESCRIPTION not in fields:
+        message = (
+            "the skill has no description, so no session knows when to follow it; add a"
+            f' line "{SKILL_DESCRIPTION}: <what the skill does and when to use it>"'
+        )
+        yield Finding(path, 1, message)
+
+
+def check_skill(
+    path: str, name: str, lines: Sequence[str], files: Sequence[str]
+) -> Iterator[Finding]:
+    """Check the skill of the directory `name`. The paths in its text start at the root."""
+    yield from check_size(path, lines, SIZE_BUDGETS["skill"])
+    yield from check_skill_frontmatter(path, name, lines)
+    yield from check_named_paths(path, lines, files)
+
+
+def check_skill_places(paths: Sequence[str]) -> Iterator[Finding]:
+    """A file of a skills directory belongs to a directory that holds a skill."""
+    places = [(path, SKILLS_DIRECTORY.match(path)) for path in paths]
+    skills = {
+        place.group("skills") + place.group("name")
+        for _, place in places
+        if place is not None and place.group("file") == SKILL_FILE_NAME
+    }
+    for path, place in places:
+        if place is not None and place.group("skills") + place.group("name") not in skills:
+            message = (
+                f"Claude Code reads a skill from {SKILL_PLACE}, and this file is in no"
+                " directory that holds one; write the skill in a file of that name, or move"
+                " this file"
             )
             yield Finding(path, 1, message)
 
@@ -584,7 +700,11 @@ def is_context_file(path: str) -> bool:
 
 
 def lint(root: Path, paths: Sequence[str]) -> list[Finding]:
-    findings = [*check_artifact_directories(paths), *check_rule_names(paths)]
+    findings = [
+        *check_artifact_directories(paths),
+        *check_rule_names(paths),
+        *check_skill_places(paths),
+    ]
     avoided: list[AvoidedTerm] = []
     if LANGUAGE_FILE in paths:
         avoided, language_findings = check_language(read_lines(root, LANGUAGE_FILE))
@@ -604,6 +724,9 @@ def lint(root: Path, paths: Sequence[str]) -> list[Finding]:
         rule = RULE_FILE.match(path)
         if rule is not None and path.endswith(RULE_SUFFIX):
             findings.extend(check_rule(path, rule.group("scope"), lines, paths))
+        skill = SKILLS_DIRECTORY.match(path)
+        if skill is not None and skill.group("file") == SKILL_FILE_NAME:
+            findings.extend(check_skill(path, skill.group("name"), lines, paths))
         carried.extend(carried_identifiers(path, lines))
         findings.extend(check_avoided_terms(path, lines, avoided))
     findings.extend(check_binding(requirements, carried))

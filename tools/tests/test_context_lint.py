@@ -57,6 +57,18 @@ Goal: new code follows the patterns of the reference feature.
 
 - A test carries its requirement, as `server/tests/test_session.py` shows.
 """
+SKILL_FILE = ".claude/skills/feature/SKILL.md"
+DESCRIPTION = "description: Build a feature from an idea. Use when the person describes one.\n"
+SKILL = f"""---
+{DESCRIPTION}argument-hint: <idea>
+---
+
+# Feature
+
+Goal: an idea becomes a finished change.
+
+1. Write a test that carries the ID, as `server/tests/test_session.py` shows.
+"""
 FLOW_TEST = 'test("FLOW-001 a reader reads", () => {});\n'
 
 
@@ -476,9 +488,131 @@ class Lint(unittest.TestCase):
         self.write(RULE_FILE, RULE + code)
         self.assertEqual(self.findings(), [])
 
-    def test_named_paths_are_checked_in_rules_only(self) -> None:
+    def test_named_paths_are_checked_in_rules_and_skills_only(self) -> None:
         self.write("server/CLAUDE.md", "# Server\n\nSee `server/gone.py`.\n")
         self.assertEqual(self.findings(), [])
+
+    # --- Skills --------------------------------------------------------------
+
+    def test_skill_that_claude_code_reads_and_points_at_files_that_exist_has_no_findings(
+        self,
+    ) -> None:
+        self.write(SKILL_FILE, SKILL)
+        self.assertEqual(self.findings(), [])
+
+    def test_skill_over_its_size_budget_is_rejected(self) -> None:
+        self.write(SKILL_FILE, SKILL + "- A line.\n" * 61)
+        self.assert_one_finding(f"{SKILL_FILE}:71: 71 lines; the budget is 70")
+
+    def test_history_wording_is_rejected_in_a_skill(self) -> None:
+        self.write(SKILL_FILE, SKILL + "2. The requirement was previously a comment.\n")
+        self.assert_one_finding(f'{SKILL_FILE}:11: "previously" describes history')
+
+    def test_skill_that_names_a_file_that_does_not_exist_is_rejected(self) -> None:
+        self.write(SKILL_FILE, SKILL.replace("test_session.py", "test_reading.py"))
+        self.assert_one_finding(
+            f'{SKILL_FILE}:10: "server/tests/test_reading.py" names no file of the working copy'
+        )
+
+    def test_skill_without_frontmatter_is_rejected(self) -> None:
+        self.write(SKILL_FILE, SKILL.split("---\n")[2])
+        self.assert_one_finding(f"{SKILL_FILE}:1: a skill starts with its frontmatter")
+
+    def test_frontmatter_of_a_skill_that_is_never_closed_is_rejected(self) -> None:
+        self.write(SKILL_FILE, SKILL.replace("<idea>\n---\n", "<idea>\n"))
+        self.assert_one_finding(f"{SKILL_FILE}:1: a skill starts with its frontmatter")
+
+    def test_frontmatter_of_a_skill_without_a_field_is_rejected(self) -> None:
+        self.write(SKILL_FILE, "---\n---\n" + SKILL.split("---\n")[2])
+        self.assert_one_finding(f"{SKILL_FILE}:1: a skill starts with its frontmatter")
+
+    def test_skill_without_a_description_is_rejected(self) -> None:
+        self.write(SKILL_FILE, SKILL.replace(DESCRIPTION, ""))
+        self.assert_one_finding(f"{SKILL_FILE}:1: the skill has no description")
+
+    def test_field_that_claude_code_does_not_know_is_rejected(self) -> None:
+        for field in ("desciption", "argument_hint", "title", "Description"):
+            with self.subTest(field=field):
+                self.write(SKILL_FILE, SKILL.replace("argument-hint", field))
+                self.assert_one_finding(f'{SKILL_FILE}:3: "{field}" is no field of a skill')
+
+    def test_every_field_that_takes_one_line_is_accepted(self) -> None:
+        fields = (
+            "name: feature\nwhen_to_use: The person has an idea.\narguments: idea\n"
+            "disable-model-invocation: true\nuser-invocable: true\nallowed-tools: Read Grep\n"
+            "disallowed-tools: WebFetch\nmodel: sonnet\neffort: low\ncontext: fork\n"
+            "agent: general-purpose\nbackground: false\npaths: server/**/*.py, web/src/**\n"
+            "shell: bash\nlicense: GPL-3.0-or-later\ncompatibility: Claude Code\n"
+        )
+        self.write(SKILL_FILE, SKILL.replace(DESCRIPTION, DESCRIPTION + fields))
+        self.assertEqual(self.findings(), [])
+
+    def test_frontmatter_line_that_is_no_field_with_a_value_is_rejected(self) -> None:
+        for line in ("argument-hint:", "  - idea", "", "# The idea.", "argument-hint:<idea>"):
+            with self.subTest(line=line):
+                self.write(SKILL_FILE, SKILL.replace("argument-hint: <idea>", line))
+                self.assert_one_finding(f'{SKILL_FILE}:3: write a field as "<field>: <value>"')
+
+    def test_value_that_yaml_does_not_read_as_its_text_is_rejected(self) -> None:
+        for value in (
+            "Build a feature: from an idea to a change.",
+            "Build a feature. # Use it for an idea.",
+            '"Build a feature."',
+            "'Build a feature.'",
+            "[idea]",
+            "{idea}",
+            ">-",
+            "|",
+            "- an idea",
+            "*idea",
+            "&idea",
+            "!idea",
+            "%idea",
+            "@idea",
+            "`idea`",
+            "The steps are these:",
+        ):
+            with self.subTest(value=value):
+                self.write(SKILL_FILE, SKILL.replace("<idea>", value))
+                self.assert_one_finding(f"{SKILL_FILE}:3: Claude Code reads the frontmatter as")
+
+    def test_name_of_a_skill_is_the_name_of_its_directory(self) -> None:
+        self.write(SKILL_FILE, SKILL.replace("argument-hint: <idea>", "name: feature"))
+        self.assertEqual(self.findings(), [])
+        self.write(SKILL_FILE, SKILL.replace("argument-hint: <idea>", "name: build"))
+        self.assert_one_finding(f'{SKILL_FILE}:3: a person runs this skill as "/feature"')
+
+    def test_file_that_claude_code_reads_as_no_skill_is_rejected(self) -> None:
+        for path in (
+            ".claude/skills/feature.md",
+            ".claude/skills/SKILL.md",
+            ".claude/skills/feature/skill.md",
+            ".claude/skills/feature/README.md",
+            ".claude/skills/web/feature/SKILL.md",
+            "server/.claude/skills/feature.md",
+        ):
+            with self.subTest(path=path):
+                self.write(path, SKILL)
+                self.assert_one_finding(f"{path}:1: Claude Code reads a skill from")
+                (self.root / path).unlink()
+
+    def test_file_beside_a_skill_is_checked_as_a_context_file_only(self) -> None:
+        self.write(SKILL_FILE, SKILL)
+        self.write(".claude/skills/feature/examples.md", "# Examples\n\nSee `server/gone.py`.\n")
+        self.write(".claude/skills/feature/scripts/next_id.py", "print(1)\n")
+        self.assertEqual(self.findings(), [])
+        self.write(".claude/skills/feature/examples.md", "The ID was previously a number.\n")
+        self.assert_one_finding('.claude/skills/feature/examples.md:1: "previously" describes')
+
+    def test_skill_of_a_directory_is_checked_as_the_skills_of_the_root(self) -> None:
+        path = "server/.claude/skills/feature/SKILL.md"
+        self.write(path, SKILL)
+        self.assertEqual(self.findings(), [])
+        self.write(path, SKILL.replace(DESCRIPTION, "").replace("test_session", "test_reading"))
+        found = self.findings()
+        self.assertEqual(len(found), 2, found)
+        self.assertIn(f"{path}:1: the skill has no description", found[0])
+        self.assertIn(f'{path}:9: "server/tests/test_reading.py" names no file', found[1])
 
     # --- Domain vocabulary ---------------------------------------------------
 
