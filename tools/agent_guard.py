@@ -315,12 +315,24 @@ def before_bash(event: object) -> int:
     return 0
 
 
+def has_changes(directory: Path | None = None) -> bool:
+    """Say whether the working copy differs from its last commit.
+
+    A status that git cannot give counts as a change, so that the checks run.
+    """
+    status = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=directory,
+        check=False,
+        capture_output=True,
+        encoding="utf-8",
+    )
+    return status.returncode != 0 or bool(status.stdout.strip())
+
+
 def before_stop(event: object) -> int:
     already_continued = member(event, "stop_hook_active") is True
-    changed = subprocess.run(
-        ["git", "status", "--porcelain"], check=False, capture_output=True, encoding="utf-8"
-    ).stdout.strip()
-    if already_continued or not changed:
+    if already_continued or not has_changes():
         return 0
     doctor = subprocess.run(
         [sys.executable, "-m", "tools.doctor"], check=False, capture_output=True

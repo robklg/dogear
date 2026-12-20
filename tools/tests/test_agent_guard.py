@@ -4,10 +4,18 @@
 from __future__ import annotations
 
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
-from tools.agent_guard import ask_rules, decide, decision_on, parse_json, protected_patterns
+from tools.agent_guard import (
+    ask_rules,
+    decide,
+    decision_on,
+    has_changes,
+    parse_json,
+    protected_patterns,
+)
 
 RULES = [
     "Edit(/Makefile)",
@@ -182,6 +190,34 @@ class Guard(unittest.TestCase):
     def test_decision_states_its_reason(self) -> None:
         self.assertIn("git hooks", decide(f"git commit {NO_VERIFY}", PATTERNS).reason)
         self.assertIn("Makefile", decide("rm Makefile", PATTERNS).reason)
+
+
+class ChangedWorkingCopy(unittest.TestCase):
+    """What the Stop hook reads to decide whether the checks run."""
+
+    directory: Path
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name)
+
+    def start_repository(self) -> None:
+        _ = subprocess.run(
+            ["git", "init", "--quiet"], cwd=self.directory, check=True, capture_output=True
+        )
+
+    def test_a_working_copy_as_it_was_committed_has_no_change(self) -> None:
+        self.start_repository()
+        self.assertFalse(has_changes(self.directory))
+
+    def test_a_file_that_git_does_not_track_yet_is_a_change(self) -> None:
+        self.start_repository()
+        _ = (self.directory / "new.py").write_text("", encoding="utf-8")
+        self.assertTrue(has_changes(self.directory))
+
+    def test_a_status_that_git_cannot_give_counts_as_a_change(self) -> None:
+        self.assertTrue(has_changes(self.directory))
 
 
 if __name__ == "__main__":

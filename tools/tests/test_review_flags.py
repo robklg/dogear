@@ -450,6 +450,21 @@ class CommandLine(unittest.TestCase):
         self.git("switch", "--quiet", "change")
         self.assertEqual(self.report().stdout.count("None."), 3)
 
+    def test_a_protected_test_of_the_base_that_git_cannot_read_stops_the_report(self) -> None:
+        identifier = subprocess.run(
+            ["git", "rev-parse", f"main:{CONTRACT_TEST}"],
+            cwd=self.work_tree,
+            env=self.environment,
+            check=True,
+            capture_output=True,
+            encoding="utf-8",
+        ).stdout.strip()
+        (self.work_tree / ".git" / "objects" / identifier[:2] / identifier[2:]).unlink()
+        (self.work_tree / CONTRACT_TEST).unlink()
+        result = self.report()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("review flags cannot be reported", result.stderr)
+
     def test_a_base_that_does_not_exist_stops_the_report(self) -> None:
         result = self.report("no-such-revision")
         self.assertEqual(result.returncode, 2)

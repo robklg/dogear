@@ -33,6 +33,7 @@ from pathlib import Path, PurePosixPath
 from tools import privacy_check
 from tools.agent_guard import SETTINGS, ask_rules, parse_json, protected_patterns
 from tools.context_lint import PYTHON_TEST, TYPESCRIPT_TEST, code_lines
+from tools.files import committed_text
 from tools.privacy_check import ConfigurationError
 
 ADDED = "added"
@@ -259,12 +260,9 @@ def render(flags: Flags) -> str:
 # --- Git ----------------------------------------------------------------------
 
 
-def text_at(revision: str, path: str) -> str:
+def text_at(root: Path, revision: str, path: str) -> str:
     """Return a file as a revision holds it, or nothing when the revision has no such file."""
-    try:
-        return privacy_check.git("show", f"{revision}:{path}")
-    except ConfigurationError:
-        return ""
+    return committed_text(root, revision, path) or ""
 
 
 def text_now(root: Path, path: str) -> str:
@@ -283,12 +281,12 @@ def flags_against(base: str) -> Flags:
         "-C", str(root), "ls-files", "--others", "--exclude-standard", "-z"
     )
     changes = changes_of(listed, untracked)
-    settings = text_at(start, SETTINGS.as_posix()) or "{}"
+    settings = text_at(root, start, SETTINGS.as_posix()) or "{}"
     patterns = protected_patterns(ask_rules(parse_json(settings)))
     weakenings: list[Weakening] = []
     for change in changes:
         if is_protected_test(change.path, patterns):
-            before, after = text_at(start, change.path), text_now(root, change.path)
+            before, after = text_at(root, start, change.path), text_now(root, change.path)
             found = weakening(change.path, before, after)
             if found is not None:
                 weakenings.append(found)

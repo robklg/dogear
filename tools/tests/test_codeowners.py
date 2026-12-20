@@ -196,6 +196,25 @@ class CommandLine(unittest.TestCase):
         self.commit()
         self.assertEqual(self.check().returncode, 0)
 
+    def test_committed_settings_that_git_cannot_read_stop_the_check(self) -> None:
+        self.write(".claude/settings.json", settings("Edit(/Makefile)"))
+        self.write(".github/CODEOWNERS", f"/Makefile {OWNER}\n")
+        self.commit()
+        identifier = subprocess.run(
+            ["git", "rev-parse", "HEAD:.claude/settings.json"],
+            cwd=self.work_tree,
+            env=self.environment,
+            check=True,
+            capture_output=True,
+            encoding="utf-8",
+        ).stdout.strip()
+        (self.work_tree / ".git" / "objects" / identifier[:2] / identifier[2:]).unlink()
+        self.write(".claude/settings.json", settings())
+        self.write(".github/CODEOWNERS", "")
+        result = self.check()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("the code owners check cannot run", result.stderr)
+
     def test_settings_that_are_no_json_stop_the_check(self) -> None:
         self.write(".claude/settings.json", "{")
         result = self.check()

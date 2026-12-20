@@ -18,7 +18,6 @@ standard library only.
 
 from __future__ import annotations
 
-import contextlib
 import sys
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -26,6 +25,7 @@ from pathlib import Path
 
 from tools import privacy_check
 from tools.agent_guard import EDIT_RULE, SETTINGS, ask_rules, parse_json
+from tools.files import committed_text, has_commit
 from tools.privacy_check import ConfigurationError
 
 CODE_OWNERS = ".github/CODEOWNERS"
@@ -99,8 +99,9 @@ def settings_of(root: Path) -> list[str]:
     """Return the settings as committed and as the working copy holds them."""
     settings: list[str] = []
     # Without a commit, or with settings that are new, nothing is committed to read.
-    with contextlib.suppress(ConfigurationError):
-        settings.append(privacy_check.git("-C", str(root), "show", f"HEAD:{SETTINGS.as_posix()}"))
+    committed = committed_text(root, "HEAD", SETTINGS.as_posix()) if has_commit(root) else None
+    if committed is not None:
+        settings.append(committed)
     if (root / SETTINGS).is_file():
         settings.append((root / SETTINGS).read_text(encoding="utf-8"))
     return settings

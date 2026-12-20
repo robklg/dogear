@@ -106,6 +106,10 @@ class Lint(unittest.TestCase):
     def test_consistent_repository_has_no_findings(self) -> None:
         self.assertEqual(self.findings(), [])
 
+    def test_python_file_that_does_not_parse_is_rejected(self) -> None:
+        self.write("server/tests/test_book.py", "def test_a_book_is_stored(:\n    pass\n")
+        self.assert_one_finding("server/tests/test_book.py:1: is no Python that parses")
+
     # --- Sections and size ---------------------------------------------------
 
     def test_heading_outside_the_allowed_sections_is_rejected(self) -> None:

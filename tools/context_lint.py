@@ -520,6 +520,17 @@ def dotted_name(node: ast.expr) -> tuple[str, ...]:
     return ()
 
 
+def check_python_syntax(path: str, lines: Sequence[str]) -> Iterator[Finding]:
+    """Report a Python file that does not parse: the lint reads no test and no name of it."""
+    if not path.endswith(".py"):
+        return
+    try:
+        _ = ast.parse("\n".join(lines))
+    except SyntaxError as error:
+        message = f"is no Python that parses ({error.msg}); the lint reads none of its tests"
+        yield Finding(path, error.lineno or 1, message)
+
+
 def marked_identifiers(source: str) -> Iterator[tuple[str, int]]:
     """Yield the ID and the line of each requirement marker on a test of a Python file.
 
@@ -530,7 +541,7 @@ def marked_identifiers(source: str) -> Iterator[tuple[str, int]]:
     try:
         tree = ast.parse(source)
     except SyntaxError:
-        return  # The type checker reports a file that does not parse.
+        return  # check_python_syntax reports a file that does not parse.
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
@@ -739,7 +750,7 @@ def named_things(path: str, lines: Sequence[str]) -> Iterable[tuple[str, int]]:
         try:
             return list(python_definitions("\n".join(lines)))
         except SyntaxError:
-            return []  # The type checker reports a file that does not parse.
+            return []  # check_python_syntax reports a file that does not parse.
     return typescript_definitions(lines)
 
 
@@ -804,6 +815,7 @@ def lint(root: Path, paths: Sequence[str]) -> list[Finding]:
         skill = SKILLS_DIRECTORY.match(path)
         if skill is not None and skill.group("file") == SKILL_FILE_NAME:
             findings.extend(check_skill(path, skill.group("name"), lines, paths))
+        findings.extend(check_python_syntax(path, lines))
         carried.extend(carried_identifiers(path, lines))
         findings.extend(check_flow_test_file(path, lines))
         findings.extend(check_avoided_terms(path, lines, avoided))
