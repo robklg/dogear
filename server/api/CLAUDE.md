@@ -37,6 +37,12 @@ shall write the log line of each attempt without a usable answer at level
 error.
 Rationale: an outage that lasts is one that a person repairs.
 
+### SYS-002 A core server without background work is restarted
+If the background work has ended, then the core server shall answer a
+request for its health with status 503 and the code
+`background_work_stopped`.
+Rationale: Kubernetes restarts an instance that assesses no summary.
+
 ## Decisions
 
 - `models.py` and `server/` are generated from `api/openapi.yaml`. An

@@ -87,6 +87,10 @@ class UnreachableDatabase(Database):
     def begin(self) -> AbstractAsyncContextManager[UnitOfWork]:
         raise ConnectionError
 
+    @override
+    async def reachable(self) -> bool:
+        return False
+
 
 @pytest.fixture
 async def reader(wiring: Wiring) -> AccountId:

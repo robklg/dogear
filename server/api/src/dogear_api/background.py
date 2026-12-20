@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 
 from dogear_application.assessment import AssessmentUseCases, Postponed
 from dogear_logs import request_id
@@ -14,6 +15,18 @@ LONGEST_FAULT_WAIT_SECONDS = 60.0
 FAULTS_TO_LONGEST_WAIT = 5
 
 type Pause = Callable[[float], Awaitable[None]]
+
+
+@dataclass(slots=True)
+class BackgroundWork:
+    """The task of the background work, once the server has started it."""
+
+    task: asyncio.Task[None] | None = None
+
+    @property
+    def stopped(self) -> bool:
+        """The work was started and has ended, which only a defect brings about."""
+        return self.task is not None and self.task.done()
 
 
 def fault_wait(idle_seconds: float, faults: int) -> float:

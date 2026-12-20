@@ -21,7 +21,7 @@ code, and no log line holds what a reader or a parent wrote.
   listed: it catches the exceptions of its library that mean an outage, by
   name, and returns a `Rejected`:
   `server/adapters/src/dogear_adapters/worker_client.py`. The storage
-  adapter lets an error of PostgreSQL rise (DUR-001).
+  adapter lets an error of a unit of work rise (DUR-001).
 - A log line is an event name and fields: `logger = get_logger(__name__)`
   of `server/logs/src/dogear_logs/events.py`, then
   `logger.warning("assessment_postponed", summary=summary_id)`. A field is

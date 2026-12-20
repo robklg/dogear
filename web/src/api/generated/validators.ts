@@ -3,16 +3,26 @@
  * Do not edit manually.
  * Dogear
  * Public HTTP contract of the core server.
- * OpenAPI spec version: 0.3.0
+ * OpenAPI spec version: 0.4.0
  */
 import * as v from 'valibot';
 
 /**
- * @summary Report whether the core server can serve requests
+ * A restart repairs a core server that does not work.
+ * @summary Report whether the core server works
  */
 export const GetHealthResponse = v.pipe(v.object({
   status: v.pipe(v.literal('ok'), v.description('The state of the core server.'))
-}), v.description('Whether the core server can serve requests.'))
+}), v.description('That the core server works, or that it can serve requests.'))
+
+
+/**
+ * A core server that works cannot serve requests while its database gives no answer.
+ * @summary Report whether the core server can serve requests now
+ */
+export const GetReadinessResponse = v.pipe(v.object({
+  status: v.pipe(v.literal('ok'), v.description('The state of the core server.'))
+}), v.description('That the core server works, or that it can serve requests.'))
 
 
 /**

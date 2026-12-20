@@ -5,14 +5,17 @@ or ``Assessments.claim`` stays locked until the transaction ends, so
 concurrent writes are resolved by PostgreSQL and never in memory.
 """
 
+import asyncio
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import override
 
 from sqlalchemy import NullPool, delete, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
 from dogear_adapters.postgres.schema import (
@@ -86,6 +89,12 @@ from dogear_domain.reading import (
     Summary,
     SummaryText,
 )
+from dogear_logs.events import get_logger
+
+logger = get_logger(__name__)
+
+# The longest that the database may take to say that it is reachable.
+REACHABLE_TIME_LIMIT = timedelta(seconds=2)
 
 
 def create_engine(database_url: str, *, pooled: bool = True) -> AsyncEngine:
@@ -424,3 +433,16 @@ class PostgresDatabase(Database):
     async def begin(self) -> AsyncGenerator[UnitOfWork]:
         async with self.engine.begin() as connection:
             yield PostgresUnitOfWork(connection)
+
+    @override
+    async def reachable(self) -> bool:
+        try:
+            async with (
+                asyncio.timeout(REACHABLE_TIME_LIMIT.total_seconds()),
+                self.engine.connect() as connection,
+            ):
+                _ = await connection.execute(select(1))
+        except (TimeoutError, PoolTimeoutError, OperationalError, InterfaceError) as error:
+            logger.warning("database_unreachable", cause=error)
+            return False
+        return True

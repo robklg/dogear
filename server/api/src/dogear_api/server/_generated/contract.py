@@ -15,6 +15,7 @@ OperationDependencies = TypedDict(
     "OperationDependencies",
     {
         "get_health": Sequence[params.Depends],
+        "get_readiness": Sequence[params.Depends],
         "sign_in": Sequence[params.Depends],
         "sign_out": Sequence[params.Depends],
         "get_account": Sequence[params.Depends],
@@ -36,6 +37,19 @@ class GetHealth:
         responses={
             "200": Declared(media_type="application/json", model=models.Health),
             "500": Declared(media_type="application/json", model=models.Fault),
+            "503": Declared(media_type="application/json", model=models.Unavailable),
+        },
+    )
+
+
+class GetReadiness:
+    """Plans of the get_readiness operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.Health),
+            "500": Declared(media_type="application/json", model=models.Fault),
+            "503": Declared(media_type="application/json", model=models.Unavailable),
         },
     )
 

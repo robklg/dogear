@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Dogear
  * Public HTTP contract of the core server.
- * OpenAPI spec version: 0.3.0
+ * OpenAPI spec version: 0.4.0
  */
 /**
  * The state of the core server.
@@ -16,7 +16,7 @@ export const HealthStatus = {
 } as const;
 
 /**
- * Whether the core server can serve requests.
+ * That the core server works, or that it can serve requests.
  */
 export interface Health {
   /** The state of the core server. */
@@ -54,6 +54,25 @@ export const ProblemCode = {
 export interface Problem {
   /** The reason of the refusal. */
   code: ProblemCode;
+}
+
+/**
+ * What the core server lacks.
+ */
+export type UnavailableCode = typeof UnavailableCode[keyof typeof UnavailableCode];
+
+
+export const UnavailableCode = {
+  background_work_stopped: 'background_work_stopped',
+  database_unreachable: 'database_unreachable',
+} as const;
+
+/**
+ * Why the core server does not work or cannot serve requests now, as a code.
+ */
+export interface Unavailable {
+  /** What the core server lacks. */
+  code: UnavailableCode;
 }
 
 /**

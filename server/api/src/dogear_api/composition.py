@@ -21,7 +21,7 @@ from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
 from dogear_adapters.system import SecretTokens, SystemClock, TimeOrderedIdentifiers
 from dogear_adapters.worker_client import HttpSummaryAssessor
 from dogear_api import server
-from dogear_api.background import assess_pending_summaries
+from dogear_api.background import BackgroundWork, assess_pending_summaries
 from dogear_api.services.accounts import Accounts, SignInCookie
 from dogear_api.services.authorize import Authorizer
 from dogear_api.services.books import Books
@@ -40,6 +40,7 @@ from dogear_application.ports import (
     Tokens,
 )
 from dogear_application.reading import ReadingUseCases
+from dogear_application.system import SystemUseCases
 from dogear_logs.requests import RequestLog
 from dogear_logs.setup import configure
 
@@ -133,11 +134,15 @@ async def refuse_null_characters(
 
 
 def build_app(
-    wiring: Wiring, *, secure_cookie: bool = True, lifespan: Lifespan | None = None
+    wiring: Wiring,
+    *,
+    secure_cookie: bool = True,
+    lifespan: Lifespan | None = None,
+    background: BackgroundWork | None = None,
 ) -> FastAPI:
     accounts = wiring.accounts
     app = server.create_app(
-        system=System(),
+        system=System(SystemUseCases(wiring.database), background or BackgroundWork()),
         accounts=Accounts(accounts, SignInCookie(secure=secure_cookie)),
         books=Books(wiring.books),
         reading=ReadingSessions(wiring.reading),
@@ -188,18 +193,22 @@ def production() -> Production:
 def create_app() -> FastAPI:
     """The application that the server process runs."""
     instance = production()
+    background = BackgroundWork()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         configure()
-        background = asyncio.create_task(assess_pending_summaries(instance.wiring.assessment))
+        task = asyncio.create_task(assess_pending_summaries(instance.wiring.assessment))
+        background.task = task
         try:
             yield
         finally:
-            _ = background.cancel()
+            _ = task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
-                await background
+                await task
             await instance.close()
 
     secure_cookie = INSECURE_COOKIE_VARIABLE not in os.environ
-    return build_app(instance.wiring, secure_cookie=secure_cookie, lifespan=lifespan)
+    return build_app(
+        instance.wiring, secure_cookie=secure_cookie, lifespan=lifespan, background=background
+    )

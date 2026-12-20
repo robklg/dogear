@@ -27,6 +27,10 @@ class UnreachableDatabase(Database):
     def begin(self) -> AbstractAsyncContextManager[UnitOfWork]:
         raise ConnectionError(f"no connection for {NAME} with {ENTERED}")
 
+    @override
+    async def reachable(self) -> bool:
+        return False
+
 
 def request_records(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
     return [record for record in caplog.records if record.name == LOGGER]

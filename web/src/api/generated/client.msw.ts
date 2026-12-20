@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Dogear
  * Public HTTP contract of the core server.
- * OpenAPI spec version: 0.3.0
+ * OpenAPI spec version: 0.4.0
  */
 import {
   HttpResponse,
@@ -19,6 +19,7 @@ import {
   getAddBookResponseMock,
   getGetAccountResponseMock,
   getGetHealthResponseMock,
+  getGetReadinessResponseMock,
   getGetReadingSessionResponseMock,
   getListBooksResponseMock,
   getSignInResponseMock,
@@ -40,7 +41,7 @@ import type {
   ReadingStop
 } from './client.schemas';
 
-export { getGetHealthResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListBooksResponseMock, getAddBookResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getSubmitSummaryResponseMock } from './client.faker';
+export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListBooksResponseMock, getAddBookResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getSubmitSummaryResponseMock } from './client.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -50,6 +51,18 @@ export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Para
     return HttpResponse.json(overrideResponse !== undefined
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getGetHealthResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getGetReadinessMockHandler = (overrideResponse?: Health | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
+  return http.get('*/readiness', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetReadinessResponseMock(),
       { status: 200
       })
   }, options)
@@ -162,6 +175,7 @@ export const getSubmitSummaryMockHandler = (overrideResponse?: ReadingSession | 
 }
 export const getDogearMock = () => [
   getGetHealthMockHandler(),
+  getGetReadinessMockHandler(),
   getSignInMockHandler(),
   getSignOutMockHandler(),
   getGetAccountMockHandler(),

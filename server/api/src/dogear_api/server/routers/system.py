@@ -48,13 +48,52 @@ def _add_get_health(
         response_model_exclude_unset=True,
         operation_id="getHealth",
         tags=["system"],
-        summary="Report whether the core server can serve requests",
-        response_description="The core server can serve requests.",
+        summary="Report whether the core server works",
+        description="A restart repairs a core server that does not work.",
+        response_description="The core server works.",
         dependencies=wiring.dependencies.get("get_health"),
     )
 
 
-LITERAL_ROUTES: Final = (("get_health", _add_get_health),)
+def _add_get_readiness(
+    router: APIRouter,
+    wiring: Wiring[Services, object],
+) -> None:
+    system: SystemService = wiring.services["system"]
+    get_readiness_handler = checked(
+        system.get_readiness,
+        "The system.get_readiness method of GET /readiness",
+        (),
+        asynchronous=True,
+    )
+
+    async def get_readiness() -> object:
+        return dispatch(
+            await get_readiness_handler(),
+            contract.GetReadiness.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/readiness",
+        get_readiness,
+        methods=["GET"],
+        status_code=200,
+        response_model=models.Health,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="getReadiness",
+        tags=["system"],
+        summary="Report whether the core server can serve requests now",
+        description="A core server that works cannot serve requests while its database gives no answer.",
+        response_description="The core server can serve requests.",
+        dependencies=wiring.dependencies.get("get_readiness"),
+    )
+
+
+LITERAL_ROUTES: Final = (
+    ("get_health", _add_get_health),
+    ("get_readiness", _add_get_readiness),
+)
 TEMPLATED_ROUTES: Final = ()
 
 

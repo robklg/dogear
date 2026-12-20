@@ -38,3 +38,9 @@ attempt may take, before it asks the assessment worker.
 Rationale: an attempt that ends in a fault, or with the process, is tried
 again later and holds up no other assessment, and no second instance makes
 the same attempt meanwhile.
+
+### SYS-001 No request for a core server without its database
+While the database gives no answer, the core server shall answer a request
+for its readiness with status 503 and the code `database_unreachable`.
+Rationale: Kubernetes sends requests only to an instance that can serve
+them, and restarts none for an outage that a restart does not repair.

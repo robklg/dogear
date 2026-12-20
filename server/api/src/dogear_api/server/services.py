@@ -22,9 +22,17 @@ class SystemService(Protocol):
     @abstractmethod
     async def get_health(
         self,
-    ) -> models.Health | HTTPResult[models.Health | models.Fault] | Response:
+    ) -> models.Health | HTTPResult[models.Health | models.Fault | models.Unavailable] | Response:
         """
         Handle GET /health.
+        """
+
+    @abstractmethod
+    async def get_readiness(
+        self,
+    ) -> models.Health | HTTPResult[models.Health | models.Fault | models.Unavailable] | Response:
+        """
+        Handle GET /readiness.
         """
 
 

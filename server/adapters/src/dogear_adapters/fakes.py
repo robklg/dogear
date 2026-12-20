@@ -289,6 +289,10 @@ class MemoryDatabase(Database):
         yield MemoryUnitOfWork(working)
         self.state = working
 
+    @override
+    async def reachable(self) -> bool:
+        return True
+
     def pending_summaries(self) -> list[SummaryId]:
         return list(self.state.pending)
 

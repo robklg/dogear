@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Dogear
-  version: 0.3.0
+  version: 0.4.0
   description: Public HTTP contract of the core server.
   license:
     name: GPL-3.0-or-later
@@ -24,7 +24,34 @@ paths:
   /health:
     get:
       operationId: getHealth
-      summary: Report whether the core server can serve requests
+      summary: Report whether the core server works
+      description: A restart repairs a core server that does not work.
+      tags: [system]
+      security: []
+      responses:
+        "200":
+          description: The core server works.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: ok
+        "500":
+          $ref: "#/components/responses/Fault"
+        "503":
+          description: The background work of the core server has ended.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Unavailable"
+              example:
+                code: background_work_stopped
+  /readiness:
+    get:
+      operationId: getReadiness
+      summary: Report whether the core server can serve requests now
+      description: A core server that works cannot serve requests while its database gives no answer.
       tags: [system]
       security: []
       responses:
@@ -38,6 +65,14 @@ paths:
                 status: ok
         "500":
           $ref: "#/components/responses/Fault"
+        "503":
+          description: The database gives no answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Unavailable"
+              example:
+                code: database_unreachable
   /sign-in:
     post:
       operationId: signIn
@@ -410,7 +445,7 @@ components:
   schemas:
     Health:
       type: object
-      description: Whether the core server can serve requests.
+      description: That the core server works, or that it can serve requests.
       additionalProperties: false
       required: [status]
       properties:
@@ -446,6 +481,17 @@ components:
             - summary_too_long
             - summary_written_before_stop
           example: book_title_blank
+    Unavailable:
+      type: object
+      description: Why the core server does not work or cannot serve requests now, as a code.
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          enum: [background_work_stopped, database_unreachable]
+          description: What the core server lacks.
+          example: database_unreachable
     Fault:
       type: object
       description: That a fault occurred in the core server, as a code. A fault is no refusal.

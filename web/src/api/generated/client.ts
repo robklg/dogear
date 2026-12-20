@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Dogear
  * Public HTTP contract of the core server.
- * OpenAPI spec version: 0.3.0
+ * OpenAPI spec version: 0.4.0
  */
 import type {
   Account,
@@ -20,7 +20,8 @@ import type {
   ReadingSessionUnknownResponse,
   ReadingStart,
   ReadingStop,
-  RefusedResponse
+  RefusedResponse,
+  Unavailable
 } from './client.schemas';
 
 
@@ -60,10 +61,15 @@ export type getHealthResponse500 = {
   status: 500
 }
 
+export type getHealthResponse503 = {
+  data: Unavailable
+  status: 503
+}
+
 export type getHealthResponseSuccess = (getHealthResponse200) & {
   headers: Headers;
 };
-export type getHealthResponseError = (getHealthResponse500) & {
+export type getHealthResponseError = (getHealthResponse500 | getHealthResponse503) & {
   headers: Headers;
 };
 
@@ -78,7 +84,8 @@ export const getGetHealthUrl = () => {
 }
 
 /**
- * @summary Report whether the core server can serve requests
+ * A restart repairs a core server that does not work.
+ * @summary Report whether the core server works
  */
 export const getHealth = async ( options?: RequestInit): Promise<getHealthResponse> => {
 
@@ -96,6 +103,62 @@ export const getHealth = async ( options?: RequestInit): Promise<getHealthRespon
 
   const data: getHealthResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getHealthResponse
+}
+
+
+
+export type getReadinessResponse200 = {
+  data: Health
+  status: 200
+}
+
+export type getReadinessResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type getReadinessResponse503 = {
+  data: Unavailable
+  status: 503
+}
+
+export type getReadinessResponseSuccess = (getReadinessResponse200) & {
+  headers: Headers;
+};
+export type getReadinessResponseError = (getReadinessResponse500 | getReadinessResponse503) & {
+  headers: Headers;
+};
+
+export type getReadinessResponse = (getReadinessResponseSuccess | getReadinessResponseError)
+
+export const getGetReadinessUrl = () => {
+
+
+
+
+  return `/api/readiness`
+}
+
+/**
+ * A core server that works cannot serve requests while its database gives no answer.
+ * @summary Report whether the core server can serve requests now
+ */
+export const getReadiness = async ( options?: RequestInit): Promise<getReadinessResponse> => {
+
+  const res = await fetch(getGetReadinessUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getReadinessResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getReadinessResponse
 }
 
 

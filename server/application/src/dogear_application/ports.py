@@ -175,3 +175,7 @@ class Database(Protocol):
     def begin(self) -> AbstractAsyncContextManager[UnitOfWork]:
         """Open a unit of work: stored as a whole on a normal exit, not at all on an error."""
         ...
+
+    async def reachable(self) -> bool:
+        """Whether the database answers now. An outage is False and no exception."""
+        ...

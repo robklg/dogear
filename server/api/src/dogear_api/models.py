@@ -42,6 +42,16 @@ class Problem(BaseModel):
     ]
 
 
+class Unavailable(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    code: Annotated[
+        Literal["background_work_stopped", "database_unreachable"],
+        Field(description="What the core server lacks.", examples=["database_unreachable"]),
+    ]
+
+
 class Fault(BaseModel):
     model_config = ConfigDict(
         extra="forbid",

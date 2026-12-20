@@ -4,17 +4,20 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
+from sqlalchemy import make_url
 from sqlalchemy.exc import IntegrityError
 
-from dogear_adapters.postgres.storage import PostgresDatabase
+from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
 from dogear_application.ports import PasswordHash
 from dogear_domain.accounts import Account, AccountName
 from dogear_domain.books import Book, BookTitle
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
 from dogear_domain.language import Language
 from dogear_domain.reading import AwaitingSummary, Completed, Reading, Summary, SummaryText
+from dogear_logs.lines import line_of
 
 NOW = datetime(2026, 3, 14, 16, 0, tzinfo=UTC)
+STORAGE_LOGGER = "dogear_adapters.postgres.storage"
 ACCOUNT = Account(id=AccountId(UUID(int=1)), name=AccountName("Bookworm"), role="reader")
 BOOK = Book(
     id=BookId(UUID(int=2)),
@@ -86,3 +89,19 @@ async def test_an_error_of_the_database_holds_no_parameter_of_its_statement(
             await work.books.add(BOOK, NOW)
 
     assert BOOK.title not in str(raised.value)
+
+
+@pytest.mark.requirement("SYS-001")
+async def test_a_database_that_refuses_the_connection_is_not_reachable(
+    database_url: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    nowhere = make_url(database_url).set(host="127.0.0.1", port=1)
+    engine = create_engine(nowhere.render_as_string(hide_password=False), pooled=False)
+
+    reachable = await PostgresDatabase(engine).reachable()
+    await engine.dispose()
+
+    assert not reachable
+    (record,) = [record for record in caplog.records if record.name == STORAGE_LOGGER]
+    assert line_of(record)["event"] == "database_unreachable"
+    assert line_of(record)["level"] == "warning"

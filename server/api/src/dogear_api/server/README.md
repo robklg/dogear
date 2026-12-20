@@ -55,9 +55,18 @@ class System(SystemService):
     @override
     async def get_health(
         self,
-    ) -> models.Health | HTTPResult[models.Health | models.Fault] | Response:
+    ) -> models.Health | HTTPResult[models.Health | models.Fault | models.Unavailable] | Response:
         """
         Handle GET /health.
+        """
+        raise NotImplementedError
+
+    @override
+    async def get_readiness(
+        self,
+    ) -> models.Health | HTTPResult[models.Health | models.Fault | models.Unavailable] | Response:
+        """
+        Handle GET /readiness.
         """
         raise NotImplementedError
 ```
@@ -295,6 +304,7 @@ Running the application also needs an ASGI server: `uvicorn`, or `fastapi[standa
 | Service | Method | HTTP method | Path | Operation reference |
 | --- | --- | --- | --- | --- |
 | `SystemService` | `get_health` | GET | `/health` | `/paths/~1health/get` |
+| `SystemService` | `get_readiness` | GET | `/readiness` | `/paths/~1readiness/get` |
 | `AccountsService` | `sign_in` | POST | `/sign-in` | `/paths/~1sign-in/post` |
 | `AccountsService` | `sign_out` | POST | `/sign-out` | `/paths/~1sign-out/post` |
 | `AccountsService` | `get_account` | GET | `/account` | `/paths/~1account/get` |

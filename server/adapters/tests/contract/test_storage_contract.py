@@ -97,6 +97,9 @@ async def store_completed_session(database: Database) -> None:
 class StorageContract:
     """The tests. A subclass supplies the ``database`` fixture."""
 
+    async def test_a_database_that_answers_is_reachable(self, database: Database) -> None:
+        assert await database.reachable()
+
     async def test_an_account_is_found_by_its_name_in_any_case(self, database: Database) -> None:
         async with database.begin() as work:
             added = await work.accounts.add(ACCOUNT, HASH)

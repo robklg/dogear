@@ -11,13 +11,6 @@ def problem(response: httpx.Response) -> str:
     return models.Problem.model_validate_json(response.content).code
 
 
-async def test_the_core_server_reports_its_health(client: httpx.AsyncClient) -> None:
-    response = await client.get("/health")
-
-    assert response.status_code == httpx.codes.OK
-    assert models.Health.model_validate_json(response.content).status == "ok"
-
-
 async def test_a_sign_in_returns_the_account(wiring: Wiring, client: httpx.AsyncClient) -> None:
     _ = await wiring.accounts.create("Bookworm", "reader", "open sesame")
 

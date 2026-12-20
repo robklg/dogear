@@ -48,12 +48,15 @@ async function recorded(): Promise<unknown> {
   return answer.kind === "confirmed" ? answer.data : answer;
 }
 
-test("the household answers every operation of the HTTP contract but the health check", () => {
+// Kubernetes asks these of a running instance. The browser app does not.
+const aboutTheInstance = ["GET */health", "GET */readiness"];
+
+test("the household answers every operation of the HTTP contract that the browser app calls", () => {
   const operations = getDogearMock().map((handler) => handler.info.header);
   const answered = mockHouseholdHandlers(fakeStorage()).map((handler) => handler.info.header);
 
   expect(
-    [...answered, "GET */health"].sort(),
+    [...answered, ...aboutTheInstance].sort(),
     "Answer each operation of api/openapi.yaml in the mock household, as the core server does.",
   ).toEqual(operations.sort());
 });
