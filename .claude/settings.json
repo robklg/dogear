@@ -30,7 +30,8 @@
       "Edit(/web/flows/**)",
       "Edit(/web/playwright.config.ts)",
       "Edit(/web/package.json)",
-      "Edit(/web/nginx.conf)"
+      "Edit(/web/nginx.conf)",
+      "Edit(/api/oasdiff-levels.txt)"
     ]
   },
   "hooks": {

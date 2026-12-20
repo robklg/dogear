@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools import review_flags
 from tools.agent_guard import protected_patterns
 from tools.review_flags import (
     Change,
@@ -185,6 +186,24 @@ class Weakenings(unittest.TestCase):
         self.assertEqual(found.removed_tests, ("A reader signs out",))
         self.assertEqual((found.assertions_before, found.assertions_after), (3, 1))
         self.assertEqual(found.added_skips, 1)
+
+    def test_a_removed_call_of_an_assertion_helper_is_a_removed_assertion(self) -> None:
+        before = (
+            'test("FLOW-001 a reader sees the assessment", async ({ page }) => {\n'
+            "  await expectScreen(page, title);\n  await expectScore(page);\n});\n"
+        )
+        found = weakening(FLOW_TEST, before, before.replace("  await expectScore(page);\n", ""))
+        assert found is not None
+        self.assertEqual((found.assertions_before, found.assertions_after), (2, 1))
+
+    def test_what_only_starts_like_an_assertion_helper_is_no_assertion(self) -> None:
+        text = (
+            'test("FLOW-001 a reader sees the assessment", async ({ page }) => {\n'
+            "  await expectScore(page);\n});\n"
+            "async function expectTitle(page: Page): Promise<void> {}\n"
+            "const title = expected(page);\nconst text = unexpectScore(page);\n"
+        )
+        self.assertEqual(review_flags.tests_of(FLOW_TEST, text).assertions, 1)
 
     def test_a_removed_file_loses_all_its_tests(self) -> None:
         found = weakening(CONTRACT_TEST, PYTHON_BEFORE, "")

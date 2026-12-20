@@ -3,12 +3,13 @@
 
 Goal: the requirements of the app live in the codebase and stay true. Each
 ``CLAUDE.md`` holds only what a session needs, every requirement is carried
-by a test, every core flow by exactly one flow test, and the code uses the
-terms of ``LANGUAGE.md``. A rule under a ``.claude/rules`` directory loads
-for the files it is scoped to, and for no other, and points at files that
-exist. A skill under a ``.claude/skills`` directory is a file that Claude
-Code reads, with a description by which a session finds it, and points at
-files that exist.
+by a test, every core flow by exactly one flow test in a file of its own,
+and the code and the English texts of the browser app use the terms of
+``LANGUAGE.md``. A rule under a ``.claude/rules`` directory loads for the
+files it is scoped to, and for no other, and points at files that exist. A
+skill under a ``.claude/skills`` directory is a file that Claude Code reads,
+with a description by which a session finds it, and points at files that
+exist.
 
 Each finding names a file and a line. The exit status is non-zero when a
 check fails. The module uses the standard library only.
@@ -141,9 +142,16 @@ FLOW_TEST_PLACE = "web/flows/<name>.spec.ts"
 # A test that Playwright runs on every run: no comment, no skipped test, no
 # step and no group can stand in for it.
 FLOW_TEST_TITLE = re.compile(r"^test\([\"'`]")
+# A test of a file, in a group or not, with its title on the next line or not,
+# and one that Playwright is told to skip, to run alone or to expect to fail.
+TYPESCRIPT_TEST_CALL = re.compile(
+    r"^\s*(?:test\(\s*(?:[\"'`]|$)|test\.(?:only|skip|fixme|fail)\(\s*[\"'`])"
+)
 QUOTES = ("'", '"', "`")
 BLOCK_COMMENT = "*"
-PYTHON_CARRIES = re.compile(rf"requirement\W{{1,3}}({IDENTIFIER})\b")
+# The marker of a Python test: @pytest.mark.requirement("SES-003").
+MARKER_NAME = ("pytest", "mark", "requirement")
+PYTHON_TEST_FUNCTION = "test"
 # A title starts with the IDs that the test carries, one or more.
 LEADING_IDENTIFIER = re.compile(IDENTIFIER)
 TYPESCRIPT_CARRIES = re.compile(
@@ -157,6 +165,9 @@ TYPESCRIPT_DEFINITION = re.compile(
     r"|^\s*([A-Za-z_$][\w$]*)\??\s*[:(]"
 )
 WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
+# The catalog whose texts are in the language of the terms. A person reads
+# these texts, so they use the terms of the domain as the code does.
+ENGLISH_CATALOG = "web/src/messages/en.ts"
 
 
 @dataclass(frozen=True)
@@ -179,7 +190,7 @@ class Requirement:
 
 @dataclass(frozen=True)
 class Carrier:
-    """An ID at the start of a test title, or in the requirement marker of a Python test."""
+    """An ID at the start of a test title, or in the requirement marker on a Python test."""
 
     identifier: str
     path: str
@@ -499,11 +510,44 @@ def code_lines(lines: Sequence[str]) -> Iterator[tuple[int, str, bool]]:
         state = open_after(line, state)
 
 
+def dotted_name(node: ast.expr) -> tuple[str, ...]:
+    """Return the parts of a name such as pytest.mark.requirement, or nothing for other code."""
+    if isinstance(node, ast.Name):
+        return (node.id,)
+    if isinstance(node, ast.Attribute):
+        value = dotted_name(node.value)
+        return (*value, node.attr) if value else ()
+    return ()
+
+
+def marked_identifiers(source: str) -> Iterator[tuple[str, int]]:
+    """Yield the ID and the line of each requirement marker on a test of a Python file.
+
+    The syntax tree holds the markers that pytest reads. A comment, a
+    docstring and a string hold none, and a function that is no test runs
+    as none.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return  # The type checker reports a file that does not parse.
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if not node.name.startswith(PYTHON_TEST_FUNCTION):
+            continue
+        for decorator in node.decorator_list:
+            if not isinstance(decorator, ast.Call) or dotted_name(decorator.func) != MARKER_NAME:
+                continue
+            for argument in decorator.args:
+                if isinstance(argument, ast.Constant) and isinstance(argument.value, str):
+                    yield argument.value, decorator.lineno
+
+
 def carried_identifiers(path: str, lines: Sequence[str]) -> Iterator[Carrier]:
     if PYTHON_TEST.search(path):
-        for number, line in enumerate(lines, start=1):
-            for match in PYTHON_CARRIES.finditer(line):
-                yield Carrier(match.group(1), path, number, is_flow_test=False)
+        for identifier, number in marked_identifiers("\n".join(lines)):
+            yield Carrier(identifier, path, number, is_flow_test=False)
     elif TYPESCRIPT_TEST.search(path):
         in_flow_tests = FLOW_TEST.search(path) is not None
         for number, line, is_code in code_lines(lines):
@@ -542,8 +586,9 @@ def check_carried(requirement: Requirement, count: int) -> Finding | None:
         message = f"{name} is carried by {count} tests; a core flow has exactly one"
     elif count == 0:
         message = (
-            f'no test carries {name}; mark a Python test with @pytest.mark.requirement("{name}"),'
-            " or start the title of a Vitest or Playwright test with the ID"
+            f'no test carries {name}; put the marker @pytest.mark.requirement("{name}") on a'
+            " Python test function itself, where a marker of a class or of a module does not"
+            " count, or start the title of a Vitest or Playwright test with the ID"
         )
     else:
         return None
@@ -563,6 +608,23 @@ def check_shared_titles(carried: Sequence[Carrier]) -> Iterator[Finding]:
                 " Write one test for each"
             )
             yield Finding(path, line, message)
+
+
+def check_flow_test_file(path: str, lines: Sequence[str]) -> Iterator[Finding]:
+    """A flow test file holds one test, so each test of the directory names what it protects."""
+    if FLOW_TEST.search(path) is None:
+        return
+    tests = [
+        number
+        for number, line, is_code in code_lines(lines)
+        if is_code and TYPESCRIPT_TEST_CALL.match(line) is not None
+    ]
+    for number in tests[1:]:
+        message = (
+            "a flow test file holds one test, and this is another; write it in a file of"
+            f" its own, {FLOW_TEST_PLACE}, with a title that starts with the ID it carries"
+        )
+        yield Finding(path, number, message)
 
 
 def check_binding(
@@ -650,20 +712,35 @@ def typescript_definitions(lines: Sequence[str]) -> Iterator[tuple[str, int]]:
             yield match.group(1) or match.group(2), number
 
 
+def catalog_lines(lines: Sequence[str]) -> Iterator[tuple[str, int]]:
+    """Yield each line of a message catalog that is no comment: its keys and its texts.
+
+    A text may be a template of several lines, so a line counts whole.
+    """
+    state = ""
+    for number, line in enumerate(lines, start=1):
+        is_line_comment = not state and line.lstrip().startswith("//")
+        if state != BLOCK_COMMENT and not is_line_comment:
+            yield line, number
+        state = open_after(line, state)
+
+
 def named_things(path: str, lines: Sequence[str]) -> Iterable[tuple[str, int]]:
-    """Yield the names a file defines, or every line of the HTTP contract."""
+    """Yield what a file names: its definitions, or every line of the HTTP contract
+    and of the English catalog.
+    """
     if path == HTTP_CONTRACT:
         return list(zip(lines, range(1, len(lines) + 1)))
-    if path.startswith(GENERATED):
+    if path.startswith(GENERATED) or not path.endswith((".py", ".ts", ".tsx")):
         return []
+    if path == ENGLISH_CATALOG:
+        return list(catalog_lines(lines))
     if path.endswith(".py"):
         try:
             return list(python_definitions("\n".join(lines)))
         except SyntaxError:
             return []  # The type checker reports a file that does not parse.
-    if path.endswith((".ts", ".tsx")):
-        return typescript_definitions(lines)
-    return []
+    return typescript_definitions(lines)
 
 
 def check_avoided_terms(
@@ -728,6 +805,7 @@ def lint(root: Path, paths: Sequence[str]) -> list[Finding]:
         if skill is not None and skill.group("file") == SKILL_FILE_NAME:
             findings.extend(check_skill(path, skill.group("name"), lines, paths))
         carried.extend(carried_identifiers(path, lines))
+        findings.extend(check_flow_test_file(path, lines))
         findings.extend(check_avoided_terms(path, lines, avoided))
     findings.extend(check_binding(requirements, carried))
     return sorted(findings, key=lambda finding: (finding.path, finding.line))

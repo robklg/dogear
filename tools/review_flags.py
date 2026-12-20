@@ -65,7 +65,9 @@ PYTHON_SKIP = re.compile(
 )
 PYTHON_COMMENT = "#"
 TYPESCRIPT_TEST_NAME = re.compile(r"\b(?:test|it)(?:\.\w+)*\(\s*([\"'`])(.+?)\1")
-TYPESCRIPT_ASSERTION = re.compile(r"\bexpect(?:\.\w+)*\(")
+# `expect`, and a helper of the tests that asserts: its name starts with `expect`,
+# as `expectScore` of the flow tests. The line that defines a helper asserts nothing.
+TYPESCRIPT_ASSERTION = re.compile(r"(?<!\bfunction )\bexpect(?:[A-Z]\w*)?(?:\.\w+)*\(")
 # The same of Playwright and of Vitest.
 TYPESCRIPT_SKIP = re.compile(
     r"\b(?:test|it|describe)\.(?:skip|skipIf|runIf|fixme|todo|fail|fails)\b"

@@ -13,7 +13,7 @@ trailers such as "Co-authored-by" alone.
 Two rule sources:
 
 * Generic patterns, defined in this module. Some apply to commit messages
-  only.
+  only, and one to the name of a file that a change adds.
 * Private terms, read from a file outside the repository. That list is
   itself personal information. A match is reported by the line number of
   the term in that file, never by its text.
@@ -123,11 +123,13 @@ def _ipv4_is_allowed(match: Match[str]) -> bool:
     return address.startswith(DOCUMENTATION_IPV4_PREFIXES)
 
 
+EMAIL_ADDRESS = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+
 GENERIC_RULES: tuple[Rule, ...] = (
     Rule(
         name="email address",
         advice="Use a no-reply address or an example.com address",
-        pattern=re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"),
+        pattern=EMAIL_ADDRESS,
         is_allowed=lambda match: email_is_allowed(match.group(0)),
     ),
     Rule(
@@ -160,6 +162,20 @@ GENERIC_RULES: tuple[Rule, ...] = (
             r"|vader|moeder|papa|mama|gezin)\b",
             re.IGNORECASE,
         ),
+    ),
+)
+
+
+# The name of a file is a path from the root of the repository, so it holds no
+# home directory, and a row of digits in it is a version or a moment. An
+# address in it is read without the extension of the file, which is no part
+# of a domain: an image for a sharp screen has an at sign before `2x.png`.
+FILE_NAME_RULES: tuple[Rule, ...] = (
+    Rule(
+        name="email address in a file name",
+        advice="Rename the file",
+        pattern=EMAIL_ADDRESS,
+        is_allowed=lambda match: email_is_allowed(match.group(0)),
     ),
 )
 
@@ -358,6 +374,12 @@ def scan_diff(
         )
 
 
+def scan_added_name(location: str, path: str) -> Iterator[Finding]:
+    """Check the name of a file that a change adds, without the extension of the file."""
+    name = path[: len(path) - len(Path(path).suffix)]
+    yield from scan_lines(location, [(1, name)], FILE_NAME_RULES)
+
+
 COMMENT_PREFIX = "#"
 SCISSORS = "# ------------------------ >8 ------------------------"
 
@@ -365,23 +387,62 @@ SCISSORS = "# ------------------------ >8 ------------------------"
 IDENTITY_TRAILER = re.compile(r"^[A-Za-z]+(?:-[A-Za-z]+)*-by: .+ <[^<>\s]+>$", re.IGNORECASE)
 
 
-def message_lines(message: str) -> Iterator[tuple[int, str]]:
-    """Yield the lines to check.
+# Git gives a hook this value in GIT_EDITOR when it opened no editor for the
+# message, as with `git commit -m`. It then stores every line as written. A
+# comment and what follows the scissors line are removed from a message that
+# was edited, and from no other.
+EDITOR_VARIABLE = "GIT_EDITOR"
+NO_EDITOR = ":"
+# The lines with which the template of git names the author and the committer.
+TEMPLATE_IDENTITY = re.compile(r"^#\s*(?:Author|Committer):\s+.+ <[^<>\s]+>$")
 
-    Skipped: comments and everything below the scissors line, which git
-    removes, and identity trailers, which name contributors by intent.
+
+def stored_lines(message: str) -> Iterator[tuple[int, str]]:
+    """Yield every line of a message that git stores as it is written.
+
+    Skipped: identity trailers, which name contributors by intent.
     """
     for number, line in enumerate(message.splitlines(), start=1):
-        if line.rstrip() == SCISSORS:
-            return
-        if not line.startswith(COMMENT_PREFIX) and IDENTITY_TRAILER.match(line.strip()) is None:
+        if IDENTITY_TRAILER.match(line.strip()) is None:
             yield number, line
 
 
+def edited_lines(message: str) -> Iterator[tuple[int, str, bool]]:
+    """Yield the lines of a message that git opened its editor for, and whether each is a comment.
+
+    Skipped: everything below the scissors line, which is the diff of the
+    staged changes, and identity trailers.
+    """
+    for number, line in stored_lines(message):
+        if line.rstrip() == SCISSORS:
+            return
+        yield number, line, line.startswith(COMMENT_PREFIX)
+
+
 def scan_message(
-    location: str, message: str, generic: Sequence[Rule], private: Sequence[Rule]
+    location: str,
+    message: str,
+    generic: Sequence[Rule],
+    private: Sequence[Rule],
+    *,
+    edited: bool = False,
 ) -> Iterator[Finding]:
-    yield from scan_lines(location, message_lines(message), [*private, *generic, *MESSAGE_RULES])
+    """Check a commit message. A message that was not edited is read whole.
+
+    Git removes the comments of an edited message, unless it is told to keep
+    them. They are read for personal information all the same. The rules of
+    a message are left out there: a comment of the template of git names
+    branches and files, and is no narration.
+    """
+    everything = [*private, *generic, *MESSAGE_RULES]
+    if not edited:
+        yield from scan_lines(location, stored_lines(message), everything)
+        return
+    for number, line, is_comment in edited_lines(message):
+        if not is_comment:
+            yield from scan_lines(location, [(number, line)], everything)
+        elif TEMPLATE_IDENTITY.match(line.rstrip()) is None:
+            yield from scan_lines(location, [(number, line)], [*private, *generic])
 
 
 # --- Git --------------------------------------------------------------------
@@ -424,6 +485,8 @@ DIFF_OPTIONS = (
 )
 # A merge is read as the change it makes to its first parent.
 MERGE_DIFF = "--diff-merges=first-parent"
+# The names of the files that a change adds. A renamed file is an added one.
+ADDED_NAMES = ("--name-only", "--diff-filter=A", "--no-renames", "-z")
 
 
 def check_staged(generic: Sequence[Rule], private: Sequence[Rule]) -> list[Finding]:
@@ -431,12 +494,15 @@ def check_staged(generic: Sequence[Rule], private: Sequence[Rule]) -> list[Findi
     paths = git("diff", "--cached", "--name-only", "-z").split("\0")
     for path in filter(None, paths):
         findings.extend(scan_lines(f"{path} (file name)", [(1, path)], private))
+    for path in filter(None, git("diff", "--cached", *ADDED_NAMES).split("\0")):
+        findings.extend(scan_added_name(f"{path} (file name)", path))
     return findings
 
 
 def check_message(path: Path, generic: Sequence[Rule], private: Sequence[Rule]) -> list[Finding]:
     message = path.read_text(encoding="utf-8", errors="replace")
-    return list(scan_message("commit message", message, generic, private))
+    edited = os.environ.get(EDITOR_VARIABLE) != NO_EDITOR
+    return list(scan_message("commit message", message, generic, private, edited=edited))
 
 
 def check_range(revisions: str, generic: Sequence[Rule], private: Sequence[Rule]) -> list[Finding]:
@@ -455,6 +521,10 @@ def check_range(revisions: str, generic: Sequence[Rule], private: Sequence[Rule]
         names = git("show", "--format=", MERGE_DIFF, "--name-only", "--diff-filter=d", "-z", commit)
         for path in filter(None, names.split("\0")):
             findings.extend(scan_lines(f"{short} (file name)", [(1, path)], private))
+        added = git("show", "--format=", MERGE_DIFF, *ADDED_NAMES, commit)
+        # A name with a finding is itself the personal detail, so it is withheld.
+        for path in filter(None, added.split("\0")):
+            findings.extend(scan_added_name(f"{short}:{WITHHELD_NAME} (file name)", path))
     return findings
 
 

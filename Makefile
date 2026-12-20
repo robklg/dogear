@@ -94,6 +94,7 @@ lint:
 		(cd "$$package" && $(UV) deptry --ignore DEP002 src) || exit 1; \
 	done
 	$(UV) python -m tools.context_lint
+	$(UV) python -m tools.configuration_lint
 	$(UV) python -m tools.suppression_ratchet
 	$(UV) python -m tools.migration_lint
 	$(UV) python -m tools.codeowners
@@ -104,7 +105,8 @@ lint:
 
 # The generated code is part of the types: stale code hides a contract change.
 types:
-	$(UV) datamodel-codegen --check
+	@$(UV) datamodel-codegen --check \
+	|| { echo "The generated server code is stale; run: make generate"; exit 1; }
 	@out=$$(mktemp -d); trap 'rm -rf "$$out"' EXIT; \
 	DOGEAR_GENERATED_OUTPUT="$$out" $(NPM) run generate > /dev/null \
 	&& diff -r "$$out" web/src/api/generated \
@@ -125,10 +127,15 @@ test-contract: db-up ## Run the contract tests of each component, on PostgreSQL
 test-flows: db-up ## Run the flow tests, in a browser on the whole app
 	$(keep) $(NPM) run test-flows $(call kept,flows)
 
+# oasdiff reports the removal of an optional property of a response as
+# information. The browser app reads such a property, so api/oasdiff-levels.txt
+# makes the removal an error. That file holds one check and its level on a
+# line, with a tab between them, and no comment.
 contract-diff: ## Report breaking changes of api/openapi.yaml against CONTRACT_BASE
 	@base=$$(mktemp); trap 'rm -f "$$base"' EXIT; \
 	if git show $(CONTRACT_BASE):api/openapi.yaml > "$$base" 2> /dev/null; then \
-		.tools/bin/oasdiff breaking --fail-on ERR "$$base" api/openapi.yaml; \
+		.tools/bin/oasdiff breaking --fail-on ERR --severity-levels api/oasdiff-levels.txt \
+			"$$base" api/openapi.yaml; \
 	else \
 		echo "$(CONTRACT_BASE) has no api/openapi.yaml; nothing to compare."; \
 	fi
@@ -167,12 +174,17 @@ review-flags: ## Report what the maintainer reads first in the change since CONT
 # commits of a pull request, and on its title and description, which it
 # passes in PULL_REQUEST_TITLE and PULL_REQUEST_DESCRIPTION. A run without
 # private terms says on standard output that only the committed patterns ran.
-privacy-check: ## Check the commits since CONTRACT_BASE for personal information
+# The form of the first line of each commit message is checked with them, and
+# that of the title, which is the first line of a pull request that is squashed.
+privacy-check: ## Check the commits since CONTRACT_BASE for personal information and the form of their messages
 	@status=0; \
 	$(PYTHON) -m tools.privacy_check terms --secret "$(PRIVATE_TERMS_SECRET)" || status=1; \
 	$(PYTHON) -m tools.privacy_check range "$(PRIVACY_RANGE)" || status=1; \
+	$(PYTHON) -m tools.commit_message range "$(PRIVACY_RANGE)" || status=1; \
 	printf '%s\n' "$$PULL_REQUEST_TITLE" \
 		| $(PYTHON) -m tools.privacy_check text --label "pull request title" || status=1; \
+	printf '%s\n' "$$PULL_REQUEST_TITLE" \
+		| $(PYTHON) -m tools.commit_message text --label "pull request title" || status=1; \
 	printf '%s\n' "$$PULL_REQUEST_DESCRIPTION" \
 		| $(PYTHON) -m tools.privacy_check text --label "pull request description" || status=1; \
 	exit $$status

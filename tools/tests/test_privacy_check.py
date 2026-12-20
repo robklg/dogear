@@ -20,7 +20,7 @@ from tools.privacy_check import (
     ConfigurationError,
     Finding,
     added_lines,
-    message_lines,
+    edited_lines,
     parse_private_terms,
     scan_diff,
     scan_lines,
@@ -188,12 +188,12 @@ class DiffScanning(unittest.TestCase):
 
 
 class CommitMessage(unittest.TestCase):
-    def rules_found(self, message: str, terms: tuple[str, ...] = ()) -> list[str]:
+    def rules_found(
+        self, message: str, terms: tuple[str, ...] = (), *, edited: bool = False
+    ) -> list[str]:
         private = parse_private_terms(terms)
-        return [
-            finding.rule
-            for finding in scan_message("commit message", message, GENERIC_RULES, private)
-        ]
+        found = scan_message("commit message", message, GENERIC_RULES, private, edited=edited)
+        return [finding.rule for finding in found]
 
     def test_comments_and_everything_below_the_scissors_line_are_ignored(self) -> None:
         message = "\n".join(
@@ -207,9 +207,47 @@ class CommitMessage(unittest.TestCase):
             ]
         )
         self.assertEqual(
-            list(message_lines(message)),
+            [
+                (number, line)
+                for number, line, is_comment in edited_lines(message)
+                if not is_comment
+            ],
             [(1, "feat: add timer"), (3, ""), (4, "Reason for the change.")],
         )
+
+    def test_every_line_of_a_message_that_git_stores_as_written_is_checked(self) -> None:
+        # Git removes a comment and what follows the scissors line only when its editor opened.
+        for line in (
+            f"# written on {ENGLISH_FAMILY_PHRASE.replace('my', 'our')}'s computer",
+            "# He lost the streak.",
+            f"#{PERSONAL_EMAIL}",
+        ):
+            with self.subTest(line=line):
+                self.assertNotEqual(self.rules_found(f"#42 quick fix\n\n{line}"), [])
+        below = f"fix: streak\n{privacy_check.SCISSORS}\nmail {PERSONAL_EMAIL}"
+        self.assertEqual(self.rules_found(below), ["email address"])
+
+    def test_comment_of_an_edited_message_is_checked_for_personal_information(self) -> None:
+        template = (
+            "feat: add timer\n\n"
+            "# Please enter the commit message for your changes. Lines starting\n"
+            "# with '#' will be ignored, and an empty message aborts the commit.\n#\n"
+            f"# Author:    {CONTRIBUTOR}\n"
+            f"# Committer: {CONTRIBUTOR}\n"
+            "# Date:      Sat Mar 14 16:00:00 2026 +0100\n#\n"
+            "# On branch about-us\n# Changes to be committed:\n#\tnew file:   docs/about-us.md\n"
+        )
+        self.assertEqual(self.rules_found(template, edited=True), [])
+        for line, rule in (
+            (f"# mail {PERSONAL_EMAIL}", "email address"),
+            (f"# for {DUTCH_FAMILY_PHRASE}", "first-person family phrase"),
+            ("# found by Zebedee", "private term (line 1 of the private terms file)"),
+        ):
+            with self.subTest(line=line):
+                found = self.rules_found(template + line, terms=("zebedee",), edited=True)
+                self.assertEqual(found, [rule])
+        diff = f"{template}{privacy_check.SCISSORS}\n+mail {PERSONAL_EMAIL}\n"
+        self.assertEqual(self.rules_found(diff, edited=True), [])
 
     def test_impersonal_message_is_accepted(self) -> None:
         message = (
@@ -312,6 +350,49 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("(file name)", result.stderr)
 
+    def stage_in_directory(self, name: str) -> None:
+        (self.work_tree / name).parent.mkdir(parents=True, exist_ok=True)
+        self.stage(name, "nothing personal\n")
+
+    def test_email_address_in_the_name_of_an_added_file_is_rejected(self) -> None:
+        for name in (
+            f"notes-{PERSONAL_EMAIL}.txt",
+            f"notes/{PERSONAL_EMAIL}/first.txt",
+            f"{PERSONAL_EMAIL}.tar.gz",
+        ):
+            with self.subTest(name=name):
+                self.stage_in_directory(name)
+                result = self.check("staged")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"{name} (file name):1:", result.stderr)
+                self.assertIn(": email address in a file name. Rename the file", result.stderr)
+                self.git("rm", "--quiet", "--cached", name)
+
+    def test_ordinary_name_of_an_added_file_passes(self) -> None:
+        for name in (
+            "web/src/components/home" + "/HomeScreen.tsx",
+            "docs/Users" + "/guide.md",
+            f"backup{HOME_PATH}/notes.txt",
+            "web/public/logo" + "@" + "2x.png",
+            "web/patches/preact" + "@" + "10.19.3.patch",
+            "someone" + "@" + "example.com.txt",
+            "migrations/06" + "12345678.sql",
+            f"call {INTERNATIONAL_PHONE}.txt",
+            f"hosts/{PRIVATE_NETWORK_ADDRESS}.txt",
+        ):
+            with self.subTest(name=name):
+                self.stage_in_directory(name)
+                result = self.check("staged")
+                self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+    def test_staged_removal_of_a_file_with_a_personal_detail_in_its_name_passes(self) -> None:
+        name = f"notes-{PERSONAL_EMAIL}.txt"
+        self.stage(name, "nothing personal\n")
+        self.git("commit", "--quiet", "-m", "chore: first")
+        self.git("rm", "--quiet", name)
+        result = self.check("staged")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+
     def test_missing_private_terms_file_stops_the_check(self) -> None:
         self.terms.unlink()
         result = self.check("staged")
@@ -348,6 +429,40 @@ class CommandLine(unittest.TestCase):
         result = self.check("range", "HEAD~1..HEAD")
         self.assertEqual(result.returncode, 1)
         self.assertIn(" (file name):1:7: private term", result.stderr)
+        self.assertNotIn("zebedee", result.stderr.lower())
+
+    def test_revision_range_checks_the_names_of_the_files_that_a_commit_adds(self) -> None:
+        name = f"notes-{PERSONAL_EMAIL}.txt"
+        self.stage("a.txt", "clean\n")
+        self.git("commit", "--quiet", "-m", "chore: first")
+        self.stage(name, "nothing personal\n")
+        self.git("commit", "--quiet", "-m", "chore: second")
+        self.stage(name, "still nothing personal\n")
+        self.git("commit", "--quiet", "-m", "chore: third")
+        self.git("rm", "--quiet", name)
+        self.git("commit", "--quiet", "-m", "chore: fourth")
+        result = self.check("range", "HEAD~3..HEAD~2")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(
+            f":{privacy_check.WITHHELD_NAME} (file name):1:1: email address in a file name",
+            result.stderr,
+        )
+        # CI keeps what a range prints, so a name that holds a finding is withheld.
+        self.assertNotIn(PERSONAL_EMAIL, result.stderr)
+        later = self.check("range", "HEAD~2..HEAD")
+        self.assertEqual((later.returncode, later.stderr), (0, ""))
+
+    def test_revision_range_withholds_a_name_with_a_private_term_and_a_personal_detail(
+        self,
+    ) -> None:
+        self.stage("a.txt", "clean\n")
+        self.git("commit", "--quiet", "-m", "chore: first")
+        self.stage(f"zebedee-{PERSONAL_EMAIL}.txt", "nothing personal\n")
+        self.git("commit", "--quiet", "-m", "chore: second")
+        result = self.check("range", "HEAD~1..HEAD")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f":{privacy_check.WITHHELD_NAME} (file name):1:", result.stderr)
+        self.assertIn(": email address in a file name", result.stderr)
         self.assertNotIn("zebedee", result.stderr.lower())
 
     def test_revision_range_accepts_the_commit_that_removes_a_file(self) -> None:

@@ -31,17 +31,17 @@ _Avoid_: student, pupil
 _Avoid_: reading block
 """
 
-# The marker is assembled at run time, so that the lint does not read these
-# examples as tests of this repository.
-MARK = "requirement"
-
-CARRYING_TEST = f"""import pytest
+IMPORT = "import pytest\n\n\n"
+MARKER = "@pytest.mark.requirement"
+TEST = "def test_summary_is_requested() -> None:\n    pass\n"
 
 
-@pytest.mark.{MARK}("SES-001")
-def test_summary_is_requested() -> None:
-    pass
-"""
+def marked_test(identifier: str) -> str:
+    """A Python test that carries a requirement."""
+    return f'{IMPORT}{MARKER}("{identifier}")\n{TEST}'
+
+
+CARRYING_TEST = marked_test("SES-001")
 
 CORE_FLOWS = "\n## Core flows\n\n- FLOW-001 A reader reads.\n"
 
@@ -158,7 +158,7 @@ class Lint(unittest.TestCase):
             f"\n### SES-{number:03} Example\n{statement}\nRationale: an example.\n"
             for number, statement in enumerate(statements, start=2)
         )
-        tests = "".join(f'# {MARK}("SES-{number:03}")\n' for number in range(2, 6))
+        tests = "".join(marked_test(f"SES-{number:03}") for number in range(2, 6))
         self.write("CLAUDE.md", ROOT_CONTEXT + requirements)
         self.write("server/tests/test_more.py", tests)
         self.assertEqual(self.findings(), [])
@@ -178,8 +178,39 @@ class Lint(unittest.TestCase):
         self.assert_one_finding("CLAUDE.md:9: no test carries SES-001")
 
     def test_identifier_in_a_test_without_a_requirement_is_rejected(self) -> None:
-        self.write("server/tests/test_other.py", f'# {MARK}("SES-009")\n')
-        self.assert_one_finding("server/tests/test_other.py:1: SES-009 is not defined in any")
+        self.write("server/tests/test_other.py", marked_test("SES-009"))
+        self.assert_one_finding("server/tests/test_other.py:4: SES-009 is not defined in any")
+
+    def test_only_the_marker_on_a_python_test_carries_a_requirement(self) -> None:
+        marker = f'{MARKER}("SES-001")'
+        for name, source in (
+            ("a comment", f"# The requirement SES-001 is checked by hand.\n{TEST}"),
+            ("a marker in a comment", f"# {marker}\n{TEST}"),
+            ("a docstring", f'"""Tests for requirement SES-001."""\n{TEST}'),
+            ("a string", f"{IMPORT}MARKER = '{marker}'\n{TEST}"),
+            ("a marker on no test", f"{IMPORT}{marker}\ndef summary() -> None:\n    pass\n"),
+            ("a marker of the module", f"{IMPORT}pytestmark = {marker[1:]}\n{TEST}"),
+            ("a marker of another name", f'{IMPORT}{MARKER}s("SES-001")\n{TEST}'),
+            ("a marker without the ID", f"{IMPORT}{MARKER}(SES)\n{TEST}"),
+        ):
+            with self.subTest(name):
+                self.write("server/tests/test_session.py", source)
+                self.assert_one_finding(
+                    "CLAUDE.md:9: no test carries SES-001; put the marker"
+                    f' {MARKER}("SES-001") on a Python test function itself'
+                )
+
+    def test_the_marker_carries_on_a_coroutine_a_method_and_beside_other_markers(self) -> None:
+        marker = f'{MARKER}("SES-001")'
+        method = "    def test_summary(self) -> None:\n        pass\n"
+        for name, source in (
+            ("a coroutine", f"{marker}\nasync def test_summary() -> None:\n    pass\n"),
+            ("a method", f"class TestSummary:\n    {marker}\n{method}"),
+            ("the second marker", f'@pytest.mark.parametrize("text", ["a"])\n{marker}\n{TEST}'),
+        ):
+            with self.subTest(name):
+                self.write("server/tests/test_session.py", IMPORT + source)
+                self.assertEqual(self.findings(), [])
 
     def test_identifier_in_a_typescript_test_title_carries_the_requirement(self) -> None:
         (self.root / "server/tests/test_session.py").unlink()
@@ -232,11 +263,11 @@ class Lint(unittest.TestCase):
             "\n### FLOW-002 Example\nThe app shall store every summary.\nRationale: one.\n"
         )
         self.write("CLAUDE.md", ROOT_CONTEXT + requirement)
-        self.write("server/tests/test_more.py", f'# {MARK}("FLOW-002")\n')
+        self.write("server/tests/test_more.py", marked_test("FLOW-002"))
         findings = self.findings()
         self.assertEqual(len(findings), 2, findings)
         self.assertIn("CLAUDE.md:13: FLOW-002 names a core flow", findings[0])
-        self.assertIn("test_more.py:1: FLOW-002 is not a line of the Core flows", findings[1])
+        self.assertIn("test_more.py:4: FLOW-002 is not a line of the Core flows", findings[1])
 
     def test_core_flow_needs_exactly_one_test(self) -> None:
         self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS)
@@ -249,7 +280,47 @@ class Lint(unittest.TestCase):
     def test_two_tests_of_a_core_flow_in_one_file_are_rejected(self) -> None:
         self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS)
         self.write("web/flows/read.spec.ts", FLOW_TEST + FLOW_TEST)
-        self.assert_one_finding("CLAUDE.md:15: FLOW-001 is carried by 2 tests")
+        findings = self.findings()
+        self.assertEqual(len(findings), 2, findings)
+        self.assertIn("CLAUDE.md:15: FLOW-001 is carried by 2 tests", findings[0])
+        self.assertIn("web/flows/read.spec.ts:2: a flow test file holds one test", findings[1])
+
+    def test_flow_test_file_holds_one_test(self) -> None:
+        self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS)
+        for name, second in (
+            ("a test without an ID", 'test("a reader reads again", () => {});\n'),
+            ("a test of a requirement", 'test("SES-001 asks for a summary", () => {});\n'),
+            ("a skipped test", 'test.skip("a reader reads again", () => {});\n'),
+            ("the only test", 'test.only("a reader reads again", () => {});\n'),
+            ("a test in a group", 'test.describe("more", () => {\n  test("again", run);\n});\n'),
+            ("a title after a line break", 'test(\n  "a reader reads again",\n  run,\n);\n'),
+        ):
+            with self.subTest(name):
+                self.write("web/flows/read.spec.ts", FLOW_TEST + second)
+                findings = self.findings()
+                self.assertEqual(len(findings), 1, findings)
+                self.assertIn("web/flows/read.spec.ts:", findings[0])
+                self.assertIn("a flow test file holds one test, and this is another", findings[0])
+
+    def test_what_is_no_test_does_not_count_as_a_test_of_a_flow_test_file(self) -> None:
+        self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS)
+        for name, other in (
+            ("a hook", "test.beforeEach(async ({ page }) => {\n  await page.goto('/');\n});\n"),
+            ("a setting", 'test.use({ locale: "nl" });\n'),
+            ("a comment", '// test("a reader reads again", () => {});\n'),
+            ("a template", 'const code = `\ntest("a reader reads again", () => {});\n`;\n'),
+            ("a call of another name", 'contest("a reader reads again", () => {});\n'),
+        ):
+            with self.subTest(name):
+                self.write("web/flows/read.spec.ts", other + FLOW_TEST)
+                self.assertEqual(self.findings(), [])
+
+    def test_tests_of_one_file_outside_the_flow_tests_are_not_counted(self) -> None:
+        self.write(
+            "web/src/session.test.ts",
+            'test("SES-001 asks for a summary", () => {});\ntest("stores it", () => {});\n',
+        )
+        self.assertEqual(self.findings(), [])
 
     def test_core_flow_is_carried_by_a_flow_test_only(self) -> None:
         self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS)
@@ -303,8 +374,9 @@ class Lint(unittest.TestCase):
 
     def test_mention_that_is_no_running_test_is_reported_where_it_stands(self) -> None:
         self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS)
-        self.write("web/flows/read.spec.ts", FLOW_TEST + FLOW_TEST.replace("test(", "test.skip("))
-        self.assert_one_finding("web/flows/read.spec.ts:2: FLOW-001 is a core flow")
+        self.write("web/flows/read.spec.ts", FLOW_TEST)
+        self.write("web/flows/skipped.spec.ts", FLOW_TEST.replace("test(", "test.skip("))
+        self.assert_one_finding("web/flows/skipped.spec.ts:1: FLOW-001 is a core flow")
 
     def test_flow_test_lives_in_the_directory_that_playwright_runs(self) -> None:
         self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS)
@@ -339,9 +411,10 @@ class Lint(unittest.TestCase):
 
     def test_flow_identifier_in_a_flow_test_needs_a_line_in_the_section(self) -> None:
         self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS)
-        self.write("web/flows/read.spec.ts", FLOW_TEST + FLOW_TEST.replace("FLOW-001", "FLOW-009"))
+        self.write("web/flows/read.spec.ts", FLOW_TEST)
+        self.write("web/flows/quiz.spec.ts", FLOW_TEST.replace("FLOW-001", "FLOW-009"))
         self.assert_one_finding(
-            "web/flows/read.spec.ts:2: FLOW-009 is not a line of the Core flows section"
+            "web/flows/quiz.spec.ts:1: FLOW-009 is not a line of the Core flows section"
         )
 
     # --- History wording -----------------------------------------------------
@@ -635,6 +708,40 @@ class Lint(unittest.TestCase):
     def test_avoided_term_in_the_http_contract_is_rejected(self) -> None:
         self.write("api/openapi.yaml", "components:\n  schemas:\n    Pupil:\n      type: object\n")
         self.assert_one_finding('api/openapi.yaml:3: "pupil" is avoided; the term is "Reader"')
+
+    def test_avoided_term_in_a_text_of_the_english_catalog_is_rejected(self) -> None:
+        for name, entry in (
+            ("a text", '  greeting: "Hello, student {name}!",\n'),
+            ("a text on a line of its own", '  greeting:\n    "Hello, student {name}!",\n'),
+            ("a plural", "  greeting: 'Hello, students!',\n"),
+            ("a placeholder", '  greeting: "Hello, {student}!",\n'),
+            ("a term of two words", '  greeting: "Start a reading block.",\n'),
+            ("a template of several lines", "  greeting: `Hello,\n    student {name}!`,\n"),
+            (
+                "a template after a comment",
+                "  /* A greeting. */\n  greeting: `Hello\n student!`,\n",
+            ),
+        ):
+            with self.subTest(name):
+                self.write("web/src/messages/en.ts", "export const en = {\n" + entry + "};\n")
+                findings = self.findings()
+                self.assertEqual(len(findings), 1, findings)
+                self.assertIn("web/src/messages/en.ts:", findings[0])
+                self.assertIn("is avoided; the term is", findings[0])
+
+    def test_comment_in_the_english_catalog_is_no_text(self) -> None:
+        for comment in ("  // Not for a student.\n", "  /*\n   * Not for a student.\n   */\n"):
+            with self.subTest(comment=comment):
+                entry = comment + '  greeting: "Hello!",\n'
+                self.write("web/src/messages/en.ts", "export const en = {\n" + entry + "};\n")
+                self.assertEqual(self.findings(), [])
+
+    def test_texts_are_checked_in_the_english_catalog_only(self) -> None:
+        entry = '  greeting: "Hallo, student {name}!",\n'
+        self.write("web/src/messages/en.ts", 'export const en = {\n  greeting: "Hello!",\n};\n')
+        self.write("web/src/messages/nl.ts", "export const nl = {\n" + entry + "};\n")
+        self.write("web/src/logic/greeting.ts", 'export const name = "student";\n')
+        self.assertEqual(self.findings(), [])
 
     def test_imported_name_is_not_a_definition(self) -> None:
         self.write(

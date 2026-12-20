@@ -20,6 +20,7 @@ The module uses the standard library only.
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 import shlex
 import subprocess
@@ -35,6 +36,24 @@ if TYPE_CHECKING:
 SETTINGS = Path(".claude") / "settings.json"
 HOOKS_PATH_SETTING = "core.hooksPath"
 HOOKS_PATH = "tools/githooks"
+ACTIVATE_HOOKS = ["git", "config", HOOKS_PATH_SETTING, HOOKS_PATH]
+# Git accepts the start of a long option as the option, when no other option starts with it.
+NO_VERIFY = "--no-verify"
+SHORTEST_NO_VERIFY = "--no-v"
+# `git config` reads a setting when it gets a name and no value, or one of these.
+CONFIG_READS = frozenset({"--get", "--get-all", "--get-regexp", "--list", "-l"})
+CONFIG_READ_COMMANDS = frozenset({"get", "list"})
+CONFIG_WRITES = frozenset({"--add", "--replace-all", "--unset", "--unset-all", "--edit", "-e"})
+# The section of the hooks path. A section that is removed or renamed takes the setting along.
+HOOKS_PATH_SECTION = HOOKS_PATH_SETTING.split(".", maxsplit=1)[0]
+CONFIG_SECTION_CHANGES = frozenset(
+    {"--remove-section", "--rename-section", "remove-section", "rename-section"}
+)
+CHANGE_DIRECTORY = frozenset({"cd", "pushd"})
+# A redirection of output, with the file that it writes after it.
+OUTPUT_REDIRECTIONS = frozenset({">", ">>", ">|", "&>", "&>>", ">&"})
+REDIRECTIONS = OUTPUT_REDIRECTIONS | {"<", "<<", "<<<", "<&", "<>"}
+GIT_DIRECTORY_OPTION = "-C"
 OPERATORS = frozenset({"&&", "||", ";", "|", "&", "(", ")"})
 WRITE_COMMANDS = frozenset(
     {"rm", "mv", "cp", "chmod", "chown", "truncate", "tee", "patch", "install", "ln", "touch"}
@@ -97,28 +116,109 @@ def as_repository_path(token: str) -> str:
     return path
 
 
-def is_protected(token: str, patterns: Sequence[re.Pattern[str]]) -> bool:
-    path = as_repository_path(token)
-    return any(pattern.match(path) for pattern in patterns)
+def words_of(segment: Sequence[str]) -> list[str]:
+    """Return a segment without its redirections: the operator, its file and its descriptor."""
+    words: list[str] = []
+    skip = False
+    for token in segment:
+        if token in REDIRECTIONS:
+            if words and words[-1].isdigit():
+                _ = words.pop()
+            skip = True
+        elif skip:
+            skip = False
+        else:
+            words.append(token)
+    return words
+
+
+@dataclass(frozen=True)
+class Place:
+    """Where a command runs: the root of the repository, and the directory it is in."""
+
+    root: str
+    directory: str = ""
+
+    def from_root(self, token: str) -> str:
+        """Return a path as typed in the directory as a path from the root.
+
+        A path outside the repository stays absolute, so it is no protected path.
+        """
+        path = posixpath.normpath(posixpath.join(self.root, self.directory, token))
+        if path == self.root:
+            return ""
+        return path[len(self.root) + 1 :] if path.startswith(self.root + "/") else path
+
+    def moved_to(self, directory: str) -> Place:
+        return Place(self.root, self.from_root(directory))
+
+    def after(self, segment: Sequence[str]) -> Place:
+        """Return the place after a segment: `cd` and `pushd` move it to their directory."""
+        words = words_of(segment)
+        if not words or words[0] not in CHANGE_DIRECTORY:
+            return self
+        directories = [word for word in words[1:] if not word.startswith("-")]
+        return self.moved_to(directories[0]) if directories else self
+
+    def of_git(self, segment: Sequence[str]) -> Place:
+        """Return the place in which a git command of a segment runs: `git -C <directory>`."""
+        place = self
+        for option, directory in zip(segment, segment[1:]):
+            if option == GIT_DIRECTORY_OPTION:
+                place = place.moved_to(directory)
+        return place
+
+
+def is_protected(token: str, patterns: Sequence[re.Pattern[str]], place: Place) -> bool:
+    """Whether a path is protected, read as typed and read from the directory of the command."""
+    paths = (as_repository_path(token), place.from_root(token))
+    return any(pattern.match(path) for pattern in patterns for path in paths)
+
+
+def reads_configuration(segment: Sequence[str]) -> bool:
+    """Whether a segment is a `git config` that reads a setting and writes none."""
+    if list(segment[:2]) != ACTIVATE_HOOKS[:2]:
+        return False
+    arguments = segment[2:]
+    if CONFIG_WRITES.intersection(arguments):
+        return False
+    if CONFIG_READS.intersection(arguments) or arguments[0] in CONFIG_READ_COMMANDS:
+        return True
+    return len([argument for argument in arguments if not argument.startswith("-")]) == 1
+
+
+def removes_hooks_path_section(segment: Sequence[str]) -> bool:
+    """Whether a segment is a `git config` that removes or renames the section of the hooks path."""
+    arguments = segment[2:]
+    return (
+        list(segment[:2]) == ACTIVATE_HOOKS[:2]
+        and bool(CONFIG_SECTION_CHANGES.intersection(arguments))
+        and any(argument.lower() == HOOKS_PATH_SECTION for argument in arguments)
+    )
 
 
 def skips_git_hooks(segment: Sequence[str]) -> bool:
     if "git" not in segment:
         return False
-    if any(token.startswith(HOOKS_PATH_SETTING) for token in segment):
-        return list(segment) != ["git", "config", HOOKS_PATH_SETTING, HOOKS_PATH]
-    if "--no-verify" in segment:
+    if removes_hooks_path_section(segment):
+        return True
+    # Git reads the name of a setting in any letter case.
+    if any(token.lower().startswith(HOOKS_PATH_SETTING.lower()) for token in segment):
+        return list(segment) != ACTIVATE_HOOKS and not reads_configuration(segment)
+    if any(
+        token.startswith(SHORTEST_NO_VERIFY) and NO_VERIFY.startswith(token) for token in segment
+    ):
         return True
     return "commit" in segment and any(SHORT_NO_VERIFY.match(token) for token in segment)
 
 
 def written_protected_path(
-    segment: Sequence[str], patterns: Sequence[re.Pattern[str]]
+    segment: Sequence[str], patterns: Sequence[re.Pattern[str]], place: Place
 ) -> str | None:
     redirect_targets = [
         target
         for operator, target in zip(segment, segment[1:])
-        if operator in (">", ">>") and is_protected(target, patterns)
+        if operator in OUTPUT_REDIRECTIONS and is_protected(target, patterns, place)
     ]
     if redirect_targets:
         return redirect_targets[0]
@@ -132,11 +232,19 @@ def written_protected_path(
     )
     if not writes:
         return None
-    return next((token for token in segment if is_protected(token, patterns)), None)
+    if "git" in segment:
+        place = place.of_git(segment)
+    return next((token for token in segment if is_protected(token, patterns, place)), None)
 
 
-def decide(command: str, patterns: Sequence[re.Pattern[str]]) -> Decision:
+def decide(
+    command: str, patterns: Sequence[re.Pattern[str]], directory: str | None = None
+) -> Decision:
+    """Decide on a command of a session that is in a directory: the root of the repository,
+    where the hook runs, unless the event of the hook names another.
+    """
     asked: Decision | None = None
+    place = Place(Path.cwd().as_posix()).moved_to(directory or "")
     for segment in segments_of(tokens_of(command)):
         if skips_git_hooks(segment):
             reason = (
@@ -145,13 +253,14 @@ def decide(command: str, patterns: Sequence[re.Pattern[str]]) -> Decision:
                 " the commit, fix what it reports or ask the person."
             )
             return Decision("deny", reason)
-        path = written_protected_path(segment, patterns)
+        path = written_protected_path(segment, patterns, place)
         if path is not None and asked is None:
             reason = (
                 f"This command changes {path}, a protected path. The person at the"
                 " keyboard confirms changes to protected paths."
             )
             asked = Decision("ask", reason)
+        place = place.after(segment)
     return asked or ALLOW
 
 
@@ -182,12 +291,18 @@ def ask_rules(settings: object) -> list[str]:
     return [rule for rule in rules if isinstance(rule, str)]
 
 
-def before_bash(event: object) -> int:
+def decision_on(event: object, patterns: Sequence[re.Pattern[str]]) -> Decision:
+    """Decide on the command of a hook event, in the directory that the event names."""
     command = member(member(event, "tool_input"), "command")
+    directory = member(event, "cwd")
     if not isinstance(command, str):
-        return 0
+        return ALLOW
+    return decide(command, patterns, directory if isinstance(directory, str) else None)
+
+
+def before_bash(event: object) -> int:
     settings = parse_json(SETTINGS.read_text(encoding="utf-8") if SETTINGS.is_file() else "{}")
-    decision = decide(command, protected_patterns(ask_rules(settings)))
+    decision = decision_on(event, protected_patterns(ask_rules(settings)))
     if decision.action != "allow":
         output = {
             "hookSpecificOutput": {

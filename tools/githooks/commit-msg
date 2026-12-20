@@ -1,8 +1,10 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Git runs this from the top of the working tree and passes the commit
-# message file as $1. Two steps:
+# message file as $1. Three steps:
 #   1. Rewrite the AI co-author trailer to its model-neutral form.
-#   2. Reject a message that holds personal information.
+#   2. Reject a message whose first line does not follow Conventional Commits.
+#   3. Reject a message that holds personal information.
 python3 -m tools.commit_signature "$1" || exit 1
+python3 -m tools.commit_message file "$1" || exit 1
 exec python3 -m tools.privacy_check message "$1"

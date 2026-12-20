@@ -3,9 +3,11 @@
   "description": [
     "Updates arrive once a week, in one pull request for each ecosystem, so that the maintainer reviews few of them.",
     "GitHub Actions and container images stay pinned by digest.",
-    "The command-line tools of tools/install_tools.py are updated by hand: each has a checksum for every platform, which Renovate does not write."
+    "The command-line tools of tools/install_tools.py are updated by hand: each has a checksum for every platform, which Renovate does not write.",
+    "A commit and the title of a pull request follow Conventional Commits, as the commit message check requires."
   ],
   "extends": ["config:recommended", "docker:pinDigests", "helpers:pinGitHubActionDigests"],
+  "semanticCommits": "enabled",
   "schedule": ["* 0-5 * * 1"],
   "prConcurrentLimit": 5,
   "fetchChangeLogs": "off",
