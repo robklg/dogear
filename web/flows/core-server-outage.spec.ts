@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
-import { addBook, button, expectScore, expectScreen, field, signIn, status } from "./app";
+import { addBook, button, expectScore, expectScreen, field, signIn, status, test } from "./app";
 
 const book = "The Tortoise and the Hare";
 const summaryLabel = "Say in your own words what happened.";

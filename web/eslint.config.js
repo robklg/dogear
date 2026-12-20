@@ -17,6 +17,8 @@ const BY_ROLE_OR_LABEL =
   "A flow test finds an element as a person does, with getByRole or getByLabel. Layout, styling and test ids change with a redesign.";
 const PAGE_CALLS =
   "On the page a flow test calls goto, reload, goBack, goForward, getByRole, getByLabel, route and unroute. Every other method of the page takes a selector or changes the page.";
+const OWN_TEST =
+  "A flow test takes test from ./app. Its page fails the test when the app met a fault, which the test of @playwright/test does not.";
 const EXPECT_ON_A_LOCATOR =
   "A flow test asserts with expect on a locator, which waits for what a person sees. A read of the page tells one moment.";
 const NO_FIXED_WAIT =
@@ -57,6 +59,16 @@ const snapshotAssertions = {
     "CallExpression[callee.property.name=/^(toMatchSnapshot|toMatchInlineSnapshot|toMatchFileSnapshot|toThrowErrorMatchingSnapshot|toThrowErrorMatchingInlineSnapshot|toHaveScreenshot|toMatchScreenshot|toMatchAriaSnapshot)$/]",
   message: NO_SNAPSHOT,
 };
+const PAGE_METHODS = "goto|reload|goBack|goForward|getByRole|getByLabel|route|unroute";
+/** The calls on the page that a flow test does not make, apart from the methods named here. */
+const pageCalls = (methods) => ({
+  selector: `CallExpression[callee.object.name='page'][callee.property.name!=/^(${methods})$/]`,
+  message: PAGE_CALLS,
+});
+const testOfPlaywright = {
+  selector: "ImportDeclaration[source.value='@playwright/test'] > ImportSpecifier[imported.name='test']",
+  message: OWN_TEST,
+};
 const flowTestShortcuts = [
   {
     selector:
@@ -76,11 +88,6 @@ const flowTestShortcuts = [
   },
   // The mouse and the touchscreen act on coordinates.
   { selector: "MemberExpression[property.name=/^(mouse|touchscreen)$/]", message: BY_ROLE_OR_LABEL },
-  {
-    selector:
-      "CallExpression[callee.object.name='page'][callee.property.name!=/^(goto|reload|goBack|goForward|getByRole|getByLabel|route|unroute)$/]",
-    message: PAGE_CALLS,
-  },
   {
     selector:
       "CallExpression[callee.property.name=/^(innerText|innerHTML|textContent|allTextContents|allInnerTexts|inputValue|getAttribute|content|isVisible|isHidden|isEnabled|isDisabled|isChecked|isEditable)$/]",
@@ -231,10 +238,28 @@ export default tseslint.config(
     // redesign and turns red when the journey breaks.
     files: ["flows/**"],
     rules: {
-      "no-restricted-syntax": ["error", snapshotAssertions, ...flowTestShortcuts],
+      "no-restricted-syntax": [
+        "error",
+        snapshotAssertions,
+        ...flowTestShortcuts,
+        pageCalls(PAGE_METHODS),
+        testOfPlaywright,
+      ],
       "no-restricted-imports": [
         "error",
         { patterns: [{ regex: outsideFlowTests, message: FLOW_TEST_IMPORTS }] },
+      ],
+    },
+  },
+  {
+    // The one place that builds the test of the flow tests: it listens to the page for faults.
+    files: ["flows/app.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        snapshotAssertions,
+        ...flowTestShortcuts,
+        pageCalls(`${PAGE_METHODS}|on`),
       ],
     },
   },

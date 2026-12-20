@@ -1,7 +1,7 @@
 // The browser app as a flow test meets it: by the roles and labels that a
 // person and assistive technology find, in English.
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, test as base, type Locator, type Page } from "@playwright/test";
 
 import { account } from "./stack";
 
@@ -9,6 +9,28 @@ import { account } from "./stack";
 const WCAG_A_AND_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 // The assessment worker answers some seconds after the summary.
 const ASSESSMENT_MILLISECONDS = 30_000;
+// How src/main.tsx starts the line that it writes to the console for a fault.
+const RECORDED_FAULT = "Dogear fault";
+
+/**
+ * A flow test. Its page fails the test when the app met a fault on the way:
+ * an error that no code handled, or a fault that the app recorded.
+ */
+export const test = base.extend({
+  page: async ({ page }, use) => {
+    const faults: string[] = [];
+    page.on("pageerror", (error) => {
+      faults.push(`${error.name}: ${error.message}`);
+    });
+    page.on("console", (line) => {
+      if (line.text().startsWith(RECORDED_FAULT)) {
+        faults.push(line.text());
+      }
+    });
+    await use(page);
+    expect(faults, "faults that the app met during the flow").toEqual([]);
+  },
+});
 
 /** The level-one heading of the screen with this name. */
 function heading(page: Page, name: string): Locator {

@@ -27,6 +27,7 @@ async function start(): Promise<void> {
     now: () => Date.now(),
     newId: () => crypto.randomUUID(),
     recordFault: (fault) => {
+      // A flow test fails on a line that starts like this one: web/flows/app.ts.
       console.error("Dogear fault", fault);
     },
     reload: () => {
