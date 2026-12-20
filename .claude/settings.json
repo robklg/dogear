@@ -20,6 +20,7 @@
       "Edit(**/pyproject.toml)",
       "Edit(/server/domain/**)",
       "Edit(/server/adapters/**)",
+      "Edit(/server/logs/**)",
       "Edit(/server/worker_contract/**)",
       "Edit(/server/*/tests/contract/**)",
       "Edit(/web/eslint.config.js)",

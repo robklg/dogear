@@ -20,6 +20,7 @@
 **/pyproject.toml            @robklg
 /server/domain/              @robklg
 /server/adapters/            @robklg
+/server/logs/                @robklg
 /server/worker_contract/     @robklg
 /server/*/tests/contract/    @robklg
 /web/eslint.config.js        @robklg
