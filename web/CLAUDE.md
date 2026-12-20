@@ -55,5 +55,6 @@ name, a book title or the text of a summary.
   reader sees the running reading session.
 - An expected outcome is a value. A fault is reported with `reportFault` of
   `src/logic/faults.ts`, or thrown to the fault boundary of `src/start.tsx`.
-  Only `src/api/index.ts` and `src/logic/stored.ts` catch. Reason: a `catch`
-  elsewhere hides a defect, and one place records every fault.
+  Only `src/api/index.ts`, `src/logic/stored.ts` and the mock API of
+  `src/mock/household.ts` catch. Reason: a `catch` elsewhere hides a defect,
+  and one place records every fault.
