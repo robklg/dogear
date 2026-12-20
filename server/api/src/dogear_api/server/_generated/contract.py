@@ -33,7 +33,10 @@ class GetHealth:
     """Plans of the get_health operation."""
 
     RESPONSES: Final = OperationResponses(
-        responses={"200": Declared(media_type="application/json", model=models.Health)},
+        responses={
+            "200": Declared(media_type="application/json", model=models.Health),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
     )
 
 
@@ -45,6 +48,7 @@ class SignIn:
             "200": Declared(media_type="application/json", model=models.Account),
             "401": Declared(media_type="application/json", model=models.Problem),
             "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
         },
     )
 
@@ -53,7 +57,10 @@ class SignOut:
     """Plans of the sign_out operation."""
 
     RESPONSES: Final = OperationResponses(
-        responses={"204": Declared()},
+        responses={
+            "204": Declared(),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
         primary=204,
     )
 
@@ -65,6 +72,7 @@ class GetAccount:
         responses={
             "200": Declared(media_type="application/json", model=models.Account),
             "401": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
         },
     )
 
@@ -76,6 +84,7 @@ class ListBooks:
         responses={
             "200": Declared(media_type="application/json", model=models.BookList),
             "401": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
         },
     )
 
@@ -88,6 +97,7 @@ class AddBook:
             "201": Declared(media_type="application/json", model=models.Book),
             "401": Declared(media_type="application/json", model=models.Problem),
             "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
         },
     )
 
@@ -101,6 +111,7 @@ class StartReadingSession:
             "401": Declared(media_type="application/json", model=models.Problem),
             "409": Declared(media_type="application/json", model=models.Problem),
             "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
         },
     )
 
@@ -114,6 +125,7 @@ class GetReadingSession:
             "401": Declared(media_type="application/json", model=models.Problem),
             "404": Declared(media_type="application/json", model=models.Problem),
             "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
         },
     )
 
@@ -128,6 +140,7 @@ class StopReading:
             "404": Declared(media_type="application/json", model=models.Problem),
             "409": Declared(media_type="application/json", model=models.Problem),
             "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
         },
     )
 
@@ -142,5 +155,6 @@ class SubmitSummary:
             "404": Declared(media_type="application/json", model=models.Problem),
             "409": Declared(media_type="application/json", model=models.Problem),
             "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
         },
     )

@@ -57,7 +57,9 @@ class Accounts(AccountsService[Account]):
         )
 
     @override
-    async def sign_out(self, *, dogear_sign_in: str | None) -> HTTPResult[None] | Response | None:
+    async def sign_out(
+        self, *, dogear_sign_in: str | None
+    ) -> HTTPResult[models.Fault] | Response | None:
         if dogear_sign_in is not None:
             await self.use_cases.sign_out(dogear_sign_in)
         return HTTPResult(204, headers={"set-cookie": self.cookie.header("", max_age=0)})

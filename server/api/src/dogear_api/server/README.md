@@ -55,7 +55,7 @@ class System(SystemService):
     @override
     async def get_health(
         self,
-    ) -> models.Health | HTTPResult[models.Health] | Response:
+    ) -> models.Health | HTTPResult[models.Health | models.Fault] | Response:
         """
         Handle GET /health.
         """
@@ -88,7 +88,7 @@ class Accounts(AccountsService[object]):
         self,
         *,
         body: models.Credentials,
-    ) -> models.Account | HTTPResult[models.Account | models.Problem] | Response:
+    ) -> models.Account | HTTPResult[models.Account | models.Problem | models.Fault] | Response:
         """
         Handle POST /sign-in.
         """
@@ -99,7 +99,7 @@ class Accounts(AccountsService[object]):
         self,
         *,
         dogear_sign_in: str | None,
-    ) -> None | HTTPResult[None] | Response:
+    ) -> None | HTTPResult[models.Fault] | Response:
         """
         Handle POST /sign-out.
         """
@@ -110,7 +110,7 @@ class Accounts(AccountsService[object]):
         self,
         *,
         principal: object,
-    ) -> models.Account | HTTPResult[models.Account | models.Problem] | Response:
+    ) -> models.Account | HTTPResult[models.Account | models.Problem | models.Fault] | Response:
         """
         Handle GET /account.
         """
@@ -143,7 +143,7 @@ class Books(BooksService[object]):
         self,
         *,
         principal: object,
-    ) -> models.BookList | HTTPResult[models.BookList | models.Problem] | Response:
+    ) -> models.BookList | HTTPResult[models.BookList | models.Problem | models.Fault] | Response:
         """
         Handle GET /books.
         """
@@ -155,7 +155,7 @@ class Books(BooksService[object]):
         *,
         principal: object,
         body: models.NewBook,
-    ) -> models.Book | HTTPResult[models.Book | models.Problem] | Response:
+    ) -> models.Book | HTTPResult[models.Book | models.Problem | models.Fault] | Response:
         """
         Handle POST /books.
         """
@@ -191,7 +191,11 @@ class Reading(ReadingService[object]):
         principal: object,
         readingSessionId: UUID,
         body: models.ReadingStart,
-    ) -> models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response:
+    ) -> (
+        models.ReadingSession
+        | HTTPResult[models.ReadingSession | models.Problem | models.Fault]
+        | Response
+    ):
         """
         Handle PUT /reading-sessions/{readingSessionId}.
         """
@@ -203,7 +207,11 @@ class Reading(ReadingService[object]):
         *,
         principal: object,
         readingSessionId: UUID,
-    ) -> models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response:
+    ) -> (
+        models.ReadingSession
+        | HTTPResult[models.ReadingSession | models.Problem | models.Fault]
+        | Response
+    ):
         """
         Handle GET /reading-sessions/{readingSessionId}.
         """
@@ -216,7 +224,11 @@ class Reading(ReadingService[object]):
         principal: object,
         readingSessionId: UUID,
         body: models.ReadingStop,
-    ) -> models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response:
+    ) -> (
+        models.ReadingSession
+        | HTTPResult[models.ReadingSession | models.Problem | models.Fault]
+        | Response
+    ):
         """
         Handle PUT /reading-sessions/{readingSessionId}/stop.
         """
@@ -229,7 +241,11 @@ class Reading(ReadingService[object]):
         principal: object,
         readingSessionId: UUID,
         body: models.NewSummary,
-    ) -> models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response:
+    ) -> (
+        models.ReadingSession
+        | HTTPResult[models.ReadingSession | models.Problem | models.Fault]
+        | Response
+    ):
         """
         Handle PUT /reading-sessions/{readingSessionId}/summary.
         """

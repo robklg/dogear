@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Dogear
  * Public HTTP contract of the core server.
- * OpenAPI spec version: 0.2.0
+ * OpenAPI spec version: 0.3.0
  */
 /**
  * The state of the core server.
@@ -54,6 +54,24 @@ export const ProblemCode = {
 export interface Problem {
   /** The reason of the refusal. */
   code: ProblemCode;
+}
+
+/**
+ * The one code of a fault.
+ */
+export type FaultCode = typeof FaultCode[keyof typeof FaultCode];
+
+
+export const FaultCode = {
+  internal_error: 'internal_error',
+} as const;
+
+/**
+ * That a fault occurred in the core server, as a code. A fault is no refusal.
+ */
+export interface Fault {
+  /** The one code of a fault. */
+  code: FaultCode;
 }
 
 /**
@@ -217,4 +235,9 @@ export type ReadingSessionUnknownResponse = Problem;
  * The request is malformed, or the core server refuses its content.
  */
 export type RefusedResponse = Problem;
+
+/**
+ * A fault occurred in the core server. The request changed nothing.
+ */
+export type FaultResponse = Fault;
 

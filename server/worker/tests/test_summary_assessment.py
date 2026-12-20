@@ -3,6 +3,7 @@ from typing import override
 
 import pytest
 
+from dogear_logs.lines import JsonLines, line_of
 from dogear_worker.ports import LlmProvider, ProviderUnavailable, Scored
 from dogear_worker.providers.fixed import FixedProvider
 from dogear_worker.rubrics import Rubric
@@ -10,6 +11,7 @@ from dogear_worker.summary_assessment import assess_summary
 from dogear_worker_contract.summary_assessment import SummaryAssessmentResponse
 
 RUBRIC = Rubric(version="summary-test", instructions="Judge the summary.")
+LOGGER = "dogear_worker.summary_assessment"
 SUMMARY = "A fox outwits a crow."
 
 
@@ -67,7 +69,9 @@ async def test_an_answer_outside_the_worker_contract_gives_no_assessment(
     answer = await assess_summary(RecordingProvider(unusable), RUBRIC, SUMMARY)
 
     assert answer == ProviderUnavailable()
-    assert SUMMARY not in caplog.text
+    (record,) = [record for record in caplog.records if record.name == LOGGER]
+    assert line_of(record)["event"] == "llm_provider_answer_outside_contract"
+    assert SUMMARY not in JsonLines().format(record)
 
 
 async def test_the_fixed_provider_gives_every_summary_the_same_score() -> None:

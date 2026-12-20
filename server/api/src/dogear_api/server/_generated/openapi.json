@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Dogear",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Public HTTP contract of the core server.",
   "license": {
    "name": "GPL-3.0-or-later",
@@ -60,6 +60,9 @@
         }
        }
       }
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
      }
     }
    }
@@ -127,6 +130,9 @@
      },
      "422": {
       "$ref": "#/components/responses/Refused"
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
      }
     }
    }
@@ -154,6 +160,9 @@
     "responses": {
      "204": {
       "description": "No account is signed in."
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
      }
     }
    }
@@ -183,6 +192,9 @@
      },
      "401": {
       "$ref": "#/components/responses/NotSignedIn"
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
      }
     }
    }
@@ -217,6 +229,9 @@
      },
      "401": {
       "$ref": "#/components/responses/NotSignedIn"
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
      }
     }
    },
@@ -264,6 +279,9 @@
      },
      "422": {
       "$ref": "#/components/responses/Refused"
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
      }
     }
    }
@@ -331,6 +349,9 @@
      },
      "422": {
       "$ref": "#/components/responses/Refused"
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
      }
     }
    },
@@ -373,6 +394,9 @@
      },
      "422": {
       "$ref": "#/components/responses/Refused"
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
      }
     }
    }
@@ -443,6 +467,9 @@
      },
      "422": {
       "$ref": "#/components/responses/Refused"
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
      }
     }
    }
@@ -518,6 +545,9 @@
      },
      "422": {
       "$ref": "#/components/responses/Refused"
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
      }
     }
    }
@@ -584,6 +614,29 @@
       }
      }
     }
+   },
+   "Fault": {
+    "description": "A fault occurred in the core server. The request changed nothing.",
+    "headers": {
+     "X-Request-ID": {
+      "description": "The identifier of the request, which its log line holds.",
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "example": "018f4e9c-2b3c-7d4e-8f5a-6b7c8d9e0f1a"
+      }
+     }
+    },
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Fault"
+      },
+      "example": {
+       "code": "internal_error"
+      }
+     }
+    }
    }
   },
   "schemas": {
@@ -635,6 +688,24 @@
        "summary_written_before_stop"
       ],
       "example": "book_title_blank"
+     }
+    }
+   },
+   "Fault": {
+    "type": "object",
+    "description": "That a fault occurred in the core server, as a code. A fault is no refusal.",
+    "additionalProperties": false,
+    "required": [
+     "code"
+    ],
+    "properties": {
+     "code": {
+      "type": "string",
+      "enum": [
+       "internal_error"
+      ],
+      "description": "The one code of a fault.",
+      "example": "internal_error"
      }
     }
    },

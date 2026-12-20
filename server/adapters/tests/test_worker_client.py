@@ -8,8 +8,10 @@ from dogear_application.ports import Judgement
 from dogear_domain import reading
 from dogear_domain.reading import SummaryText
 from dogear_domain.rejection import Rejected
+from dogear_logs.lines import JsonLines, line_of
 from dogear_worker_contract import summary_assessment
 
+LOGGER = "dogear_adapters.worker_client"
 TEXT = SummaryText("A fox outwits a crow.")
 ANSWER = {"score": 70, "model_id": "model-a", "rubric_version": "summary-1"}
 
@@ -49,7 +51,10 @@ async def test_an_unusable_answer_means_the_worker_is_unavailable(
     judgement = await assessor(httpx.MockTransport(lambda _: response)).assess(TEXT)
 
     assert judgement == Rejected("assessor_unavailable")
-    assert TEXT not in caplog.text
+    (record,) = [record for record in caplog.records if record.name == LOGGER]
+    assert line_of(record)["event"] == "assessment_worker_gave_no_answer"
+    assert line_of(record)["level"] == "warning"
+    assert TEXT not in JsonLines().format(record)
 
 
 @pytest.mark.requirement("ASM-003")

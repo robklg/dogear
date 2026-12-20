@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Dogear
  * Public HTTP contract of the core server.
- * OpenAPI spec version: 0.2.0
+ * OpenAPI spec version: 0.3.0
  */
 import * as v from 'valibot';
 

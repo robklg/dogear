@@ -3,13 +3,14 @@
  * Do not edit manually.
  * Dogear
  * Public HTTP contract of the core server.
- * OpenAPI spec version: 0.2.0
+ * OpenAPI spec version: 0.3.0
  */
 import type {
   Account,
   Book,
   BookList,
   Credentials,
+  FaultResponse,
   Health,
   NewBook,
   NewSummary,
@@ -54,12 +55,19 @@ export type getHealthResponse200 = {
   status: 200
 }
 
+export type getHealthResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
 export type getHealthResponseSuccess = (getHealthResponse200) & {
   headers: Headers;
 };
-;
+export type getHealthResponseError = (getHealthResponse500) & {
+  headers: Headers;
+};
 
-export type getHealthResponse = (getHealthResponseSuccess)
+export type getHealthResponse = (getHealthResponseSuccess | getHealthResponseError)
 
 export const getGetHealthUrl = () => {
 
@@ -107,10 +115,15 @@ export type signInResponse422 = {
   status: 422
 }
 
+export type signInResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
 export type signInResponseSuccess = (signInResponse200) & {
   headers: Headers;
 };
-export type signInResponseError = (signInResponse401 | signInResponse422) & {
+export type signInResponseError = (signInResponse401 | signInResponse422 | signInResponse500) & {
   headers: Headers;
 };
 
@@ -150,12 +163,19 @@ export type signOutResponse204 = {
   status: 204
 }
 
+export type signOutResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
 export type signOutResponseSuccess = (signOutResponse204) & {
   headers: Headers;
 };
-;
+export type signOutResponseError = (signOutResponse500) & {
+  headers: Headers;
+};
 
-export type signOutResponse = (signOutResponseSuccess)
+export type signOutResponse = (signOutResponseSuccess | signOutResponseError)
 
 export const getSignOutUrl = () => {
 
@@ -198,10 +218,15 @@ export type getAccountResponse401 = {
   status: 401
 }
 
+export type getAccountResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
 export type getAccountResponseSuccess = (getAccountResponse200) & {
   headers: Headers;
 };
-export type getAccountResponseError = (getAccountResponse401) & {
+export type getAccountResponseError = (getAccountResponse401 | getAccountResponse500) & {
   headers: Headers;
 };
 
@@ -248,10 +273,15 @@ export type listBooksResponse401 = {
   status: 401
 }
 
+export type listBooksResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
 export type listBooksResponseSuccess = (listBooksResponse200) & {
   headers: Headers;
 };
-export type listBooksResponseError = (listBooksResponse401) & {
+export type listBooksResponseError = (listBooksResponse401 | listBooksResponse500) & {
   headers: Headers;
 };
 
@@ -303,10 +333,15 @@ export type addBookResponse422 = {
   status: 422
 }
 
+export type addBookResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
 export type addBookResponseSuccess = (addBookResponse201) & {
   headers: Headers;
 };
-export type addBookResponseError = (addBookResponse401 | addBookResponse422) & {
+export type addBookResponseError = (addBookResponse401 | addBookResponse422 | addBookResponse500) & {
   headers: Headers;
 };
 
@@ -361,10 +396,15 @@ export type startReadingSessionResponse422 = {
   status: 422
 }
 
+export type startReadingSessionResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
 export type startReadingSessionResponseSuccess = (startReadingSessionResponse200) & {
   headers: Headers;
 };
-export type startReadingSessionResponseError = (startReadingSessionResponse401 | startReadingSessionResponse409 | startReadingSessionResponse422) & {
+export type startReadingSessionResponseError = (startReadingSessionResponse401 | startReadingSessionResponse409 | startReadingSessionResponse422 | startReadingSessionResponse500) & {
   headers: Headers;
 };
 
@@ -421,10 +461,15 @@ export type getReadingSessionResponse422 = {
   status: 422
 }
 
+export type getReadingSessionResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
 export type getReadingSessionResponseSuccess = (getReadingSessionResponse200) & {
   headers: Headers;
 };
-export type getReadingSessionResponseError = (getReadingSessionResponse401 | getReadingSessionResponse404 | getReadingSessionResponse422) & {
+export type getReadingSessionResponseError = (getReadingSessionResponse401 | getReadingSessionResponse404 | getReadingSessionResponse422 | getReadingSessionResponse500) & {
   headers: Headers;
 };
 
@@ -486,10 +531,15 @@ export type stopReadingResponse422 = {
   status: 422
 }
 
+export type stopReadingResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
 export type stopReadingResponseSuccess = (stopReadingResponse200) & {
   headers: Headers;
 };
-export type stopReadingResponseError = (stopReadingResponse401 | stopReadingResponse404 | stopReadingResponse409 | stopReadingResponse422) & {
+export type stopReadingResponseError = (stopReadingResponse401 | stopReadingResponse404 | stopReadingResponse409 | stopReadingResponse422 | stopReadingResponse500) & {
   headers: Headers;
 };
 
@@ -551,10 +601,15 @@ export type submitSummaryResponse422 = {
   status: 422
 }
 
+export type submitSummaryResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
 export type submitSummaryResponseSuccess = (submitSummaryResponse200) & {
   headers: Headers;
 };
-export type submitSummaryResponseError = (submitSummaryResponse401 | submitSummaryResponse404 | submitSummaryResponse409 | submitSummaryResponse422) & {
+export type submitSummaryResponseError = (submitSummaryResponse401 | submitSummaryResponse404 | submitSummaryResponse409 | submitSummaryResponse422 | submitSummaryResponse500) & {
   headers: Headers;
 };
 

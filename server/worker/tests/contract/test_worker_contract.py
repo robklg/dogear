@@ -5,11 +5,15 @@ runs.
 """
 
 import json
+import logging
+from typing import override
+from uuid import UUID
 
 import httpx
 import pytest
 from pydantic import ValidationError
 
+from dogear_logs.lines import JsonLines, line_of
 from dogear_worker.app import build_app
 from dogear_worker.ports import LlmProvider, ProviderUnavailable, Scored
 from dogear_worker.providers.fixed import FixedProvider
@@ -92,3 +96,31 @@ async def test_an_unavailable_llm_provider_makes_the_worker_unavailable() -> Non
     assert response.status_code == httpx.codes.SERVICE_UNAVAILABLE
     with pytest.raises(ValidationError):
         _ = SummaryAssessmentResponse.model_validate_json(response.content)
+
+
+class FaultyProvider(LlmProvider):
+    """Raises as a library does: with a message that quotes what it failed on."""
+
+    @override
+    async def score(self, instructions: str, text: str) -> Scored | ProviderUnavailable:
+        raise RuntimeError(f"no score for {text}")
+
+
+@pytest.mark.requirement("LOG-001")
+@pytest.mark.requirement("PRIV-003")
+async def test_a_fault_is_answered_with_a_code_and_leaves_a_line_without_the_summary(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    request = SummaryAssessmentRequest(summary=SUMMARY)
+
+    with caplog.at_level(logging.INFO):
+        response = await ask(FaultyProvider(), request.model_dump_json())
+
+    assert response.status_code == httpx.codes.INTERNAL_SERVER_ERROR
+    assert response.json() == {"code": "internal_error"}
+    (record,) = [record for record in caplog.records if record.name == "dogear_logs.requests"]
+    line = line_of(record)
+    assert line["event"] == "request_failed"
+    assert line["route"] == SUMMARY_ASSESSMENT_PATH
+    assert line["request_id"] == UUID(response.headers["x-request-id"])
+    assert SUMMARY not in JsonLines().format(record)

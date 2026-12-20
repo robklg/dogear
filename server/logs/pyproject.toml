@@ -1,0 +1,10 @@
+[project]
+name = "dogear-logs"
+version = "0.0.0"
+description = "The log lines of the core server and the assessment worker."
+requires-python = ">=3.14"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.11.16,<0.12"]
+build-backend = "uv_build"

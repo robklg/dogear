@@ -8,6 +8,7 @@ dependencies = [
     "argon2-cffi>=25.1.0",
     "dogear-application",
     "dogear-domain",
+    "dogear-logs",
     "dogear-worker-contract",
     "httpx>=0.29.0",
     "psycopg[binary]>=3.3.10",
@@ -18,6 +19,7 @@ dependencies = [
 [tool.uv.sources]
 dogear-application = { workspace = true }
 dogear-domain = { workspace = true }
+dogear-logs = { workspace = true }
 dogear-worker-contract = { workspace = true }
 
 [build-system]

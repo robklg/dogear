@@ -42,6 +42,16 @@ class Problem(BaseModel):
     ]
 
 
+class Fault(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    code: Annotated[
+        Literal["internal_error"],
+        Field(description="The one code of a fault.", examples=["internal_error"]),
+    ]
+
+
 class Credentials(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -222,6 +232,10 @@ class Assessment(BaseModel):
 
 
 type ReadingSessionIdParameter = UUID
+
+
+class FaultResponseXRequestIDHeader(RootModel[UUID]):
+    root: Annotated[UUID, Field(examples=["018f4e9c-2b3c-7d4e-8f5a-6b7c8d9e0f1a"])]
 
 
 class SignInPostResponse200SetCookieHeader(RootModel[str]):

@@ -42,7 +42,7 @@ ROUTES: Final = (
 INFO: Final[dict[str, Any]] = {
     "title": "Dogear",
     "description": "Public HTTP contract of the core server.",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "openapi_tags": [
         {"name": "system", "description": "Operations about the running instance."},
         {

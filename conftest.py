@@ -25,6 +25,7 @@ beartype_packages(
         "dogear_application",
         "dogear_derived",
         "dogear_domain",
+        "dogear_logs",
         "dogear_worker",
         "dogear_worker_contract",
     )

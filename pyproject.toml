@@ -108,6 +108,7 @@ root_packages = [
     "dogear_application",
     "dogear_derived",
     "dogear_domain",
+    "dogear_logs",
     "dogear_worker",
     "dogear_worker_contract",
 ]
@@ -216,6 +217,42 @@ name = "Endpoints reach adapters only through the composition root"
 type = "forbidden"
 source_modules = ["dogear_api.services"]
 forbidden_modules = ["dogear_adapters"]
+
+[[tool.importlinter.contracts]]
+name = "A log line is written through the logger of the logs package, which refuses text of a person"
+type = "forbidden"
+# The logger itself writes with the standard library.
+allow_indirect_imports = true
+source_modules = [
+    "dogear_adapters",
+    "dogear_api",
+    "dogear_application",
+    "dogear_derived",
+    "dogear_domain",
+    "dogear_worker",
+    "dogear_worker_contract",
+]
+forbidden_modules = ["logging", "dogear_logs.lines"]
+
+[[tool.importlinter.contracts]]
+name = "The domain, a calculation and a use case write no log line: they return what happened"
+type = "forbidden"
+source_modules = ["dogear_domain", "dogear_derived", "dogear_application"]
+forbidden_modules = ["dogear_logs"]
+
+[[tool.importlinter.contracts]]
+name = "The logs package knows no other part of the app"
+type = "forbidden"
+source_modules = ["dogear_logs"]
+forbidden_modules = [
+    "dogear_adapters",
+    "dogear_api",
+    "dogear_application",
+    "dogear_derived",
+    "dogear_domain",
+    "dogear_worker",
+    "dogear_worker_contract",
+]
 
 # --- Tests -----------------------------------------------------------------
 # Tests are hermetic: random order, parallel runs, and no network in unit tests.

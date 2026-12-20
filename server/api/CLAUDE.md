@@ -11,6 +11,13 @@ a code that the HTTP contract lists.
 Rationale: the browser app turns the code into text in the language of the
 reader.
 
+### API-002 A fault is answered with a code
+If a fault occurs while the core server handles a request, then the core
+server shall answer with status 500, the code `internal_error` and the ID of
+the request, and shall write one log line at level error.
+Rationale: the browser app gets a code for a fault as it does for a refusal,
+and the ID leads from the answer to the log line.
+
 ### ACC-004 The sign-in travels in a protected cookie
 The core server shall give a sign-in to the browser in a cookie that scripts
 cannot read and that other sites cannot send.

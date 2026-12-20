@@ -1,6 +1,5 @@
 """The assessment worker, reached over HTTP with the worker contract."""
 
-import logging
 from dataclasses import dataclass
 from typing import override
 
@@ -10,13 +9,14 @@ from pydantic import ValidationError
 from dogear_application.ports import AssessorRejection, Judgement, SummaryAssessor
 from dogear_domain.reading import SummaryText
 from dogear_domain.rejection import Rejected
+from dogear_logs.events import get_logger
 from dogear_worker_contract.summary_assessment import (
     SUMMARY_ASSESSMENT_PATH,
     SummaryAssessmentRequest,
     SummaryAssessmentResponse,
 )
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +38,6 @@ class HttpSummaryAssessor(SummaryAssessor):
                 response.raise_for_status().content
             )
         except (httpx.HTTPError, ValidationError) as error:
-            # The text of the summary stays out of the log.
-            logger.warning("the assessment worker gave no usable answer: %s", type(error).__name__)
+            logger.warning("assessment_worker_gave_no_answer", cause=error)
             return Rejected("assessor_unavailable")
         return Judgement(score=answer.score, model=answer.model_id, rubric=answer.rubric_version)

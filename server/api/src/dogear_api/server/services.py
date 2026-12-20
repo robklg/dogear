@@ -22,7 +22,7 @@ class SystemService(Protocol):
     @abstractmethod
     async def get_health(
         self,
-    ) -> models.Health | HTTPResult[models.Health] | Response:
+    ) -> models.Health | HTTPResult[models.Health | models.Fault] | Response:
         """
         Handle GET /health.
         """
@@ -36,7 +36,7 @@ class AccountsService(Protocol[PrincipalT_contra]):
         self,
         *,
         body: models.Credentials,
-    ) -> models.Account | HTTPResult[models.Account | models.Problem] | Response:
+    ) -> models.Account | HTTPResult[models.Account | models.Problem | models.Fault] | Response:
         """
         Handle POST /sign-in.
         """
@@ -46,7 +46,7 @@ class AccountsService(Protocol[PrincipalT_contra]):
         self,
         *,
         dogear_sign_in: str | None,
-    ) -> None | HTTPResult[None] | Response:
+    ) -> None | HTTPResult[models.Fault] | Response:
         """
         Handle POST /sign-out.
         """
@@ -56,7 +56,7 @@ class AccountsService(Protocol[PrincipalT_contra]):
         self,
         *,
         principal: PrincipalT_contra,
-    ) -> models.Account | HTTPResult[models.Account | models.Problem] | Response:
+    ) -> models.Account | HTTPResult[models.Account | models.Problem | models.Fault] | Response:
         """
         Handle GET /account.
         """
@@ -70,7 +70,7 @@ class BooksService(Protocol[PrincipalT_contra]):
         self,
         *,
         principal: PrincipalT_contra,
-    ) -> models.BookList | HTTPResult[models.BookList | models.Problem] | Response:
+    ) -> models.BookList | HTTPResult[models.BookList | models.Problem | models.Fault] | Response:
         """
         Handle GET /books.
         """
@@ -81,7 +81,7 @@ class BooksService(Protocol[PrincipalT_contra]):
         *,
         principal: PrincipalT_contra,
         body: models.NewBook,
-    ) -> models.Book | HTTPResult[models.Book | models.Problem] | Response:
+    ) -> models.Book | HTTPResult[models.Book | models.Problem | models.Fault] | Response:
         """
         Handle POST /books.
         """
@@ -97,7 +97,11 @@ class ReadingService(Protocol[PrincipalT_contra]):
         principal: PrincipalT_contra,
         readingSessionId: UUID,
         body: models.ReadingStart,
-    ) -> models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response:
+    ) -> (
+        models.ReadingSession
+        | HTTPResult[models.ReadingSession | models.Problem | models.Fault]
+        | Response
+    ):
         """
         Handle PUT /reading-sessions/{readingSessionId}.
         """
@@ -108,7 +112,11 @@ class ReadingService(Protocol[PrincipalT_contra]):
         *,
         principal: PrincipalT_contra,
         readingSessionId: UUID,
-    ) -> models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response:
+    ) -> (
+        models.ReadingSession
+        | HTTPResult[models.ReadingSession | models.Problem | models.Fault]
+        | Response
+    ):
         """
         Handle GET /reading-sessions/{readingSessionId}.
         """
@@ -120,7 +128,11 @@ class ReadingService(Protocol[PrincipalT_contra]):
         principal: PrincipalT_contra,
         readingSessionId: UUID,
         body: models.ReadingStop,
-    ) -> models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response:
+    ) -> (
+        models.ReadingSession
+        | HTTPResult[models.ReadingSession | models.Problem | models.Fault]
+        | Response
+    ):
         """
         Handle PUT /reading-sessions/{readingSessionId}/stop.
         """
@@ -132,7 +144,11 @@ class ReadingService(Protocol[PrincipalT_contra]):
         principal: PrincipalT_contra,
         readingSessionId: UUID,
         body: models.NewSummary,
-    ) -> models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response:
+    ) -> (
+        models.ReadingSession
+        | HTTPResult[models.ReadingSession | models.Problem | models.Fault]
+        | Response
+    ):
         """
         Handle PUT /reading-sessions/{readingSessionId}/summary.
         """

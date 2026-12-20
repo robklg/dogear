@@ -41,6 +41,8 @@ from dogear_application.ports import (
     Tokens,
 )
 from dogear_application.reading import ReadingUseCases
+from dogear_logs.requests import RequestLog
+from dogear_logs.setup import configure
 
 API_PREFIX = "/api"
 WORKER_URL_VARIABLE = "DOGEAR_WORKER_URL"
@@ -142,6 +144,8 @@ def build_app(
         },
     )
     _ = app.middleware("http")(refuse_null_characters)
+    # Added last, so it is the outermost: it sees every answer and every fault.
+    app.add_middleware(RequestLog)
     return app
 
 
@@ -181,6 +185,7 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+        configure()
         background = asyncio.create_task(assess_pending_summaries(instance.wiring.assessment))
         try:
             yield

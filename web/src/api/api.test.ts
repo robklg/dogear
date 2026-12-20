@@ -322,6 +322,16 @@ describe("a request that the core server does not answer within the contract", (
     expect(takeFaults()).toEqual(faults);
   });
 
+  test.each([
+    ["the status of a fault", 500, []],
+    ["a status that refuses", 422, [{ kind: "outsideContract", operation: "addBook", status: 422 }]],
+  ])("the code of a fault under %s is no rejection", async (_name, status, faults) => {
+    mockApi.use(http.post("*/books", () => HttpResponse.json({ code: "internal_error" }, { status })));
+
+    expect(await addBook({ title: book.title, language: "en", pageCount: 48 })).toEqual({ kind: "unreachable" });
+    expect(takeFaults()).toEqual(faults);
+  });
+
   test("listBooks is unreachable when one book has another shape", async () => {
     mockApi.use(http.get("*/books", () => HttpResponse.json({ books: [book, { id: bookId }] })));
 

@@ -25,6 +25,7 @@ from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, ReadingSessionId
 from dogear_domain.reading import Completed, SummaryText
 from dogear_domain.rejection import Rejected
+from dogear_logs.lines import JsonLines, line_of
 
 START = datetime(2026, 3, 14, 16, 0, tzinfo=UTC)
 SESSION = ReadingSessionId(UUID(int=201))
@@ -134,8 +135,9 @@ async def test_a_fault_in_background_work_is_logged_and_the_work_goes_on(
     with pytest.raises(EndOfTestError):
         await assess_pending_summaries(faulty.assessment, IDLE_SECONDS, pauses.pause)
 
-    errors = [record for record in caplog.records if record.levelno == logging.ERROR]
-    assert len(errors) == 1
+    (error,) = [record for record in caplog.records if record.levelno == logging.ERROR]
+    assert line_of(error)["event"] == "background_work_failed"
+    assert '"class": "RuntimeError"' in JsonLines().format(error)
     assert await assessment_of(wiring, reader, SESSION) is None
     assert await assessment_of(wiring, reader, OTHER_SESSION) is not None
 
@@ -180,12 +182,14 @@ async def test_a_postponed_assessment_is_logged_with_its_code_and_its_attempts(
     with caplog.at_level(logging.WARNING):
         await work_until_idle(down)
 
-    lines = [record.getMessage() for record in caplog.records if record.name == LOGGER]
-    assert len(lines) == 1
-    assert "assessor_unavailable" in lines[0]
-    assert summary in lines[0]
-    assert "attempt 1" in lines[0]
-    assert TEXT not in lines[0]
+    (record,) = [record for record in caplog.records if record.name == LOGGER]
+    line = line_of(record)
+    assert line["event"] == "assessment_postponed"
+    assert line["level"] == "warning"
+    assert line["code"] == "assessor_unavailable"
+    assert str(line["summary"]) == summary
+    assert line["attempts"] == 1
+    assert TEXT not in JsonLines().format(record)
 
 
 async def test_work_without_a_fault_writes_no_line_at_level_error(

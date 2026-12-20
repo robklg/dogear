@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Dogear
-  version: 0.2.0
+  version: 0.3.0
   description: Public HTTP contract of the core server.
   license:
     name: GPL-3.0-or-later
@@ -36,6 +36,8 @@ paths:
                 $ref: "#/components/schemas/Health"
               example:
                 status: ok
+        "500":
+          $ref: "#/components/responses/Fault"
   /sign-in:
     post:
       operationId: signIn
@@ -79,6 +81,8 @@ paths:
                 code: credentials_rejected
         "422":
           $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
   /sign-out:
     post:
       operationId: signOut
@@ -96,6 +100,8 @@ paths:
       responses:
         "204":
           description: No account is signed in.
+        "500":
+          $ref: "#/components/responses/Fault"
   /account:
     get:
       operationId: getAccount
@@ -114,6 +120,8 @@ paths:
                 role: reader
         "401":
           $ref: "#/components/responses/NotSignedIn"
+        "500":
+          $ref: "#/components/responses/Fault"
   /books:
     get:
       operationId: listBooks
@@ -134,6 +142,8 @@ paths:
                     pageCount: 48
         "401":
           $ref: "#/components/responses/NotSignedIn"
+        "500":
+          $ref: "#/components/responses/Fault"
     post:
       operationId: addBook
       summary: Add a book to the household
@@ -165,6 +175,8 @@ paths:
           $ref: "#/components/responses/NotSignedIn"
         "422":
           $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
   /reading-sessions/{readingSessionId}:
     parameters:
       - $ref: "#/components/parameters/ReadingSessionId"
@@ -210,6 +222,8 @@ paths:
                 code: reading_session_conflict
         "422":
           $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
     get:
       operationId: getReadingSession
       summary: Return one reading session of the account that is signed in
@@ -238,6 +252,8 @@ paths:
           $ref: "#/components/responses/ReadingSessionUnknown"
         "422":
           $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
   /reading-sessions/{readingSessionId}/stop:
     parameters:
       - $ref: "#/components/parameters/ReadingSessionId"
@@ -282,6 +298,8 @@ paths:
                 code: reading_session_not_reading
         "422":
           $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
   /reading-sessions/{readingSessionId}/summary:
     parameters:
       - $ref: "#/components/parameters/ReadingSessionId"
@@ -330,6 +348,8 @@ paths:
                 code: reading_session_not_awaiting_summary
         "422":
           $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
 components:
   securitySchemes:
     signIn:
@@ -372,6 +392,21 @@ components:
             $ref: "#/components/schemas/Problem"
           example:
             code: request_malformed
+    Fault:
+      description: A fault occurred in the core server. The request changed nothing.
+      headers:
+        X-Request-ID:
+          description: The identifier of the request, which its log line holds.
+          schema:
+            type: string
+            format: uuid
+            example: 018f4e9c-2b3c-7d4e-8f5a-6b7c8d9e0f1a
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Fault"
+          example:
+            code: internal_error
   schemas:
     Health:
       type: object
@@ -411,6 +446,17 @@ components:
             - summary_too_long
             - summary_written_before_stop
           example: book_title_blank
+    Fault:
+      type: object
+      description: That a fault occurred in the core server, as a code. A fault is no refusal.
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          enum: [internal_error]
+          description: The one code of a fault.
+          example: internal_error
     Credentials:
       type: object
       description: What an account signs in with.

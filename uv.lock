@@ -16,6 +16,7 @@ members = [
     "dogear-application",
     "dogear-derived",
     "dogear-domain",
+    "dogear-logs",
     "dogear-worker",
     "dogear-worker-contract",
 ]
@@ -453,6 +454,7 @@ dependencies = [
     { name = "argon2-cffi" },
     { name = "dogear-application" },
     { name = "dogear-domain" },
+    { name = "dogear-logs" },
     { name = "dogear-worker-contract" },
     { name = "httpx" },
     { name = "psycopg", extra = ["binary"] },
@@ -466,6 +468,7 @@ requires-dist = [
     { name = "argon2-cffi", specifier = ">=25.1.0" },
     { name = "dogear-application", editable = "server/application" },
     { name = "dogear-domain", editable = "server/domain" },
+    { name = "dogear-logs", editable = "server/logs" },
     { name = "dogear-worker-contract", editable = "server/worker_contract" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10" },
@@ -482,6 +485,7 @@ dependencies = [
     { name = "dogear-application" },
     { name = "dogear-derived" },
     { name = "dogear-domain" },
+    { name = "dogear-logs" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "pydantic" },
@@ -497,6 +501,7 @@ requires-dist = [
     { name = "dogear-application", editable = "server/application" },
     { name = "dogear-derived", editable = "server/derived" },
     { name = "dogear-domain", editable = "server/domain" },
+    { name = "dogear-logs", editable = "server/logs" },
     { name = "fastapi", specifier = ">=0.168.3" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "pydantic", specifier = ">=2.14.4" },
@@ -538,10 +543,16 @@ version = "0.0.0"
 source = { editable = "server/domain" }
 
 [[package]]
+name = "dogear-logs"
+version = "0.0.0"
+source = { editable = "server/logs" }
+
+[[package]]
 name = "dogear-worker"
 version = "0.0.0"
 source = { editable = "server/worker" }
 dependencies = [
+    { name = "dogear-logs" },
     { name = "dogear-worker-contract" },
     { name = "fastapi" },
     { name = "pydantic" },
@@ -550,6 +561,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "dogear-logs", editable = "server/logs" },
     { name = "dogear-worker-contract", editable = "server/worker_contract" },
     { name = "fastapi", specifier = ">=0.168.3" },
     { name = "pydantic", specifier = ">=2.14.4" },

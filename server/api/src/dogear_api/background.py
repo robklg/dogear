@@ -1,12 +1,12 @@
 """Work that the core server does without a request: assessing pending summaries."""
 
 import asyncio
-import logging
 from collections.abc import Awaitable, Callable
 
 from dogear_application.assessment import AssessmentUseCases, Postponed
+from dogear_logs.events import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 LONGEST_FAULT_WAIT_SECONDS = 60.0
 # Beyond this many faults in a row the doubled wait exceeds the longest one.
@@ -36,7 +36,7 @@ async def assess_pending_summaries(
             outcome = await use_cases.assess_next()
         except Exception:
             faults += 1
-            logger.exception("background work failed")
+            logger.exception("background_work_failed")
             await pause(fault_wait(idle_seconds, faults))
             continue
         faults = 0
@@ -44,8 +44,8 @@ async def assess_pending_summaries(
             await pause(idle_seconds)
         elif isinstance(outcome, Postponed):
             logger.warning(
-                "assessment postponed: %s, summary %s, attempt %d",
-                outcome.code,
-                outcome.summary,
-                outcome.attempts,
+                "assessment_postponed",
+                code=outcome.code,
+                summary=outcome.summary,
+                attempts=outcome.attempts,
             )

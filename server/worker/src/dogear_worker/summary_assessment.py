@@ -1,14 +1,13 @@
 """The assessment of one summary."""
 
-import logging
-
 from pydantic import ValidationError
 
+from dogear_logs.events import get_logger
 from dogear_worker.ports import LlmProvider, ProviderUnavailable, Scored
 from dogear_worker.rubrics import Rubric
 from dogear_worker_contract.summary_assessment import SummaryAssessmentResponse
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 async def assess_summary(
@@ -21,7 +20,6 @@ async def assess_summary(
         return SummaryAssessmentResponse(
             score=answer.score, model_id=answer.model_id, rubric_version=rubric.version
         )
-    except ValidationError:
-        # The text of the summary stays out of the log.
-        logger.warning("the LLM provider gave an answer outside the worker contract")
+    except ValidationError as error:
+        logger.warning("llm_provider_answer_outside_contract", cause=error)
         return ProviderUnavailable()
