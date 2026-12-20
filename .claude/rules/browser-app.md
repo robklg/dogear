@@ -7,8 +7,8 @@ paths:
 
 Goal: a behaviour is decided in one place that a test reaches without
 rendering, and a screen can be redesigned without changing it. Take the
-steps in order and copy the file that a step names. New logic, a new guard,
-a new API function and a new mock handler each get a test of their own.
+steps in order and copy the file that a step names. New logic, a new API
+function and a new mock handler each get a test of their own.
 
 1. Logic first. A decision, a state or a derived value is a function or a
    signal under `web/src/logic`, with a test beside it that renders nothing:
@@ -22,7 +22,7 @@ a new API function and a new mock handler each get a test of their own.
    resets it. A value that a write on the device changes is asked for once
    no write of its reading session is pending: `web/src/logic/assessment.ts`.
 3. Add one function for an operation to `web/src/api/index.ts`. It returns
-   an `Answer`, and a guard of `web/src/api/guards.ts` checks the data. The
+   an `Answer`, and `shaped` checks the data with the generated validator. The
    logic names the function in a port and branches on the `kind` of the answer.
 4. A component renders signals of the logic and passes events to it:
    `web/src/components/BooksScreen.tsx`. It holds no state, no bound, no

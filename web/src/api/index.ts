@@ -1,5 +1,7 @@
 // The only module that calls the generated client. It turns HTTP answers into
 // values that the logic understands.
+import * as v from "valibot";
+
 import { isRejectionCode, type Answer } from "../logic/ports";
 import { isRecord } from "../logic/shape";
 import * as client from "./generated/client";
@@ -13,7 +15,7 @@ import type {
   ReadingStart,
   ReadingStop,
 } from "./generated/client.schemas";
-import { isAccount, isBook, isBookList, isNoContent, isReadingSession } from "./guards";
+import * as contract from "./generated/validators";
 
 export type { Answer, ProblemCode, RejectionCode } from "../logic/ports";
 export type {
@@ -37,6 +39,19 @@ interface HttpAnswer {
 }
 
 const unreachable = { kind: "unreachable" } as const;
+
+// Whether data from the network has the shape that the HTTP contract promises
+// for an operation. The validator is generated from the contract, and the
+// compiler compares what it lets through with the type that a function returns.
+function shaped<Schema extends v.GenericSchema>(
+  validator: Schema,
+): (data: unknown) => data is v.InferOutput<Schema> {
+  return (data): data is v.InferOutput<Schema> => v.is(validator, data);
+}
+
+function isNoContent(data: unknown): data is undefined {
+  return data === undefined;
+}
 
 const REQUEST_TIMEOUT_MILLISECONDS = 10_000;
 
@@ -96,7 +111,7 @@ export async function isServerHealthy(): Promise<boolean> {
 }
 
 export function signIn(credentials: Credentials): Promise<Answer<Account>> {
-  return answerTo(client.signIn(credentials, inTime()), 200, isAccount);
+  return answerTo(client.signIn(credentials, inTime()), 200, shaped(contract.SignInResponse));
 }
 
 export function signOut(): Promise<Answer<undefined>> {
@@ -104,17 +119,17 @@ export function signOut(): Promise<Answer<undefined>> {
 }
 
 export function getAccount(): Promise<Answer<Account>> {
-  return answerTo(client.getAccount(inTime()), 200, isAccount);
+  return answerTo(client.getAccount(inTime()), 200, shaped(contract.GetAccountResponse));
 }
 
 /** The books of the household, in the order in which they were added. */
 export async function listBooks(): Promise<Answer<readonly Book[]>> {
-  const answer = await answerTo(client.listBooks(inTime()), 200, isBookList);
+  const answer = await answerTo(client.listBooks(inTime()), 200, shaped(contract.ListBooksResponse));
   return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.books } : answer;
 }
 
 export function addBook(book: NewBook): Promise<Answer<Book>> {
-  return answerTo(client.addBook(book, inTime()), 201, isBook);
+  return answerTo(client.addBook(book, inTime()), 201, shaped(contract.AddBookResponse));
 }
 
 export function startReadingSession(
@@ -143,5 +158,8 @@ export function submitSummary(
 }
 
 export function getReadingSession(readingSessionId: string): Promise<Answer<ReadingSession>> {
-  return answerTo(client.getReadingSession(readingSessionId, inTime()), 200, isReadingSession);
+  return answerTo(client.getReadingSession(readingSessionId, inTime()),
+    200,
+    shaped(contract.GetReadingSessionResponse),
+  );
 }

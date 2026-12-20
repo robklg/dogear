@@ -283,6 +283,9 @@ describe("a request that the core server does not answer within the contract", (
 
   test.each([
     ["an unknown state", { state: "paused" }],
+    ["an identifier that is no UUID", { id: "one" }],
+    ["a start that is no moment", { startedAt: "yesterday" }],
+    ["a score above the scale", { assessment: { score: 101 } }],
     ["a stop that is no text", { stoppedAt: 5 }],
     ["a summary without its moment", { summary: { text: summary.text } }],
     ["an assessment without a score", { assessment: {} }],
