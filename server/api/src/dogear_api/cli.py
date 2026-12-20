@@ -9,10 +9,8 @@ import getpass
 import sys
 
 from dogear_api.composition import production
-from dogear_domain.accounts import Account, Role
+from dogear_domain.accounts import ROLES, Account, Role, role_named
 from dogear_domain.rejection import Rejected
-
-ROLES: dict[str, Role] = {"reader": "reader", "parent": "parent"}
 
 
 class Arguments(argparse.Namespace):
@@ -33,11 +31,14 @@ def main() -> int:
     commands = parser.add_subparsers(required=True)
     command = commands.add_parser("create-account", help="create an account; asks for a password")
     _ = command.add_argument("name")
-    _ = command.add_argument("role", choices=sorted(ROLES))
+    _ = command.add_argument("role", choices=ROLES)
     arguments = parser.parse_args(namespace=Arguments())
+    role = role_named(arguments.role)
+    if role is None:
+        parser.error(f"unknown role: {arguments.role}")
     # A terminal is asked without echo. A script supplies the password on standard input.
     password = getpass.getpass() if sys.stdin.isatty() else sys.stdin.readline().rstrip("\n")
-    created = asyncio.run(create_account(arguments.name, ROLES[arguments.role], password))
+    created = asyncio.run(create_account(arguments.name, role, password))
     if isinstance(created, Rejected):
         _ = sys.stderr.write(f"refused: {created.code}\n")
         return 1

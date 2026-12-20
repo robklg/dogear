@@ -67,7 +67,7 @@ from dogear_application.ports import (
     TokenDigest,
     UnitOfWork,
 )
-from dogear_domain.accounts import Account, AccountName, Role
+from dogear_domain.accounts import Account, AccountName, Role, role_named
 from dogear_domain.assessment import Assessment, ModelId, Origin, RubricVersion, Score
 from dogear_domain.books import Book, BookTitle, PageCount
 from dogear_domain.identifiers import (
@@ -102,11 +102,10 @@ def utc(moment: datetime) -> datetime:
 
 
 def role_of(stored: str) -> Role:
-    if stored == "reader":
-        return "reader"
-    if stored == "parent":
-        return "parent"
-    raise ValueError(f"the database holds an unknown role: {stored}")
+    role = role_named(stored)
+    if role is None:
+        raise ValueError(f"the database holds an unknown role: {stored}")
+    return role
 
 
 @dataclass(frozen=True, slots=True)

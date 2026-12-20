@@ -5,6 +5,7 @@ tested on the fake behaves the same on the real database.
 """
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -19,7 +20,7 @@ from dogear_application.ports import (
     PendingAssessment,
     TokenDigest,
 )
-from dogear_domain.accounts import Account, AccountName
+from dogear_domain.accounts import ROLES, Account, AccountName, Role
 from dogear_domain.assessment import Assessment, ModelId, Origin, RubricVersion, Score
 from dogear_domain.books import Book, BookTitle, PageCount
 from dogear_domain.identifiers import (
@@ -106,6 +107,18 @@ class StorageContract:
 
         assert added
         assert (found, missing) == (Credential(ACCOUNT, HASH), None)
+
+    @pytest.mark.parametrize("role", ROLES)
+    async def test_an_account_keeps_its_role(self, database: Database, role: Role) -> None:
+        account = replace(ACCOUNT, role=role)
+        async with database.begin() as work:
+            added = await work.accounts.add(account, HASH)
+
+        async with database.begin() as work:
+            found = await work.accounts.credential_by_name(account.name)
+
+        assert added
+        assert found == Credential(account, HASH)
 
     async def test_a_name_that_differs_in_case_only_is_taken(self, database: Database) -> None:
         twin = Account(id=AccountId(UUID(int=9)), name=AccountName("bookworm"), role="parent")
