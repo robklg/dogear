@@ -11,6 +11,7 @@
       "Edit(/Brewfile)",
       "Edit(/compose.yaml)",
       "Edit(/conftest.py)",
+      "Edit(/.squawk.toml)",
       "Edit(/tools/**)",
       "Edit(/.claude/**)",
       "Edit(/.github/**)",

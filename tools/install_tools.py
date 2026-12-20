@@ -3,7 +3,8 @@
 
 Goal: every working copy and CI run the same version of each tool. A tool is
 downloaded from its release page into ``.tools/bin``, which git ignores, and
-is accepted only when its SHA-256 checksum equals the one recorded here.
+is accepted only when its SHA-256 checksum equals the one recorded here. A
+download is the program itself, or an archive that holds it.
 
 The module uses the standard library only.
 """
@@ -13,15 +14,18 @@ from __future__ import annotations
 import hashlib
 import http.client
 import io
+import os
 import platform
 import sys
 import tarfile
+import tempfile
 import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
 
 DIRECTORY = Path(".tools") / "bin"
 REDIRECTS = (301, 302, 303, 307, 308)
+ARCHIVE_SUFFIX = ".tar.gz"
 
 
 @dataclass(frozen=True)
@@ -66,7 +70,31 @@ OASDIFF = Tool(
         ),
     },
 )
-TOOLS = (OASDIFF,)
+# Reports a migration that loses data or holds a long lock, from its SQL.
+SQUAWK = Tool(
+    name="squawk",
+    version="2.75.0",
+    releases="github.com/sbdchd/squawk/releases/download/v2.75.0",
+    assets={
+        ("Darwin", "arm64"): Asset(
+            "squawk-darwin-arm64",
+            "7bf59e81ba20e523cf31bfad4cb2664fec300456bf9014b35cba6d49e5d5c5aa",
+        ),
+        ("Darwin", "x86_64"): Asset(
+            "squawk-darwin-x64",
+            "d688d4940b29f08a138ffe5a133e781593d790c2b5f8f301865ddbcc4c90fc2f",
+        ),
+        ("Linux", "x86_64"): Asset(
+            "squawk-linux-x64",
+            "def514307e277cb4cd3a9de2c5c7b8eb1b600d02466afe45266b55737a2d6cc0",
+        ),
+        ("Linux", "aarch64"): Asset(
+            "squawk-linux-arm64",
+            "75deab7c0b2982f6806fdde1ba03d7505d06d5c906e34793d985177351d48b77",
+        ),
+    },
+)
+TOOLS = (OASDIFF, SQUAWK)
 
 
 def asset_for(tool: Tool, system: str, machine: str) -> Asset:
@@ -105,22 +133,46 @@ def download(url: str, redirects: int = 5) -> bytes:
 
 
 def installed_version(tool: Tool, directory: Path) -> str:
+    """Return the version of the program that is installed, or nothing when it is missing."""
     marker = directory / f"{tool.name}.version"
-    return marker.read_text(encoding="utf-8").strip() if marker.is_file() else ""
+    if not marker.is_file() or not (directory / tool.name).is_file():
+        return ""
+    return marker.read_text(encoding="utf-8").strip()
+
+
+def program_of(tool: Tool, asset: Asset, content: bytes) -> bytes:
+    """Return the program of a download: the file of that name in an archive, or all of it."""
+    if not asset.name.endswith(ARCHIVE_SUFFIX):
+        return content
+    with tarfile.open(fileobj=io.BytesIO(content)) as files:
+        try:
+            member = files.extractfile(tool.name)
+        except KeyError:
+            member = None
+        if member is None:
+            raise LookupError(f"{asset.name} holds no file named {tool.name}")
+        return member.read()
+
+
+def place(program: bytes, target: Path) -> None:
+    """Write a program beside its place and move it there, so a running copy stays whole."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    handle, name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")
+    temporary = Path(name)
+    try:
+        with os.fdopen(handle, "wb") as file:
+            _ = file.write(program)
+        temporary.chmod(0o755)
+        _ = temporary.replace(target)
+    except OSError:
+        temporary.unlink()
+        raise
 
 
 def install(tool: Tool, directory: Path) -> None:
     asset = asset_for(tool, platform.system(), platform.machine())
-    archive = verified(download(f"https://{tool.releases}/{asset.name}"), asset.sha256)
-    with tarfile.open(fileobj=io.BytesIO(archive)) as files:
-        member = files.extractfile(tool.name)
-        if member is None:
-            raise LookupError(f"{asset.name} holds no file named {tool.name}")
-        binary = member.read()
-    directory.mkdir(parents=True, exist_ok=True)
-    target = directory / tool.name
-    _ = target.write_bytes(binary)
-    target.chmod(0o755)
+    content = verified(download(f"https://{tool.releases}/{asset.name}"), asset.sha256)
+    place(program_of(tool, asset, content), directory / tool.name)
     _ = (directory / f"{tool.name}.version").write_text(tool.version + "\n", encoding="utf-8")
 
 

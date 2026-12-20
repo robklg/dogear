@@ -3,7 +3,9 @@
 
 Goal: the type checker and the linters keep their guarantees. A suppression
 comment hides a finding from a check, so each one is a decision of a person.
-The record is ``tools/suppressions.txt``: a path, a count and the reason.
+The record is ``tools/suppressions.txt``: a path, a count and the reason. In
+a migration, the comment that hides a statement from the migration lint is
+such a suppression.
 
 The exit status is non-zero when a file holds more suppressions than
 recorded. The module uses the standard library only.
@@ -18,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tools.files import GENERATED, working_copy
+from tools.migration_lint import APPROVED, MIGRATIONS
 from tools.privacy_check import ConfigurationError
 
 RECORD = "tools/suppressions.txt"
@@ -30,6 +33,9 @@ SUPPRESSIONS = {
         r"@ts-(?:ignore|expect-error|nocheck)|eslint-disable"
     ),
 }
+# The comment before a statement that squawk or the migration lint then skips.
+HIDDEN_STATEMENT = re.compile(rf"squawk-ignore|{re.escape(APPROVED)}")
+MIGRATION_FILES = MIGRATIONS.rsplit("/", 1)[0] + "/"
 RECORD_LINE = re.compile(r"^(\S+)\s+(\d+)\s+\S")
 
 
@@ -59,14 +65,14 @@ def parse_record(lines: Sequence[str]) -> tuple[dict[str, int], list[Finding]]:
 
 
 def suppression_lines(path: str, text: str) -> list[int]:
-    for suffixes, pattern in SUPPRESSIONS.items():
-        if path.endswith(suffixes):
-            return [
-                number
-                for number, line in enumerate(text.splitlines(), start=1)
-                if pattern.search(line)
-            ]
-    return []
+    patterns = [pattern for suffixes, pattern in SUPPRESSIONS.items() if path.endswith(suffixes)]
+    if path.startswith(MIGRATION_FILES):
+        patterns.append(HIDDEN_STATEMENT)
+    return [
+        number
+        for number, line in enumerate(text.splitlines(), start=1)
+        if any(pattern.search(line) for pattern in patterns)
+    ]
 
 
 def check(root: Path, paths: Sequence[str], record: Sequence[str]) -> list[Finding]:

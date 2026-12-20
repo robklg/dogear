@@ -1,14 +1,10 @@
-"""What holds for PostgreSQL only: the migrations and the locks between units of work."""
+"""What holds for PostgreSQL only: the locks between units of work."""
 
 from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
-from alembic.autogenerate import compare_metadata
-from alembic.migration import MigrationContext
-from sqlalchemy import create_engine
 
-from dogear_adapters.postgres.schema import metadata
 from dogear_adapters.postgres.storage import PostgresDatabase
 from dogear_application.ports import PasswordHash
 from dogear_domain.accounts import Account, AccountName
@@ -40,15 +36,6 @@ def completed(number: int) -> Completed:
             written_at=NOW,
         ),
     )
-
-
-def test_the_migrations_create_the_declared_schema(database_url: str) -> None:
-    engine = create_engine(database_url)
-    with engine.connect() as connection:
-        in_step = not compare_metadata(MigrationContext.configure(connection), metadata)
-    engine.dispose()
-
-    assert in_step
 
 
 @pytest.mark.requirement("ASM-004")

@@ -20,10 +20,25 @@ give that assessment to no other unit of work.
 Rationale: two instances of the core server never have one summary assessed
 twice.
 
+### MIG-001 The migrations build the declared schema
+The migrations shall build, on an empty database and in one line of
+revisions, the schema that `postgres/schema.py` declares.
+Rationale: a query is checked against the declared schema, and a new
+instance starts on an empty database.
+
+### MIG-002 A migration keeps what is stored
+The migrations shall remove no stored data and shall hold no long lock on a
+table.
+Rationale: an instance is upgraded while its household uses it, and a fact
+that is lost cannot be derived again.
+
 ## Decisions
 
 - A change to the schema is a new file under `postgres/migrations/versions`
-  and the same change in `postgres/schema.py`. A contract test compares the
-  two.
+  and the same change in `postgres/schema.py`.
+- A migration has no downgrade, and a migration on `main` stays as it is. A
+  mistake is repaired by the next migration. Reason: a downgrade removes
+  what was stored since the upgrade, and an instance applies a migration
+  once.
 - The contract tests need a running PostgreSQL. `make test-contract` starts
   it; each test run creates a database of its own on it and removes it.

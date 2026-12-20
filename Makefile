@@ -9,16 +9,17 @@
 PYTHON ?= python3
 UV := uv run --locked --all-packages
 NPM := npm --prefix web --silent
-# The revision whose HTTP contract must stay compatible.
+# The revision whose HTTP contract must stay compatible and whose migrations stay as they are.
 CONTRACT_BASE ?= main
+MIGRATIONS := server/adapters/src/dogear_adapters/postgres/migrations/versions
 # The local PostgreSQL of compose.yaml and the local assessment worker.
 # Set these to work against another instance.
 export DOGEAR_DATABASE_URL ?= postgresql+psycopg://dogear:dogear@localhost:5432/dogear
 export DOGEAR_WORKER_URL ?= http://localhost:8001
 
 .PHONY: help setup hooks doctor generate format check check-fast lint types test-unit \
-	test-contract test-flows contract-diff run run-server run-worker run-web account db-up \
-	db-migrate db-reset db-down clean
+	test-contract test-flows contract-diff migration-diff run run-server run-worker run-web \
+	account db-up db-migrate db-reset db-down clean
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  make %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -50,7 +51,7 @@ format: ## Format the code and apply the safe lint fixes
 	$(UV) ruff format .
 	$(UV) ruff check --fix .
 
-check: check-fast test-contract contract-diff test-flows ## Run every check that CI requires
+check: check-fast test-contract contract-diff migration-diff test-flows ## Run every check that CI requires
 
 check-fast: lint types test-unit ## Run the checks that need no container
 
@@ -66,6 +67,7 @@ lint:
 	done
 	$(UV) python -m tools.context_lint
 	$(UV) python -m tools.suppression_ratchet
+	$(UV) python -m tools.migration_lint
 	$(NPM) run contract-lint
 	$(NPM) run lint
 	$(NPM) run imports
@@ -99,6 +101,22 @@ contract-diff: ## Report breaking changes of api/openapi.yaml against CONTRACT_B
 		.tools/bin/oasdiff breaking --fail-on ERR "$$base" api/openapi.yaml; \
 	else \
 		echo "$(CONTRACT_BASE) has no api/openapi.yaml; nothing to compare."; \
+	fi
+
+# An instance applies a migration once, so a change to it never reaches that
+# instance. The comparison starts where this branch left CONTRACT_BASE: a
+# migration that CONTRACT_BASE got since then is not a removed one.
+migration-diff: ## Report a migration of CONTRACT_BASE that is changed, renamed or removed
+	@if base=$$(git merge-base $(CONTRACT_BASE) HEAD 2> /dev/null); then \
+		changed=$$(git diff --name-status --no-renames "$$base" -- $(MIGRATIONS) | grep -v '^A' || true); \
+		if [ -n "$$changed" ]; then \
+			echo "$$changed"; \
+			echo "A migration of $(CONTRACT_BASE) is changed, renamed or removed. An instance that" \
+				"applied it never runs it again: restore the file and write a new migration."; \
+			exit 1; \
+		fi; \
+	else \
+		echo "$(CONTRACT_BASE) does not exist; no migration to compare."; \
 	fi
 
 run: db-migrate ## Start PostgreSQL, the core server, the assessment worker and the browser app

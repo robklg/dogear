@@ -6,11 +6,12 @@ from alembic import command
 from alembic.config import Config
 
 DATABASE_URL_VARIABLE = "DOGEAR_DATABASE_URL"
+SCRIPT_LOCATION = "dogear_adapters.postgres:migrations"
 
 
 def migration_config(database_url: str) -> Config:
     config = Config()
-    config.set_main_option("script_location", "dogear_adapters.postgres:migrations")
+    config.set_main_option("script_location", SCRIPT_LOCATION)
     # Alembic reads a percent sign as the start of an interpolation.
     config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
     return config

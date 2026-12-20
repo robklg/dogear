@@ -1,0 +1,19 @@
+# The rule set of the migration lint. `make lint` gives squawk the SQL of each
+# migration; tools/migration_lint.py runs it.
+#
+# Every rule that squawk has on by default is on. Among them are the rules
+# against losing data (a dropped column, table or constraint, a renamed column
+# or table, a changed column type) and the rules against a long lock (an index
+# built or dropped without CONCURRENTLY, a constraint added with a table scan,
+# a statement without timeouts). The rules that squawk has off by default stay
+# off: they refuse steps that a compatible change consists of, such as a new
+# column.
+pg_version = "18.0"
+
+excluded_rules = [
+    # The first migration stores a page count, a score and a number of
+    # attempts as 32-bit integers. None of them comes near that limit: the
+    # domain bounds the first two, and an attempt is one try of an assessment.
+    # Every identifier is a UUID.
+    "prefer-bigint-over-int",
+]
