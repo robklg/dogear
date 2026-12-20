@@ -62,10 +62,14 @@ async def test_a_book_without_a_page_count_leaves_the_field_out(reader: httpx.As
             "book_page_count_out_of_range",
         ),
         ({"title": "The Fox and the Crow"}, "request_malformed"),
+        (
+            {"title": "The Fox and the Crow", "language": "en", "pageCount": None},
+            "request_malformed",
+        ),
     ],
 )
 async def test_a_refused_book_names_the_reason_as_a_code(
-    reader: httpx.AsyncClient, body: dict[str, str | int], code: str
+    reader: httpx.AsyncClient, body: dict[str, str | int | None], code: str
 ) -> None:
     response = await reader.post("/books", json=body)
 

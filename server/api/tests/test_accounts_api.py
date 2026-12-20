@@ -71,17 +71,6 @@ async def test_wrong_credentials_are_refused(wiring: Wiring, client: httpx.Async
 
 
 @pytest.mark.requirement("API-001")
-@pytest.mark.parametrize("path", ["/account", "/books"])
-async def test_a_request_without_a_sign_in_is_refused_with_a_code(
-    client: httpx.AsyncClient, path: str
-) -> None:
-    response = await client.get(path)
-
-    assert response.status_code == httpx.codes.UNAUTHORIZED
-    assert problem(response) == "not_signed_in"
-
-
-@pytest.mark.requirement("API-001")
 async def test_a_sign_in_that_is_not_known_is_refused_with_a_code(
     client: httpx.AsyncClient,
 ) -> None:

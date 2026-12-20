@@ -39,6 +39,10 @@ class Books(BooksService[Account]):
     async def add_book(
         self, *, principal: Account, body: models.NewBook
     ) -> models.Book | HTTPResult[models.Book | models.Problem] | Response:
+        # The generated model reads a null as a field that is left out. The HTTP
+        # contract allows no null for the page count.
+        if "pageCount" in body.model_fields_set and body.pageCount is None:
+            return refused("request_malformed")
         book = await self.use_cases.add(body.title, body.language, body.pageCount)
         if isinstance(book, Rejected):
             return refused(book.code)
