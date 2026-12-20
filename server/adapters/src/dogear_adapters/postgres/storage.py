@@ -89,11 +89,15 @@ from dogear_domain.reading import (
 
 
 def create_engine(database_url: str, *, pooled: bool = True) -> AsyncEngine:
-    """Every connection reports moments in UTC. A test asks for no pool."""
+    """Every connection reports moments in UTC. A test asks for no pool.
+
+    An error holds no parameter of its statement, so no stored text reaches a log.
+    """
     return create_async_engine(
         database_url,
         connect_args={"options": "-c timezone=utc"},
         poolclass=None if pooled else NullPool,
+        hide_parameters=True,
     )
 
 

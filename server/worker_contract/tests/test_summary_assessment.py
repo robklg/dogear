@@ -41,6 +41,18 @@ def test_a_request_with_a_summary_outside_the_bounds_is_refused(summary: str) ->
         _ = SummaryAssessmentRequest(summary=summary)
 
 
+def test_a_refused_message_keeps_its_content_out_of_the_error() -> None:
+    with pytest.raises(ValidationError) as request:
+        _ = SummaryAssessmentRequest(summary="fox " * SUMMARY_MAX_LENGTH)
+    with pytest.raises(ValidationError) as response:
+        _ = SummaryAssessmentResponse.model_validate_json(
+            '{"score": 70, "model_id": "model-a", "rubric_version": 5550123}'
+        )
+
+    assert "fox" not in str(request.value)
+    assert "5550123" not in str(response.value)
+
+
 @pytest.mark.parametrize(
     "response",
     [

@@ -1,9 +1,10 @@
-"""What holds for PostgreSQL only: the locks between units of work."""
+"""What holds for PostgreSQL only: the locks between units of work, and its errors."""
 
 from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from dogear_adapters.postgres.storage import PostgresDatabase
 from dogear_application.ports import PasswordHash
@@ -72,3 +73,16 @@ async def test_a_held_assessment_is_given_to_no_other_unit_of_work(
     assert other is not None
     assert {held.summary, other.summary} == {session.summary.id for session in sessions}
     assert none_left is None
+
+
+async def test_an_error_of_the_database_holds_no_parameter_of_its_statement(
+    postgres: PostgresDatabase,
+) -> None:
+    async with postgres.begin() as work:
+        await work.books.add(BOOK, NOW)
+
+    with pytest.raises(IntegrityError) as raised:
+        async with postgres.begin() as work:
+            await work.books.add(BOOK, NOW)
+
+    assert BOOK.title not in str(raised.value)
