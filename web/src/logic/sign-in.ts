@@ -1,0 +1,167 @@
+import { signal, type ReadonlySignal } from "@preact/signals";
+
+import { createBackoff } from "./backoff";
+import type { Account, AccountApi, Answer, Credentials, KeyValueStorage, Scheduler } from "./ports";
+import { isRecord, isString } from "./shape";
+import { readStored, removeStored, writeStored } from "./stored";
+
+export type SignInState =
+  /** The core server has not said who is signed in. `lastAccount` signed in on this device before. */
+  | { readonly kind: "unknown"; readonly lastAccount: Account | null }
+  | { readonly kind: "signedOut" }
+  | { readonly kind: "signedIn"; readonly account: Account };
+
+// The functions are properties, so a component can pass one on as a handler.
+export interface SignIn {
+  readonly state: ReadonlySignal<SignInState>;
+  /** Ask the core server who is signed in. While it gives no answer, the question is repeated. */
+  readonly check: () => Promise<void>;
+  readonly signIn: (credentials: Credentials) => Promise<Answer<Account>>;
+  readonly signOut: () => Promise<Answer<unknown>>;
+  /** Record that the core server answered a request with "not signed in". */
+  readonly expire: () => void;
+  /**
+   * Take over the account that another tab stored. No account counts as signed
+   * in until the core server has said whose sign-in the browser holds.
+   */
+  readonly reload: () => Promise<void>;
+}
+
+export interface SignInPorts {
+  readonly api: AccountApi;
+  readonly storage: KeyValueStorage;
+  readonly scheduler: Scheduler;
+}
+
+/** Where the browser's storage holds the account that signed in last on this device. */
+export const ACCOUNT_KEY = "dogear.account";
+
+function accountOf(value: unknown): Account | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { id, name, role } = value;
+  if (!isString(id) || !isString(name) || (role !== "reader" && role !== "parent")) {
+    return null;
+  }
+  return { id, name, role };
+}
+
+export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
+  function stored(): SignInState {
+    return { kind: "unknown", lastAccount: accountOf(readStored(storage, ACCOUNT_KEY)) };
+  }
+
+  const state = signal(stored());
+  const retry = createBackoff(scheduler);
+  // The requests about the sign-in leave one at a time, so each answer
+  // describes the sign-in that the request before it left behind.
+  let turn: Promise<unknown> = Promise.resolve();
+  let underWay = 0;
+  let waitingCheck: Promise<void> | null = null;
+  let reloads = 0;
+
+  function inTurn<Result>(ask: () => Promise<Result>, apply: (answer: Result) => void): Promise<Result> {
+    const request = async (): Promise<Result> => {
+      const reloadsBefore = reloads;
+      const answer = await ask();
+      underWay -= 1;
+      // Another tab changed the sign-in after the request left: the check
+      // that `reload` asked for decides, and this answer does not count.
+      if (reloadsBefore === reloads) {
+        apply(answer);
+      }
+      return answer;
+    };
+    underWay += 1;
+    const result = underWay === 1 ? request() : turn.then(request);
+    turn = result;
+    return result;
+  }
+
+  function signedIn(account: Account): void {
+    retry.reset();
+    writeStored(storage, ACCOUNT_KEY, account);
+    state.value = { kind: "signedIn", account };
+  }
+
+  function signedOut(): void {
+    retry.reset();
+    removeStored(storage, ACCOUNT_KEY);
+    state.value = { kind: "signedOut" };
+  }
+
+  function check(): Promise<void> {
+    // A check that has not left yet also answers whoever asks in the meantime.
+    if (waitingCheck !== null) {
+      return waitingCheck;
+    }
+    const waits = underWay > 0;
+    const asked = inTurn(
+      () => {
+        waitingCheck = null;
+        return api.getAccount();
+      },
+      (answer) => {
+        if (answer.kind === "confirmed") {
+          signedIn(answer.data);
+        } else if (answer.kind === "notSignedIn") {
+          signedOut();
+        } else if (state.value.kind === "unknown") {
+          retry.later(() => void check());
+        }
+      },
+    ).then(() => undefined);
+    if (waits) {
+      waitingCheck = asked;
+    }
+    return asked;
+  }
+
+  return {
+    state,
+    check,
+    signIn: (credentials) =>
+      inTurn(
+        () => {
+          const before = state.value;
+          if (before.kind === "signedIn") {
+            // Until the answer arrives the browser may hold either sign-in, so no
+            // account counts as signed in and nothing is sent in its name.
+            state.value = { kind: "unknown", lastAccount: before.account };
+          }
+          return api.signIn(credentials);
+        },
+        (answer) => {
+          if (answer.kind === "confirmed") {
+            signedIn(answer.data);
+          } else if (state.value.kind === "unknown") {
+            // Refused or unanswered: the core server says whose sign-in the browser holds.
+            void check();
+          }
+        },
+      ),
+    signOut: () =>
+      inTurn(
+        () => api.signOut(),
+        (answer) => {
+          if (answer.kind === "confirmed") {
+            signedOut();
+          }
+        },
+      ),
+    expire() {
+      signedOut();
+      if (underWay > 0) {
+        // The answer of a request that is under way may be older than this
+        // one, so the core server is asked once more after it.
+        void check();
+      }
+    },
+    reload() {
+      reloads += 1;
+      state.value = stored();
+      return check();
+    },
+  };
+}
