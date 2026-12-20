@@ -1,0 +1,65 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "Updates arrive once a week, in one pull request for each ecosystem, so that the maintainer reviews few of them.",
+    "GitHub Actions and container images stay pinned by digest.",
+    "The command-line tools of tools/install_tools.py are updated by hand: each has a checksum for every platform, which Renovate does not write."
+  ],
+  "extends": ["config:recommended", "docker:pinDigests", "helpers:pinGitHubActionDigests"],
+  "schedule": ["* 0-5 * * 1"],
+  "prConcurrentLimit": 5,
+  "fetchChangeLogs": "off",
+  "lockFileMaintenance": {
+    "enabled": true
+  },
+  "packageRules": [
+    {
+      "description": "Python: the packages of the workspace and the development tools, with uv.lock.",
+      "matchManagers": ["pep621"],
+      "groupName": "Python packages"
+    },
+    {
+      "description": "npm: the packages of the browser app, with package-lock.json.",
+      "matchManagers": ["npm"],
+      "groupName": "browser app packages"
+    },
+    {
+      "description": "The actions of the workflows.",
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "The base images of the Dockerfile and the PostgreSQL of compose.yaml.",
+      "matchManagers": ["dockerfile", "docker-compose"],
+      "groupName": "container images"
+    },
+    {
+      "description": "uv in the image build, uv in CI and the build backend of the workspace packages move together.",
+      "matchPackageNames": ["ghcr.io/astral-sh/uv", "astral-sh/uv", "uv_build", "uv-build"],
+      "groupName": "uv"
+    },
+    {
+      "description": "Node in the image build and Node in CI move together.",
+      "matchDepNames": ["node"],
+      "matchDatasources": ["docker", "github-releases"],
+      "groupName": "Node"
+    },
+    {
+      "description": "A new minor version of Python is a decision: .python-version, requires-python and the base image change together, by hand.",
+      "matchPackageNames": ["python"],
+      "matchUpdateTypes": ["major", "minor"],
+      "enabled": false
+    },
+    {
+      "description": "A new major version of PostgreSQL needs an upgrade of the stored data, so it is a decision.",
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "nginx: the stable branch, which has an even minor version.",
+      "matchPackageNames": ["nginxinc/nginx-unprivileged"],
+      "allowedVersions": "/^\\d+\\.\\d*[02468]\\./"
+    }
+  ]
+}

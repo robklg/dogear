@@ -9,8 +9,15 @@
 PYTHON ?= python3
 UV := uv run --locked --all-packages
 NPM := npm --prefix web --silent
-# The revision whose HTTP contract must stay compatible and whose migrations stay as they are.
+# The revision a change is compared with: its HTTP contract stays compatible,
+# its migrations stay as they are, and the review flags start from it.
 CONTRACT_BASE ?= main
+# The commits that `make privacy-check` reads.
+PRIVACY_RANGE ?= $(CONTRACT_BASE)..HEAD
+# CI names here the secret that holds the private terms, for a run that fails without them.
+PRIVATE_TERMS_SECRET ?=
+# The targets of the Dockerfile. `make build` tags the image of each as dogear-<target>.
+IMAGES := core-server worker browser-app
 MIGRATIONS := server/adapters/src/dogear_adapters/postgres/migrations/versions
 # The local PostgreSQL of compose.yaml and the local assessment worker.
 # Set these to work against another instance.
@@ -18,8 +25,26 @@ export DOGEAR_DATABASE_URL ?= postgresql+psycopg://dogear:dogear@localhost:5432/
 export DOGEAR_WORKER_URL ?= http://localhost:8001
 
 .PHONY: help setup hooks doctor generate format check check-fast lint types test-unit \
-	test-contract test-flows contract-diff migration-diff run run-server run-worker run-web \
-	account db-up db-migrate db-reset db-down clean
+	test-contract test-flows contract-diff migration-diff review-flags privacy-check build \
+	run run-server run-worker run-web account db-up db-migrate db-reset db-down clean
+
+# CI names a directory in REPORT. A test level then keeps there what its test
+# runner prints, with the name and the outcome of each test: the behaviour
+# report. Around a command, `keep` and `kept` print its output while they
+# write it, so that a run that hangs shows how far it came. `sh` gives a
+# pipeline the exit status of `tee`, so the status of the command travels
+# through descriptor 3 and its output through descriptor 4.
+REPORT ?=
+ifneq ($(REPORT),)
+PYTEST_NAMES := -r fEsxXp
+VITEST_NAMES := -- --reporter=tree
+keep = { { {
+kept = 2>&1; echo $$? >&3; } | tee "$(REPORT)/$(1).txt" >&4; } 3>&1 \
+	| { read status; exit $$status; }; } 4>&1
+test-unit test-contract test-flows: | $(REPORT)
+$(REPORT):
+	mkdir -p "$@"
+endif
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  make %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -51,13 +76,16 @@ format: ## Format the code and apply the safe lint fixes
 	$(UV) ruff format .
 	$(UV) ruff check --fix .
 
-check: check-fast test-contract contract-diff migration-diff test-flows ## Run every check that CI requires
+# CI also builds the container images, with `make build`.
+check: check-fast test-contract contract-diff migration-diff test-flows privacy-check ## Run every check that CI requires, apart from the build of the images
 
 check-fast: lint types test-unit ## Run the checks that need no container
 
 # deptry: a package imports only what its own pyproject.toml declares, so the
 # dependency list of a layer is its allowlist. A layer may declare a lower
 # layer before it uses it, hence no check for unused dependencies (DEP002).
+# actionlint: the scripts of a workflow are checked by no other tool, so that
+# the result is the same on every device.
 lint:
 	$(UV) ruff format --check .
 	$(UV) ruff check .
@@ -68,6 +96,8 @@ lint:
 	$(UV) python -m tools.context_lint
 	$(UV) python -m tools.suppression_ratchet
 	$(UV) python -m tools.migration_lint
+	$(UV) python -m tools.codeowners
+	.tools/bin/actionlint -shellcheck= -pyflakes=
 	$(NPM) run contract-lint
 	$(NPM) run lint
 	$(NPM) run imports
@@ -83,17 +113,17 @@ types:
 	$(NPM) run typecheck
 
 test-unit: ## Run the unit tests
-	$(UV) pytest -q -m unit
-	$(NPM) run test
+	$(keep) $(UV) pytest -q -m unit $(PYTEST_NAMES) $(call kept,unit-server)
+	$(keep) $(NPM) run test $(VITEST_NAMES) $(call kept,unit-browser-app)
 
 # Each run creates a database of its own on the local PostgreSQL and removes it.
 test-contract: db-up ## Run the contract tests of each component, on PostgreSQL
-	$(UV) pytest -q -m contract
+	$(keep) $(UV) pytest -q -m contract $(PYTEST_NAMES) $(call kept,contract)
 
 # Each run starts the browser app, the core server and the worker on ports of
 # its own, with a database of its own on the local PostgreSQL, and removes them.
 test-flows: db-up ## Run the flow tests, in a browser on the whole app
-	$(NPM) run test-flows
+	$(keep) $(NPM) run test-flows $(call kept,flows)
 
 contract-diff: ## Report breaking changes of api/openapi.yaml against CONTRACT_BASE
 	@base=$$(mktemp); trap 'rm -f "$$base"' EXIT; \
@@ -118,6 +148,39 @@ migration-diff: ## Report a migration of CONTRACT_BASE that is changed, renamed 
 	else \
 		echo "$(CONTRACT_BASE) does not exist; no migration to compare."; \
 	fi
+
+# The tool of CONTRACT_BASE writes the report, so that a change to the tool
+# does not write the report on itself. A base without the tool leaves the
+# report to the tool of the change, and the report says so.
+review-flags: ## Report what the maintainer reads first in the change since CONTRACT_BASE
+	@copy=$$(mktemp -d); trap 'rm -rf "$$copy"' EXIT; \
+	if git cat-file -e "$(CONTRACT_BASE):tools/review_flags.py" 2> /dev/null \
+		&& git archive "$(CONTRACT_BASE)" tools | tar -x -f - -C "$$copy"; then \
+		PYTHONPATH="$$copy" $(PYTHON) "$$copy/tools/review_flags.py" "$(CONTRACT_BASE)"; \
+	else \
+		echo "$(CONTRACT_BASE) has no tool for this report, so the tool of the change itself wrote it."; \
+		echo; \
+		$(PYTHON) -m tools.review_flags "$(CONTRACT_BASE)"; \
+	fi
+
+# The git hooks check a commit before it exists. CI repeats the check on the
+# commits of a pull request, and on its title and description, which it
+# passes in PULL_REQUEST_TITLE and PULL_REQUEST_DESCRIPTION. A run without
+# private terms says on standard output that only the committed patterns ran.
+privacy-check: ## Check the commits since CONTRACT_BASE for personal information
+	@status=0; \
+	$(PYTHON) -m tools.privacy_check terms --secret "$(PRIVATE_TERMS_SECRET)" || status=1; \
+	$(PYTHON) -m tools.privacy_check range "$(PRIVACY_RANGE)" || status=1; \
+	printf '%s\n' "$$PULL_REQUEST_TITLE" \
+		| $(PYTHON) -m tools.privacy_check text --label "pull request title" || status=1; \
+	printf '%s\n' "$$PULL_REQUEST_DESCRIPTION" \
+		| $(PYTHON) -m tools.privacy_check text --label "pull request description" || status=1; \
+	exit $$status
+
+build: ## Build the container images of the core server, the worker and the browser app
+	@for image in $(IMAGES); do \
+		docker build --target "$$image" --tag "dogear-$$image" . || exit 1; \
+	done
 
 run: db-migrate ## Start PostgreSQL, the core server, the assessment worker and the browser app
 	@$(MAKE) -j 3 run-server run-worker run-web MOCK_API=false

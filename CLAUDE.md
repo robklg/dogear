@@ -12,7 +12,7 @@ one test names the ID. A changed requirement replaces the old text.
 ### PRIV-001 No personal details
 The repository shall hold no details about real people in files or commit
 messages, apart from the names and email addresses of contributors in commit
-identities.
+identities and the logins of code owners in `.github/CODEOWNERS`.
 Rationale: the repository is public, and a pushed commit cannot be recalled.
 
 ## Decisions

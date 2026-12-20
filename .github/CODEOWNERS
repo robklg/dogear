@@ -1,0 +1,33 @@
+# The owner of the protected paths. GitHub asks the owner to review a pull
+# request that changes one of them.
+#
+# The protected paths are the Edit(...) entries under permissions.ask in
+# .claude/settings.json. `make lint` fails when the two lists differ: a path
+# that is added to one of them is added to the other.
+
+/CLAUDE.md                   @robklg
+/LANGUAGE.md                 @robklg
+/Makefile                    @robklg
+/Brewfile                    @robklg
+/compose.yaml                @robklg
+/conftest.py                 @robklg
+/.squawk.toml                @robklg
+/Dockerfile                  @robklg
+/.dockerignore               @robklg
+/tools/                      @robklg
+/.claude/                    @robklg
+/.github/                    @robklg
+**/pyproject.toml            @robklg
+/server/domain/              @robklg
+/server/adapters/            @robklg
+/server/worker_contract/     @robklg
+/server/*/tests/contract/    @robklg
+/web/eslint.config.js        @robklg
+/web/.dependency-cruiser.cjs @robklg
+/web/tsconfig.json           @robklg
+/web/vite.config.ts          @robklg
+/web/src/test/               @robklg
+/web/flows/                  @robklg
+/web/playwright.config.ts    @robklg
+/web/package.json            @robklg
+/web/nginx.conf              @robklg

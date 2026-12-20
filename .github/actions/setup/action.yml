@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Prepare the working copy
+description: >-
+  Installs the uv and the Node of the image build, restores what a run can
+  reuse and runs `make setup`, as a person does after a clone.
+
+runs:
+  using: composite
+  steps:
+    # The versions of uv and of Node are those of the Dockerfile, so that CI
+    # tests with what an image is built with. Renovate updates each pair in
+    # one pull request.
+    # uv installs the Python of .python-version. Its cache follows uv.lock.
+    - name: Install uv
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.11.16"
+
+    - name: Install Node
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "26.15.1"
+        cache: npm
+        cache-dependency-path: web/package-lock.json
+
+    # The lockfile pins Playwright, and Playwright pins its browser.
+    - name: Restore the browser of the flow tests
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}
+
+    # `make doctor` asks for the file. Only the privacy check reads terms,
+    # and that job writes its own file.
+    - name: Create an empty private terms file
+      shell: bash
+      run: |
+        : > "$RUNNER_TEMP/private-terms.txt"
+        echo "DOGEAR_PRIVATE_TERMS=$RUNNER_TEMP/private-terms.txt" >> "$GITHUB_ENV"
+
+    - name: Run make setup
+      shell: bash
+      run: make setup

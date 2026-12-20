@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The checks of a pull request and of the main branch. A job runs `make`
+# targets, the ones a person runs. A local `make check` runs the targets of
+# these jobs and of the privacy workflow, apart from `make build` and
+# `make review-flags`, which fails no check. No job needs a secret, so a pull
+# request from a fork gets every check. One job for each level: a failure
+# names the level.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new run for a pull request cancels the run it supersedes. A commit of the
+# main branch is in a group of its own, so each one keeps its result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # The revision that the change is compared with: the base of a pull
+  # request, or the main branch before a push.
+  CONTRACT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+
+jobs:
+  fast:
+    name: Checks without a container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Run make check-fast
+        run: make check-fast REPORT="$RUNNER_TEMP/behaviour-report"
+      - name: Keep the behaviour report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: behaviour-report-unit
+          path: ${{ runner.temp }}/behaviour-report
+          if-no-files-found: ignore
+
+  contract:
+    name: Contract tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Run make test-contract
+        run: make test-contract REPORT="$RUNNER_TEMP/behaviour-report"
+      - name: Keep the behaviour report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: behaviour-report-contract
+          path: ${{ runner.temp }}/behaviour-report
+          if-no-files-found: ignore
+
+  flows:
+    name: Flow tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Install the system libraries of Chromium
+        run: npx --prefix web playwright install-deps chromium
+      - name: Run make test-flows
+        run: make test-flows REPORT="$RUNNER_TEMP/behaviour-report"
+      - name: Keep the behaviour report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: behaviour-report-flows
+          path: ${{ runner.temp }}/behaviour-report
+          if-no-files-found: ignore
+      - name: Keep what a failed flow test left
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flow-test-results
+          path: web/test-results/
+          if-no-files-found: ignore
+
+  base:
+    name: Comparison with the base
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The comparison reads the base and the commits since it.
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Run make contract-diff migration-diff
+        run: make contract-diff migration-diff
+
+  images:
+    name: Container images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Run make build
+        run: make build
+
+  # Informs the maintainer and fails on no flag. It runs on git and the
+  # Python of the runner alone, so the flags are there when a change breaks
+  # the setup.
+  review-flags:
+    name: Review flags
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Write the summary with make review-flags
+        run: make review-flags | tee -a "$GITHUB_STEP_SUMMARY"

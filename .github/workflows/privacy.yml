@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The privacy check on what a pull request publishes: the files and the
+# message of each commit, the title and the description. The git hooks run
+# the same check before a commit exists; this is the backstop for a commit
+# that skipped them. On the main branch it reads the commits of a push.
+name: Privacy
+
+on:
+  pull_request:
+    # `edited`: a change of the title or of the description.
+    types: [opened, reopened, synchronize, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new run for a pull request cancels the run it supersedes. A commit of the
+# main branch is in a group of its own, so each one keeps its result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  privacy:
+    name: Privacy check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      # The commits of the pull request or of the push. The first push of a
+      # branch has no commit before it, so all of its commits are read.
+      PRIVACY_RANGE: >-
+        ${{ github.event_name == 'pull_request'
+        && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha)
+        || github.event.before != '0000000000000000000000000000000000000000'
+        && format('{0}..{1}', github.event.before, github.sha)
+        || github.sha }}
+      PULL_REQUEST_TITLE: ${{ github.event.pull_request.title }}
+      PULL_REQUEST_DESCRIPTION: ${{ github.event.pull_request.body }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # A pull request from a fork gets no secret. Its check then runs with
+      # the patterns of the repository and an empty list of private terms,
+      # and the summary of the job says so. A push to the main branch fails
+      # without the secret that PRIVATE_TERMS_SECRET names.
+      # The job installs nothing, so no code of a dependency runs beside the terms.
+      - name: Write the private terms file
+        env:
+          PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
+        run: |
+          printf '%s\n' "$PRIVATE_TERMS" > "$RUNNER_TEMP/private-terms.txt"
+          echo "DOGEAR_PRIVATE_TERMS=$RUNNER_TEMP/private-terms.txt" >> "$GITHUB_ENV"
+      - name: Run make privacy-check
+        env:
+          PRIVATE_TERMS_SECRET: ${{ github.event_name == 'push' && 'PRIVATE_TERMS' || '' }}
+        run: make privacy-check | tee -a "$GITHUB_STEP_SUMMARY"

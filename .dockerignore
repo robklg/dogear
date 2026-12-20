@@ -1,0 +1,19 @@
+# The build context of `make build` holds what an image is built from and
+# nothing else: no secret, no cache, no installed dependency, no test.
+*
+
+!pyproject.toml
+!uv.lock
+!.python-version
+!server/
+!web/
+
+**/__pycache__/
+**/*.py[cod]
+**/tests/
+**/CLAUDE.md
+**/.env*
+web/node_modules/
+web/dist/
+web/flows/
+web/test-results/
