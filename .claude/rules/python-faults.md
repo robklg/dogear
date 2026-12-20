@@ -27,8 +27,9 @@ code, and no log line holds what a reader or a parent wrote.
   `logger.warning("assessment_postponed", summary=summary_id)`. A field is
   an ID, a number, a code written out in the source, or an exception. The
   type checker refuses any other text.
-- `warning` is an expected outcome that the app repairs itself.
-  `exception` is a fault; only the two places above call it.
+- `warning` is an outcome that the app repairs itself. `error` is one that
+  a person repairs, such as an outage that lasts. `exception` is a fault,
+  written in the `except` block that handles it.
 - The domain, a calculation and a use case write no log line. A use case
   returns what happened, as `assess_next` of
   `server/application/src/dogear_application/assessment.py` does, and its

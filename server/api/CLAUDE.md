@@ -31,6 +31,12 @@ Rationale: a person learns of the fault, one summary that cannot be assessed
 stops no other assessment, and an outage of the database does not flood the
 log.
 
+### ASM-010 An assessment that keeps failing is reported
+While the wait of a pending assessment is the longest one, the core server
+shall write the log line of each attempt without a usable answer at level
+error.
+Rationale: an outage that lasts is one that a person repairs.
+
 ## Decisions
 
 - `models.py` and `server/` are generated from `api/openapi.yaml`. An

@@ -170,7 +170,7 @@ def production() -> Production:
     )
     wiring = Wiring(
         database=PostgresDatabase(engine),
-        assessor=HttpSummaryAssessor(worker),
+        assessor=HttpSummaryAssessor(worker, time_limit=ATTEMPT_TIME_LIMIT),
         hasher=Argon2Hasher(),
         tokens=SecretTokens(),
         identifiers=TimeOrderedIdentifiers(),

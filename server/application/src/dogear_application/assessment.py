@@ -58,6 +58,11 @@ class Postponed:
     # The attempts so far, this one included.
     attempts: int
 
+    @property
+    def keeps_failing(self) -> bool:
+        """The wait before the next attempt is the longest one: no short outage."""
+        return retry_delay(self.attempts - 1) == LONGEST_RETRY_DELAY
+
 
 @dataclass(frozen=True, slots=True)
 class AssessmentUseCases:

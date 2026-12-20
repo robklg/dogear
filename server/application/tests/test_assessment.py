@@ -248,3 +248,14 @@ async def test_the_wait_grows_with_every_failure_up_to_a_limit() -> None:
     assert delays == sorted(delays)
     assert delays[0] < delays[1] < delays[2]
     assert delays[-1] == LONGEST_RETRY_DELAY
+
+
+@pytest.mark.requirement("ASM-010")
+def test_an_assessment_keeps_failing_once_its_wait_is_the_longest_one(summary: SummaryId) -> None:
+    keeps_failing = [
+        Postponed(summary, "assessor_unavailable", attempts).keeps_failing
+        for attempts in range(1, 9)
+    ]
+
+    assert keeps_failing == [False, False, False, False, False, True, True, True]
+    assert retry_delay(4) < LONGEST_RETRY_DELAY == retry_delay(5)

@@ -124,3 +124,23 @@ async def test_a_fault_is_answered_with_a_code_and_leaves_a_line_without_the_sum
     assert line["route"] == SUMMARY_ASSESSMENT_PATH
     assert line["request_id"] == UUID(response.headers["x-request-id"])
     assert SUMMARY not in JsonLines().format(record)
+
+
+@pytest.mark.requirement("LOG-002")
+async def test_the_worker_answers_and_logs_with_the_id_that_the_core_server_sent(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    request = SummaryAssessmentRequest(summary=SUMMARY)
+    attempt = UUID(int=401)
+
+    with caplog.at_level(logging.INFO):
+        async with worker(FixedProvider()) as client:
+            response = await client.post(
+                SUMMARY_ASSESSMENT_PATH,
+                content=request.model_dump_json(),
+                headers={**JSON, "x-request-id": str(attempt)},
+            )
+
+    (record,) = [record for record in caplog.records if record.name == "dogear_logs.requests"]
+    assert line_of(record)["request_id"] == attempt
+    assert response.headers["x-request-id"] == str(attempt)

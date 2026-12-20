@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 
 from dogear_application.assessment import AssessmentUseCases, Postponed
+from dogear_logs import request_id
 from dogear_logs.events import get_logger
 
 logger = get_logger(__name__)
@@ -22,30 +23,39 @@ def fault_wait(idle_seconds: float, faults: int) -> float:
     return min(idle_seconds * (1 << faults), LONGEST_FAULT_WAIT_SECONDS)
 
 
+def report(outcome: Postponed) -> None:
+    """An outage is a warning. One that lasts is a fault that a person repairs."""
+    write = logger.error if outcome.keeps_failing else logger.warning
+    write(
+        "assessment_postponed",
+        code=outcome.code,
+        summary=outcome.summary,
+        attempts=outcome.attempts,
+    )
+
+
 async def assess_pending_summaries(
     use_cases: AssessmentUseCases, idle_seconds: float = 2.0, pause: Pause = asyncio.sleep
 ) -> None:
     """Assess pending summaries until cancelled.
 
     The loop catches every exception: a fault is logged and the work goes on,
-    after a wait that grows while faults repeat.
+    after a wait that grows while faults repeat. Each attempt has an ID of
+    its own, which its log lines hold and the assessment worker receives.
     """
     faults = 0
     while True:
-        try:
-            outcome = await use_cases.assess_next()
-        except Exception:
-            faults += 1
-            logger.exception("background_work_failed")
-            await pause(fault_wait(idle_seconds, faults))
-            continue
-        faults = 0
-        if outcome is None:
-            await pause(idle_seconds)
-        elif isinstance(outcome, Postponed):
-            logger.warning(
-                "assessment_postponed",
-                code=outcome.code,
-                summary=outcome.summary,
-                attempts=outcome.attempts,
-            )
+        with request_id.fresh():
+            try:
+                outcome = await use_cases.assess_next()
+            except Exception:
+                faults += 1
+                logger.exception("background_work_failed")
+                wait = fault_wait(idle_seconds, faults)
+            else:
+                faults = 0
+                wait = idle_seconds if outcome is None else 0.0
+                if isinstance(outcome, Postponed):
+                    report(outcome)
+        if wait:
+            await pause(wait)

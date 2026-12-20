@@ -18,6 +18,13 @@ method, the route, the status and the duration.
 Rationale: a person finds what happened to a request by the ID of its
 answer.
 
+### LOG-002 One ID for an assessment attempt in both components
+When the core server asks the assessment worker for an assessment, the core
+server shall send the ID of the attempt, and both components shall write
+that ID in the log lines of the attempt.
+Rationale: a person follows one attempt from the lines of the core server
+to the lines of the worker.
+
 ## Decisions
 
 - A log line is one JSON object on standard output, written with the
@@ -32,3 +39,6 @@ answer.
   message can quote the data that the code failed on.
 - The line of a request holds the route and leaves out the path. Reason:
   the path of an unknown route holds what a person typed.
+- The core server gives every request an ID of its own. The worker takes
+  the ID that the core server sends. Reason: a stranger reaches the core
+  server, and only the core server reaches the worker.

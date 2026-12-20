@@ -141,3 +141,15 @@ def test_a_field_does_not_replace_a_fixed_part_of_the_line(
 
     (record,) = caplog.records
     assert line_of(record)["level"] == "warning"
+
+
+def test_a_line_at_level_error_needs_no_exception_that_is_handled(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    logger.error("assessment_postponed", summary=SUMMARY, cause=StorageError(ENTERED))
+
+    (record,) = caplog.records
+    text = JsonLines().format(record)
+    assert line_of(record)["level"] == "error"
+    assert "fault" not in line_of(record)
+    assert ENTERED not in text

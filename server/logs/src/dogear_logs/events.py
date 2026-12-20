@@ -29,6 +29,10 @@ class Logger:
         """An expected outcome that the app repairs itself, such as an outage of another service."""
         logging.getLogger(self.name).warning(event, extra=extra(**fields))
 
+    def error(self, event: LiteralString, **fields: Field) -> None:
+        """A fault outside an `except` block, or an outcome that the app does not repair itself."""
+        logging.getLogger(self.name).error(event, extra=extra(**fields))
+
     def exception(self, event: LiteralString, **fields: Field) -> None:
         """A fault. Call it in an `except` block: the line holds the exception that is handled."""
         logging.getLogger(self.name).error(event, exc_info=sys.exception(), extra=extra(**fields))

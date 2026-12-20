@@ -8,9 +8,10 @@ from uuid import UUID
 
 import pytest
 
-from dogear_adapters.fakes import ScriptedAssessor
+from dogear_adapters.fakes import FixedClock, ScriptedAssessor
 from dogear_api.background import LONGEST_FAULT_WAIT_SECONDS, assess_pending_summaries
 from dogear_api.composition import Wiring
+from dogear_application.assessment import LONGEST_RETRY_DELAY
 from dogear_application.ports import (
     AssessorRejection,
     Database,
@@ -51,6 +52,21 @@ class Pauses:
         self.seconds.append(seconds)
         if len(self.seconds) == self.limit:
             raise EndOfTestError
+
+
+@dataclass(slots=True)
+class LongPauses:
+    """A pause during which the wait of every pending assessment passes."""
+
+    clock: FixedClock
+    limit: int
+    taken: int = 0
+
+    async def pause(self, _seconds: float) -> None:
+        self.taken += 1
+        if self.taken == self.limit:
+            raise EndOfTestError
+        self.clock.advance(LONGEST_RETRY_DELAY)
 
 
 @dataclass(slots=True)
@@ -190,6 +206,62 @@ async def test_a_postponed_assessment_is_logged_with_its_code_and_its_attempts(
     assert str(line["summary"]) == summary
     assert line["attempts"] == 1
     assert TEXT not in JsonLines().format(record)
+
+
+async def postponed_lines(
+    wiring: Wiring, caplog: pytest.LogCaptureFixture, attempts: int
+) -> list[dict[str, object]]:
+    """The lines of a number of attempts in a row that the worker does not answer."""
+    unavailable: Rejected[AssessorRejection] = Rejected("assessor_unavailable")
+    clock = FixedClock(START + timedelta(hours=1))
+    down = replace(wiring, assessor=ScriptedAssessor(answers=[unavailable] * attempts), clock=clock)
+
+    with pytest.raises(EndOfTestError):
+        await assess_pending_summaries(
+            down.assessment, IDLE_SECONDS, LongPauses(clock, limit=attempts).pause
+        )
+
+    return [line_of(record) for record in caplog.records if record.name == LOGGER]
+
+
+@pytest.mark.requirement("ASM-010")
+async def test_an_assessment_that_keeps_failing_is_logged_at_level_error(
+    wiring: Wiring, reader: AccountId, caplog: pytest.LogCaptureFixture
+) -> None:
+    _ = await summarize(wiring, reader, SESSION, TEXT)
+
+    lines = await postponed_lines(wiring, caplog, attempts=7)
+
+    assert [line["attempts"] for line in lines] == [1, 2, 3, 4, 5, 6, 7]
+    assert [line["level"] for line in lines] == [*["warning"] * 5, "error", "error"]
+    assert {line["event"] for line in lines} == {"assessment_postponed"}
+
+
+@pytest.mark.requirement("LOG-002")
+async def test_the_lines_of_each_attempt_hold_an_id_of_its_own(
+    wiring: Wiring, reader: AccountId, caplog: pytest.LogCaptureFixture
+) -> None:
+    _ = await summarize(wiring, reader, SESSION, TEXT)
+
+    first, second = await postponed_lines(wiring, caplog, attempts=2)
+
+    assert isinstance(first["request_id"], UUID)
+    assert isinstance(second["request_id"], UUID)
+    assert first["request_id"] != second["request_id"]
+
+
+@pytest.mark.requirement("LOG-002")
+async def test_the_line_of_a_fault_in_background_work_holds_the_id_of_the_attempt(
+    wiring: Wiring, reader: AccountId, caplog: pytest.LogCaptureFixture
+) -> None:
+    _ = await summarize(wiring, reader, SESSION, TEXT)
+    faulty = replace(wiring, assessor=FaultyAssessor(faulty=TEXT))
+
+    with pytest.raises(EndOfTestError):
+        await assess_pending_summaries(faulty.assessment, IDLE_SECONDS, Pauses(limit=1).pause)
+
+    (error,) = [record for record in caplog.records if record.levelno == logging.ERROR]
+    assert isinstance(line_of(error)["request_id"], UUID)
 
 
 async def test_work_without_a_fault_writes_no_line_at_level_error(

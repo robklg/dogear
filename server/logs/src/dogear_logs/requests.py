@@ -1,12 +1,13 @@
 """The fault boundary of a request, and the line that every request leaves."""
 
 import logging
-from collections.abc import Awaitable, Callable, MutableMapping
+from collections.abc import Awaitable, Callable, MutableMapping, Sequence
 from dataclasses import dataclass
 from time import perf_counter
-from typing import Protocol, TypeIs, runtime_checkable
+from typing import Protocol, TypeGuard, TypeIs, runtime_checkable
 from uuid import UUID, uuid4
 
+from dogear_logs import request_id as ids
 from dogear_logs.lines import REQUEST_ID, fields
 
 type Scope = MutableMapping[str, object]
@@ -17,7 +18,7 @@ type App = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 logger = logging.getLogger(__name__)
 
-REQUEST_ID_HEADER = b"x-request-id"
+REQUEST_ID_HEADER = ids.HEADER.encode()
 INTERNAL_SERVER_ERROR = 500
 # The answer to a fault, as the HTTP contract lists it.
 FAULT_BODY = b'{"code":"internal_error"}'
@@ -64,6 +65,24 @@ def is_list(value: object) -> TypeIs[list[object]]:
     return isinstance(value, list)
 
 
+def is_header(value: object) -> TypeGuard[Sequence[bytes]]:
+    """A header of a request: its name and its value."""
+    match value:
+        case (bytes(), bytes()):
+            return True
+        case _:
+            return False
+
+
+def received_id(scope: Scope) -> UUID | None:
+    """The ID that the caller sent in a header, when it is one."""
+    headers = scope.get("headers")
+    for header in headers if is_list(headers) else []:
+        if is_header(header) and header[0] == REQUEST_ID_HEADER:
+            return ids.read(header[1])
+    return None
+
+
 def described(scope: Scope) -> dict[str, object]:
     """The method and the route of a request. The path can hold what a person typed."""
     method = scope.get("method")
@@ -81,15 +100,20 @@ class RequestLog:
     Every request gets an ID, which its answer carries in a header, and
     leaves one line. A fault is answered with status 500 and the code
     `internal_error`; its line is at level error.
+
+    A component that only another component calls accepts the ID of its
+    caller, so the lines of both hold one ID.
     """
 
     app: App
+    accepts_request_id: bool = False
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        request_id = uuid4()
+        received = received_id(scope) if self.accepts_request_id else None
+        request_id = received or uuid4()
         answer = Answer(send, request_id)
         token = REQUEST_ID.set(request_id)
         start = perf_counter()

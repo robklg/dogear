@@ -52,7 +52,8 @@ def build_app(provider: LlmProvider, lifespan: Lifespan | None = None) -> FastAP
     app.add_api_route(
         SUMMARY_ASSESSMENT_PATH, SummaryAssessments(provider).assess, methods=["POST"]
     )
-    app.add_middleware(RequestLog)
+    # Only the core server calls the worker, so the worker takes over its ID.
+    app.add_middleware(RequestLog, accepts_request_id=True)
     return app
 
 

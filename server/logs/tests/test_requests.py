@@ -81,6 +81,44 @@ async def test_each_request_gets_an_id_of_its_own(client: httpx.AsyncClient) -> 
     assert first.headers["x-request-id"] != second.headers["x-request-id"]
 
 
+SENT = UUID(int=303)
+
+
+def accepting_client() -> httpx.AsyncClient:
+    transport = httpx.ASGITransport(app=RequestLog(app, accepts_request_id=True))
+    return httpx.AsyncClient(transport=transport, base_url="https://dogear.test")
+
+
+@pytest.mark.requirement("LOG-002")
+async def test_a_component_that_accepts_an_id_answers_and_logs_with_the_id_it_received(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.INFO):
+        response = await accepting_client().get("/books/7", headers={"x-request-id": str(SENT)})
+
+    (line,) = request_lines(caplog)
+    assert line["request_id"] == SENT
+    assert response.headers["x-request-id"] == str(SENT)
+
+
+@pytest.mark.requirement("PRIV-003")
+async def test_a_received_id_that_is_no_id_is_replaced(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.INFO):
+        response = await accepting_client().get("/books/7", headers={"x-request-id": ENTERED})
+
+    (record,) = [record for record in caplog.records if record.name == LOGGER]
+    assert ENTERED not in JsonLines().format(record)
+    assert UUID(response.headers["x-request-id"]) == line_of(record)["request_id"]
+
+
+async def test_a_component_that_accepts_no_id_gives_the_request_an_id_of_its_own(
+    client: httpx.AsyncClient,
+) -> None:
+    response = await client.get("/books/7", headers={"x-request-id": str(SENT)})
+
+    assert response.headers["x-request-id"] != str(SENT)
+
+
 @pytest.mark.requirement("PRIV-003")
 async def test_the_line_of_a_request_holds_the_route_and_not_the_path(
     client: httpx.AsyncClient, caplog: pytest.LogCaptureFixture

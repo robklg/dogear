@@ -1,7 +1,9 @@
 """The assessment worker, reached over HTTP with the worker contract."""
 
+import asyncio
 from dataclasses import dataclass
-from typing import override
+from datetime import timedelta
+from typing import LiteralString, override
 
 import httpx
 from pydantic import ValidationError
@@ -9,6 +11,7 @@ from pydantic import ValidationError
 from dogear_application.ports import AssessorRejection, Judgement, SummaryAssessor
 from dogear_domain.reading import SummaryText
 from dogear_domain.rejection import Rejected
+from dogear_logs import request_id
 from dogear_logs.events import get_logger
 from dogear_worker_contract.summary_assessment import (
     SUMMARY_ASSESSMENT_PATH,
@@ -18,26 +21,58 @@ from dogear_worker_contract.summary_assessment import (
 
 logger = get_logger(__name__)
 
+# A status from here up to the server errors says that the request was wrong.
+BAD_REQUEST = 400
+INTERNAL_SERVER_ERROR = 500
+
+
+def unavailable(
+    reason: LiteralString, error: BaseException, status: int | None = None
+) -> Rejected[AssessorRejection]:
+    """An outage of the worker: the core server asks again later."""
+    logger.warning("assessment_worker_gave_no_answer", reason=reason, status=status, cause=error)
+    return Rejected("assessor_unavailable")
+
+
+def refused(error: httpx.HTTPStatusError) -> Rejected[AssessorRejection]:
+    status = error.response.status_code
+    if BAD_REQUEST <= status < INTERNAL_SERVER_ERROR:
+        # The core server sent a request outside the worker contract: a defect.
+        logger.error("assessment_worker_refused_request", status=status, cause=error)
+        return Rejected("assessor_unavailable")
+    return unavailable("status", error, status)
+
 
 @dataclass(frozen=True, slots=True)
 class HttpSummaryAssessor(SummaryAssessor):
-    """The client carries the base URL of the worker and the timeout."""
+    """The client carries the base URL of the worker.
+
+    The time limit holds for the whole question. The timeout of the client
+    holds for each phase of it, such as connecting and reading.
+    """
 
     client: httpx.AsyncClient
+    time_limit: timedelta
 
     @override
     async def assess(self, text: SummaryText) -> Judgement | Rejected[AssessorRejection]:
+        request = SummaryAssessmentRequest(summary=text)
         try:
-            request = SummaryAssessmentRequest(summary=text)
-            response = await self.client.post(
-                SUMMARY_ASSESSMENT_PATH,
-                content=request.model_dump_json(),
-                headers={"content-type": "application/json"},
-            )
+            async with asyncio.timeout(self.time_limit.total_seconds()):
+                response = await self.client.post(
+                    SUMMARY_ASSESSMENT_PATH,
+                    content=request.model_dump_json(),
+                    headers={"content-type": "application/json", **request_id.header()},
+                )
             answer = SummaryAssessmentResponse.model_validate_json(
                 response.raise_for_status().content
             )
-        except (httpx.HTTPError, ValidationError) as error:
-            logger.warning("assessment_worker_gave_no_answer", cause=error)
-            return Rejected("assessor_unavailable")
+        except (TimeoutError, httpx.TimeoutException) as error:
+            return unavailable("timeout", error)
+        except httpx.HTTPStatusError as error:
+            return refused(error)
+        except httpx.HTTPError as error:
+            return unavailable("unreachable", error)
+        except ValidationError as error:
+            return unavailable("answer_outside_contract", error)
         return Judgement(score=answer.score, model=answer.model_id, rubric=answer.rubric_version)
