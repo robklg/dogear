@@ -13,7 +13,7 @@
     "generate": "orval",
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings 0 .",
-    "imports": "depcruise src",
+    "imports": "depcruise --output-type err-long src",
     "test": "vitest run",
     "test-flows": "playwright test",
     "install-browser": "playwright install --only-shell chromium",

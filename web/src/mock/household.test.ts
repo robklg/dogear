@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import * as api from "../api";
+import { getDogearMock } from "../api/generated/client.msw";
 import { fakeStorage } from "../test/fakes";
 import { mockApi } from "../test/setup";
 import { mockHouseholdHandlers } from "./household";
@@ -47,8 +48,19 @@ async function recorded(): Promise<unknown> {
   return answer.kind === "confirmed" ? answer.data : answer;
 }
 
+test("the household answers every operation of the HTTP contract but the health check", () => {
+  const operations = getDogearMock().map((handler) => handler.info.header);
+  const answered = mockHouseholdHandlers(fakeStorage()).map((handler) => handler.info.header);
+
+  expect(
+    [...answered, "GET */health"].sort(),
+    "Answer each operation of api/openapi.yaml in the mock household, as the core server does.",
+  ).toEqual(operations.sort());
+});
+
 test("nothing is answered before an account signs in", async () => {
-  loadPage();
+  const handlers = mockHouseholdHandlers(fakeStorage());
+  mockApi.use(...handlers);
 
   expect(await api.getAccount()).toEqual(notSignedIn);
   expect(await api.listBooks()).toEqual(notSignedIn);
@@ -57,6 +69,11 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.stopReading(first, { stoppedAt })).toEqual(notSignedIn);
   expect(await api.submitSummary(first, summary)).toEqual(notSignedIn);
   expect(await api.getReadingSession(first)).toEqual(notSignedIn);
+  const notAsked = handlers.filter((handler) => !handler.isUsed).map((handler) => handler.info.header);
+  expect(
+    notAsked,
+    "Ask a new handler of the mock household above, and test what it answers with a sign-in.",
+  ).toEqual(["POST */sign-in", "POST */sign-out"]);
 });
 
 test("a page that is loaded again finds the sign-in, the books and the reading sessions", async () => {

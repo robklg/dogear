@@ -7,8 +7,12 @@ const NO_SNAPSHOT =
   "Snapshot and screenshot assertions break on every redesign. Assert on a role, a label or a value.";
 const NO_HARD_CODED_TEXT =
   "User-facing text lives in the message catalogs under src/messages, one per locale.";
+const NO_TEXT_IN_A_COMPONENT =
+  "A component holds no text for a person. Add a key to the message catalogs under src/messages and render it. A string in a component is one word of letters, digits, hyphens and underscores, such as an id.";
 const NO_BROWSER_IN_LOGIC =
   "Logic runs without a browser. Pass the value in from a component or from main.tsx.";
+const SCREEN_TEST_BY_ROLE_OR_LABEL =
+  "A screen test finds an element as a person does, by its role and its label: getByRole, findByRole, getByLabelText. A text changes with its translation.";
 const BY_ROLE_OR_LABEL =
   "A flow test finds an element as a person does, with getByRole or getByLabel. Layout, styling and test ids change with a redesign.";
 const PAGE_CALLS =
@@ -87,15 +91,62 @@ const flowTestShortcuts = [
 ];
 // Every import source but ./<name>, @playwright/test and @axe-core/playwright.
 const outsideFlowTests = "^(?!\\./[\\w-]+$|@playwright/test$|@axe-core/playwright$)";
+// The attributes whose value a person reads or hears.
+const textAttributeName =
+  "/^(alt|aria-description|aria-label|aria-placeholder|aria-roledescription|aria-valuetext|label|placeholder|title)$/";
+const textAttribute = `JSXAttribute[name.name=${textAttributeName}]`;
+// Every other attribute of an element holds what the browser reads, such as
+// a class or an id, and so does the class that a component passes on.
+const browserAttribute = `:matches(JSXOpeningElement[name.name=/^[a-z]/] > JSXAttribute[name.name!=${textAttributeName}], JSXAttribute[name.name='class'])`;
+// A string that is more than one word: it holds a space or punctuation.
+const text = "[value=/[^A-Za-z0-9_-]/]";
+const textInTemplate = "TemplateElement[value.raw=/[^A-Za-z0-9_-]/]";
+// An import names a module and a type is not rendered. The message of a
+// thrown error is for a developer. A string that a value is compared with,
+// such as the space key, is read and not shown.
+const notRenderedIn = [
+  "ImportDeclaration >",
+  "ImportExpression >",
+  "ExportNamedDeclaration >",
+  "ExportAllDeclaration >",
+  "TSLiteralType >",
+  "ThrowStatement",
+  "BinaryExpression[operator=/^[!=]==?$/] >",
+  "SwitchCase >",
+];
+const notRendered = (node) => notRenderedIn.map((place) => `:not(${place} ${node})`).join("");
+const rendered = (node, string) => `${string}${notRendered(node)}`;
 const hardCodedText = [
   { selector: "JSXText[value=/\\S/]", message: NO_HARD_CODED_TEXT },
   { selector: "JSXElement > JSXExpressionContainer > Literal[value=/\\S/]", message: NO_HARD_CODED_TEXT },
   { selector: "JSXElement > JSXExpressionContainer > TemplateLiteral", message: NO_HARD_CODED_TEXT },
+  // An empty text is the text of a decorative image.
+  { selector: `${textAttribute} > Literal[value=/\\S/]`, message: NO_HARD_CODED_TEXT },
   {
-    selector: "JSXAttribute[name.name=/^(alt|aria-label|placeholder|title)$/] > Literal",
+    selector: `${textAttribute} > JSXExpressionContainer > :matches(Literal[value=/\\S/], TemplateLiteral)`,
     message: NO_HARD_CODED_TEXT,
   },
+  // A constant, an argument or a property with text reaches the screen by
+  // another road, and so does the text that a handler of an element passes on.
+  {
+    selector: `${rendered("Literal", `Literal${text}`)}:not(${browserAttribute} Literal)`,
+    message: NO_TEXT_IN_A_COMPONENT,
+  },
+  {
+    selector: `${rendered("TemplateElement", textInTemplate)}:not(${browserAttribute} TemplateElement)`,
+    message: NO_TEXT_IN_A_COMPONENT,
+  },
+  {
+    selector: `${browserAttribute} :function :matches(${rendered("Literal", `Literal${text}`)}, ${rendered("TemplateElement", textInTemplate)})`,
+    message: NO_TEXT_IN_A_COMPONENT,
+  },
 ];
+// The queries of Testing Library that find an element by its text.
+const textLocators = {
+  selector:
+    ":matches(MemberExpression > Identifier.property, ObjectPattern > Property > Identifier.key, ImportSpecifier > Identifier.imported)[name=/^(find|get|query)(All)?ByText$/]",
+  message: SCREEN_TEST_BY_ROLE_OR_LABEL,
+};
 
 export default tseslint.config(
   { ignores: ["dist", "public", "src/api/generated", "eslint.config.js", ".dependency-cruiser.cjs"] },
@@ -121,12 +172,17 @@ export default tseslint.config(
   },
   {
     // Components render; they hold no logic. The limit pushes decisions into src/logic.
-    files: ["src/components/**/*.tsx"],
-    ignores: ["**/*.test.tsx"],
+    files: ["src/components/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}"],
     rules: {
       complexity: ["error", 4],
       "no-restricted-syntax": ["error", snapshotAssertions, ...hardCodedText],
     },
+  },
+  {
+    // A screen test stays green under a new translation and a redesign.
+    files: ["src/**/*.test.tsx", "src/test/**"],
+    rules: { "no-restricted-syntax": ["error", snapshotAssertions, textLocators] },
   },
   {
     // A flow test protects a journey through the app. It stays green under a
@@ -145,9 +201,18 @@ export default tseslint.config(
     rules: {
       "no-restricted-globals": [
         "error",
-        ...["document", "window", "navigator", "location", "fetch", "localStorage", "sessionStorage"].map(
-          (name) => ({ name, message: NO_BROWSER_IN_LOGIC }),
-        ),
+        // The global object holds each of the others as a property.
+        ...[
+          "document",
+          "window",
+          "globalThis",
+          "self",
+          "navigator",
+          "location",
+          "fetch",
+          "localStorage",
+          "sessionStorage",
+        ].map((name) => ({ name, message: NO_BROWSER_IN_LOGIC })),
       ],
     },
   },

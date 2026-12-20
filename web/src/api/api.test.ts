@@ -14,6 +14,7 @@ import {
   getSubmitSummaryMockHandler,
 } from "./generated/client.msw";
 import { ProblemCode } from "./generated/client.schemas";
+import * as api from ".";
 import {
   addBook,
   getAccount,
@@ -62,6 +63,23 @@ const requests = [
 ] as const;
 
 const signedInRequests = requests.filter(([name]) => name !== "signIn" && name !== "signOut");
+
+// The health check gives a boolean and no answer, so it has tests of its own.
+const requestsWithoutAnAnswer = ["isServerHealthy"];
+
+test("every function of the API module has a row in the table of requests", () => {
+  const rows: readonly string[] = [...requests.map(([name]) => name), ...requestsWithoutAnAnswer];
+  const functions = Object.entries(api).flatMap(([name, exported]) =>
+    typeof exported === "function" ? [name] : [],
+  );
+  const missing = functions.filter((name) => !rows.includes(name));
+
+  expect(
+    missing,
+    "Add a row to `requests` for each function that calls the core server, so the tests of an" +
+      " unanswered request, a missing sign-in and malformed data cover it.",
+  ).toEqual([]);
+});
 
 test("the logic names the problem codes of the HTTP contract", () => {
   expect([...problemCodes].sort()).toEqual(Object.values(ProblemCode).sort());

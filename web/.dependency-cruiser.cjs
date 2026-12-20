@@ -11,6 +11,14 @@ module.exports = {
       to: { pathNot: ["^src/logic/", "^src/messages/", "node_modules/@preact/signals"] },
     },
     {
+      name: "one-door-to-the-logic",
+      comment:
+        "A component imports the logic from src/logic/index.ts only. Export what the component needs there, or give it to the component as a signal of the logic.",
+      severity: "error",
+      from: { path: "^src/components/" },
+      to: { path: "^src/logic/", pathNot: "^src/logic/index\\.ts$" },
+    },
+    {
       name: "one-door-to-the-http-contract",
       comment:
         "Only src/api calls the generated client, so a change of the contract surfaces in one place.",
