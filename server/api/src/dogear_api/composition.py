@@ -42,7 +42,6 @@ from dogear_application.ports import (
 from dogear_application.reading import ReadingUseCases
 from dogear_application.system import SystemUseCases
 from dogear_logs.requests import RequestLog
-from dogear_logs.setup import configure
 
 API_PREFIX = "/api"
 WORKER_URL_VARIABLE = "DOGEAR_WORKER_URL"
@@ -197,7 +196,6 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
-        configure()
         task = asyncio.create_task(assess_pending_summaries(instance.wiring.assessment))
         background.task = task
         try:

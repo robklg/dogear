@@ -1,14 +1,12 @@
 """The composition root of the assessment worker, and its endpoint."""
 
 import os
-from collections.abc import AsyncGenerator, Callable, Mapping
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from fastapi import FastAPI, HTTPException
 
 from dogear_logs.requests import RequestLog
-from dogear_logs.setup import configure
 from dogear_worker.ports import LlmProvider, ProviderUnavailable
 from dogear_worker.providers.fixed import FixedProvider
 from dogear_worker.rubrics import SUMMARY_RUBRIC
@@ -18,8 +16,6 @@ from dogear_worker_contract.summary_assessment import (
     SummaryAssessmentRequest,
     SummaryAssessmentResponse,
 )
-
-type Lifespan = Callable[[FastAPI], AbstractAsyncContextManager[None]]
 
 LLM_PROVIDER_VARIABLE = "DOGEAR_LLM_PROVIDER"
 SERVICE_UNAVAILABLE = 503
@@ -40,15 +36,8 @@ class SummaryAssessments:
         return answer
 
 
-@asynccontextmanager
-async def log_lines(_app: FastAPI) -> AsyncGenerator[None]:
-    """What the worker process does when it starts."""
-    configure()
-    yield
-
-
-def build_app(provider: LlmProvider, lifespan: Lifespan | None = None) -> FastAPI:
-    app = FastAPI(openapi_url=None, lifespan=lifespan)
+def build_app(provider: LlmProvider) -> FastAPI:
+    app = FastAPI(openapi_url=None)
     app.add_api_route(
         SUMMARY_ASSESSMENT_PATH, SummaryAssessments(provider).assess, methods=["POST"]
     )
@@ -71,4 +60,4 @@ def provider_from(environment: Mapping[str, str]) -> LlmProvider:
 
 def create_app() -> FastAPI:
     """The application that the worker process runs."""
-    return build_app(provider_from(os.environ), lifespan=log_lines)
+    return build_app(provider_from(os.environ))

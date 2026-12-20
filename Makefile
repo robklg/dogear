@@ -199,11 +199,11 @@ run: db-migrate ## Start PostgreSQL, the core server, the assessment worker and 
 
 # A local instance is served without TLS, so its sign-in cookie is not marked Secure.
 run-server:
-	DOGEAR_INSECURE_COOKIE=1 $(UV) uvicorn dogear_api.composition:create_app --factory --reload --port 8000
+	DOGEAR_INSECURE_COOKIE=1 $(UV) python -m dogear_api.serve --reload --port 8000
 
 # A local worker calls no model: the fixed provider gives every summary the same score.
 run-worker:
-	DOGEAR_LLM_PROVIDER=fixed $(UV) uvicorn dogear_worker.app:create_app --factory --reload --port 8001
+	DOGEAR_LLM_PROVIDER=fixed $(UV) python -m dogear_worker.serve --reload --port 8001
 
 account: db-migrate ## Create an account: make account NAME=bookworm ROLE=reader
 	@$(UV) python -m dogear_api.cli create-account "$(NAME)" "$(ROLE)"

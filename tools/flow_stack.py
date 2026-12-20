@@ -46,7 +46,6 @@ ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
 VITE = str(WEB / "node_modules" / ".bin" / "vite")
 HOST = "127.0.0.1"
-UVICORN = (sys.executable, "-m", "uvicorn", "--factory", "--host", HOST, "--log-level", "warning")
 ROLE = "reader"
 
 PORT_VARIABLE = "DOGEAR_FLOW_PORT"
@@ -152,8 +151,9 @@ def on_database(
     }
 
 
-def uvicorn(application: str, port: int) -> tuple[str, ...]:
-    return (*UVICORN, "--port", str(port), application)
+def serving(package: str, port: int) -> tuple[str, ...]:
+    """The command that starts a component as its container does."""
+    return (sys.executable, "-m", f"{package}.serve", "--host", HOST, "--port", str(port))
 
 
 def create_account(
@@ -164,14 +164,14 @@ def create_account(
 
 
 def core_server(settings: Settings, environment: Mapping[str, str], database_url: str) -> Service:
-    command = uvicorn("dogear_api.composition:create_app", settings.core_server_port)
+    command = serving("dogear_api", settings.core_server_port)
     # The stack is served without TLS, so the sign-in cookie is not marked Secure.
     served = {**on_database(settings, environment, database_url), INSECURE_COOKIE_VARIABLE: "1"}
     return Service("core server", command, served)
 
 
 def worker(settings: Settings, environment: Mapping[str, str]) -> Service:
-    command = uvicorn("dogear_worker.app:create_app", settings.worker_port)
+    command = serving("dogear_worker", settings.worker_port)
     return Service(
         "worker", command, {**without_database(environment), LLM_PROVIDER_VARIABLE: "fixed"}
     )

@@ -1,5 +1,6 @@
 import json
 import logging
+import logging.config
 from collections.abc import Generator
 from contextlib import contextmanager
 from uuid import UUID
@@ -7,7 +8,7 @@ from uuid import UUID
 import pytest
 
 from dogear_logs.events import get_logger
-from dogear_logs.setup import configure
+from dogear_logs.setup import CONFIGURATION
 
 LIBRARIES = ("uvicorn", "uvicorn.error", "uvicorn.access")
 SUMMARY = UUID(int=301)
@@ -15,12 +16,12 @@ SUMMARY = UUID(int=301)
 
 @contextmanager
 def configured() -> Generator[None]:
-    """Configure the log lines of the process and put back what was there."""
+    """Configure the log lines as the HTTP server does at its start, and put back what was there."""
     root = logging.getLogger()
     libraries = [logging.getLogger(name) for name in LIBRARIES]
     level, handlers = root.level, root.handlers[:]
     before = [(library.handlers[:], library.propagate, library.disabled) for library in libraries]
-    configure()
+    logging.config.dictConfig(CONFIGURATION)
     try:
         yield
     finally:

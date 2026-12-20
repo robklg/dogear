@@ -1,12 +1,11 @@
 """Where the log lines of a process go."""
 
 import logging
-import sys
 from typing import override
 
 from dogear_logs.lines import FIELDS, JsonLines
 
-# The loggers of the HTTP server, which configures them before it loads the app.
+# The loggers of the HTTP server.
 HTTP_SERVER = ("uvicorn", "uvicorn.error")
 # The HTTP server's own line for a request. `dogear_logs.requests` writes that line.
 HTTP_SERVER_REQUESTS = "uvicorn.access"
@@ -24,14 +23,25 @@ class WorthALine(logging.Filter):
         return own or record.levelno >= logging.WARNING
 
 
-def configure() -> None:
-    """Send every log line of the process to standard output, one JSON object each."""
-    handler = logging.StreamHandler(sys.stdout)
-    handler.setFormatter(JsonLines())
-    handler.addFilter(WorthALine())
-    logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
-    for name in HTTP_SERVER:
-        library = logging.getLogger(name)
-        library.handlers.clear()
-        library.propagate = True
-    logging.getLogger(HTTP_SERVER_REQUESTS).disabled = True
+# The HTTP server applies this configuration of the standard library before
+# its first line, in every process that it starts: every log line goes to
+# standard output, one JSON object each.
+CONFIGURATION: dict[str, object] = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"json": {"()": JsonLines}},
+    "filters": {"worth_a_line": {"()": WorthALine}},
+    "handlers": {
+        "standard_output": {
+            "class": "logging.StreamHandler",
+            "stream": "ext://sys.stdout",
+            "formatter": "json",
+            "filters": ["worth_a_line"],
+        }
+    },
+    "root": {"level": "INFO", "handlers": ["standard_output"]},
+    "loggers": {
+        **{name: {"handlers": [], "propagate": True} for name in HTTP_SERVER},
+        HTTP_SERVER_REQUESTS: {"handlers": [], "propagate": False},
+    },
+}

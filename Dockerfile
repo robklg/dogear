@@ -57,12 +57,12 @@ USER 10001:10001
 FROM python-runtime AS core-server
 COPY --from=core-server-build /opt/dogear /opt/dogear
 EXPOSE 8000
-CMD ["uvicorn", "dogear_api.composition:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["python", "-m", "dogear_api.serve", "--host", "0.0.0.0", "--port", "8000"]
 
 FROM python-runtime AS worker
 COPY --from=worker-build /opt/dogear /opt/dogear
 EXPOSE 8001
-CMD ["uvicorn", "dogear_worker.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8001"]
+CMD ["python", "-m", "dogear_worker.serve", "--host", "0.0.0.0", "--port", "8001"]
 
 # --- Browser app --------------------------------------------------------------
 
