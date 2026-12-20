@@ -3,7 +3,8 @@
 
 Goal: the requirements of the app live in the codebase and stay true. Each
 ``CLAUDE.md`` holds only what a session needs, every requirement is carried
-by a test, and the code uses the terms of ``LANGUAGE.md``.
+by a test, every core flow by exactly one flow test, and the code uses the
+terms of ``LANGUAGE.md``.
 
 Each finding names a file and a line. The exit status is non-zero when a
 check fails. The module uses the standard library only.
@@ -32,7 +33,10 @@ NESTED_SECTIONS = ("Requirements", "Decisions")
 
 IDENTIFIER = r"[A-Z]{2,8}-\d{3}"
 REQUIREMENT_HEADING = re.compile(rf"^### ({IDENTIFIER}) \S")
-FLOW_LINE = re.compile(rf"^- ({IDENTIFIER}) \S")
+# A core flow is a journey through the app that one flow test protects.
+FLOW_PREFIX = "FLOW-"
+FLOW_SECTION = "Core flows"
+FLOW_LINE = re.compile(rf"^- ({FLOW_PREFIX}\d{{3}}) [A-Z].*\.$")
 RATIONALE_PREFIX = "Rationale:"
 
 # EARS, the Easy Approach to Requirements Syntax: one statement per requirement.
@@ -60,8 +64,21 @@ ARTIFACT_DIRECTORIES = ("spec", "specs", "plans", "docs", ".kiro", ".specify", "
 
 PYTHON_TEST = re.compile(r"(?:^|/)(?:test_[^/]+|[^/]+_test)\.py$")
 TYPESCRIPT_TEST = re.compile(r"\.(?:test|spec)\.tsx?$")
+# A flow test drives the whole app through a browser. Playwright runs the
+# files of this directory and no other.
+FLOW_TEST = re.compile(r"^web/flows/[^/]+\.spec\.ts$")
+FLOW_TEST_PLACE = "web/flows/<name>.spec.ts"
+# A test that Playwright runs on every run: no comment, no skipped test, no
+# step and no group can stand in for it.
+FLOW_TEST_TITLE = re.compile(r"^test\([\"'`]")
+QUOTES = ("'", '"', "`")
+BLOCK_COMMENT = "*"
 PYTHON_CARRIES = re.compile(rf"requirement\W{{1,3}}({IDENTIFIER})\b")
-TYPESCRIPT_CARRIES = re.compile(rf"\b(?:test|it|describe)(?:\.\w+)*\(\s*[\"'`]({IDENTIFIER})\b")
+# A title starts with the IDs that the test carries, one or more.
+LEADING_IDENTIFIER = re.compile(IDENTIFIER)
+TYPESCRIPT_CARRIES = re.compile(
+    rf"\b(?:test|it|describe)(?:\.\w+)*\(\s*[\"'`]((?:{IDENTIFIER}[ ,]+)*{IDENTIFIER})\b"
+)
 
 LANGUAGE_ENTRY = re.compile(r"^\*\*(.+?)\*\*: \S")
 AVOID_LINE = re.compile(r"^_Avoid_: (.+)$")
@@ -88,6 +105,17 @@ class Requirement:
     path: str
     line: int
     is_flow: bool
+
+
+@dataclass(frozen=True)
+class Carrier:
+    """An ID at the start of a test title, or in the requirement marker of a Python test."""
+
+    identifier: str
+    path: str
+    line: int
+    # Whether the title is that of a test that Playwright runs as a flow test.
+    is_flow_test: bool
 
 
 @dataclass(frozen=True)
@@ -142,13 +170,25 @@ def check_context_file(path: str, lines: Sequence[str]) -> tuple[list[Requiremen
                     ' "### SES-003 Summary after a session"'
                 )
                 findings.append(Finding(path, number, message))
+            elif match.group(1).startswith(FLOW_PREFIX):
+                message = (
+                    f"{match.group(1)} names a core flow, a line of the {FLOW_SECTION} section;"
+                    " give the requirement another prefix"
+                )
+                findings.append(Finding(path, number, message))
             else:
                 requirement = Requirement(match.group(1), path, number, is_flow=False)
                 requirements.append(requirement)
                 findings.extend(check_statement(requirement, lines))
-        elif section == "Core flows":
+        elif section == FLOW_SECTION and line.strip():
             match = FLOW_LINE.match(line)
-            if match is not None:
+            if match is None:
+                message = (
+                    "a core flow is one line with an ID and a sentence, such as"
+                    f' "- {FLOW_PREFIX}002 A reader answers a quiz."'
+                )
+                findings.append(Finding(path, number, message))
+            else:
                 requirements.append(Requirement(match.group(1), path, number, is_flow=True))
     return requirements, findings
 
@@ -193,20 +233,103 @@ def check_history_wording(path: str, lines: Sequence[str]) -> Iterator[Finding]:
 # --- Binding of requirements to tests -----------------------------------------
 
 
-def carried_identifiers(path: str, lines: Sequence[str]) -> Iterator[tuple[str, int]]:
-    if PYTHON_TEST.search(path):
-        pattern = PYTHON_CARRIES
-    elif TYPESCRIPT_TEST.search(path):
-        pattern = TYPESCRIPT_CARRIES
-    else:
-        return
+def open_after(line: str, state: str) -> str:
+    """Return what a TypeScript line leaves open: a block comment, a template, or nothing."""
+    index = 0
+    while index < len(line):
+        char, pair = line[index], line[index : index + 2]
+        index += 1
+        if not state and pair == "//":
+            break
+        if not state and pair == "/*":
+            state, index = BLOCK_COMMENT, index + 1
+        elif not state and char in QUOTES:
+            state = char
+        elif state == BLOCK_COMMENT and pair == "*/":
+            state, index = "", index + 1
+        elif state in QUOTES and char == "\\":
+            index += 1
+        elif state in QUOTES and char == state:
+            state = ""
+    return state if state in (BLOCK_COMMENT, "`") else ""
+
+
+def code_lines(lines: Sequence[str]) -> Iterator[tuple[int, str, bool]]:
+    """Yield each TypeScript line with whether it starts as code, outside a comment or a string."""
+    state = ""
     for number, line in enumerate(lines, start=1):
-        for match in pattern.finditer(line):
-            yield match.group(1), number
+        yield number, line, not state
+        state = open_after(line, state)
+
+
+def carried_identifiers(path: str, lines: Sequence[str]) -> Iterator[Carrier]:
+    if PYTHON_TEST.search(path):
+        for number, line in enumerate(lines, start=1):
+            for match in PYTHON_CARRIES.finditer(line):
+                yield Carrier(match.group(1), path, number, is_flow_test=False)
+    elif TYPESCRIPT_TEST.search(path):
+        in_flow_tests = FLOW_TEST.search(path) is not None
+        for number, line, is_code in code_lines(lines):
+            runs = in_flow_tests and is_code and FLOW_TEST_TITLE.match(line) is not None
+            for match in TYPESCRIPT_CARRIES.finditer(line):
+                for identifier in LEADING_IDENTIFIER.finditer(match.group(1)):
+                    yield Carrier(identifier.group(0), path, number, is_flow_test=runs)
+
+
+def check_carrier(carrier: Carrier, requirement: Requirement | None) -> Finding | None:
+    """Return why this test cannot carry the ID, or None when it carries it."""
+    name = carrier.identifier
+    if requirement is None and name.startswith(FLOW_PREFIX):
+        message = f"{name} is not a line of the {FLOW_SECTION} section of {ROOT_CONTEXT}"
+    elif requirement is None:
+        message = f"{name} is not defined in any {ROOT_CONTEXT} file"
+    elif requirement.is_flow and not carrier.is_flow_test:
+        message = (
+            f"{name} is a core flow; only a flow test carries it, a line of {FLOW_TEST_PLACE}"
+            " that starts with test( and the title"
+        )
+    else:
+        return None
+    return Finding(carrier.path, carrier.line, message)
+
+
+def check_carried(requirement: Requirement, count: int) -> Finding | None:
+    """Return what is wrong with the number of tests that carry the ID, or None."""
+    name = requirement.identifier
+    if requirement.is_flow and count == 0:
+        message = (
+            f"no flow test carries {name}; start a line of {FLOW_TEST_PLACE} with test("
+            " and a title that starts with the ID"
+        )
+    elif requirement.is_flow and count > 1:
+        message = f"{name} is carried by {count} tests; a core flow has exactly one"
+    elif count == 0:
+        message = (
+            f'no test carries {name}; mark a Python test with @pytest.mark.requirement("{name}"),'
+            " or start the title of a Vitest or Playwright test with the ID"
+        )
+    else:
+        return None
+    return Finding(requirement.path, requirement.line, message)
+
+
+def check_shared_titles(carried: Sequence[Carrier]) -> Iterator[Finding]:
+    """A flow test protects one core flow, so its title names one."""
+    titles: dict[tuple[str, int], list[str]] = {}
+    for carrier in carried:
+        if carrier.is_flow_test and carrier.identifier.startswith(FLOW_PREFIX):
+            titles.setdefault((carrier.path, carrier.line), []).append(carrier.identifier)
+    for (path, line), names in titles.items():
+        if len(names) > 1:
+            message = (
+                f"a flow test carries one core flow; this title names {' and '.join(names)}."
+                " Write one test for each"
+            )
+            yield Finding(path, line, message)
 
 
 def check_binding(
-    requirements: Sequence[Requirement], carried: Sequence[tuple[str, str, int]]
+    requirements: Sequence[Requirement], carried: Sequence[Carrier]
 ) -> Iterator[Finding]:
     defined: dict[str, Requirement] = {}
     for requirement in requirements:
@@ -214,27 +337,18 @@ def check_binding(
         if first is not requirement:
             message = f"{requirement.identifier} is already defined in {first.path}"
             yield Finding(requirement.path, requirement.line, message)
-    carrying_files: dict[str, set[str]] = {}
-    for identifier, path, line in carried:
-        if identifier in defined:
-            carrying_files.setdefault(identifier, set()).add(path)
+    carrying_tests: dict[str, int] = {}
+    for carrier in carried:
+        finding = check_carrier(carrier, defined.get(carrier.identifier))
+        if finding is None:
+            carrying_tests[carrier.identifier] = carrying_tests.get(carrier.identifier, 0) + 1
         else:
-            message = f"{identifier} is not defined in any {ROOT_CONTEXT} file"
-            yield Finding(path, line, message)
+            yield finding
+    yield from check_shared_titles(carried)
     for requirement in defined.values():
-        count = len(carrying_files.get(requirement.identifier, ()))
-        if count == 0:
-            message = (
-                f"no test carries {requirement.identifier}; mark a Python test with"
-                f' @pytest.mark.requirement("{requirement.identifier}"), or start the title'
-                " of a Vitest or Playwright test with the ID"
-            )
-            yield Finding(requirement.path, requirement.line, message)
-        elif requirement.is_flow and count > 1:
-            message = (
-                f"{requirement.identifier} is carried by {count} tests; a core flow has exactly one"
-            )
-            yield Finding(requirement.path, requirement.line, message)
+        finding = check_carried(requirement, carrying_tests.get(requirement.identifier, 0))
+        if finding is not None:
+            yield finding
 
 
 # --- Domain vocabulary --------------------------------------------------------
@@ -355,7 +469,7 @@ def lint(root: Path, paths: Sequence[str]) -> list[Finding]:
         avoided, language_findings = check_language(read_lines(root, LANGUAGE_FILE))
         findings.extend(language_findings)
     requirements: list[Requirement] = []
-    carried: list[tuple[str, str, int]] = []
+    carried: list[Carrier] = []
     for path in paths:
         if not path.endswith((".md", ".py", ".ts", ".tsx", ".yaml")):
             continue
@@ -366,9 +480,7 @@ def lint(root: Path, paths: Sequence[str]) -> list[Finding]:
             findings.extend(context_findings)
         if is_context_file(path):
             findings.extend(check_history_wording(path, lines))
-        carried.extend(
-            (identifier, path, line) for identifier, line in carried_identifiers(path, lines)
-        )
+        carried.extend(carried_identifiers(path, lines))
         findings.extend(check_avoided_terms(path, lines, avoided))
     findings.extend(check_binding(requirements, carried))
     return sorted(findings, key=lambda finding: (finding.path, finding.line))

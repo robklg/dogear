@@ -9,6 +9,8 @@ __pycache__/
 # Node
 node_modules/
 dist/
+# What a failed flow test leaves for a person to inspect
+test-results/
 
 # Command-line tools that `make setup` downloads
 .tools/

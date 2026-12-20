@@ -23,7 +23,10 @@
       "Edit(/web/.dependency-cruiser.cjs)",
       "Edit(/web/tsconfig.json)",
       "Edit(/web/vite.config.ts)",
-      "Edit(/web/src/test/**)"
+      "Edit(/web/src/test/**)",
+      "Edit(/web/flows/**)",
+      "Edit(/web/playwright.config.ts)",
+      "Edit(/web/package.json)"
     ]
   },
   "hooks": {

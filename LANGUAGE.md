@@ -52,5 +52,7 @@ _Avoid_: prize, achievement, trophy
 
 ## Project
 
-**Core flow**: A journey through the app that the maintainers have named as essential. One integration test protects it.
+**Core flow**: A journey through the app that the maintainers have named as essential. One flow test protects it.
 _Avoid_: happy path, critical path, golden path
+
+**Flow test**: An integration test that drives the whole app through a browser.

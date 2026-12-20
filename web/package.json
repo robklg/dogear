@@ -15,6 +15,8 @@
     "lint": "eslint --max-warnings 0 .",
     "imports": "depcruise src",
     "test": "vitest run",
+    "test-flows": "playwright test",
+    "install-browser": "playwright install --only-shell chromium",
     "contract-lint": "vacuum lint --fail-severity warn --no-banner --no-clip ../api/openapi.yaml"
   },
   "dependencies": {
@@ -22,7 +24,9 @@
     "preact": "11.3.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@faker-js/faker": "10.6.0",
+    "@playwright/test": "1.66.1",
     "@quobix/vacuum": "0.43.2",
     "@testing-library/preact": "3.2.6",
     "dependency-cruiser": "18.9.1",

@@ -9,6 +9,7 @@ non-zero when a check fails.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -23,6 +24,22 @@ MINIMUM_PYTHON = (3, 9)
 MINIMUM_NODE = (22, 19)
 HOOKS_PATH = "tools/githooks"
 HOOKS = ("pre-commit", "commit-msg")
+# The npm script with which `make setup` installs the browser of the flow
+# tests. A dry run lists each download and the directory it is installed in.
+BROWSER_DRY_RUN = (
+    "npm",
+    "--prefix",
+    "web",
+    "--silent",
+    "run",
+    "install-browser",
+    "--",
+    "--dry-run",
+)
+BROWSER_NAME = re.compile(r"^(\S.*?) \(playwright ")
+# Playwright writes this file in the directory of a download as its last step.
+INSTALLATION_MARKER = "INSTALLATION_COMPLETE"
+INSTALL_LOCATION = re.compile(r"^\s+Install location:\s+(.+)$")
 
 
 @dataclass(frozen=True)
@@ -126,10 +143,35 @@ def check_pinned_tools() -> Result:
     return Result(passed=True, detail="installed")
 
 
+def missing_browsers(dry_run: str) -> list[str]:
+    """Return the downloads that a dry run of the installation lists and the device lacks."""
+    missing: list[str] = []
+    name = ""
+    listed = 0
+    for line in dry_run.splitlines():
+        heading = BROWSER_NAME.match(line)
+        location = INSTALL_LOCATION.match(line)
+        if heading is not None:
+            name = heading.group(1)
+        elif location is not None:
+            listed += 1
+            if not (Path(location.group(1)) / INSTALLATION_MARKER).is_file():
+                missing.append(name)
+    return missing if listed else ["Chromium"]
+
+
+def check_flow_browser() -> Result:
+    missing = missing_browsers(output_of(*BROWSER_DRY_RUN) or "")
+    if missing:
+        return Result(passed=False, detail=f"{', '.join(missing)} missing; run: make setup")
+    return Result(passed=True, detail="installed")
+
+
 def check_container_runtime() -> Result:
     version = output_of("docker", "info", "--format", "{{.ServerVersion}}")
     if version is None:
-        return Result(passed=False, detail="not running; `make run` needs it for PostgreSQL")
+        detail = "not running; `make run` and `make check` need it for PostgreSQL"
+        return Result(passed=False, detail=detail)
     return Result(passed=True, detail=f"version {version}")
 
 
@@ -141,6 +183,7 @@ CHECKS: tuple[Check, ...] = (
     Check("Node", check_node),
     Check("Dependencies", check_dependencies),
     Check("Pinned tools", check_pinned_tools),
+    Check("Browser of the flow tests", check_flow_browser),
     Check("Container runtime", check_container_runtime, required=False),
 )
 

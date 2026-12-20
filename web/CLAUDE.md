@@ -37,5 +37,5 @@ records a write for the account whose sign-in carries it.
 
 - Until the core server has said who is signed in, the browser app shows the
   stored state of the account that signed in last on the device, and sends
-  nothing. Reason: after a reload without a network a reader sees the running
-  reading session.
+  nothing. Reason: after a reload during an outage of the core server a
+  reader sees the running reading session.

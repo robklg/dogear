@@ -17,15 +17,17 @@ export DOGEAR_DATABASE_URL ?= postgresql+psycopg://dogear:dogear@localhost:5432/
 export DOGEAR_WORKER_URL ?= http://localhost:8001
 
 .PHONY: help setup hooks doctor generate format check check-fast lint types test-unit \
-	test-contract contract-diff run run-server run-worker run-web account db-up db-migrate db-reset \
-	db-down clean
+	test-contract test-flows contract-diff run run-server run-worker run-web account db-up \
+	db-migrate db-reset db-down clean
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  make %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
+# The browser of the flow tests is the headless Chromium of the pinned Playwright.
 setup: hooks web/node_modules/.package-lock.json ## Install the pinned tools and dependencies, activate the git hooks
 	uv sync --locked --all-packages
 	$(PYTHON) -m tools.install_tools
+	$(NPM) run install-browser
 	@$(PYTHON) -m tools.doctor
 
 # First, so that the hooks are active even when an installation fails.
@@ -48,7 +50,7 @@ format: ## Format the code and apply the safe lint fixes
 	$(UV) ruff format .
 	$(UV) ruff check --fix .
 
-check: check-fast test-contract contract-diff ## Run every check that CI requires
+check: check-fast test-contract contract-diff test-flows ## Run every check that CI requires
 
 check-fast: lint types test-unit ## Run the checks that need no container
 
@@ -85,6 +87,11 @@ test-unit: ## Run the unit tests
 # Each run creates a database of its own on the local PostgreSQL and removes it.
 test-contract: db-up ## Run the contract tests of each component, on PostgreSQL
 	$(UV) pytest -q -m contract
+
+# Each run starts the browser app, the core server and the worker on ports of
+# its own, with a database of its own on the local PostgreSQL, and removes them.
+test-flows: db-up ## Run the flow tests, in a browser on the whole app
+	$(NPM) run test-flows
 
 contract-diff: ## Report breaking changes of api/openapi.yaml against CONTRACT_BASE
 	@base=$$(mktemp); trap 'rm -f "$$base"' EXIT; \
@@ -126,5 +133,5 @@ db-down: ## Stop PostgreSQL and keep its data
 	docker compose down
 
 clean: ## Remove build output, caches and installed dependencies
-	rm -rf .venv .tools web/node_modules web/dist .ruff_cache .import_linter_cache
+	rm -rf .venv .tools web/node_modules web/dist web/test-results .ruff_cache .import_linter_cache
 	find . -name __pycache__ -type d -prune -exec rm -rf {} +

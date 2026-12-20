@@ -27,6 +27,10 @@ Rationale: the repository is public, and a pushed commit cannot be recalled.
   `make generate` writes the server interface and the browser app's client
   from it. Reason: the contract and the code cannot drift.
 
+## Core flows
+
+- FLOW-001 A reader signs in, adds a book, completes a reading session with a summary and sees its assessment.
+
 ## Working rules
 
 - `make setup` prepares a working copy. `make check` passes before work is

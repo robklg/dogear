@@ -43,6 +43,9 @@ def test_summary_is_requested() -> None:
     pass
 """
 
+CORE_FLOWS = "\n## Core flows\n\n- FLOW-001 A reader reads.\n"
+FLOW_TEST = 'test("FLOW-001 a reader reads", () => {});\n'
+
 
 class Lint(unittest.TestCase):
     """Each test writes a small repository and reads the findings of the lint."""
@@ -162,13 +165,159 @@ class Lint(unittest.TestCase):
         self.write("server/tests/test_text.py", 'MESSAGE = "fix: timer\\n\\nRefs: SES-009"\n')
         self.assertEqual(self.findings(), [])
 
-    def test_core_flow_needs_exactly_one_test(self) -> None:
-        self.write("CLAUDE.md", ROOT_CONTEXT + "\n## Core flows\n\n- FLOW-001 A reader reads.\n")
-        self.assert_one_finding("CLAUDE.md:15: no test carries FLOW-001")
-        self.write("flows/read.spec.ts", 'test("FLOW-001 a reader reads", () => {});\n')
+    def test_each_identifier_at_the_start_of_a_title_carries_its_requirement(self) -> None:
+        second = (
+            "\n### SES-002 Example\nThe app shall store every summary.\nRationale: an example.\n"
+        )
+        self.write("CLAUDE.md", ROOT_CONTEXT + second)
+        self.assert_one_finding("CLAUDE.md:13: no test carries SES-002")
+        self.write(
+            "web/src/session.test.ts", 'test("SES-001 SES-002 asks and stores", () => {});\n'
+        )
         self.assertEqual(self.findings(), [])
-        self.write("flows/again.spec.ts", 'test("FLOW-001 a reader reads again", () => {});\n')
+
+    def test_flow_test_carries_a_requirement(self) -> None:
+        (self.root / "server/tests/test_session.py").unlink()
+        self.write("web/flows/outage.spec.ts", 'test("SES-001 asks for a summary", () => {});\n')
+        self.assertEqual(self.findings(), [])
+
+    # --- Core flows ----------------------------------------------------------
+
+    def test_core_flows_section_is_rejected_in_a_nested_file(self) -> None:
+        self.write("web/CLAUDE.md", "# Web\n\nShows.\n" + CORE_FLOWS)
+        self.write("web/flows/read.spec.ts", FLOW_TEST)
+        self.assert_one_finding('web/CLAUDE.md:5: section "Core flows" is not allowed')
+
+    def test_line_of_the_core_flows_section_is_an_identifier_and_a_sentence(self) -> None:
+        self.write("web/flows/read.spec.ts", FLOW_TEST)
+        for line in (
+            "Readers read every day.",
+            "- A reader reads.",
+            "- SES-002 A reader reads.",
+            "- FLOW-02 A reader reads.",
+            "- FLOW-002 a reader reads.",
+            "- FLOW-002 A reader reads",
+            "  and writes a summary.",
+        ):
+            self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS + line + "\n")
+            self.assert_one_finding("CLAUDE.md:16: a core flow is one line")
+
+    def test_requirement_with_the_prefix_of_a_core_flow_is_rejected(self) -> None:
+        requirement = (
+            "\n### FLOW-002 Example\nThe app shall store every summary.\nRationale: one.\n"
+        )
+        self.write("CLAUDE.md", ROOT_CONTEXT + requirement)
+        self.write("server/tests/test_more.py", f'# {MARK}("FLOW-002")\n')
+        findings = self.findings()
+        self.assertEqual(len(findings), 2, findings)
+        self.assertIn("CLAUDE.md:13: FLOW-002 names a core flow", findings[0])
+        self.assertIn("test_more.py:1: FLOW-002 is not a line of the Core flows", findings[1])
+
+    def test_core_flow_needs_exactly_one_test(self) -> None:
+        self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS)
+        self.assert_one_finding("CLAUDE.md:15: no flow test carries FLOW-001")
+        self.write("web/flows/read.spec.ts", FLOW_TEST)
+        self.assertEqual(self.findings(), [])
+        self.write("web/flows/again.spec.ts", 'test("FLOW-001 a reader reads again", () => {});\n')
         self.assert_one_finding("CLAUDE.md:15: FLOW-001 is carried by 2 tests")
+
+    def test_two_tests_of_a_core_flow_in_one_file_are_rejected(self) -> None:
+        self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS)
+        self.write("web/flows/read.spec.ts", FLOW_TEST + FLOW_TEST)
+        self.assert_one_finding("CLAUDE.md:15: FLOW-001 is carried by 2 tests")
+
+    def test_core_flow_is_carried_by_a_flow_test_only(self) -> None:
+        self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS)
+        self.write("web/flows/read.spec.ts", FLOW_TEST)
+        self.write("web/src/read.test.ts", FLOW_TEST)
+        self.assert_one_finding("web/src/read.test.ts:1: FLOW-001 is a core flow")
+        (self.root / "web/flows/read.spec.ts").unlink()
+        findings = self.findings()
+        self.assertEqual(len(findings), 2, findings)
+        self.assertIn("CLAUDE.md:15: no flow test carries FLOW-001", findings[0])
+
+    def test_core_flow_is_carried_by_a_test_that_runs_only(self) -> None:
+        self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS)
+        title = '"FLOW-001 a reader reads"'
+        for name, source in (
+            ("a line comment", f"// test({title}, () => {{}});\n"),
+            ("a block comment", f"/*\ntest({title}, () => {{}});\n*/\n"),
+            ("a documentation comment", f"/**\ntest({title}, () => {{}});\n */\n"),
+            ("a skipped test", f"test.skip({title}, () => {{}});\n"),
+            ("a test to repair", f"test.fixme({title}, () => {{}});\n"),
+            ("a step", f'test("reads", async () => {{\n  await test.step({title}, step);\n}});\n'),
+            ("an empty group", f"test.describe({title}, () => {{}});\n"),
+            (
+                "a test in a group",
+                f'test.describe("reading", () => {{\n  test({title}, run);\n}});\n',
+            ),
+            ("a string", f"const title = {title};\n"),
+            ("a string of code", f"const code = 'test({title}, () => {{}});';\n"),
+            ("a template", f"const code = `\ntest({title}, () => {{}});\n`;\n"),
+            ("a call of another name", f"contest({title}, () => {{}});\n"),
+            ("a title after a line break", f"test(\n  {title},\n  run,\n);\n"),
+        ):
+            with self.subTest(name):
+                self.write("web/flows/read.spec.ts", source)
+                findings = self.findings()
+                self.assertTrue(
+                    any(
+                        "CLAUDE.md:15: no flow test carries FLOW-001" in found for found in findings
+                    ),
+                    findings,
+                )
+
+    def test_test_after_a_comment_or_a_string_carries_its_core_flow(self) -> None:
+        self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS)
+        self.write(
+            "web/flows/read.spec.ts",
+            '/* The first flow. */\n/** A reader. */\nconst api = "**/api/**"; // all of it\n'
+            "const note = `it's\nlate`;\n" + FLOW_TEST,
+        )
+        self.assertEqual(self.findings(), [])
+
+    def test_mention_that_is_no_running_test_is_reported_where_it_stands(self) -> None:
+        self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS)
+        self.write("web/flows/read.spec.ts", FLOW_TEST + FLOW_TEST.replace("test(", "test.skip("))
+        self.assert_one_finding("web/flows/read.spec.ts:2: FLOW-001 is a core flow")
+
+    def test_flow_test_lives_in_the_directory_that_playwright_runs(self) -> None:
+        self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS)
+        for path in (
+            "tools/flows/read.spec.ts",
+            "flows/read.spec.ts",
+            "web/flows/more/read.spec.ts",
+        ):
+            with self.subTest(path):
+                self.write(path, FLOW_TEST)
+                findings = self.findings()
+                self.assertEqual(len(findings), 2, findings)
+                self.assertIn("CLAUDE.md:15: no flow test carries FLOW-001", findings[0])
+                self.assertIn(f"{path}:1: FLOW-001 is a core flow", findings[1])
+                (self.root / path).unlink()
+
+    def test_flow_test_carries_one_core_flow(self) -> None:
+        second = "- FLOW-002 A reader answers a quiz.\n"
+        self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS + second)
+        self.write(
+            "web/flows/read.spec.ts", 'test("FLOW-001 FLOW-002 a reader reads", () => {});\n'
+        )
+        self.assert_one_finding(
+            "web/flows/read.spec.ts:1: a flow test carries one core flow; this title names"
+            " FLOW-001 and FLOW-002"
+        )
+
+    def test_flow_test_carries_a_core_flow_and_requirements(self) -> None:
+        self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS)
+        self.write("web/flows/read.spec.ts", 'test("FLOW-001 SES-001 a reader reads", () => {});\n')
+        self.assertEqual(self.findings(), [])
+
+    def test_flow_identifier_in_a_flow_test_needs_a_line_in_the_section(self) -> None:
+        self.write("CLAUDE.md", ROOT_CONTEXT + CORE_FLOWS)
+        self.write("web/flows/read.spec.ts", FLOW_TEST + FLOW_TEST.replace("FLOW-001", "FLOW-009"))
+        self.assert_one_finding(
+            "web/flows/read.spec.ts:2: FLOW-009 is not a line of the Core flows section"
+        )
 
     # --- History wording -----------------------------------------------------
 
