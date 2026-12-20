@@ -12,6 +12,8 @@
       "Edit(/compose.yaml)",
       "Edit(/conftest.py)",
       "Edit(/.squawk.toml)",
+      "Edit(/Dockerfile)",
+      "Edit(/.dockerignore)",
       "Edit(/tools/**)",
       "Edit(/.claude/**)",
       "Edit(/.github/**)",
@@ -27,7 +29,8 @@
       "Edit(/web/src/test/**)",
       "Edit(/web/flows/**)",
       "Edit(/web/playwright.config.ts)",
-      "Edit(/web/package.json)"
+      "Edit(/web/package.json)",
+      "Edit(/web/nginx.conf)"
     ]
   },
   "hooks": {

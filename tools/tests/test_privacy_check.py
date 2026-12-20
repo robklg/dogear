@@ -109,6 +109,13 @@ class PrivateTerms(unittest.TestCase):
     def test_blank_lines_and_comments_are_skipped(self) -> None:
         self.assertEqual(parse_private_terms(["", "   ", "# names", "#zebedee"]), [])
 
+    def test_an_invalid_regular_expression_is_named_by_its_line_and_never_its_text(self) -> None:
+        for line in ("re:(?P<zebedee>a)(?P<zebedee>b)", "re:zebedee(", "re:(?P=zebedee)"):
+            with self.subTest(line=line), self.assertRaises(ConfigurationError) as raised:
+                _ = parse_private_terms(["# names", line])
+            self.assertIn("Line 2 of the private terms file", str(raised.exception))
+            self.assertNotIn("zebedee", str(raised.exception).lower())
+
     def test_invalid_regular_expression_is_a_configuration_error(self) -> None:
         with self.assertRaises(ConfigurationError):
             _ = parse_private_terms(["re: (unclosed"])
@@ -148,6 +155,20 @@ class DiffScanning(unittest.TestCase):
                 ("notes.txt", 12, "replacement line"),
             ],
         )
+
+    def test_an_added_line_is_checked_even_when_its_file_has_no_name_that_can_be_read(
+        self,
+    ) -> None:
+        diff = "\n".join(
+            [
+                "diff --git x/notes.txt y/notes.txt",
+                "--- x/notes.txt",
+                "+++ y/notes.txt",
+                "@@ -0,0 +1 @@",
+                "+added line",
+            ]
+        )
+        self.assertEqual(list(added_lines(diff)), [("(file without a name)", 1, "added line")])
 
     def test_lockfile_is_exempt_from_generic_patterns_but_not_from_private_terms(self) -> None:
         diff = "\n".join(
@@ -318,6 +339,166 @@ class CommandLine(unittest.TestCase):
                 self.assertIn(expected, result.stderr)
         self.assertNotIn("zebedee", result.stderr.lower())
         self.assertEqual(self.check("range", "HEAD~1").returncode, 0)
+
+    def test_revision_range_checks_the_file_names_of_each_commit(self) -> None:
+        self.stage("a.txt", "clean\n")
+        self.git("commit", "--quiet", "-m", "chore: first")
+        self.stage("notes-zebedee.txt", "nothing personal\n")
+        self.git("commit", "--quiet", "-m", "chore: second")
+        result = self.check("range", "HEAD~1..HEAD")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(" (file name):1:7: private term", result.stderr)
+        self.assertNotIn("zebedee", result.stderr.lower())
+
+    def test_revision_range_accepts_the_commit_that_removes_a_file(self) -> None:
+        self.stage("notes-zebedee.txt", "nothing personal\n")
+        self.git("commit", "--quiet", "-m", "chore: first")
+        self.git("rm", "--quiet", "notes-zebedee.txt")
+        self.git("commit", "--quiet", "-m", "chore: second")
+        result = self.check("range", "HEAD~1..HEAD")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+    # --- What a change cannot hide from the check ------------------------------
+
+    def commit(self, subject: str = "chore: change") -> None:
+        self.git("add", "--all")
+        self.git("commit", "--quiet", "-m", subject)
+
+    def write(self, name: str, content: str) -> None:
+        _ = (self.work_tree / name).write_text(content, encoding="utf-8")
+
+    def assert_content_is_checked(self, mode: str, count: int = 1) -> None:
+        """The change holds `count` files with a private term and an email address."""
+        self.git("add", "--all")
+        if mode == "range":
+            self.git("commit", "--quiet", "-m", "chore: change")
+        result = self.check("range", "HEAD~1..HEAD") if mode == "range" else self.check("staged")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stderr.count(": private term"), count, result.stderr)
+        self.assertEqual(result.stderr.count(": email address"), count, result.stderr)
+
+    def test_a_file_that_git_is_told_not_to_compare_is_checked(self) -> None:
+        attributes = ("*.dat -diff", "*.dat binary", "*.dat diff=hidden", "*.dat -text")
+        for mode in ("staged", "range"):
+            for line in attributes:
+                with self.subTest(mode=mode, attributes=line):
+                    self.setUp()
+                    self.stage("a.txt", "clean\n")
+                    self.git("commit", "--quiet", "-m", "chore: first")
+                    self.git("config", "diff.hidden.binary", "true")
+                    self.git("config", "diff.hidden.textconv", "true")
+                    self.git("config", "diff.hidden.command", "true")
+                    self.write(".gitattributes", line + "\n")
+                    self.write("notes.dat", f"Made by Zebedee.\nmail {PERSONAL_EMAIL}\n")
+                    self.assert_content_is_checked(mode)
+
+    def test_a_file_whose_name_git_quotes_is_checked(self) -> None:
+        names = (
+            'no"tes.txt',
+            "no\\tes.txt",
+            "no\ttes.txt",
+            "no\ntes.txt",
+            "no tes.txt",
+            "nötes.txt",
+        )
+        for mode in ("staged", "range"):
+            with self.subTest(mode=mode):
+                self.setUp()
+                self.stage("a.txt", "clean\n")
+                self.git("commit", "--quiet", "-m", "chore: first")
+                for name in names:
+                    self.write(name, f"Made by Zebedee.\nmail {PERSONAL_EMAIL}\n")
+                self.assert_content_is_checked(mode, count=len(names))
+
+    def test_a_line_of_a_file_that_looks_like_the_start_of_a_diff_hides_nothing(self) -> None:
+        # Python counts each of these characters as the end of a line; git counts none.
+        for mode in ("staged", "range"):
+            for separator in ("\r", "\f", "\v", "\x1c", "\x85", "\u2028"):
+                with self.subTest(mode=mode, separator=separator):
+                    self.setUp()
+                    self.stage("a.txt", "clean\n")
+                    self.git("commit", "--quiet", "-m", "chore: first")
+                    content = (
+                        f"clean{separator}diff --git a/notes.txt b/notes.txt\n"
+                        f"Made by Zebedee.\nmail {PERSONAL_EMAIL}\n"
+                    )
+                    _ = (self.work_tree / "notes.txt").write_bytes(content.encode())
+                    self.assert_content_is_checked(mode)
+
+    def test_a_finding_names_a_file_as_it_is_called(self) -> None:
+        self.write("no tes.txt", f"mail {PERSONAL_EMAIL}\n")
+        self.write('no"tes.txt', f"mail {PERSONAL_EMAIL}\n")
+        self.git("add", "--all")
+        result = self.check("staged")
+        self.assertIn("  no tes.txt:1:6: email address", result.stderr)
+        self.assertIn('  no"tes.txt:1:6: email address', result.stderr)
+
+    def test_the_git_configuration_of_a_contributor_hides_nothing(self) -> None:
+        settings = (
+            ("diff.noprefix", "true"),
+            ("diff.mnemonicPrefix", "true"),
+            ("diff.srcPrefix", "old/"),
+            ("diff.dstPrefix", "new/"),
+            ("diff.external", "true"),
+            ("diff.renames", "copies"),
+            ("diff.relative", "true"),
+            ("diff.interHunkContext", "3"),
+            ("color.ui", "always"),
+            ("core.quotePath", "true"),
+        )
+        for mode in ("staged", "range"):
+            for name, value in settings:
+                with self.subTest(mode=mode, setting=name):
+                    self.setUp()
+                    self.stage("a.txt", "clean\n")
+                    self.git("commit", "--quiet", "-m", "chore: first")
+                    self.git("config", name, value)
+                    self.write("nötes.txt", f"Made by Zebedee.\nmail {PERSONAL_EMAIL}\n")
+                    self.assert_content_is_checked(mode)
+
+    def test_a_renamed_file_is_checked_under_its_new_name(self) -> None:
+        self.stage("a.txt", "clean\n" * 20)
+        self.git("commit", "--quiet", "-m", "chore: first")
+        self.git("mv", "a.txt", "notes-zebedee.txt")
+        staged = self.check("staged")
+        self.assertEqual(staged.returncode, 1)
+        self.git("commit", "--quiet", "-m", "chore: second")
+        committed = self.check("range", "HEAD~1..HEAD")
+        self.assertEqual(committed.returncode, 1)
+        self.assertNotIn("zebedee", committed.stderr.lower())
+
+    def test_revision_range_withholds_a_file_name_that_holds_a_private_term(self) -> None:
+        self.stage("a.txt", "clean\n")
+        self.git("commit", "--quiet", "-m", "chore: first")
+        self.stage("notes-zebedee.txt", f"mail {PERSONAL_EMAIL}\n")
+        self.git("commit", "--quiet", "-m", "chore: second")
+        result = self.check("range", "HEAD~1..HEAD")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(":(file name withheld):1:6: email address", result.stderr)
+        self.assertNotIn("zebedee", result.stderr.lower())
+
+    # --- The private terms of a run ---------------------------------------------
+
+    def test_a_run_with_private_terms_says_nothing_about_them(self) -> None:
+        for arguments in (("terms",), ("terms", "--secret", "PRIVATE_TERMS")):
+            with self.subTest(arguments=arguments):
+                result = self.check(*arguments)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+
+    def test_a_run_without_private_terms_says_that_only_the_patterns_ran(self) -> None:
+        for content in ("", "\n", "# no terms\n\n"):
+            with self.subTest(content=content):
+                _ = self.terms.write_text(content, encoding="utf-8")
+                result = self.check("terms")
+                self.assertEqual((result.returncode, result.stderr), (0, ""))
+                self.assertIn("only the committed patterns ran", result.stdout)
+                self.assertIn("`make privacy-check`", result.stdout)
+
+    def test_a_run_that_needs_the_private_terms_fails_without_them(self) -> None:
+        _ = self.terms.write_text("\n", encoding="utf-8")
+        result = self.check("terms", "--secret", "PRIVATE_TERMS")
+        self.assertEqual((result.returncode, result.stdout), (2, ""))
+        self.assertIn("the secret PRIVATE_TERMS", result.stderr)
 
     def test_text_from_standard_input_is_checked_under_its_label(self) -> None:
         result = self.check(

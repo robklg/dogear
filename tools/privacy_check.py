@@ -207,11 +207,11 @@ def parse_private_terms(lines: Iterable[str]) -> list[Rule]:
             source = rf"(?<![A-Za-z0-9]){re.escape(term)}(?![A-Za-z0-9])"
         try:
             pattern = re.compile(source, re.IGNORECASE)
-        except re.error as error:
+        except re.error:
+            # The reason that `re` gives can quote the term, so it is left out.
             raise ConfigurationError(
-                f"Line {number} of the private terms file is not a valid regular"
-                f" expression: {error}"
-            ) from error
+                f"Line {number} of the private terms file is not a valid regular expression."
+            ) from None
         rules.append(
             Rule(
                 name=f"private term (line {number} of the private terms file)",
@@ -253,35 +253,108 @@ def rules_for_path(path: str, generic: Sequence[Rule], private: Sequence[Rule]) 
 
 
 HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+NEW_FILE_PREFIX = "b/"
+# A diff that removes a file adds no line. An added line under any other name
+# that cannot be read is checked under this name, so that it is never skipped.
+UNNAMED_FILE = "(file without a name)"
+QUOTE = '"'
+ESCAPE = "\\"
+# The escapes with which git writes a file name that holds a quote, a
+# backslash or a control character. Any other such byte is three octal digits.
+ESCAPED_BYTES = {
+    "a": 7,
+    "b": 8,
+    "t": 9,
+    "n": 10,
+    "v": 11,
+    "f": 12,
+    "r": 13,
+    QUOTE: 34,
+    ESCAPE: 92,
+}
+OCTAL_DIGITS = 3
+
+
+def unquoted(name: str) -> str:
+    """Return the file name that git wrote between double quotes."""
+    content = name[1:-1]
+    data = bytearray()
+    index = 0
+    while index < len(content):
+        char = content[index]
+        following = content[index + 1 : index + 2]
+        digits = content[index + 1 : index + 1 + OCTAL_DIGITS]
+        if char != ESCAPE:
+            data += char.encode()
+            index += 1
+        elif following in ESCAPED_BYTES:
+            data.append(ESCAPED_BYTES[following])
+            index += 2
+        elif len(digits) == OCTAL_DIGITS and all(digit in "01234567" for digit in digits):
+            data.append(int(digits, 8) % 256)
+            index += 1 + OCTAL_DIGITS
+        else:
+            data += char.encode()
+            index += 1
+    return data.decode(errors="replace")
+
+
+def new_file_path(target: str) -> str | None:
+    """Return the path of a `+++` line of a diff, or None when the diff removes the file."""
+    if target.startswith(QUOTE) and target.endswith(QUOTE) and len(target) > 1:
+        name = unquoted(target)
+    else:
+        # git ends a name that holds a space with a tab.
+        name = target.removesuffix("\t")
+    return name[len(NEW_FILE_PREFIX) :] if name.startswith(NEW_FILE_PREFIX) else None
 
 
 def added_lines(diff: str) -> Iterator[tuple[str, int, str]]:
-    """Yield (path, line number, text) for every line a unified diff adds."""
+    """Yield (path, line number, text) for every line a unified diff adds.
+
+    A line ends where git ends it, at a line feed. Any other character that
+    can end a line is part of the text, so no text of a file reads as a line
+    of the diff itself.
+    """
     path: str | None = None
     line_number = 0
     in_hunk = False
-    for line in diff.splitlines():
+    for line in diff.split("\n"):
         if line.startswith("diff --git "):
             path, in_hunk = None, False
         elif not in_hunk and line.startswith("+++ "):
-            target = line[4:]
-            path = target[2:] if target.startswith("b/") else None
+            path = new_file_path(line[4:])
         elif (header := HUNK_HEADER.match(line)) is not None:
             line_number, in_hunk = int(header.group(1)), True
-        elif in_hunk and path is not None:
+        elif in_hunk:
             if line.startswith("+"):
-                yield path, line_number, line[1:]
+                yield path or UNNAMED_FILE, line_number, line[1:]
                 line_number += 1
             elif line.startswith(" "):
                 line_number += 1
 
 
+WITHHELD_NAME = "(file name withheld)"
+
+
 def scan_diff(
-    diff: str, prefix: str, generic: Sequence[Rule], private: Sequence[Rule]
+    diff: str,
+    prefix: str,
+    generic: Sequence[Rule],
+    private: Sequence[Rule],
+    *,
+    withhold_private_names: bool = False,
 ) -> Iterator[Finding]:
+    """Check the lines that a diff adds.
+
+    A finding names its file. Where the output is kept, as in CI, a file name
+    that holds a private term is withheld.
+    """
     for path, number, text in added_lines(diff):
+        named = any(rule.pattern.search(path) for rule in private)
+        shown = WITHHELD_NAME if withhold_private_names and named else path
         yield from scan_lines(
-            prefix + path, [(number, text)], rules_for_path(path, generic, private)
+            prefix + shown, [(number, text)], rules_for_path(path, generic, private)
         )
 
 
@@ -315,22 +388,42 @@ def scan_message(
 
 
 def git(*arguments: str) -> str:
+    """Return what a git command prints, with each character as git wrote it.
+
+    The output is read as bytes: read as text, a carriage return in a file
+    would arrive as the end of a line.
+    """
     try:
         completed = subprocess.run(
             ["git", "-c", "core.quotePath=false", *arguments],
             check=False,
             capture_output=True,
-            encoding="utf-8",
-            errors="replace",
         )
     except FileNotFoundError as error:
         raise ConfigurationError("git is not installed") from error
     if completed.returncode != 0:
-        raise ConfigurationError(f"git {' '.join(arguments)} failed:\n{completed.stderr.strip()}")
-    return completed.stdout
+        reason = completed.stderr.decode(errors="replace").strip()
+        raise ConfigurationError(f"git {' '.join(arguments)} failed:\n{reason}")
+    return completed.stdout.decode(errors="replace")
 
 
-DIFF_OPTIONS = ("--no-color", "--no-ext-diff", "-U0")
+# The diff that the check reads has one form, whatever the attributes of a
+# file and the git configuration of a contributor say: every file is text,
+# no program of a contributor writes or converts it, a renamed file is a new
+# file, and the prefixes of the paths are fixed.
+DIFF_OPTIONS = (
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--text",
+    "--no-renames",
+    "--no-relative",
+    "--src-prefix=a/",
+    f"--dst-prefix={NEW_FILE_PREFIX}",
+    "-U0",
+)
+# A merge is read as the change it makes to its first parent.
+MERGE_DIFF = "--diff-merges=first-parent"
 
 
 def check_staged(generic: Sequence[Rule], private: Sequence[Rule]) -> list[Finding]:
@@ -347,15 +440,43 @@ def check_message(path: Path, generic: Sequence[Rule], private: Sequence[Rule]) 
 
 
 def check_range(revisions: str, generic: Sequence[Rule], private: Sequence[Rule]) -> list[Finding]:
-    """Check every commit in a revision range: content and message."""
+    """Check every commit in a revision range: content, file names and message.
+
+    CI keeps what this prints, so no finding shows a file name that holds a private term.
+    """
     findings: list[Finding] = []
     for commit in git("rev-list", "--reverse", revisions).split():
         short = commit[:10]
         message = git("show", "-s", "--format=%B", commit)
         findings.extend(scan_message(f"message of {short}", message, generic, private))
-        diff = git("show", "--format=", "--diff-merges=first-parent", *DIFF_OPTIONS, commit)
-        findings.extend(scan_diff(diff, f"{short}:", generic, private))
+        diff = git("show", "--format=", MERGE_DIFF, *DIFF_OPTIONS, commit)
+        findings.extend(scan_diff(diff, f"{short}:", generic, private, withhold_private_names=True))
+        # The files that the commit adds or changes. A removed file has no name to check.
+        names = git("show", "--format=", MERGE_DIFF, "--name-only", "--diff-filter=d", "-z", commit)
+        for path in filter(None, names.split("\0")):
+            findings.extend(scan_lines(f"{short} (file name)", [(1, path)], private))
     return findings
+
+
+NO_TERMS_NOTICE = """\
+## Privacy check
+
+This run had no private terms, so only the committed patterns ran. The
+maintainer runs `make privacy-check` with the private terms before the
+change is merged.
+"""
+
+
+def check_terms(private: Sequence[Rule], secret: str) -> str:
+    """Return what a run says about its private terms. A run that needs them fails without."""
+    if private:
+        return ""
+    if secret:
+        raise ConfigurationError(
+            f"The private terms are empty. This run reads them from the secret {secret} of"
+            " the repository: add that secret, with one term per line."
+        )
+    return NO_TERMS_NOTICE
 
 
 def check_text(
@@ -375,6 +496,7 @@ class Arguments(argparse.Namespace):
     file: Path = Path()
     revisions: str = ""
     label: str = "text"
+    secret: str = ""
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -389,6 +511,8 @@ def build_parser() -> argparse.ArgumentParser:
     _ = revisions.add_argument("revisions", help="for example origin/main..HEAD")
     text = commands.add_parser("text", help="check text read from standard input")
     _ = text.add_argument("--label", default="text", help="name shown in findings")
+    terms = commands.add_parser("terms", help="say whether the run has private terms")
+    _ = terms.add_argument("--secret", default="", help="the secret that must hold the terms")
     return parser
 
 
@@ -400,6 +524,9 @@ def run(arguments: Arguments) -> list[Finding]:
         return check_message(arguments.file, GENERIC_RULES, private)
     if arguments.command == "range":
         return check_range(arguments.revisions, GENERIC_RULES, private)
+    if arguments.command == "terms":
+        print(check_terms(private, arguments.secret), end="")
+        return []
     return check_text(arguments.label, sys.stdin.read(), GENERIC_RULES, private)
 
 
