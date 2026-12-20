@@ -30,7 +30,7 @@ from dogear_api.services.problems import UNAUTHORIZED, UNPROCESSABLE, ProblemCod
 from dogear_api.services.reading import ReadingSessions
 from dogear_api.services.system import System
 from dogear_application.accounts import AccountUseCases
-from dogear_application.assessment import AssessmentUseCases
+from dogear_application.assessment import ATTEMPT_TIME_LIMIT, AssessmentUseCases
 from dogear_application.books import BookUseCases
 from dogear_application.ports import (
     Clock,
@@ -46,7 +46,6 @@ API_PREFIX = "/api"
 WORKER_URL_VARIABLE = "DOGEAR_WORKER_URL"
 # Set for a local instance that is served without TLS.
 INSECURE_COOKIE_VARIABLE = "DOGEAR_INSECURE_COOKIE"
-WORKER_TIMEOUT_SECONDS = 120.0
 BAD_REQUEST = 400
 # PostgreSQL stores no U+0000 in text. In JSON the character is the escape
 # \u0000 after an even number of backslashes.
@@ -163,7 +162,7 @@ def production() -> Production:
     """Configure the adapters from the environment. Nothing connects before its first use."""
     engine = create_engine(os.environ[DATABASE_URL_VARIABLE])
     worker = httpx.AsyncClient(
-        base_url=os.environ[WORKER_URL_VARIABLE], timeout=WORKER_TIMEOUT_SECONDS
+        base_url=os.environ[WORKER_URL_VARIABLE], timeout=ATTEMPT_TIME_LIMIT.total_seconds()
     )
     wiring = Wiring(
         database=PostgresDatabase(engine),

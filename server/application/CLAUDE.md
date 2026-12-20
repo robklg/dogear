@@ -30,3 +30,11 @@ If the assessment worker gives no usable answer, then the core server shall
 keep the assessment pending and try again after a wait that grows.
 Rationale: an outage of the worker or the LLM provider loses no assessment
 and does not flood the worker when it returns.
+
+### ASM-008 An attempt is counted before it is made
+When the core server takes a pending assessment, the core server shall count
+the attempt and make the assessment due after a wait that is longer than an
+attempt may take, before it asks the assessment worker.
+Rationale: an attempt that ends in a fault, or with the process, is tried
+again later and holds up no other assessment, and no second instance makes
+the same attempt meanwhile.

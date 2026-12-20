@@ -16,6 +16,14 @@ The core server shall give a sign-in to the browser in a cookie that scripts
 cannot read and that other sites cannot send.
 Rationale: a script injected into the page cannot take over the account.
 
+### ASM-009 A fault in background work stops no other work
+If a fault occurs in background work, then the core server shall write one
+log line at level error and go on with the work after a wait that grows
+while faults repeat.
+Rationale: a person learns of the fault, one summary that cannot be assessed
+stops no other assessment, and an outage of the database does not flood the
+log.
+
 ## Decisions
 
 - `models.py` and `server/` are generated from `api/openapi.yaml`. An

@@ -23,13 +23,16 @@ from dogear_domain.assessment import (
     parse_origin,
     record_assessment,
 )
-from dogear_domain.identifiers import AssessmentId
+from dogear_domain.identifiers import AssessmentId, SummaryId
 from dogear_domain.rejection import Rejected
 
-FIRST_RETRY_DELAY = timedelta(seconds=30)
+# The longest that the assessment worker may take for one answer.
+ATTEMPT_TIME_LIMIT = timedelta(seconds=120)
+# An attempt is over before its assessment is due again, so no attempt is made twice at once.
+FIRST_RETRY_DELAY = ATTEMPT_TIME_LIMIT + timedelta(seconds=30)
 LONGEST_RETRY_DELAY = timedelta(hours=1)
 # Beyond this many attempts the doubled delay exceeds the longest one.
-ATTEMPTS_TO_LONGEST_DELAY = 7
+ATTEMPTS_TO_LONGEST_DELAY = 5
 
 type AnswerRejection = OriginRejection | ScoreRejection | Literal["assessor_unavailable"]
 
@@ -42,25 +45,52 @@ def retry_delay(attempts: int) -> timedelta:
 
 
 @dataclass(frozen=True, slots=True)
+class Assessed:
+    summary: SummaryId
+
+
+@dataclass(frozen=True, slots=True)
+class Postponed:
+    """The worker gave no usable answer. The assessment stays pending."""
+
+    summary: SummaryId
+    code: AnswerRejection
+    # The attempts so far, this one included.
+    attempts: int
+
+
+@dataclass(frozen=True, slots=True)
 class AssessmentUseCases:
     database: Database
     assessor: SummaryAssessor
     identifiers: Identifiers
     clock: Clock
 
-    async def assess_next(self) -> bool:
-        """Handle one pending assessment that is due. Return False when none is."""
+    async def assess_next(self) -> Assessed | Postponed | None:
+        """Handle one pending assessment that is due. Return None when none is.
+
+        The attempt is stored before the worker is asked, and no unit of work
+        is open during the question. An attempt that ends in a fault, or with
+        the process, is thus tried again after its wait.
+        """
+        pending = await self.take()
+        if pending is None:
+            return None
+        assessment = self.judged(pending, await self.assessor.assess(pending.text))
+        if isinstance(assessment, Rejected):
+            return Postponed(pending.summary, assessment.code, pending.attempts + 1)
         async with self.database.begin() as work:
-            pending = await work.assessments.claim(self.clock.now())
-            if pending is None:
-                return False
-            assessment = self.judged(pending, await self.assessor.assess(pending.text))
-            if isinstance(assessment, Rejected):
-                until = self.clock.now() + retry_delay(pending.attempts)
-                await work.assessments.postpone(pending, until)
-            else:
-                await work.assessments.record(assessment)
-            return True
+            await work.assessments.record(assessment)
+        return Assessed(pending.summary)
+
+    async def take(self) -> PendingAssessment | None:
+        """Count an attempt for one assessment that is due and make it due after its wait."""
+        async with self.database.begin() as work:
+            now = self.clock.now()
+            pending = await work.assessments.claim(now)
+            if pending is not None:
+                await work.assessments.postpone(pending, now + retry_delay(pending.attempts))
+            return pending
 
     def judged(
         self, pending: PendingAssessment, answer: Judgement | Rejected[AnswerRejection]
