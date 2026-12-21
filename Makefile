@@ -68,8 +68,14 @@ web/node_modules/.package-lock.json: web/package-lock.json
 doctor: ## Report inactive safeguards and missing prerequisites
 	@$(PYTHON) -m tools.doctor
 
+# The generator writes an entry point and a README for services of its own
+# naming. The composition root of the core server serves the app, so no file
+# imports them, and they name classes that do not exist.
+SERVER_UNUSED := main.py README.md
+
 generate: ## Write the server interface, the client and the mock API from api/openapi.yaml
 	$(UV) datamodel-codegen
+	cd server/api/src/dogear_api/server && rm -f $(SERVER_UNUSED)
 	$(NPM) run generate
 
 format: ## Format the code and apply the safe lint fixes
@@ -105,7 +111,12 @@ lint:
 
 # The generated code is part of the types: stale code hides a contract change.
 types:
-	@$(UV) datamodel-codegen --check \
+	@mkdir -p .work; scratch=$$(mktemp -d .work/server.XXXXXX); trap 'rm -rf "$$scratch"' EXIT; \
+	$(UV) datamodel-codegen --output "$$scratch/dogear_api/models.py" \
+		--server-output "$$scratch/dogear_api/server" > /dev/null \
+	&& (cd "$$scratch/dogear_api/server" && rm -f $(SERVER_UNUSED)) \
+	&& diff "$$scratch/dogear_api/models.py" server/api/src/dogear_api/models.py \
+	&& diff -r -x __pycache__ "$$scratch/dogear_api/server" server/api/src/dogear_api/server \
 	|| { echo "The generated server code is stale; run: make generate"; exit 1; }
 	@out=$$(mktemp -d); trap 'rm -rf "$$out"' EXIT; \
 	DOGEAR_GENERATED_OUTPUT="$$out" $(NPM) run generate > /dev/null \

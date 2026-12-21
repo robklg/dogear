@@ -96,6 +96,25 @@ class PinnedVersions(unittest.TestCase):
         readme = one(r"Node (\d+\.\d+) or later", read("README.md"))
         self.assertEqual((engines, readme), (oldest, oldest))
 
+    def test_the_mock_api_worker_file_is_written_by_the_pinned_msw(self) -> None:
+        pinned = one(rf'"msw": "{VERSION}"', read("web/package.json"))
+        written = one(
+            rf"const PACKAGE_VERSION = '{VERSION}'", read("web/public/mockServiceWorker.js")
+        )
+        self.assertEqual(written, pinned)
+
+
+class GeneratedServer(unittest.TestCase):
+    def test_the_generator_leaves_no_entry_point_that_nothing_imports(self) -> None:
+        # The generator writes `main.py` and `README.md` for services of its own naming;
+        # the composition root of `dogear_api` serves the app instead.
+        package = ROOT / "server" / "api" / "src" / "dogear_api" / "server"
+        found = [name for name in ("main.py", "README.md") if (package / name).exists()]
+        self.assertEqual(found, [])
+
+    def test_the_makefile_drops_them_where_it_generates_and_where_it_checks(self) -> None:
+        self.assertEqual(read("Makefile").count("$(SERVER_UNUSED)"), 2)
+
 
 if __name__ == "__main__":
     _ = unittest.main()
