@@ -243,6 +243,35 @@ class Processes(unittest.TestCase):
             watch(processes, always)
 
 
+class Output(unittest.TestCase):
+    def test_the_output_of_a_service_is_written_to_a_file_of_its_name(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        logs = Path(directory.name) / "logs"
+        prints = (sys.executable, "-c", 'print(\'{"event": "started"}\')')
+        with running(logs) as processes:
+            done = processes.complete(Service("core server", prints, dict(os.environ)), never)
+        self.assertTrue(done)
+        self.assertEqual((logs / "core-server.log").read_text(), '{"event": "started"}\n')
+
+    def test_a_new_run_replaces_the_output_of_the_run_before(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        logs = Path(directory.name)
+        _ = (logs / "worker.log").write_text("the run before\n")
+        silent = (sys.executable, "-c", "pass")
+        with running(logs) as processes:
+            _ = processes.complete(Service("worker", silent, dict(os.environ)), never)
+        self.assertEqual((logs / "worker.log").read_text(), "")
+
+    def test_the_stack_writes_below_a_directory_that_git_ignores(self) -> None:
+        ignored = (flow_stack.ROOT / ".gitignore").read_text().splitlines()
+        self.assertIn(f"{flow_stack.LOGS.relative_to(flow_stack.ROOT).parts[0]}/", ignored)
+
+    def test_a_failed_run_names_where_the_output_is(self) -> None:
+        self.assertIn(str(flow_stack.LOGS), flow_stack.failure(StackError("the worker exited")))
+
+
 class Requests(unittest.TestCase):
     def test_signal_is_kept_as_a_request_and_interrupts_nothing(self) -> None:
         request = EndRequest()

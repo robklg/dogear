@@ -16,6 +16,12 @@ exits, and when the process that owns the run is gone. A signal is kept as a
 request that each wait reads, so it interrupts no step halfway and every
 process that was started is stopped.
 
+The services write their standard output, which holds their JSON log lines,
+to one file each below ``.work/flow-logs`` (git-ignored), such as
+``core-server.log``. Each run replaces the files of the run before. A passing
+run prints nothing of it. When the stack itself fails, the message names the
+directory; after a failed flow test, read the files there.
+
 The module runs in the environment of the project:
 ``uv run python -m tools.flow_stack``.
 """
@@ -32,7 +38,7 @@ import time
 from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, BinaryIO
 
 from dogear_adapters.postgres.migrate import DATABASE_URL_VARIABLE
 from dogear_adapters.postgres.temporary import temporary_database
@@ -45,6 +51,7 @@ if TYPE_CHECKING:
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
 VITE = str(WEB / "node_modules" / ".bin" / "vite")
+LOGS = ROOT / ".work" / "flow-logs"
 HOST = "127.0.0.1"
 ROLE = "reader"
 
@@ -210,19 +217,32 @@ class EndRequest:
 
 
 class Processes:
-    def __init__(self) -> None:
+    def __init__(self, logs: Path | None = None) -> None:
         self.started: list[tuple[Service, subprocess.Popen[bytes]]] = []
+        # The directory for the output of each process, or None to discard it.
+        self.logs: Path | None = logs
+
+    def output_file(self, service: Service) -> BinaryIO | None:
+        if self.logs is None:
+            return None
+        self.logs.mkdir(parents=True, exist_ok=True)
+        return (self.logs / f"{service.name.replace(' ', '-')}.log").open("wb")
 
     def start(self, service: Service, text: str = "") -> subprocess.Popen[bytes]:
         """Start a process and give it the text on its standard input."""
         try:
-            process = subprocess.Popen(
-                service.command,
-                cwd=service.directory,
-                env=service.environment,
-                stdin=subprocess.PIPE if text else subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-            )
+            output = self.output_file(service)
+            try:
+                process = subprocess.Popen(
+                    service.command,
+                    cwd=service.directory,
+                    env=service.environment,
+                    stdin=subprocess.PIPE if text else subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL if output is None else output,
+                )
+            finally:
+                if output is not None:
+                    output.close()
         except OSError as error:
             raise StackError(f"the {service.name} cannot start: {error}") from error
         self.started.append((service, process))
@@ -271,9 +291,9 @@ def has_ended(process: subprocess.Popen[bytes], deadline: float) -> bool:
 
 
 @contextlib.contextmanager
-def running() -> Generator[Processes, None, None]:
+def running(logs: Path | None = None) -> Generator[Processes, None, None]:
     """Processes that end with the block, whatever ends it."""
-    processes = Processes()
+    processes = Processes(logs)
     try:
         yield processes
     finally:
@@ -340,7 +360,7 @@ def watch(processes: Processes, ending: Ending) -> None:
 
 def run(settings: Settings, environment: Mapping[str, str], ending: Ending) -> None:
     require_free_ports(settings.ports)
-    with temporary_database() as database_url, running() as processes:
+    with temporary_database() as database_url, running(LOGS) as processes:
         account = create_account(settings, environment, database_url)
         prepared = processes.complete(
             account, ending, settings.password + "\n"
@@ -355,6 +375,10 @@ def run(settings: Settings, environment: Mapping[str, str], ending: Ending) -> N
         # Last, so that a flow test that finds the browser app finds the whole stack.
         _ = processes.start(web_preview(settings, environment))
         watch(processes, ending)
+
+
+def failure(error: StackError) -> str:
+    return f"the stack of the flow tests failed: {error}; the output of its services is in {LOGS}"
 
 
 def main() -> int:
@@ -373,7 +397,7 @@ def main() -> int:
     try:
         run(settings, os.environ, ending)
     except StackError as error:
-        print(f"the stack of the flow tests failed: {error}", file=sys.stderr)
+        print(failure(error), file=sys.stderr)
         return 1
     return 0
 
