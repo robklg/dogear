@@ -1,5 +1,6 @@
 import * as api from "./api";
 import "./app.css";
+import { uuidSource } from "./logic";
 import { startApp } from "./start";
 
 async function start(): Promise<void> {
@@ -25,7 +26,8 @@ async function start(): Promise<void> {
     page: document.documentElement,
     root: document.getElementById("app"),
     now: () => Date.now(),
-    newId: () => crypto.randomUUID(),
+    // Over plain HTTP on a home network the browser offers no randomUUID.
+    newId: uuidSource(crypto),
     recordFault: (fault) => {
       // A flow test fails on a line that starts like this one: web/flows/app.ts.
       console.error("Dogear fault", fault);

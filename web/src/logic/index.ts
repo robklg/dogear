@@ -42,6 +42,7 @@ export type { Screen } from "./screen";
 export type { SignIn, SignInState } from "./sign-in";
 export type { SignInForm } from "./sign-in-form";
 export type { SignOut } from "./sign-out";
+export { uuidSource, type RandomSource } from "./uuid";
 export type { View } from "./view";
 
 export interface LogicPorts {
