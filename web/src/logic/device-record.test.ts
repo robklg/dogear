@@ -7,10 +7,12 @@ import {
   elapsedMilliseconds,
   emptyRecord,
   parseRecord,
+  parseStoredRecord,
   rejectionKey,
   settle,
   startReading,
   stopReading,
+  storedForm,
   submitSummary,
   type DeviceRecord,
   type PendingWrite,
@@ -355,6 +357,26 @@ describe("a record read from storage", () => {
     ["rejections that are no list", { ...none, rejections: {} }],
   ])("is absent when it holds %s", (_name, stored) => {
     expect(parseRecord(stored, accountId)).toBeNull();
+  });
+});
+
+describe("the moment of the last change of a stored record", () => {
+  test("is stored with the record and read back with it", () => {
+    const stored: unknown = JSON.parse(JSON.stringify(storedForm({ record: drafted, changedAt: t0 })));
+
+    expect(parseStoredRecord(stored, accountId)).toEqual({ record: drafted, changedAt: t0 });
+    expect(parseRecord(stored, accountId)).toEqual(drafted);
+  });
+
+  test.each<[string, unknown]>([
+    ["no moment", drafted],
+    ["a moment that is no number", { ...drafted, changedAt: "noon" }],
+  ])("is the earliest one when the record holds %s", (_name, stored) => {
+    expect(parseStoredRecord(stored, accountId)).toEqual({ record: drafted, changedAt: 0 });
+  });
+
+  test("leaves a record absent that cannot be read", () => {
+    expect(parseStoredRecord({ ...none, version: 2, changedAt: t0 }, accountId)).toBeNull();
   });
 });
 

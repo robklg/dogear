@@ -1,17 +1,17 @@
 # Browser app
 
-The app in the browser of a reader or a parent. Components render,
-`src/logic` decides without a browser, and `src/api` is the only caller of
-the core server.
+The app in the browser of a reader or a parent. Components render, `src/logic`
+decides without a browser, and `src/api` is the only caller of the core server.
 
 ## Requirements
 
 ### DEVICE-001 A reading session is stored on the device
 The browser app shall keep the moments of a reading session and every change
-of the summary draft in the browser's storage, and restore them when it
-starts.
+of the summary draft in the browser's storage, restore them when it starts,
+and keep the later of two changes that its tabs make.
 Rationale: a reload, a crash of the browser or an outage of the core server
-loses no reading time and no typed text.
+loses no reading time and no typed text, and a tab that holds an older state
+undoes no change of another tab.
 
 ### DEVICE-002 Elapsed reading time is a derived value
 The browser app shall compute the elapsed reading time from the stored start,

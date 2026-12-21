@@ -18,7 +18,7 @@ import {
   type FakeStorage,
 } from "../test/fakes";
 import { takeFaults } from "./faults";
-import { createLogic, type Account, type Logic } from ".";
+import { createLogic, type Account, type KeyValueStorage, type Logic } from ".";
 
 const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader" };
 const storyteller: Account = {
@@ -47,7 +47,7 @@ interface Device {
   readonly storage: FakeStorage;
   readonly clock: FakeClock;
   /** Open the browser app on the device: a first visit, a reload after a crash, or a second tab. */
-  readonly open: () => OpenApp;
+  readonly open: (tabStorage?: KeyValueStorage) => OpenApp;
 }
 
 function device(): Device {
@@ -59,11 +59,11 @@ function device(): Device {
     server,
     storage,
     clock,
-    open: () => {
+    open: (tabStorage = storage) => {
       const scheduler = fakeScheduler();
       const logic = createLogic({
         api: server,
-        storage,
+        storage: tabStorage,
         clock,
         scheduler,
         newId,
@@ -91,6 +91,23 @@ function readAndSummarize(logic: Logic, clock: FakeClock, summary: string): void
   clock.advance(5 * minutes);
   logic.reading.changeDraft(summary);
   logic.reading.submit();
+}
+
+/** The storage of the device as one tab sees it. While `refusing` holds, it refuses the writes of this tab only. */
+function tabStorage(storage: FakeStorage): KeyValueStorage & { refusing: boolean } {
+  return {
+    refusing: false,
+    getItem: (key) => storage.getItem(key),
+    setItem(key, value) {
+      if (this.refusing) {
+        throw new Error("The storage is full.");
+      }
+      storage.setItem(key, value);
+    },
+    removeItem: (key) => {
+      storage.removeItem(key);
+    },
+  };
 }
 
 function received(server: FakeCoreServer): string[] {
@@ -301,6 +318,51 @@ describe("the reading session on the device", () => {
     };
     expect(otherTab.reading.session.value).toMatchObject(stopped);
     expect(open().logic.reading.session.value).toMatchObject(stopped);
+  });
+
+  test("DEVICE-001 a tab whose storage refused a change takes over the later change of another tab", async () => {
+    const { server, storage, clock, open } = await deviceOfBookworm();
+    server.goDown();
+    const ownStorage = tabStorage(storage);
+    const tab = open(ownStorage).logic;
+    await tab.signIn.signIn(asBookworm);
+    const otherTab = open().logic;
+    await otherTab.signIn.signIn(asBookworm);
+    tab.reading.start(bookId);
+    await otherTab.storageChanged(recordKey);
+    ownStorage.refusing = true;
+    clock.advance(20 * minutes);
+    tab.reading.stop();
+    expect(takeFaults()).toEqual([{ kind: "storageRefused", action: "write", error: "Error" }]);
+
+    clock.advance(5 * minutes);
+    otherTab.reading.stop();
+    await tab.storageChanged(recordKey);
+    ownStorage.refusing = false;
+    tab.reading.changeDraft("A fox outwits a crow.");
+
+    const later = { kind: "awaitingSummary", stoppedAt: afterTwentyFiveMinutes, draft: "A fox outwits a crow." };
+    expect(tab.reading.session.value).toMatchObject(later);
+    expect(open().logic.reading.session.value).toMatchObject(later);
+  });
+
+  test("DEVICE-001 a tab whose storage refused a change keeps it when the earlier change of another tab arrives", async () => {
+    const { server, storage, clock, open } = await deviceOfBookworm();
+    server.goDown();
+    const ownStorage = tabStorage(storage);
+    const tab = open(ownStorage).logic;
+    await tab.signIn.signIn(asBookworm);
+    const otherTab = open().logic;
+    await otherTab.signIn.signIn(asBookworm);
+    otherTab.reading.start(bookId);
+    ownStorage.refusing = true;
+    clock.advance(20 * minutes);
+    tab.reading.stop();
+    takeFaults();
+
+    await tab.storageChanged(recordKey);
+
+    expect(tab.reading.session.value).toMatchObject({ kind: "awaitingSummary", stoppedAt: afterTwentyMinutes });
   });
 
   test("a change under the key of another record is not taken over", async () => {

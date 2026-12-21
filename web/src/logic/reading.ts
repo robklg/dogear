@@ -7,15 +7,17 @@ import {
   dismiss,
   elapsedMilliseconds,
   emptyRecord,
-  parseRecord,
+  parseStoredRecord,
   settle,
   startReading,
   stopReading,
+  storedForm,
   submitSummary,
   type DeviceReadingSession,
   type DeviceRecord,
   type PendingWrite,
   type Rejection,
+  type StoredRecord,
 } from "./device-record";
 import type { Answer, Clock, KeyValueStorage, ReadingSessionWrites, Scheduler, UuidSource } from "./ports";
 import { readStored, writeStored } from "./stored";
@@ -82,34 +84,42 @@ export function createReading(ports: ReadingPorts): Reading {
   const retry = createBackoff(ports.scheduler);
   // Whether the core server left the last write unanswered.
   const unanswered = signal(false);
-  // Whether the storage refused the last change, so that the memory holds the newer record.
-  let aheadOfStorage = false;
+  // The moment of the last change of the record that this tab holds. It is
+  // later than the stored one when the storage refused the last change.
+  let changedAt = 0;
   let sending: Promise<void> | null = null;
   // The account whose sign-in the core server confirmed, and how often that changed.
   let confirmedAccountId: string | null = null;
   let signIns = 0;
 
   /** The record as the storage holds it now, or null when it holds none that this code can read. */
-  function readRecord(accountId: string): DeviceRecord | null {
-    return readStored(storage, recordKey(accountId), "readingSession", (data) => parseRecord(data, accountId));
+  function readRecord(accountId: string): StoredRecord | null {
+    return readStored(storage, recordKey(accountId), "readingSession", (data) =>
+      parseStoredRecord(data, accountId),
+    );
   }
 
   // Another tab may have changed the record since this tab read it, so a
-  // change applies to the stored record and is stored before it is shown.
+  // change applies to the later of the stored record and the one this tab
+  // holds, and is stored before it is shown (DEVICE-001).
   function update(change: (current: DeviceRecord) => DeviceRecord): void {
     const held = record.peek();
     if (held === null) {
       return;
     }
-    const current = (aheadOfStorage ? null : readRecord(held.accountId)) ?? held;
-    const next = change(current);
-    if (next !== current) {
-      aheadOfStorage = !writeStored(storage, recordKey(next.accountId), next);
+    const stored = readRecord(held.accountId);
+    const current = stored !== null && stored.changedAt >= changedAt ? stored : { record: held, changedAt };
+    const next = change(current.record);
+    changedAt = current.changedAt;
+    if (next !== current.record) {
+      // A change is later than the record it changes, also when the clock of the device was set back.
+      changedAt = Math.max(clock.now(), current.changedAt + 1);
+      writeStored(storage, recordKey(next.accountId), storedForm({ record: next, changedAt }));
     }
     record.value = next;
   }
 
-  function send(write: PendingWrite): Promise<Answer<unknown>> {
+  async function send(write: PendingWrite): Promise<Answer<unknown>> {
     switch (write.kind) {
       case "start":
         return writes.startReadingSession(write.readingSessionId, {
@@ -166,7 +176,7 @@ export function createReading(ports: ReadingPorts): Reading {
     }
   }
 
-  function flush(): Promise<void> {
+  async function flush(): Promise<void> {
     const first = nextWrite();
     if (sending === null && first !== undefined) {
       // With a write to send, `sendFrom` waits for an answer before it ends,
@@ -195,7 +205,9 @@ export function createReading(ports: ReadingPorts): Reading {
     if (shown?.accountId !== record.peek()?.accountId) {
       retry.reset();
       unanswered.value = false;
-      record.value = shown === null ? null : (readRecord(shown.accountId) ?? emptyRecord(shown.accountId));
+      const stored = shown === null ? null : readRecord(shown.accountId);
+      changedAt = stored?.changedAt ?? 0;
+      record.value = shown === null ? null : (stored?.record ?? emptyRecord(shown.accountId));
     }
     void flush();
   });

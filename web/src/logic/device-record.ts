@@ -315,6 +315,30 @@ function itemsOf<Item>(value: unknown, itemOf: (item: unknown) => Item | null): 
   return Array.isArray(value) ? value.map(itemOf) : null;
 }
 
+/**
+ * A record as the browser's storage holds it, with the moment of its last
+ * change in milliseconds by the clock of the device. Tabs share the stored
+ * record, and of two records the one with the later change wins.
+ */
+export interface StoredRecord {
+  readonly record: DeviceRecord;
+  readonly changedAt: number;
+}
+
+export function storedForm({ record, changedAt }: StoredRecord): DeviceRecord & { readonly changedAt: number } {
+  return { ...record, changedAt };
+}
+
+/** The stored record in stored data. A record without a moment of its last change counts as the earliest. */
+export function parseStoredRecord(value: unknown, accountId: string): StoredRecord | null {
+  const record = parseRecord(value, accountId);
+  if (record === null) {
+    return null;
+  }
+  const changedAt = isRecord(value) ? value["changedAt"] : undefined;
+  return { record, changedAt: typeof changedAt === "number" && Number.isFinite(changedAt) ? changedAt : 0 };
+}
+
 /** The record in stored data, or null when the data is not a record of this account and version. */
 export function parseRecord(value: unknown, accountId: string): DeviceRecord | null {
   if (!isRecord(value) || value["version"] !== RECORD_VERSION || value["accountId"] !== accountId) {
