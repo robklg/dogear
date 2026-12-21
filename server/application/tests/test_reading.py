@@ -90,6 +90,27 @@ async def test_a_start_with_a_used_identifier_and_other_content_is_refused(
     assert second == Rejected("reading_session_conflict")
 
 
+@pytest.mark.requirement("SES-003")
+async def test_a_start_with_a_used_identifier_and_an_unknown_book_names_the_book(
+    reading: ReadingUseCases, book: BookId
+) -> None:
+    _ = await reading.start(READER, SESSION, book, START)
+
+    second = await reading.start(READER, SESSION, BookId(UUID(int=999)), START)
+
+    assert second == Rejected("book_unknown")
+
+
+async def test_a_stop_repeated_after_the_summary_is_refused(
+    reading: ReadingUseCases, book: BookId
+) -> None:
+    _ = await completed(reading, book)
+
+    repeated = await reading.stop(READER, SESSION, STOP)
+
+    assert repeated == Rejected("reading_session_not_reading")
+
+
 async def test_a_stop_and_a_summary_complete_a_reading_session(
     reading: ReadingUseCases, book: BookId
 ) -> None:
