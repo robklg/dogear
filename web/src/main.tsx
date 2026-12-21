@@ -1,9 +1,17 @@
+import { render } from "preact";
+
 import * as api from "./api";
 import "./app.css";
 import { uuidSource } from "./logic";
 import { startApp } from "./start";
 
 async function start(): Promise<void> {
+  const root = document.getElementById("app");
+  if (import.meta.env.DEV && location.pathname === "/gallery" && root !== null) {
+    const { Gallery } = await import("./gallery/Gallery");
+    render(<Gallery />, root);
+    return;
+  }
   if (import.meta.env.VITE_MOCK_API === "true") {
     const { startMockApi } = await import("./mock/browser");
     await startMockApi();
@@ -25,7 +33,7 @@ async function start(): Promise<void> {
     },
     languages: navigator.languages,
     page: document.documentElement,
-    root: document.getElementById("app"),
+    root,
     now: () => Date.now(),
     // Over plain HTTP on a home network the browser offers no randomUUID.
     newId: uuidSource(crypto),

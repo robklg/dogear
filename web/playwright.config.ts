@@ -26,7 +26,8 @@ export default defineConfig({
     // What a failed test leaves in test-results/ for a person to inspect.
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // A phone, which the app is designed for first. A wider window has the same behaviour.
+  projects: [{ name: "phone", use: { ...devices["Pixel 7"] } }],
   webServer: {
     command: "uv run --locked --all-packages python -m tools.flow_stack",
     cwd: "..",

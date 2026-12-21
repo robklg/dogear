@@ -1,0 +1,136 @@
+// Every component in every state, for a person who builds a screen. The
+// development app shows it at /gallery, and a build leaves it out.
+import type { ComponentChildren, JSX } from "preact";
+import { useLayoutEffect, useRef } from "preact/hooks";
+
+import { Button } from "../components/ui/Button";
+import { Cover } from "../components/ui/Cover";
+import { SelectField, TextArea, TextField } from "../components/ui/Field";
+import { Figure } from "../components/ui/Figure";
+import { Mark } from "../components/ui/Mark";
+import { Alert, AlertToDismiss, Status } from "../components/ui/Notice";
+import { ScreenFrame } from "../components/ui/ScreenFrame";
+import "./gallery.css";
+
+const nothing = (): void => undefined;
+const picture = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 3"><path fill="#2f5d62" d="M0 0h2v3H0z"/></svg>',
+)}`;
+const languages = [
+  { value: "nl", label: "Dutch" },
+  { value: "en", label: "English" },
+];
+
+function Samples({ of, children }: { readonly of: string; readonly children: ComponentChildren }): JSX.Element {
+  return (
+    <div class="samples">
+      <h2>{of}</h2>
+      {children}
+    </div>
+  );
+}
+
+function Window({ children }: { readonly children: ComponentChildren }): JSX.Element {
+  return <div class="window">{children}</div>;
+}
+
+function Components(): JSX.Element {
+  return (
+    <>
+      <Samples of="Screen frame">
+        <Window>
+          <ScreenFrame title="A primary action" primary={{ label: "Stop reading", act: nothing }}>
+            <p>What a reader reads is above the primary action.</p>
+          </ScreenFrame>
+        </Window>
+        <Window>
+          <ScreenFrame
+            title="A way back, and fields to send"
+            back={nothing}
+            primary={{ label: "Hand in", act: nothing, sendsFields: true }}
+          >
+            <TextArea label="Summary" value="A fox outwits a crow." onChange={nothing} />
+            <p>The rest of a long screen scrolls behind the primary action.</p>
+          </ScreenFrame>
+        </Window>
+        <Window>
+          <ScreenFrame title="A primary action that waits" primary={{ label: "Signing in…", act: nothing, waiting: true }}>
+            <p>The button is not available, and keeps the focus.</p>
+          </ScreenFrame>
+        </Window>
+        <Window>
+          <ScreenFrame title="No primary action">
+            <p>Every other button is a quiet button or a text button.</p>
+          </ScreenFrame>
+        </Window>
+      </Samples>
+      <Samples of="Button">
+        <Button variant="primary">Primary</Button>
+        <Button variant="primary" waiting>
+          Primary, waiting
+        </Button>
+        <div class="row">
+          <Button>Quiet</Button>
+          <Button waiting>Quiet, waiting</Button>
+        </div>
+        <div class="row">
+          <Button variant="text">Text</Button>
+          <Button variant="text" waiting>
+            Text, waiting
+          </Button>
+        </div>
+      </Samples>
+      <Samples of="Fields">
+        <TextField label="Text field" value="" onChange={nothing} />
+        <TextField label="Text field with a hint" hint="The hint describes the field." value="A value" onChange={nothing} />
+        <SelectField label="Select field" value="en" options={languages} onChange={nothing} />
+        <TextArea label="Text area" value="A fox outwits a crow." onChange={nothing} />
+      </Samples>
+      <Samples of="Notices">
+        <Status message="unsentNotice" />
+        <Alert message="tryAgainLater" />
+        <AlertToDismiss message="rejectionSummaryTooLong" dismiss={nothing} />
+      </Samples>
+      <Samples of="Figure">
+        <Figure value="1:47:08" />
+      </Samples>
+      <Samples of="Cover">
+        <div class="book">
+          <Cover url={picture} />
+          <span class="about">
+            <span>The Fox and the Crow</span>
+            <span class="author">Aesop</span>
+          </span>
+          <Button>Start reading</Button>
+        </div>
+      </Samples>
+      <Samples of="Mark">
+        <p class="app-name">
+          <Mark />
+          Dogear
+        </p>
+      </Samples>
+    </>
+  );
+}
+
+export function Gallery(): JSX.Element {
+  const title = useRef<HTMLHeadingElement>(null);
+  // Each sample of a screen takes the focus, and the page would scroll to the last one.
+  useLayoutEffect(() => title.current?.focus(), []);
+  return (
+    <div class="gallery">
+      <h1 ref={title} tabIndex={-1}>
+        Gallery
+      </h1>
+      <div class="themes">
+        <section data-theme="light" aria-label="The light theme">
+          <Components />
+        </section>
+        <section data-theme="dark" aria-label="The dark theme">
+          <Components />
+        </section>
+      </div>
+    </div>
+  );
+}

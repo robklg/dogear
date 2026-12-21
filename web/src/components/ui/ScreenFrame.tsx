@@ -1,0 +1,104 @@
+import { createRef, type ComponentChildren, type JSX } from "preact";
+import { useId, useLayoutEffect } from "preact/hooks";
+
+import { messages } from "../../messages";
+import { Button } from "./Button";
+
+// The app shows one screen at a time, so one heading.
+const heading = createRef<HTMLHeadingElement>();
+
+/** Move the focus to the heading of the screen: when what held the focus leaves the page. */
+export function focusScreenHeading(): void {
+  heading.current?.focus();
+}
+
+/** The one thing that a person most likely came to the screen to do. */
+interface PrimaryAction {
+  readonly label: string;
+  readonly act: () => void;
+  /** An answer is awaited, so the action is not available. */
+  readonly waiting?: boolean;
+  /** The action sends the fields of the screen, so the Enter key in a field takes it too. */
+  readonly sendsFields?: boolean;
+}
+
+interface ScreenFrameProps {
+  readonly title: string;
+  /** The way back to the screen before this one. The frame shows it at the top. */
+  readonly back?: () => void;
+  /** The frame shows it at the bottom of the window, where a thumb reaches it. */
+  readonly primary?: PrimaryAction | undefined;
+  readonly children: ComponentChildren;
+}
+
+function Action({ action }: { readonly action: PrimaryAction }): JSX.Element {
+  return (
+    <div class="actions">
+      <Button
+        variant="primary"
+        sendsForm={action.sendsFields}
+        press={action.sendsFields === true ? undefined : action.act}
+        waiting={action.waiting}
+      >
+        {action.label}
+      </Button>
+    </div>
+  );
+}
+
+interface ContentProps extends Pick<ScreenFrameProps, "primary" | "children"> {
+  readonly titleId: string;
+}
+
+function Content({ titleId, primary, children }: ContentProps): JSX.Element {
+  if (primary === undefined) {
+    return <>{children}</>;
+  }
+  if (primary.sendsFields !== true) {
+    return (
+      <>
+        {children}
+        <Action action={primary} />
+      </>
+    );
+  }
+  return (
+    <form
+      aria-labelledby={titleId}
+      onSubmit={(event) => {
+        event.preventDefault();
+        primary.act();
+      }}
+    >
+      {children}
+      <Action action={primary} />
+    </form>
+  );
+}
+
+/**
+ * The frame of every screen: the main landmark, the one level-one heading, the
+ * way back at the top and the primary action at the bottom. A screen that
+ * appears takes the focus on its heading, so a keyboard and a screen reader
+ * continue at the top of it.
+ */
+export function ScreenFrame({ title, back, primary, children }: ScreenFrameProps): JSX.Element {
+  const titleId = useId();
+  // Before the browser paints, so the focus never leaves a field that a reader has entered since.
+  useLayoutEffect(focusScreenHeading, []);
+  return (
+    <main>
+      {back === undefined ? null : (
+        <Button variant="text" press={back}>
+          {messages.value.backAction}
+        </Button>
+      )}
+      <h1 id={titleId} ref={heading} tabIndex={-1}>
+        {title}
+      </h1>
+      <Content titleId={titleId} primary={primary}>
+        {children}
+      </Content>
+    </main>
+  );
+}

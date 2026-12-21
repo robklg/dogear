@@ -16,9 +16,14 @@ from tools.agent_guard import protected_patterns
 from tools.review_flags import (
     Change,
     Flags,
+    Look,
+    Pair,
     changes_of,
+    contrast,
+    contrast_flags,
     dependency_changes,
     is_protected_test,
+    look_of,
     protected_changes,
     render,
     weakening,
@@ -299,7 +304,151 @@ class Weakenings(unittest.TestCase):
         self.assertIsNone(weakening(CONTRACT_TEST, PYTHON_BEFORE, moved))
 
 
+STYLESHEET = "web/src/app.css"
+SCREEN = "web/src/components/ReadingScreen.tsx"
+# Assembled at run time, so that the examples are no colours of this file.
+RED = "#" + "ff0000"
+TOKENS = """\
+:root {
+  --paper: light-dark(#ffffff, #000000);
+  --ink: light-dark(#000000, #ffffff);
+  --quiet: light-dark(#000000, #ffffff);
+  --line: light-dark(#000000, #ffffff);
+  --soft: light-dark(#ffffff, #000000);
+  --accent: light-dark(#ffffff, #ffffff);
+  --on-accent: light-dark(#000000, #000000);
+  --alert: light-dark(#000000, #ffffff);
+  --focus: light-dark(#000000, #ffffff);
+  --space-1: 0.25rem;
+}
+"""
+
+
+def look(path: str, before: str, after: str) -> list[str]:
+    """Return the lines of the report on the look for a change of one file."""
+    found = look_of([Change(path, "changed")], lambda _path: before, lambda _path: after)
+    return [] if found is None else list(found.lines)
+
+
+class LookAndUx(unittest.TestCase):
+    def test_a_file_that_gained_a_raw_colour_is_flagged_with_both_counts(self) -> None:
+        before = f"p {{ color: {RED}; }}\n"
+        for path in ("web/src/gallery/gallery.css", SCREEN):
+            for colour in (RED, "#abc", "rgb(255 0 0)", "oklch(0.6 0.2 30)"):
+                with self.subTest(path=path, colour=colour):
+                    self.assertEqual(
+                        look(path, before, f"{before}a {{ color: {colour}; }}\n"),
+                        [f"- `{path}`: 2 raw colours (1 before)"],
+                    )
+
+    def test_a_file_that_lost_or_kept_its_raw_colours_is_not_flagged(self) -> None:
+        one, two = f"p {{ color: {RED}; }}\n", f"p {{ color: {RED}; background: {RED}; }}\n"
+        self.assertEqual(look("web/src/gallery/gallery.css", two, one), [])
+        self.assertEqual(look("web/src/gallery/gallery.css", one, one.replace("p", "a")), [])
+
+    def test_a_colour_of_a_token_or_a_comment_and_an_id_are_no_raw_colours(self) -> None:
+        after = (
+            f":root {{ --new: light-dark({RED}, {RED}); --last: {RED} }}\n"
+            f"/* {RED} */\n#add-form {{ color: var(--new); }}\n"
+        )
+        self.assertEqual(look("web/src/gallery/gallery.css", "", after), [])
+
+    def test_a_colour_in_a_test_or_outside_the_browser_app_is_no_look(self) -> None:
+        for path in (
+            "web/src/components/ReadingScreen.test.tsx",
+            "web/public/page.css",
+            "server/api/page.css",
+            "web/src/mock/cover.ts",
+        ):
+            with self.subTest(path=path):
+                changes = [Change(path, "changed")]
+                self.assertIsNone(look_of(changes, lambda _path: "", lambda _path: RED))
+
+    def test_a_screen_with_two_primary_actions_is_flagged(self) -> None:
+        frame = "<ScreenFrame title={title} primary={{ label, act }}>"
+        for second in (
+            '<Button variant="primary">',
+            '<Button variant={waits ? "quiet" : "primary"}>',
+            "<ScreenFrame\n  primary={other}\n>",
+        ):
+            with self.subTest(second=second):
+                self.assertEqual(
+                    look(SCREEN, "", f"{frame}\n{second}\n"), [f"- `{SCREEN}`: 2 primary actions"]
+                )
+
+    def test_one_primary_action_and_the_components_themselves_are_not_flagged(self) -> None:
+        one = '<ScreenFrame primary={{ label, act }}>\n<Button variant="quiet">\n'
+        two = '<Button variant="primary">\n<Button variant="primary">\n'
+        self.assertEqual(look(SCREEN, "", one), [])
+        self.assertEqual(look("web/src/components/ui/ScreenFrame.tsx", "", two), [])
+        self.assertEqual(look("web/src/gallery/Gallery.tsx", "", two), [])
+
+    def test_a_pair_below_its_bound_is_listed_with_its_theme_and_ratio(self) -> None:
+        after = TOKENS.replace(
+            "--quiet: light-dark(#000000, #ffffff)", "--quiet: light-dark(#777777, #ffffff)"
+        ).replace("--line: light-dark(#000000, #ffffff)", "--line: light-dark(#000000, #333333)")
+        self.assertEqual(
+            look(STYLESHEET, TOKENS, after),
+            [
+                "- `--quiet` on `--paper` in the light theme: contrast 4.47:1, below 7:1",
+                "- `--quiet` on `--soft` in the light theme: contrast 4.47:1, below 7:1",
+                "- `--line` on `--paper` in the dark theme: contrast 1.66:1, below 3:1",
+            ],
+        )
+
+    def test_the_contrast_of_two_colours_is_that_of_wcag(self) -> None:
+        self.assertAlmostEqual(contrast("#000000", "#ffffff"), 21)
+        self.assertAlmostEqual(contrast("#fff", "#ffffff"), 1)
+        self.assertAlmostEqual(contrast("#777777", "#ffffff"), 4.478, places=3)
+
+    def test_a_pair_at_its_bound_is_not_listed(self) -> None:
+        exact = contrast("#777777", "#ffffff")
+        tokens = ":root { --a: light-dark(#777777, #777777); --b: light-dark(#ffffff, #ffffff); }"
+        self.assertEqual(contrast_flags(tokens, [Pair("--a", "--b", exact)]), [])
+        self.assertEqual(len(contrast_flags(tokens, [Pair("--a", "--b", exact + 0.001)])), 2)
+
+    def test_the_contrast_is_compared_only_when_the_stylesheet_changed(self) -> None:
+        self.assertEqual(look(SCREEN, "", TOKENS.replace("#000000", "#777777")), [])
+
+    def test_a_colour_token_outside_the_table_is_listed_as_not_compared(self) -> None:
+        after = TOKENS + f":root {{ --badge: light-dark({RED}, {RED}); --plain: {RED}; }}\n"
+        self.assertEqual(
+            look(STYLESHEET, TOKENS, after),
+            [
+                "- `--badge`: a colour that no pair compares",
+                "- `--plain`: a colour that no pair compares",
+            ],
+        )
+
+    def test_a_token_that_cannot_be_read_as_a_colour_is_listed(self) -> None:
+        declared = "--focus: light-dark(#000000, #ffffff);"
+        for replaced in (
+            "--focus: light-dark(#000000, wide);",
+            "--focus: light-dark(#000000);",
+            "--focus: 1rem;",
+            "--focus: light-dark(#00000080, #ffffff);",
+            "",
+            f"{declared} --focus: {RED};",
+        ):
+            with self.subTest(replaced=replaced):
+                self.assertEqual(
+                    look(STYLESHEET, TOKENS, TOKENS.replace(declared, replaced)),
+                    ["- `--focus`: no single colour for each theme that this report can read"],
+                )
+
+    def test_one_colour_for_both_themes_is_read(self) -> None:
+        after = TOKENS.replace("light-dark(#ffffff, #ffffff)", "#ffffff")
+        self.assertEqual(look(STYLESHEET, TOKENS, after), [])
+
+    def test_a_removed_stylesheet_has_no_contrast(self) -> None:
+        self.assertEqual(look(STYLESHEET, TOKENS, ""), [])
+
+
 class Report(unittest.TestCase):
+    def test_a_change_of_the_look_without_a_flag_says_so(self) -> None:
+        flags = Flags("0123456789", [], [], [], look=Look(lines=()))
+        self.assertTrue(render(flags).endswith("### Look and UX of the browser app\n\nNone.\n"))
+
     def test_a_change_without_flags_says_so_under_each_heading(self) -> None:
         self.assertEqual(
             render(Flags(base="0123456789abcdef", protected=[], dependencies=[], weakenings=[])),
@@ -426,6 +575,33 @@ class CommandLine(unittest.TestCase):
         self.assertIn("- `Makefile` (changed)", result.stdout)
         self.assertIn("- `uv.lock` (added)", result.stdout)
         self.assertIn(f"- `{CONTRACT_TEST}`: 1 test removed", result.stdout)
+
+    def test_a_change_of_the_look_is_flagged_with_what_the_base_held(self) -> None:
+        self.write(STYLESHEET, TOKENS)
+        self.git("switch", "--quiet", "main")
+        self.commit("the look")
+        self.git("switch", "--quiet", "--create", "redesign")
+        self.write(STYLESHEET, f"{TOKENS}p {{ color: {RED}; }}\n")
+        self.write(SCREEN, '<Button variant="primary">\n<Button variant="primary">\n')
+        result = self.report()
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertIn(
+            "### Look and UX of the browser app\n\n"
+            f"- `{STYLESHEET}`: 1 raw colour (0 before)\n- `{SCREEN}`: 2 primary actions\n",
+            result.stdout,
+        )
+
+    def test_a_moved_file_of_the_look_keeps_its_raw_colours(self) -> None:
+        stylesheet = "web/src/gallery/gallery.css"
+        self.write(stylesheet, f"p {{ color: {RED}; }}\n")
+        self.git("switch", "--quiet", "main")
+        self.commit("a stylesheet")
+        self.git("switch", "--quiet", "--create", "move")
+        self.git("mv", stylesheet, "web/src/gallery/samples.css")
+        self.commit("move")
+        result = self.report()
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertIn("### Look and UX of the browser app\n\nNone.\n", result.stdout)
 
     def test_a_change_that_is_not_committed_yet_is_flagged(self) -> None:
         self.write("Makefile", "check:\n\ttrue\n")

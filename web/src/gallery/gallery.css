@@ -1,0 +1,30 @@
+/* The gallery uses the width of the window, so that the themes are side by side. */
+#app:has(> .gallery) {
+  max-width: 64rem;
+}
+
+.gallery .themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-4);
+  margin: var(--space-4) 0;
+}
+
+.gallery [data-theme] {
+  padding: 0 var(--space-4) var(--space-5);
+  border: var(--border) solid var(--line);
+}
+
+.gallery .samples > * + * {
+  margin-top: var(--space-3);
+}
+
+/* A window in which a sample of a screen fills the height, as on a phone. */
+.gallery .window {
+  display: flex;
+  overflow: auto;
+  flex-direction: column;
+  height: 26rem;
+  padding: 0 var(--space-4);
+  border: var(--border) dashed var(--line);
+}

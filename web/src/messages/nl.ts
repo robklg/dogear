@@ -2,6 +2,7 @@ import type { Messages } from "./en";
 
 export const nl: Messages = {
   appName: "Dogear",
+  backAction: "Terug",
 
   checkingTitle: "Even geduld",
   serverChecking: "Verbinden…",

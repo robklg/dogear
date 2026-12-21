@@ -3,7 +3,7 @@
 
 Goal: the maintainer sees at once which parts of a pull request carry the
 guarantees of the project. The report compares the working copy with the
-revision at which it left a base, and flags three things:
+revision at which it left a base, and flags four things:
 
 * a change of a protected path. The protected paths are the paths of
   ``.claude/protected-paths.json`` as the base holds it, so a change cannot
@@ -11,7 +11,10 @@ revision at which it left a base, and flags three things:
 * a change of a dependency manifest or a lockfile, where a new dependency
   enters;
 * a protected test that lost a test, lost assertions or gained a skipped
-  test.
+  test;
+* a stylesheet or a component of the browser app that leaves a convention of
+  its look: ``.claude/rules/screens.md`` states them. The report has this
+  section when such a file changed.
 
 The report is Markdown on standard output: ``make review-flags`` shows it,
 and CI makes it the summary of a job. It informs and fails no check, so the
@@ -23,10 +26,11 @@ The module uses the standard library only and runs on Python 3.9.
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import sys
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -76,6 +80,30 @@ TYPESCRIPT_SKIP = re.compile(
 )
 TYPESCRIPT_COMMENTS = ("//", "/*")
 
+# The look of the browser app: its stylesheets and its components.
+LOOK_ROOT = "web/src/"
+LOOK_SUFFIXES = (".css", ".tsx")
+# The stylesheet that declares the tokens.
+MAIN_STYLESHEET = "web/src/app.css"
+SCREENS = "web/src/components/"
+SCREEN_PARTS = "web/src/components/ui/"
+BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+TOKEN_DECLARATION = re.compile(r"(?<![\w-])(--[\w-]+)\s*:\s*([^;{}]*)")
+RAW_COLOUR = re.compile(
+    r"(?<![\w&-])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])"
+    r"|(?<![\w-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(",
+    re.IGNORECASE,
+)
+# The `primary` prop of the screen frame, and a button of the variant `primary`.
+PRIMARY_ACTION = re.compile(
+    r"(?<![\w.-])primary=\{|(?<![\w.-])variant=(?:\"primary\"|\{[^}]*[\"']primary[\"'])"
+)
+HEX_COLOUR = re.compile(r"#(?:[0-9a-f]{3}|[0-9a-f]{6})", re.IGNORECASE)
+BOTH_THEMES = re.compile(r"light-dark\(\s*([^,()]+?)\s*,\s*([^,()]+?)\s*\)")
+THEMES = ("light", "dark")
+# Up to this value a part of an sRGB colour is linear.
+LINEAR_PART = 0.04045
+
 
 @dataclass(frozen=True)
 class Change:
@@ -99,11 +127,43 @@ class Weakening:
 
 
 @dataclass(frozen=True)
+class Pair:
+    """Two colour tokens that meet on a screen, and the least contrast between them."""
+
+    front: str
+    back: str
+    bound: float
+
+
+TEXT_CONTRAST = 7
+SHAPE_CONTRAST = 3
+PAIRS = (
+    Pair("--ink", "--paper", TEXT_CONTRAST),
+    Pair("--quiet", "--paper", TEXT_CONTRAST),
+    Pair("--alert", "--paper", TEXT_CONTRAST),
+    Pair("--ink", "--soft", TEXT_CONTRAST),
+    Pair("--quiet", "--soft", TEXT_CONTRAST),
+    Pair("--on-accent", "--accent", TEXT_CONTRAST),
+    Pair("--line", "--paper", SHAPE_CONTRAST),
+    Pair("--focus", "--paper", SHAPE_CONTRAST),
+)
+
+
+@dataclass(frozen=True)
+class Look:
+    """What to look at in a change of the look of the browser app, one line for each flag."""
+
+    lines: Sequence[str]
+
+
+@dataclass(frozen=True)
 class Flags:
     base: str
     protected: Sequence[Change]
     dependencies: Sequence[Change]
     weakenings: Sequence[Weakening]
+    # None when no file of the look changed.
+    look: Look | None = None
 
 
 @dataclass(frozen=True)
@@ -126,6 +186,17 @@ def changes_of(name_status: str, untracked: str) -> list[Change]:
     for status, path in zip(fields[::2], fields[1::2]):
         changes.append(Change(path, KINDS.get(status[:1], CHANGED)))
     return sorted(changes, key=lambda change: change.path)
+
+
+def moves_of(name_status: str) -> dict[str, str]:
+    """Read what `git diff --name-status -z --diff-filter=R` lists: the old path of a moved file."""
+    fields = name_status.split("\0")
+    moves: dict[str, str] = {}
+    at = 0
+    while at + 2 < len(fields):
+        moves[fields[at + 2]] = fields[at + 1]
+        at += 3
+    return moves
 
 
 def is_protected(path: str, patterns: Sequence[re.Pattern[str]]) -> bool:
@@ -199,6 +270,116 @@ def weakening(path: str, before: str, after: str) -> Weakening | None:
     return found if lost else None
 
 
+# --- The look of the browser app ------------------------------------------------
+
+
+def is_look(path: str) -> bool:
+    return path.startswith(LOOK_ROOT) and path.endswith(LOOK_SUFFIXES) and not is_test(path)
+
+
+def is_screen(path: str) -> bool:
+    return path.startswith(SCREENS) and not path.startswith(SCREEN_PARTS)
+
+
+def raw_colours(text: str) -> int:
+    """Count the colours that are written where they are used, and not as a token."""
+    return len(RAW_COLOUR.findall(TOKEN_DECLARATION.sub("", BLOCK_COMMENT.sub("", text))))
+
+
+def primary_actions(text: str) -> int:
+    return len(PRIMARY_ACTION.findall(BLOCK_COMMENT.sub("", text)))
+
+
+def luminance(colour: str) -> float:
+    """Return the relative luminance of a hex colour, as WCAG 2 defines it."""
+    digits = colour[1:]
+    if len(digits) == len("rgb"):
+        digits = "".join(digit * 2 for digit in digits)
+    red, green, blue = (int(digits[at : at + 2], 16) / 255 for at in (0, 2, 4))
+    linear = [
+        part / 12.92 if part <= LINEAR_PART else math.pow((part + 0.055) / 1.055, 2.4)
+        for part in (red, green, blue)
+    ]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def contrast(one: str, other: str) -> float:
+    darker, lighter = sorted((luminance(one), luminance(other)))
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def themes_of(values: Sequence[str]) -> tuple[str, str] | None:
+    """Return the colour of a token in the light and in the dark theme.
+
+    Return None for a token that is not declared once, or with another value
+    than hex colours.
+    """
+    if len(values) != 1:
+        return None
+    both = BOTH_THEMES.fullmatch(values[0])
+    light, dark = (both.group(1), both.group(2)) if both else (values[0], values[0])
+    return (light, dark) if HEX_COLOUR.fullmatch(light) and HEX_COLOUR.fullmatch(dark) else None
+
+
+def contrast_flags(stylesheet: str, pairs: Sequence[Pair]) -> list[str]:
+    """Compare the colour tokens that a stylesheet declares, in both themes."""
+    declared: dict[str, list[str]] = {}
+    for match in TOKEN_DECLARATION.finditer(BLOCK_COMMENT.sub("", stylesheet)):
+        declared.setdefault(match.group(1), []).append(match.group(2).strip())
+    if not declared:
+        return []
+    names = list(dict.fromkeys(name for pair in pairs for name in (pair.front, pair.back)))
+    colours = {name: themes_of(declared.get(name, [])) for name in names}
+    lines = [
+        f"- {code(name)}: no single colour for each theme that this report can read"
+        for name in names
+        if colours[name] is None
+    ]
+    for pair in pairs:
+        front, back = colours[pair.front], colours[pair.back]
+        if front is None or back is None:
+            continue
+        for theme, one, other in zip(THEMES, front, back):
+            ratio = contrast(one, other)
+            if ratio < pair.bound:
+                # Rounded down, so that a ratio below the bound never reads as the bound.
+                shown = f"{math.floor(ratio * 100) / 100:.2f}:1, below {pair.bound:g}:1"
+                lines.append(
+                    f"- {code(pair.front)} on {code(pair.back)} in the {theme} theme:"
+                    f" contrast {shown}"
+                )
+    lines.extend(
+        f"- {code(name)}: a colour that no pair compares"
+        for name, values in declared.items()
+        if name not in colours
+        and any(BOTH_THEMES.match(value) or RAW_COLOUR.match(value) for value in values)
+    )
+    return lines
+
+
+def look_of(
+    changes: Sequence[Change], before: Callable[[str], str], now: Callable[[str], str]
+) -> Look | None:
+    """Compare the changed files of the look. Return None when there is none."""
+    paths = [change.path for change in changes if is_look(change.path)]
+    if not paths:
+        return None
+    lines: list[str] = []
+    for path in paths:
+        text = now(path)
+        colours_before, colours_now = raw_colours(before(path)), raw_colours(text)
+        if colours_now > colours_before:
+            lines.append(
+                f"- {code(path)}: {counted(colours_now, 'raw colour')} ({colours_before} before)"
+            )
+        actions = primary_actions(text) if is_screen(path) else 0
+        if actions > 1:
+            lines.append(f"- {code(path)}: {counted(actions, 'primary action')}")
+        if path == MAIN_STYLESHEET:
+            lines.extend(contrast_flags(text, PAIRS))
+    return Look(lines=tuple(lines))
+
+
 # --- Report -------------------------------------------------------------------
 
 
@@ -254,6 +435,8 @@ def render(flags: Flags) -> str:
             [render_weakening(found) for found in flags.weakenings],
         ),
     ]
+    if flags.look is not None:
+        lines.extend(section("Look and UX of the browser app", flags.look.lines))
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
@@ -281,6 +464,19 @@ def flags_against(base: str) -> Flags:
         "-C", str(root), "ls-files", "--others", "--exclude-standard", "-z"
     )
     changes = changes_of(listed, untracked)
+    # The look compares a moved file with what it held at its old path.
+    moved = moves_of(
+        privacy_check.git(
+            "-C",
+            str(root),
+            "diff",
+            "--name-status",
+            "--find-renames",
+            "--diff-filter=R",
+            "-z",
+            start,
+        )
+    )
     # A base without the list has no protected path.
     groups = groups_of(text_at(root, start, PROTECTED_PATHS.as_posix()) or "{}")
     patterns = protected_patterns(glob for group in groups for glob in group.paths)
@@ -296,6 +492,11 @@ def flags_against(base: str) -> Flags:
         protected=protected_changes(changes, patterns),
         dependencies=dependency_changes(changes),
         weakenings=weakenings,
+        look=look_of(
+            changes,
+            lambda path: text_at(root, start, moved.get(path, path)),
+            lambda path: text_now(root, path),
+        ),
     )
 
 

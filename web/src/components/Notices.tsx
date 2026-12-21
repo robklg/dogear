@@ -1,5 +1,4 @@
 import type { JSX } from "preact";
-import { useId } from "preact/hooks";
 
 import {
   rejectionKey,
@@ -11,8 +10,8 @@ import {
 } from "../logic";
 import { messages } from "../messages";
 import { ReloadButton } from "./FaultBoundary";
-import { Status } from "./Feedback";
-import { focusScreenHeading } from "./ScreenFrame";
+import { AlertToDismiss, Status } from "./ui/Notice";
+import { focusScreenHeading } from "./ui/ScreenFrame";
 
 interface RejectionNoticeProps {
   readonly rejection: Rejection;
@@ -20,24 +19,16 @@ interface RejectionNoticeProps {
 }
 
 function RejectionNotice({ rejection, reading }: RejectionNoticeProps): JSX.Element {
-  const text = messages.value;
-  const message = useId();
   return (
     <li>
-      <p id={message} role="alert">
-        {text[rejectionMessage[rejection.code]]}
-      </p>
-      <button
-        type="button"
-        aria-describedby={message}
-        onClick={() => {
+      <AlertToDismiss
+        message={rejectionMessage[rejection.code]}
+        dismiss={() => {
           reading.dismissRejection(rejection);
           // The button leaves the page, and the focus would fall to the body.
           focusScreenHeading();
         }}
-      >
-        {text.dismissAction}
-      </button>
+      />
     </li>
   );
 }
@@ -48,7 +39,7 @@ function Rejections({ reading }: { readonly reading: Reading }): JSX.Element | n
     return null;
   }
   return (
-    <ul class="rejections">
+    <ul>
       {rejections.map((rejection) => (
         <RejectionNotice key={rejectionKey(rejection)} rejection={rejection} reading={reading} />
       ))}
@@ -62,7 +53,7 @@ function Faults({ faults }: { readonly faults: FaultNotices }): JSX.Element {
   const text = messages.value;
   return (
     <>
-      <div role="alert">
+      <div role="alert" class="notice alert">
         {faults.messages.value.map((message) => (
           <p key={message}>{text[message]}</p>
         ))}

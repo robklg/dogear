@@ -3,6 +3,7 @@
 // braces is a placeholder that `fill` replaces.
 export const en = {
   appName: "Dogear",
+  backAction: "Back",
 
   checkingTitle: "Just a moment",
   serverChecking: "Connecting…",

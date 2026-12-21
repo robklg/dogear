@@ -3,6 +3,8 @@ import { useErrorBoundary } from "preact/hooks";
 
 import { faultOf, reportFault } from "../logic";
 import { messages } from "../messages";
+import { Button } from "./ui/Button";
+import { Alert } from "./ui/Notice";
 
 interface ReloadProps {
   readonly reload: () => void;
@@ -10,9 +12,7 @@ interface ReloadProps {
 
 export function ReloadButton({ reload }: ReloadProps): JSX.Element {
   return (
-    <button type="button" onClick={reload}>
-      {messages.value.reloadAction}
-    </button>
+    <Button press={reload}>{messages.value.reloadAction}</Button>
   );
 }
 
@@ -20,7 +20,7 @@ export function ReloadButton({ reload }: ReloadProps): JSX.Element {
 function FaultScreen({ reload }: ReloadProps): JSX.Element {
   return (
     <main>
-      <p role="alert">{messages.value.faultDefect}</p>
+      <Alert message="faultDefect" />
       <ReloadButton reload={reload} />
     </main>
   );

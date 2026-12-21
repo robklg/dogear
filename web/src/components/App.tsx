@@ -4,12 +4,14 @@ import type { Logic, Screen, SignOut } from "../logic";
 import { fill, messages } from "../messages";
 import { BooksScreen } from "./BooksScreen";
 import { CheckingScreen } from "./CheckingScreen";
-import { Alert } from "./Feedback";
 import { Notices } from "./Notices";
 import { ReadingScreen } from "./ReadingScreen";
 import { SignInScreen } from "./SignInScreen";
 import { SubmittedScreen } from "./SubmittedScreen";
 import { SummaryScreen } from "./SummaryScreen";
+import { Button } from "./ui/Button";
+import { Mark } from "./ui/Mark";
+import { Alert } from "./ui/Notice";
 
 // One component per screen, so a screen that appears is new on the page and
 // takes the focus.
@@ -27,9 +29,9 @@ function AccountBar({ name, signOut }: { readonly name: string; readonly signOut
   return (
     <div class="account">
       <p>{fill(text.greeting, { name })}</p>
-      <button type="button" onClick={() => void signOut.signOut()}>
+      <Button variant="text" press={() => void signOut.signOut()}>
         {text.signOutAction}
-      </button>
+      </Button>
       <Alert message={signOut.failure.value} />
     </div>
   );
@@ -41,7 +43,10 @@ export function App({ logic }: { readonly logic: Logic }): JSX.Element {
   return (
     <>
       <header>
-        <p class="app-name">{messages.value.appName}</p>
+        <p class="app-name">
+          <Mark />
+          {messages.value.appName}
+        </p>
         {name === null ? null : <AccountBar name={name} signOut={logic.signOut} />}
       </header>
       <Notices logic={logic} />

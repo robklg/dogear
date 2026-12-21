@@ -3,8 +3,10 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 
 import { bookLanguages, languageMessage, type BookForm } from "../logic";
 import { fill, messages } from "../messages";
-import { Cover } from "./Cover";
-import { Alert, Status } from "./Feedback";
+import { Button } from "./ui/Button";
+import { Cover } from "./ui/Cover";
+import { SelectField, TextField } from "./ui/Field";
+import { Alert, Status } from "./ui/Notice";
 
 export function AddBookForm({ form }: { readonly form: BookForm }): JSX.Element {
   const text = messages.value;
@@ -28,82 +30,56 @@ export function AddBookForm({ form }: { readonly form: BookForm }): JSX.Element 
       }}
     >
       <h2 id="add-book-title">{text.addBookTitle}</h2>
-      <label for="book-title">{text.bookTitle}</label>
-      <input
-        id="book-title"
-        ref={title}
-        type="text"
+      <TextField
+        label={text.bookTitle}
+        field={title}
         autocomplete="off"
         value={form.title.value}
-        onInput={(event) => {
-          form.changeTitle(event.currentTarget.value);
-        }}
+        onChange={form.changeTitle}
       />
-      <label for="book-author">{text.bookAuthor}</label>
-      <input
-        id="book-author"
-        type="text"
-        autocomplete="off"
-        value={form.author.value}
-        onInput={(event) => {
-          form.changeAuthor(event.currentTarget.value);
-        }}
-      />
-      <label for="book-language">{text.bookLanguage}</label>
-      <select
-        id="book-language"
+      <TextField label={text.bookAuthor} autocomplete="off" value={form.author.value} onChange={form.changeAuthor} />
+      <SelectField
+        label={text.bookLanguage}
         value={form.language.value}
-        onChange={(event) => {
-          form.changeLanguage(event.currentTarget.value);
-        }}
-      >
-        {bookLanguages.map((language) => (
-          <option key={language} value={language}>
-            {text[languageMessage[language]]}
-          </option>
-        ))}
-      </select>
-      <label for="book-page-count">{text.bookPageCount}</label>
-      <input
-        id="book-page-count"
-        type="text"
+        options={bookLanguages.map((language) => ({ value: language, label: text[languageMessage[language]] }))}
+        onChange={form.changeLanguage}
+      />
+      <TextField
+        label={text.bookPageCount}
         inputmode="numeric"
         autocomplete="off"
         value={form.pageCount.value}
-        onInput={(event) => {
-          form.changePageCount(event.currentTarget.value);
-        }}
+        onChange={form.changePageCount}
       />
       {form.pageCountChoices.value.length === 0 ? null : (
-        <div role="group" aria-labelledby="page-count-choices" class="choices">
+        <div role="group" aria-labelledby="page-count-choices" class="row">
           <p id="page-count-choices" class="hint">
             {text.pageCountChoices}
           </p>
           {form.pageCountChoices.value.map((count) => (
-            <button
+            <Button
               key={count}
-              type="button"
-              aria-label={fill(text.usePageCount, { count: String(count) })}
-              onClick={() => {
+              name={fill(text.usePageCount, { count: String(count) })}
+              press={() => {
                 form.choosePageCount(count);
               }}
             >
               {count}
-            </button>
+            </Button>
           ))}
         </div>
       )}
       {coverUrl === null ? null : (
-        <div class="chosen-cover">
+        <div class="row">
           <Cover url={coverUrl} description={text.chosenCover} />
-          <button type="button" onClick={form.leaveOutCover}>
+          <Button variant="text" press={form.leaveOutCover}>
             {text.leaveOutCoverAction}
-          </button>
+          </Button>
         </div>
       )}
-      <button type="submit" aria-disabled={form.sending.value}>
+      <Button sendsForm waiting={form.sending.value}>
         {text[form.action.value]}
-      </button>
+      </Button>
       <Alert message={form.failure.value} />
       <Status message={form.success.value} />
     </form>
