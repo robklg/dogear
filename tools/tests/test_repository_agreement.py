@@ -104,6 +104,43 @@ class PinnedVersions(unittest.TestCase):
         self.assertEqual(written, pinned)
 
 
+class BoundsOfTheCoreServer(unittest.TestCase):
+    """The stand-ins of the browser app refuse what the core server refuses."""
+
+    def stand_in(self, name: str) -> int:
+        return int(
+            one(rf"export const {name} = ([\d_]+);", read("web/src/mock/core-server.ts")).replace(
+                "_", ""
+            )
+        )
+
+    def test_the_bounds_of_a_book_are_those_of_the_core_server(self) -> None:
+        books = read("server/domain/src/dogear_domain/books.py")
+        self.assertEqual(
+            (self.stand_in("BOOK_TITLE_MAX_LENGTH"), self.stand_in("BOOK_PAGE_COUNT_MAX")),
+            (
+                int(one(r"TITLE_MAX_LENGTH = ([\d_]+)", books).replace("_", "")),
+                int(one(r"PAGE_COUNT_MAX = ([\d_]+)", books).replace("_", "")),
+            ),
+        )
+
+    def test_the_bound_of_a_summary_is_that_of_the_core_server(self) -> None:
+        reading = read("server/domain/src/dogear_domain/reading.py")
+        self.assertEqual(
+            self.stand_in("SUMMARY_MAX_LENGTH"),
+            int(one(r"SUMMARY_MAX_LENGTH = ([\d_]+)", reading).replace("_", "")),
+        )
+
+    def test_the_lengths_of_a_language_code_are_those_of_the_core_server(self) -> None:
+        language = read("server/domain/src/dogear_domain/language.py")
+        server = one(r"CODE_LENGTHS = \(([\d, ]+)\)", language)
+        stand_in = one(
+            r"LANGUAGE_CODE_LENGTHS: readonly number\[\] = \[([\d, ]+)\]",
+            read("web/src/mock/core-server.ts"),
+        )
+        self.assertEqual(stand_in, server)
+
+
 class GeneratedServer(unittest.TestCase):
     def test_the_generator_leaves_no_entry_point_that_nothing_imports(self) -> None:
         # The generator writes `main.py` and `README.md` for services of its own naming;

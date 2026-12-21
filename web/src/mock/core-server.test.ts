@@ -8,6 +8,7 @@ import * as api from "../api";
 import type { Api, Answer } from "../logic/ports";
 import { fakeCoreServer, fakeStorage, PASSWORD, SCORE } from "../test/fakes";
 import { mockApi } from "../test/setup";
+import { BOOK_PAGE_COUNT_MAX, BOOK_TITLE_MAX_LENGTH, SUMMARY_MAX_LENGTH } from "./core-server";
 import { mockHouseholdHandlers } from "./household";
 
 const bookworm = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader" } as const;
@@ -142,6 +143,50 @@ describe.each(standIns)("$name", ({ open }) => {
     expect(await server.getReadingSession(first)).toEqual(rejected("reading_session_unknown"));
   });
 
+  test("a book is checked in the order of the core server: title, language, page count", async () => {
+    const { server } = await signedInWithBook();
+    const title = "a".repeat(BOOK_TITLE_MAX_LENGTH);
+
+    expect(await server.addBook({ title: title + "a", language: "en" })).toEqual(rejected("book_title_too_long"));
+    expect(await server.addBook({ title: ` ${title} `, language: "en" })).toMatchObject(confirmed);
+    expect(await server.addBook({ title: title + "a", language: "dutch", pageCount: 0 })).toEqual(
+      rejected("book_title_too_long"),
+    );
+    expect(await server.addBook({ title: "x", language: "dutch", pageCount: 0 })).toEqual(
+      rejected("language_malformed"),
+    );
+    for (const language of ["", "e", "n1", "en-GB", "\u00f1l"]) {
+      expect(await server.addBook({ title: "x", language })).toEqual(rejected("language_malformed"));
+    }
+    expect(await dataOf(server.addBook({ title: "x", language: " FR " }))).toMatchObject({ language: "fr" });
+    expect(await dataOf(server.addBook({ title: "x", language: "fry" }))).toMatchObject({ language: "fry" });
+    for (const pageCount of [-1, 0, BOOK_PAGE_COUNT_MAX + 1]) {
+      expect(await server.addBook({ title: "x", language: "en", pageCount })).toEqual(
+        rejected("book_page_count_out_of_range"),
+      );
+    }
+    expect(await server.addBook({ title: "x", language: "en", pageCount: 1 })).toMatchObject(confirmed);
+    expect(await server.addBook({ title: "x", language: "en", pageCount: BOOK_PAGE_COUNT_MAX })).toMatchObject(
+      confirmed,
+    );
+  });
+
+  test("a rejected book is not added", async () => {
+    const { server } = await signedInWithBook();
+
+    await server.addBook({ title: "x", language: "e" });
+
+    expect(await dataOf(server.listBooks())).toHaveLength(1);
+  });
+
+  test("a start of a taken identifier with an unknown book names the book", async () => {
+    const { server } = await reading();
+
+    expect(await server.startReadingSession(first, { bookId: unknownBook, startedAt })).toEqual(
+      rejected("book_unknown"),
+    );
+  });
+
   test("a write of a reading session that was never started is rejected as unknown", async () => {
     const { server } = await signedInWithBook();
 
@@ -180,6 +225,15 @@ describe.each(standIns)("$name", ({ open }) => {
     expect(await dataOf(server.getReadingSession(first))).toMatchObject({ state: "awaiting_summary", stoppedAt });
   });
 
+  test("a stop repeated after the summary is rejected, at the same moment too", async () => {
+    const server = await awaitingSummary();
+    await dataOf(server.submitSummary(first, summary));
+
+    expect(await server.stopReading(first, { stoppedAt })).toEqual(rejected("reading_session_not_reading"));
+    expect(await server.stopReading(first, { stoppedAt: later })).toEqual(rejected("reading_session_not_reading"));
+    expect(await dataOf(server.getReadingSession(first))).toMatchObject({ state: "completed" });
+  });
+
   test("a summary of a reading session that is not stopped is rejected", async () => {
     const { server } = await reading();
 
@@ -195,6 +249,17 @@ describe.each(standIns)("$name", ({ open }) => {
       rejected("summary_written_before_stop"),
     );
     expect(await dataOf(server.getReadingSession(first))).toMatchObject({ state: "awaiting_summary" });
+  });
+
+  test("a summary of the maximum length is accepted, a longer one is rejected before the moment is checked", async () => {
+    const server = await awaitingSummary();
+    const longer = { text: ` ${"a".repeat(SUMMARY_MAX_LENGTH + 1)} `, writtenAt: "2026-03-14T16:19:59.000Z" };
+
+    expect(await server.submitSummary(first, longer)).toEqual(rejected("summary_too_long"));
+    expect(await server.submitSummary(first, { text: " ", writtenAt: later })).toEqual(rejected("summary_blank"));
+    expect(await server.submitSummary(first, { text: `\n${"a".repeat(SUMMARY_MAX_LENGTH)} `, writtenAt })).toMatchObject(
+      confirmed,
+    );
   });
 
   test("a summary again with the same content is answered with the recorded state, and another summary is rejected", async () => {

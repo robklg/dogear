@@ -2,9 +2,9 @@
 // server of the tests (src/test/fakes.ts) and the mock household of
 // `make run-web` (src/mock/household.ts). Both answer from this module, so a
 // test and a walk through the app meet the same core server. It follows the
-// rules of server/domain and server/application, apart from the bounds of a
-// title, a language, a page count and the length of a summary. It holds one
-// sign-in: that of the browser.
+// rules of server/domain and server/application, bounds included, and tests
+// them in the order of the core server. It never answers `request_malformed`:
+// its input is typed. It holds one sign-in: that of the browser.
 import type {
   Account,
   Book,
@@ -33,6 +33,25 @@ export interface Household {
 }
 
 export const EMPTY_HOUSEHOLD: Household = { signedIn: null, books: [], readingSessions: [] };
+
+// The bounds of server/domain (books.py, reading.py), which the OpenAPI
+// description does not carry. tools/tests/test_repository_agreement.py fails
+// when one differs from the server.
+export const BOOK_TITLE_MAX_LENGTH = 200;
+export const BOOK_PAGE_COUNT_MAX = 100_000;
+export const LANGUAGE_CODE_LENGTHS: readonly number[] = [2, 3];
+export const SUMMARY_MAX_LENGTH = 4000;
+
+/** The length as the core server counts it: in code points. */
+function lengthOf(text: string): number {
+  return Array.from(text).length;
+}
+
+/** The language as the core server records it, or null when it is no ISO 639 code. */
+function languageOf(code: string): string | null {
+  const normalised = code.trim().toLowerCase();
+  return LANGUAGE_CODE_LENGTHS.includes(lengthOf(normalised)) && /^[a-z]+$/.test(normalised) ? normalised : null;
+}
 
 /** The score of every summary, as the fixed LLM provider of a local assessment worker gives it. */
 export const SCORE = 70;
@@ -108,7 +127,8 @@ function isBefore(one: string, other: string): boolean {
 /** What a write makes of a recorded reading session: its next state, or the code of a refusal. */
 type Step = (readingSession: ReadingSession) => ReadingSession | ProblemCode;
 
-// As the core server: a repeat at the same moment is answered with the recorded state.
+// As the core server: a repeat at the same moment is answered with the recorded
+// state until the summary; after it, a stop is refused.
 function stopAt(stoppedAt: string): Step {
   return (readingSession) => {
     if (readingSession.state === "reading") {
@@ -116,9 +136,9 @@ function stopAt(stoppedAt: string): Step {
         ? "reading_session_stopped_before_start"
         : { ...readingSession, state: "awaiting_summary", stoppedAt };
     }
-    // The core server refuses this repeat of a completed reading session with
-    // reading_session_not_reading. The stand-ins answer it with the recorded state.
-    return isSameMoment(stoppedAt, readingSession.stoppedAt) ? readingSession : "reading_session_not_reading";
+    return readingSession.state === "awaiting_summary" && isSameMoment(stoppedAt, readingSession.stoppedAt)
+      ? readingSession
+      : "reading_session_not_reading";
   };
 }
 
@@ -129,6 +149,9 @@ function summarize({ text, writtenAt }: NewSummary): Step {
     if (readingSession.state === "awaiting_summary") {
       if (trimmed === "") {
         return "summary_blank";
+      }
+      if (lengthOf(trimmed) > SUMMARY_MAX_LENGTH) {
+        return "summary_too_long";
       }
       if (readingSession.stoppedAt !== undefined && isBefore(writtenAt, readingSession.stoppedAt)) {
         return "summary_written_before_stop";
@@ -209,27 +232,36 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         if (title === "") {
           return refused("book_title_blank");
         }
+        if (lengthOf(title) > BOOK_TITLE_MAX_LENGTH) {
+          return refused("book_title_too_long");
+        }
+        const language = languageOf(newBook.language);
+        if (language === null) {
+          return refused("language_malformed");
+        }
+        const { pageCount } = newBook;
+        if (pageCount !== undefined && !(pageCount >= 1 && pageCount <= BOOK_PAGE_COUNT_MAX)) {
+          return refused("book_page_count_out_of_range");
+        }
         const { books } = store.read();
-        const book = { ...newBook, title, id: bookIdOf(books.length + 1) };
+        const book = { ...newBook, title, language, id: bookIdOf(books.length + 1) };
         change((household) => ({ ...household, books: [...household.books, book] }));
         return confirmed(book);
       }),
     startReadingSession: (sender, readingSessionId, start) =>
       asSignedIn(sender, (account) => {
+        if (!store.read().books.some((book) => book.id === start.bookId)) {
+          return refused("book_unknown");
+        }
         const found = recorded(readingSessionId);
         if (found !== undefined) {
-          // The identifier is taken: a repeat gets the recorded state, another
-          // start a conflict. The core server checks the book first, so there
-          // a start of a taken identifier with an unknown book is book_unknown.
+          // The identifier is taken: a repeat gets the recorded state, another start a conflict.
           const { readingSession } = found;
           const isRepeat =
             found.accountId === account.id &&
             readingSession.bookId === start.bookId &&
             isSameMoment(start.startedAt, readingSession.startedAt);
           return isRepeat ? confirmed(readingSession) : refused("reading_session_conflict");
-        }
-        if (!store.read().books.some((book) => book.id === start.bookId)) {
-          return refused("book_unknown");
         }
         const readingSession: ReadingSession = { ...start, id: readingSessionId, state: "reading" };
         record({ accountId: account.id, readingSession });

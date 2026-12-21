@@ -163,11 +163,11 @@ test("a start again with the same content is answered with the recorded state, a
     rejected("reading_session_conflict"),
   );
   expect(await api.startReadingSession(first, { bookId: first, startedAt })).toEqual(
-    rejected("reading_session_conflict"),
+    rejected("book_unknown"),
   );
 });
 
-test("a stop again at the same moment is answered with the recorded state, and a stop at another moment is rejected", async () => {
+test("a stop again at the same moment is answered with the recorded state until the summary, and a stop at another moment is rejected", async () => {
   await reading();
   await api.stopReading(first, { stoppedAt });
 
@@ -176,7 +176,7 @@ test("a stop again at the same moment is answered with the recorded state, and a
   expect(await recorded()).toMatchObject({ state: "awaiting_summary", stoppedAt });
 
   await api.submitSummary(first, summary);
-  expect(await api.stopReading(first, { stoppedAt })).toMatchObject({ kind: "confirmed" });
+  expect(await api.stopReading(first, { stoppedAt })).toEqual(rejected("reading_session_not_reading"));
   expect(await recorded()).toMatchObject({ state: "completed" });
 });
 
