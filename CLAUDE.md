@@ -26,6 +26,9 @@ Rationale: the repository is public, and a pushed commit cannot be recalled.
 - `api/openapi.yaml` is the source of truth of the HTTP interface.
   `make generate` writes the server interface and the browser app's client
   from it. Reason: the contract and the code cannot drift.
+- `project/PLAN.md` lists work that is considered and not started. An entry
+  leaves it in the change that builds it. Reason: a new session finds the
+  open work, and the file holds nothing that is built.
 
 ## Core flows
 
