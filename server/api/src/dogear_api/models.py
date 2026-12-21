@@ -2,11 +2,12 @@
 #   filename:  openapi.yaml
 
 from typing import Annotated, Literal
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel, SecretStr
+from pydantic import AwareDatetime, ConfigDict, Field, RootModel, SecretStr
+from dogear_api.contract_model import ContractModel
 from uuid import UUID
 
 
-class Health(BaseModel):
+class Health(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -15,7 +16,7 @@ class Health(BaseModel):
     ]
 
 
-class Problem(BaseModel):
+class Problem(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -47,7 +48,7 @@ class Problem(BaseModel):
     ]
 
 
-class Unavailable(BaseModel):
+class Unavailable(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -57,7 +58,7 @@ class Unavailable(BaseModel):
     ]
 
 
-class Fault(BaseModel):
+class Fault(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -67,7 +68,7 @@ class Fault(BaseModel):
     ]
 
 
-class Credentials(BaseModel):
+class Credentials(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -80,7 +81,7 @@ class Credentials(BaseModel):
     ]
 
 
-class Account(BaseModel):
+class Account(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -101,7 +102,7 @@ class Account(BaseModel):
     ]
 
 
-class NewBook(BaseModel):
+class NewBook(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -135,7 +136,7 @@ class NewBook(BaseModel):
     ] = None
 
 
-class Book(BaseModel):
+class Book(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -168,7 +169,7 @@ class Book(BaseModel):
     ]
 
 
-class BookSearch(BaseModel):
+class BookSearch(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -181,7 +182,7 @@ class BookSearch(BaseModel):
     ]
 
 
-class Candidate(BaseModel):
+class Candidate(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -222,7 +223,7 @@ class Candidate(BaseModel):
     ] = None
 
 
-class BookList(BaseModel):
+class BookList(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -245,7 +246,7 @@ class BookList(BaseModel):
     ]
 
 
-class ReadingStart(BaseModel):
+class ReadingStart(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -264,7 +265,7 @@ class ReadingStart(BaseModel):
     ]
 
 
-class ReadingStop(BaseModel):
+class ReadingStop(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -276,7 +277,7 @@ class ReadingStop(BaseModel):
     ]
 
 
-class NewSummary(BaseModel):
+class NewSummary(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -296,7 +297,7 @@ class NewSummary(BaseModel):
     ]
 
 
-class Summary(BaseModel):
+class Summary(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -312,7 +313,7 @@ class Summary(BaseModel):
     ]
 
 
-class Assessment(BaseModel):
+class Assessment(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -357,7 +358,7 @@ class SignInPostResponse200SetCookieHeader(RootModel[str]):
 type SignOutPostCookieDogearSignInParameter = str
 
 
-class CandidateList(BaseModel):
+class CandidateList(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -371,7 +372,7 @@ class CandidateList(BaseModel):
     ]
 
 
-class ReadingSession(BaseModel):
+class ReadingSession(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )

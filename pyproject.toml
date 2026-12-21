@@ -293,6 +293,7 @@ input = "api/openapi.yaml"
 input-file-type = "openapi"
 output = "server/api/src/dogear_api/models.py"
 output-model-type = "pydantic_v2.BaseModel"
+base-class = "dogear_api.contract_model.ContractModel"
 target-python-version = "3.14"
 openapi-scopes = ["schemas", "api"]
 use-annotated = true

@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 import httpx
@@ -178,5 +179,45 @@ async def test_a_moment_without_a_time_zone_is_malformed(reader: httpx.AsyncClie
     response = await reader.put(
         SESSION, json={"bookId": str(book), "startedAt": "2026-03-14T16:00:00"}
     )
+
+    assert (response.status_code, problem(response)) == (422, "request_malformed")
+
+
+@pytest.mark.requirement("API-001")
+@pytest.mark.parametrize("moment", [541, 541.5, "541", True, None])
+async def test_a_moment_that_is_no_date_and_time_is_malformed(
+    reader: httpx.AsyncClient, moment: object
+) -> None:
+    book = await added_book(reader)
+    start = await reader.put(SESSION, json={"bookId": str(book), "startedAt": moment})
+    _ = await reader.put(SESSION, json={"bookId": str(book), "startedAt": START})
+    stop = await reader.put(f"{SESSION}/stop", json={"stoppedAt": moment})
+    _ = await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP})
+    summary = await reader.put(f"{SESSION}/summary", json={**SUMMARY, "writtenAt": moment})
+
+    for response in (start, stop, summary):
+        assert (response.status_code, problem(response)) == (422, "request_malformed")
+
+
+@pytest.mark.requirement("API-001")
+@pytest.mark.parametrize("moment", ["2026-03-14T16:00:00.123Z", "2026-03-14T17:00:00+01:00"])
+async def test_a_moment_has_fractions_and_a_time_zone(
+    reader: httpx.AsyncClient, moment: str
+) -> None:
+    book = await added_book(reader)
+
+    response = await reader.put(SESSION, json={"bookId": str(book), "startedAt": moment})
+
+    assert session(response).startedAt == datetime.fromisoformat(moment)
+
+
+@pytest.mark.requirement("API-001")
+@pytest.mark.parametrize("page_count", ["48", True, 48.5])
+async def test_a_page_count_that_is_no_whole_number_is_malformed(
+    reader: httpx.AsyncClient, page_count: object
+) -> None:
+    body = {"title": "The Fox and the Crow", "language": "en", "pageCount": page_count}
+
+    response = await reader.post("/books", json=body)
 
     assert (response.status_code, problem(response)) == (422, "request_malformed")
