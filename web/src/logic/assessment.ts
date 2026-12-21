@@ -1,9 +1,9 @@
-import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
+import { computed, type ReadonlySignal } from "@preact/signals";
 
 import type { MessageKey } from "../messages";
-import { createBackoff } from "./backoff";
 import type { DeviceReadingSession, PendingWrite } from "./device-record";
-import type { ReadingSessionReads, Scheduler } from "./ports";
+import type { ReadingSessionReads, RecordedReadingSession, Scheduler } from "./ports";
+import { createRead, type ReadState } from "./read";
 
 /** What the browser app knows of the assessment of the submitted reading session. */
 export type AssessmentState =
@@ -61,71 +61,38 @@ export function submissionToAssess(
   return isAnswered ? session.id : null;
 }
 
+// The assessment worker answers some time after the summary, so a completed
+// reading session without an assessment is asked for again.
+function isFinal(readingSession: RecordedReadingSession): boolean {
+  return readingSession.state !== "completed" || readingSession.assessment !== undefined;
+}
+
+function assessmentOf(read: ReadState, readingSession: RecordedReadingSession | null): AssessmentState {
+  if (read.kind === "idle") {
+    return NONE;
+  }
+  if (read.kind === "refused" || (read.kind === "loaded" && readingSession?.state !== "completed")) {
+    return ABSENT;
+  }
+  const score = read.kind === "loaded" ? readingSession?.assessment?.score : undefined;
+  return score === undefined ? AWAITED : { kind: "arrived", score };
+}
+
 export function createAssessment(ports: AssessmentPorts): Assessment {
-  const { reads, readingSessionId, maySend } = ports;
-  const state = signal<AssessmentState>(NONE);
-  const retry = createBackoff(ports.scheduler);
-  // The reading session that the state is about.
-  let shownId: string | null = null;
-  // The request whose answer counts. A change of the reading session or of
-  // the sign-in makes an answer that is under way count for nothing: it may
-  // say "not signed in" about a sign-in that has ended.
-  let latest = 0;
-  let asking: Promise<void> = Promise.resolve();
-
-  function begin(id: string): void {
-    asking = ask(id);
-  }
-
-  // The assessment worker answers some time after the summary, so the question
-  // is repeated, further apart each time, until the assessment is there.
-  async function ask(id: string): Promise<void> {
-    latest += 1;
-    const request = latest;
-    const answer = await reads.getReadingSession(id);
-    if (request !== latest) {
-      return;
-    }
-    if (answer.kind === "notSignedIn") {
-      ports.onNotSignedIn();
-    } else if (answer.kind === "unreachable") {
-      retry.later(() => {
-        begin(id);
-      });
-    } else if (answer.kind === "rejected" || answer.data.state !== "completed") {
-      state.value = ABSENT;
-    } else if (answer.data.assessment === undefined) {
-      retry.later(() => {
-        begin(id);
-      });
-    } else {
-      state.value = { kind: "arrived", score: answer.data.assessment.score };
-    }
-  }
-
-  effect(() => {
-    const id = readingSessionId.value;
-    const maySendNow = maySend.value;
-    retry.reset();
-    latest += 1;
-    if (id !== shownId) {
-      shownId = id;
-      state.value = NONE;
-    }
-    const known = state.peek().kind;
-    if (id !== null && maySendNow && (known === "none" || known === "awaited")) {
-      state.value = AWAITED;
-      begin(id);
-    }
+  const read = createRead({
+    scheduler: ports.scheduler,
+    key: ports.readingSessionId,
+    maySend: ports.maySend,
+    request: ports.reads.getReadingSession,
+    onNotSignedIn: ports.onNotSignedIn,
+    isFinal,
   });
+  const state = computed(() => assessmentOf(read.state.value, read.value.value));
 
   return {
     state,
     notice: computed(() => notices[state.value.kind]),
     score: computed(() => (state.value.kind === "arrived" ? String(state.value.score) : "")),
-    wake: () => {
-      retry.now();
-      return asking;
-    },
+    wake: read.wake,
   };
 }

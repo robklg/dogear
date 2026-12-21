@@ -1,9 +1,9 @@
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
 
 import type { MessageKey } from "../messages";
-import { createBackoff } from "./backoff";
 import { failureMessage, rejectionMessage } from "./message-keys";
 import type { Book, BookApi, NewBook, Scheduler } from "./ports";
+import { createRead, type ReadState } from "./read";
 
 // The functions are properties, so a component can pass one on as a handler.
 export interface BookForm {
@@ -55,11 +55,11 @@ export interface BooksPorts {
   readonly onNotSignedIn: () => void;
 }
 
-type ListState = "loading" | "loaded" | "unreachable";
-
-const listNotice: Readonly<Record<ListState, MessageKey | null>> = {
+const listNotice: Readonly<Record<ReadState["kind"], MessageKey | null>> = {
+  idle: "booksLoading",
   loading: "booksLoading",
   loaded: "booksNone",
+  refused: "booksUnreachable",
   unreachable: "booksUnreachable",
 };
 
@@ -81,24 +81,25 @@ export function newBookOf(title: string, language: string, pageCount: string): N
 }
 
 export function createBooks({ api, scheduler, accountId, formLanguage, onNotSignedIn }: BooksPorts): Books {
-  const list = signal<readonly Book[]>([]);
-  const state = signal<ListState>("loading");
   const title = signal("");
   const language = signal(formLanguage);
   const pageCount = signal("");
   const sending = signal(false);
   const failure = signal<MessageKey | null>(null);
   const success = signal<MessageKey | null>(null);
-  const retry = createBackoff(scheduler);
   // The account that the list and the form belong to: the one that signed in last.
-  let owner: string | null = null;
+  const owner = signal<string | null>(null);
   // Counts the changes of the sign-in. An answer "not signed in" to a request
   // of an earlier sign-in says nothing about the sign-in of now.
   let signIns = 0;
-  // Counts the books that this page added or may have added. A list that
-  // was asked for before such a book may lack it.
-  let additions = 0;
-  let loading: Promise<void> | null = null;
+  const read = createRead({
+    scheduler,
+    key: owner,
+    maySend: computed(() => accountId.value !== null),
+    request: async () => api.listBooks(),
+    onNotSignedIn,
+  });
+  const list = computed(() => read.value.value ?? []);
 
   function clearMessages(): void {
     failure.value = null;
@@ -111,57 +112,26 @@ export function createBooks({ api, scheduler, accountId, formLanguage, onNotSign
     pageCount.value = "";
   }
 
-  async function ask(): Promise<void> {
-    const asked = { signIn: signIns, additions };
-    const answer = await api.listBooks();
-    loading = null;
-    if (accountId.peek() === null) {
-      // The next sign-in asks again.
-      return;
-    }
-    if (asked.signIn !== signIns || asked.additions !== additions) {
-      // Asked under an earlier sign-in, or before a book was added.
-      return load();
-    }
-    if (answer.kind === "confirmed") {
-      retry.reset();
-      list.value = answer.data;
-      state.value = "loaded";
-    } else if (answer.kind === "notSignedIn") {
-      retry.reset();
-      onNotSignedIn();
-    } else {
-      state.value = "unreachable";
-      retry.later(() => void load());
-    }
-  }
-
-  // One request for the list at a time.
-  function load(): Promise<void> {
-    loading ??= ask();
-    return loading;
-  }
-
   async function send(book: NewBook): Promise<void> {
-    const asked = { owner, signIn: signIns };
+    const asked = { owner: owner.peek(), signIn: signIns };
     sending.value = true;
     const answer = await api.addBook(book);
     sending.value = false;
-    if (asked.owner !== owner) {
+    if (asked.owner !== owner.peek()) {
       // The form is that of another account now.
       return;
     }
     failure.value = failureMessage(answer);
     if (answer.kind === "confirmed") {
-      additions += 1;
-      list.value = [...list.value.filter((other) => other.id !== answer.data.id), answer.data];
+      const added = answer.data;
+      // A list that was asked for before the book may lack it.
+      read.update((books) => [...(books ?? []).filter((other) => other.id !== added.id), added]);
       success.value = "bookAdded";
       emptyForm();
     } else if (answer.kind === "unreachable" && accountId.peek() !== null) {
       // The core server may have added the book and its answer got lost. The
       // list shows it before the reader adds it a second time.
-      additions += 1;
-      void load();
+      void read.refresh();
     } else if (answer.kind === "notSignedIn" && asked.signIn === signIns) {
       onNotSignedIn();
     }
@@ -185,23 +155,16 @@ export function createBooks({ api, scheduler, accountId, formLanguage, onNotSign
 
   accountId.subscribe((signedIn) => {
     signIns += 1;
-    retry.reset();
-    if (signedIn === null) {
-      return;
-    }
-    if (signedIn !== owner) {
-      owner = signedIn;
-      list.value = [];
-      state.value = "loading";
+    if (signedIn !== null && signedIn !== owner.peek()) {
+      owner.value = signedIn;
       clearMessages();
       emptyForm();
     }
-    void load();
   });
 
   return {
     list,
-    notice: computed(() => (list.value.length > 0 ? null : listNotice[state.value])),
+    notice: computed(() => (list.value.length > 0 ? null : listNotice[read.state.value.kind])),
     form: {
       title,
       language,
@@ -223,9 +186,6 @@ export function createBooks({ api, scheduler, accountId, formLanguage, onNotSign
       submit,
     },
     titleOf: (bookId) => list.value.find((book) => book.id === bookId)?.title ?? null,
-    wake: () => {
-      retry.now();
-      return loading ?? Promise.resolve();
-    },
+    wake: read.wake,
   };
 }
