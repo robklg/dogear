@@ -10,11 +10,18 @@ import type {
   KeyValueStorage,
   ReadingSessionReads,
   ReadingSessionWrites,
-  RecordedReadingSession,
   RejectionCode,
   Scheduler,
   UuidSource,
 } from "../logic/ports";
+import {
+  bookIdOf,
+  createCoreServer,
+  EMPTY_HOUSEHOLD,
+  SCORE as CORE_SERVER_SCORE,
+  type Household,
+  type Outcome,
+} from "../mock/core-server";
 
 export interface FakeStorage extends KeyValueStorage {
   /** Make every later write fail, as a browser does when its storage is full. */
@@ -108,13 +115,11 @@ export interface ReceivedWrite {
   readonly content: unknown;
 }
 
-/** The identifier that the fake core server gives the nth book that is added. */
-export function fakeBookId(nth: number): string {
-  return `00000000-0000-4000-9000-${String(nth).padStart(12, "0")}`;
-}
+/** The identifier that the fake core server gives the nth book of the household. */
+export const fakeBookId = bookIdOf;
 
 /** The score that the fake core server gives every summary. */
-export const SCORE = 70;
+export const SCORE = CORE_SERVER_SCORE;
 
 export interface FakeCoreServer extends AccountApi, ReadingSessionWrites, BookApi, ReadingSessionReads {
   readonly received: readonly ReceivedWrite[];
@@ -131,131 +136,124 @@ export interface FakeCoreServer extends AccountApi, ReadingSessionWrites, BookAp
   holdSignIn: (account: Account) => void;
   rejectNext: (kind: WriteKind, code: RejectionCode) => void;
   rejectNextBook: (code: RejectionCode) => void;
-  /** Keep every assessment back, as an assessment worker that has not answered. */
+  /** Keep back the assessments not given yet, as an assessment worker that has not answered. */
   withholdAssessments: () => void;
   /** Give every summary its assessment, as the assessment worker does when it answers. */
   assess: () => void;
 }
 
+function answerOf<Data>(outcome: Outcome<Data>): Answer<Data> {
+  if (outcome.kind === "confirmed") {
+    return outcome;
+  }
+  return outcome.code === "not_signed_in" ? { kind: "notSignedIn" } : { kind: "rejected", code: outcome.code };
+}
+
 /**
- * The core server and the sign-in cookie of the browser. A request carries the
- * sign-in that the browser holds at the moment the request leaves.
+ * The core server of src/mock/core-server.ts and the sign-in cookie of the
+ * browser, in memory. A request carries the sign-in that the browser holds at
+ * the moment the request leaves.
  */
 export function fakeCoreServer(
   accounts: readonly Account[],
   householdBooks: readonly Book[] = [],
 ): FakeCoreServer {
+  let household: Household = { ...EMPTY_HOUSEHOLD, books: householdBooks };
+  const core = createCoreServer(
+    {
+      read: () => household,
+      write: (next) => {
+        household = next;
+      },
+    },
+    {
+      accountOf: (credentials) =>
+        credentials.password === PASSWORD
+          ? (accounts.find((candidate) => candidate.name === credentials.name) ?? null)
+          : null,
+    },
+  );
   const received: ReceivedWrite[] = [];
-  const books: Book[] = [...householdBooks];
   const rejections = new Map<WriteKind, RejectionCode>();
   let bookRejection: RejectionCode | null = null;
   let assessing = true;
-  let signedIn: Account | null = null;
   let reachable = true;
   let paused: Promise<void> = Promise.resolve();
   let resume = (): void => undefined;
 
-  async function answer<Data>(handle: () => Answer<Data>): Promise<Answer<Data>> {
+  async function answer<Data>(handle: (sender: Account | null) => Outcome<Data>): Promise<Answer<Data>> {
     // A request reaches the core server or fails at the moment it leaves.
     const arrives = reachable;
+    const sender = core.signedIn();
     await paused;
-    return arrives ? handle() : { kind: "unreachable" };
+    return arrives ? answerOf(handle(sender)) : { kind: "unreachable" };
   }
 
-  function write(kind: WriteKind, readingSessionId: string, content: unknown): Promise<Answer<null>> {
-    const sender = signedIn;
-    return answer(() => {
-      if (sender === null) {
-        return { kind: "notSignedIn" };
+  /** The rejection that a test asked for, once the request carries a sign-in. */
+  function injected<Data>(
+    sender: Account | null,
+    take: () => RejectionCode | null,
+    handle: (sender: Account | null) => Outcome<Data>,
+  ): Outcome<Data> {
+    const code = sender === null ? null : take();
+    return code === null ? handle(sender) : { kind: "refused", code };
+  }
+
+  function takeRejection(kind: WriteKind): () => RejectionCode | null {
+    return () => {
+      const code = rejections.get(kind) ?? null;
+      rejections.delete(kind);
+      return code;
+    };
+  }
+
+  async function write<Content>(
+    kind: WriteKind,
+    readingSessionId: string,
+    content: Content,
+    handle: (sender: Account | null, readingSessionId: string, content: Content) => Outcome<unknown>,
+  ): Promise<Answer<unknown>> {
+    return answer((sender) => {
+      const outcome = injected(sender, takeRejection(kind), (account) => handle(account, readingSessionId, content));
+      if (outcome.kind === "confirmed" && sender !== null) {
+        received.push({ account: sender.name, kind, readingSessionId, content });
       }
-      const code = rejections.get(kind);
-      if (code !== undefined) {
-        rejections.delete(kind);
-        return { kind: "rejected", code };
-      }
-      const isStarted = received.some(
-        (other) =>
-          other.kind === "start" &&
-          other.account === sender.name &&
-          other.readingSessionId === readingSessionId,
-      );
-      if (kind !== "start" && !isStarted) {
-        return { kind: "rejected", code: "reading_session_unknown" };
-      }
-      received.push({ account: sender.name, kind, readingSessionId, content });
-      return { kind: "confirmed", data: null };
+      return outcome;
     });
   }
 
   return {
     received,
-    books,
-    listBooks: () => {
-      const sender = signedIn;
-      return answer(() =>
-        sender === null ? { kind: "notSignedIn" } : { kind: "confirmed", data: [...books] },
-      );
+    get books() {
+      return household.books;
     },
-    addBook: (newBook) => {
-      const sender = signedIn;
-      return answer(() => {
-        if (sender === null) {
-          return { kind: "notSignedIn" };
+    listBooks: async () => answer(core.listBooks),
+    addBook: async (newBook) =>
+      answer((sender) =>
+        injected(
+          sender,
+          () => {
+            const code = bookRejection;
+            bookRejection = null;
+            return code;
+          },
+          (account) => core.addBook(account, newBook),
+        ),
+      ),
+    getReadingSession: async (readingSessionId) =>
+      answer((sender) => {
+        if (assessing) {
+          core.assessSummaries();
         }
-        if (bookRejection !== null) {
-          const code = bookRejection;
-          bookRejection = null;
-          return { kind: "rejected", code };
-        }
-        const book = { ...newBook, id: fakeBookId(books.length + 1) };
-        books.push(book);
-        return { kind: "confirmed", data: book };
-      });
-    },
-    getReadingSession: (readingSessionId) => {
-      const sender = signedIn;
-      return answer<RecordedReadingSession>(() => {
-        if (sender === null) {
-          return { kind: "notSignedIn" };
-        }
-        const kinds = received
-          .filter((write) => write.account === sender.name && write.readingSessionId === readingSessionId)
-          .map((write) => write.kind);
-        if (!kinds.includes("start")) {
-          return { kind: "rejected", code: "reading_session_unknown" };
-        }
-        if (!kinds.includes("summary")) {
-          return { kind: "confirmed", data: { state: kinds.includes("stop") ? "awaiting_summary" : "reading" } };
-        }
-        return {
-          kind: "confirmed",
-          data: { state: "completed", ...(assessing ? { assessment: { score: SCORE } } : {}) },
-        };
-      });
-    },
-    signIn: (credentials) =>
-      answer(() => {
-        const account = accounts.find((candidate) => candidate.name === credentials.name);
-        if (account === undefined || credentials.password !== PASSWORD) {
-          return { kind: "rejected", code: "credentials_rejected" };
-        }
-        signedIn = account;
-        return { kind: "confirmed", data: account };
+        return core.getReadingSession(sender, readingSessionId);
       }),
-    signOut: () =>
-      answer(() => {
-        signedIn = null;
-        return { kind: "confirmed", data: null };
-      }),
-    getAccount: () => {
-      const sender = signedIn;
-      return answer(() =>
-        sender === null ? { kind: "notSignedIn" } : { kind: "confirmed", data: sender },
-      );
-    },
-    startReadingSession: (readingSessionId, start) => write("start", readingSessionId, start),
-    stopReading: (readingSessionId, stop) => write("stop", readingSessionId, stop),
-    submitSummary: (readingSessionId, summary) => write("summary", readingSessionId, summary),
+    signIn: async (credentials) => answer(() => core.signIn(credentials)),
+    signOut: async () => answer(core.signOut),
+    getAccount: async () => answer(core.getAccount),
+    startReadingSession: async (readingSessionId, start) =>
+      write("start", readingSessionId, start, core.startReadingSession),
+    stopReading: async (readingSessionId, stop) => write("stop", readingSessionId, stop, core.stopReading),
+    submitSummary: async (readingSessionId, summary) => write("summary", readingSessionId, summary, core.submitSummary),
     goDown: () => {
       reachable = false;
     },
@@ -272,10 +270,10 @@ export function fakeCoreServer(
       paused = Promise.resolve();
     },
     endSignIn: () => {
-      signedIn = null;
+      core.holdSignIn(null);
     },
     holdSignIn: (account) => {
-      signedIn = account;
+      core.holdSignIn(account);
     },
     rejectNext: (kind, code) => {
       rejections.set(kind, code);
@@ -293,7 +291,7 @@ export function fakeCoreServer(
 }
 
 /** Let every answer that a fake has given reach the code that waits for it. */
-export function settled(): Promise<void> {
+export async function settled(): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, 0);
   });

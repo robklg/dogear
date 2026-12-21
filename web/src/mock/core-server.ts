@@ -1,0 +1,252 @@
+// The behaviour of the core server, for its two stand-ins: the fake core
+// server of the tests (src/test/fakes.ts) and the mock household of
+// `make run-web` (src/mock/household.ts). Both answer from this module, so a
+// test and a walk through the app meet the same core server. It follows the
+// rules of server/domain and server/application, apart from the bounds of a
+// title, a language, a page count and the length of a summary. It holds one
+// sign-in: that of the browser.
+import type {
+  Account,
+  Book,
+  Credentials,
+  NewBook,
+  NewSummary,
+  ProblemCode,
+  ReadingSession,
+  ReadingStart,
+  ReadingStop,
+} from "../api/generated/client.schemas";
+
+export interface RecordedReadingSession {
+  /** The account that started the reading session. */
+  readonly accountId: string;
+  readonly readingSession: ReadingSession;
+}
+
+/** What the core server holds, as plain data that a stand-in can keep in the browser's storage. */
+export interface Household {
+  /** The account whose sign-in the browser holds, or null. */
+  readonly signedIn: Account | null;
+  /** In the order in which they were added. */
+  readonly books: readonly Book[];
+  readonly readingSessions: readonly RecordedReadingSession[];
+}
+
+export const EMPTY_HOUSEHOLD: Household = { signedIn: null, books: [], readingSessions: [] };
+
+/** The score of every summary, as the fixed LLM provider of a local assessment worker gives it. */
+export const SCORE = 70;
+
+/** The identifier that the core server gives the nth book of the household. */
+export function bookIdOf(nth: number): string {
+  return `00000000-0000-4000-9000-${String(nth).padStart(12, "0")}`;
+}
+
+/** What the core server answers: data, or the code of a refusal. */
+export type Outcome<Data> =
+  | { readonly kind: "confirmed"; readonly data: Data }
+  | { readonly kind: "refused"; readonly code: ProblemCode };
+
+/** Where a stand-in keeps the household between two requests. */
+export interface HouseholdStore {
+  readonly read: () => Household;
+  readonly write: (household: Household) => void;
+}
+
+/** What differs between the stand-ins. */
+export interface CoreServerRules {
+  /** The account that the credentials sign in, or null when the core server rejects them. */
+  readonly accountOf: (credentials: Credentials) => Account | null;
+}
+
+/**
+ * The operations of the HTTP contract that the browser app calls. `sender` is
+ * the account whose sign-in the request carries, or null.
+ */
+export interface CoreServer {
+  /** The account whose sign-in the browser holds now, or null. */
+  readonly signedIn: () => Account | null;
+  /** Hold the sign-in of an account, or end the sign-in with null. */
+  readonly holdSignIn: (account: Account | null) => void;
+  readonly signIn: (credentials: Credentials) => Outcome<Account>;
+  readonly signOut: () => Outcome<null>;
+  readonly getAccount: (sender: Account | null) => Outcome<Account>;
+  readonly listBooks: (sender: Account | null) => Outcome<readonly Book[]>;
+  readonly addBook: (sender: Account | null, book: NewBook) => Outcome<Book>;
+  readonly startReadingSession: (
+    sender: Account | null,
+    readingSessionId: string,
+    start: ReadingStart,
+  ) => Outcome<ReadingSession>;
+  readonly stopReading: (sender: Account | null, readingSessionId: string, stop: ReadingStop) => Outcome<ReadingSession>;
+  readonly submitSummary: (
+    sender: Account | null,
+    readingSessionId: string,
+    summary: NewSummary,
+  ) => Outcome<ReadingSession>;
+  readonly getReadingSession: (sender: Account | null, readingSessionId: string) => Outcome<ReadingSession>;
+  /** The assessment worker answers: every completed reading session gets its assessment. */
+  readonly assessSummaries: () => void;
+}
+
+function confirmed<Data>(data: Data): Outcome<Data> {
+  return { kind: "confirmed", data };
+}
+
+function refused(code: ProblemCode): Outcome<never> {
+  return { kind: "refused", code };
+}
+
+function isSameMoment(one: string, other: string | undefined): boolean {
+  return other !== undefined && Date.parse(one) === Date.parse(other);
+}
+
+function isBefore(one: string, other: string): boolean {
+  return Date.parse(one) < Date.parse(other);
+}
+
+/** What a write makes of a recorded reading session: its next state, or the code of a refusal. */
+type Step = (readingSession: ReadingSession) => ReadingSession | ProblemCode;
+
+// As the core server: a repeat at the same moment is answered with the recorded state.
+function stopAt(stoppedAt: string): Step {
+  return (readingSession) => {
+    if (readingSession.state === "reading") {
+      return isBefore(stoppedAt, readingSession.startedAt)
+        ? "reading_session_stopped_before_start"
+        : { ...readingSession, state: "awaiting_summary", stoppedAt };
+    }
+    // The core server refuses this repeat of a completed reading session with
+    // reading_session_not_reading. The stand-ins answer it with the recorded state.
+    return isSameMoment(stoppedAt, readingSession.stoppedAt) ? readingSession : "reading_session_not_reading";
+  };
+}
+
+// As the core server: the text is stored without its surrounding white space.
+function summarize({ text, writtenAt }: NewSummary): Step {
+  const trimmed = text.trim();
+  return (readingSession) => {
+    if (readingSession.state === "awaiting_summary") {
+      if (trimmed === "") {
+        return "summary_blank";
+      }
+      if (readingSession.stoppedAt !== undefined && isBefore(writtenAt, readingSession.stoppedAt)) {
+        return "summary_written_before_stop";
+      }
+      return { ...readingSession, state: "completed", summary: { text: trimmed, writtenAt } };
+    }
+    const isRepeat =
+      readingSession.summary?.text === trimmed && isSameMoment(writtenAt, readingSession.summary.writtenAt);
+    return isRepeat ? readingSession : "reading_session_not_awaiting_summary";
+  };
+}
+
+export function createCoreServer(store: HouseholdStore, rules: CoreServerRules): CoreServer {
+  function change(next: (household: Household) => Household): void {
+    store.write(next(store.read()));
+  }
+
+  function record(next: RecordedReadingSession): void {
+    change((household) => ({
+      ...household,
+      readingSessions: [
+        ...household.readingSessions.filter((other) => other.readingSession.id !== next.readingSession.id),
+        next,
+      ],
+    }));
+  }
+
+  function recorded(readingSessionId: string): RecordedReadingSession | undefined {
+    return store.read().readingSessions.find((other) => other.readingSession.id === readingSessionId);
+  }
+
+  /** Answer for the account whose sign-in the request carries. */
+  function asSignedIn<Data>(sender: Account | null, answer: (account: Account) => Outcome<Data>): Outcome<Data> {
+    return sender === null ? refused("not_signed_in") : answer(sender);
+  }
+
+  /** Take a reading session of the sender a step further, and answer with its state. */
+  function step(sender: Account | null, readingSessionId: string, next: Step): Outcome<ReadingSession> {
+    return asSignedIn(sender, (account) => {
+      const found = recorded(readingSessionId);
+      // A reading session of another account is unknown to this one.
+      if (found?.accountId !== account.id) {
+        return refused("reading_session_unknown");
+      }
+      const readingSession = next(found.readingSession);
+      if (typeof readingSession === "string") {
+        return refused(readingSession);
+      }
+      if (readingSession !== found.readingSession) {
+        record({ ...found, readingSession });
+      }
+      return confirmed(readingSession);
+    });
+  }
+
+  return {
+    signedIn: () => store.read().signedIn,
+    holdSignIn: (account) => {
+      change((household) => ({ ...household, signedIn: account }));
+    },
+    signIn: (credentials) => {
+      const account = rules.accountOf(credentials);
+      if (account === null) {
+        return refused("credentials_rejected");
+      }
+      change((household) => ({ ...household, signedIn: account }));
+      return confirmed(account);
+    },
+    signOut: () => {
+      change((household) => ({ ...household, signedIn: null }));
+      return confirmed(null);
+    },
+    getAccount: (sender) => asSignedIn(sender, confirmed),
+    listBooks: (sender) => asSignedIn(sender, () => confirmed(store.read().books)),
+    addBook: (sender, newBook) =>
+      asSignedIn(sender, () => {
+        const title = newBook.title.trim();
+        if (title === "") {
+          return refused("book_title_blank");
+        }
+        const { books } = store.read();
+        const book = { ...newBook, title, id: bookIdOf(books.length + 1) };
+        change((household) => ({ ...household, books: [...household.books, book] }));
+        return confirmed(book);
+      }),
+    startReadingSession: (sender, readingSessionId, start) =>
+      asSignedIn(sender, (account) => {
+        const found = recorded(readingSessionId);
+        if (found !== undefined) {
+          // The identifier is taken: a repeat gets the recorded state, another
+          // start a conflict. The core server checks the book first, so there
+          // a start of a taken identifier with an unknown book is book_unknown.
+          const { readingSession } = found;
+          const isRepeat =
+            found.accountId === account.id &&
+            readingSession.bookId === start.bookId &&
+            isSameMoment(start.startedAt, readingSession.startedAt);
+          return isRepeat ? confirmed(readingSession) : refused("reading_session_conflict");
+        }
+        if (!store.read().books.some((book) => book.id === start.bookId)) {
+          return refused("book_unknown");
+        }
+        const readingSession: ReadingSession = { ...start, id: readingSessionId, state: "reading" };
+        record({ accountId: account.id, readingSession });
+        return confirmed(readingSession);
+      }),
+    stopReading: (sender, readingSessionId, { stoppedAt }) => step(sender, readingSessionId, stopAt(stoppedAt)),
+    submitSummary: (sender, readingSessionId, summary) => step(sender, readingSessionId, summarize(summary)),
+    getReadingSession: (sender, readingSessionId) => step(sender, readingSessionId, (readingSession) => readingSession),
+    assessSummaries: () => {
+      change((household) => ({
+        ...household,
+        readingSessions: household.readingSessions.map((other) =>
+          other.readingSession.state === "completed" && other.readingSession.assessment === undefined
+            ? { ...other, readingSession: { ...other.readingSession, assessment: { score: SCORE } } }
+            : other,
+        ),
+      }));
+    },
+  };
+}
