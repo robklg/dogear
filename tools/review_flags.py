@@ -5,9 +5,9 @@ Goal: the maintainer sees at once which parts of a pull request carry the
 guarantees of the project. The report compares the working copy with the
 revision at which it left a base, and flags three things:
 
-* a change of a protected path. The protected paths are the ``Edit(...)``
-  entries of ``permissions.ask`` in ``.claude/settings.json`` as the base
-  holds them, so a change cannot unprotect a path for itself;
+* a change of a protected path. The protected paths are the paths of
+  ``.claude/protected-paths.json`` as the base holds it, so a change cannot
+  unprotect a path for itself;
 * a change of a dependency manifest or a lockfile, where a new dependency
   enters;
 * a protected test that lost a test, lost assertions or gained a skipped
@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from tools import privacy_check
-from tools.agent_guard import SETTINGS, ask_rules, parse_json, protected_patterns
+from tools.agent_guard import PROTECTED_PATHS, groups_of, protected_patterns
 from tools.context_lint import PYTHON_TEST, TYPESCRIPT_TEST, code_lines
 from tools.files import committed_text
 from tools.privacy_check import ConfigurationError
@@ -281,8 +281,9 @@ def flags_against(base: str) -> Flags:
         "-C", str(root), "ls-files", "--others", "--exclude-standard", "-z"
     )
     changes = changes_of(listed, untracked)
-    settings = text_at(root, start, SETTINGS.as_posix()) or "{}"
-    patterns = protected_patterns(ask_rules(parse_json(settings)))
+    # A base without the list has no protected path.
+    groups = groups_of(text_at(root, start, PROTECTED_PATHS.as_posix()) or "{}")
+    patterns = protected_patterns(glob for group in groups for glob in group.paths)
     weakenings: list[Weakening] = []
     for change in changes:
         if is_protected_test(change.path, patterns):

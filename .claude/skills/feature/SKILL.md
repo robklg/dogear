@@ -32,8 +32,8 @@ The idea: $ARGUMENTS
    say, until `make check` passes.
 5. Review. Run `git add --intent-to-add .`, so that `git diff <base commit>`
    shows the new files too. Start the `reviewer` agent as a subagent. Give
-   it the person's request word for word, the plan and that `git diff`
-   command. Leave out what was built and why, so that it judges the diff
-   independently.
+   it the person's request word for word, the plan, that `git diff` command
+   and the output of `make review-flags`. Leave out what was built and why,
+   so that it judges the diff independently.
 6. Findings. Fix each finding and run `make check` again. When you disagree
    with a finding, bring it to the person with your reasoning.

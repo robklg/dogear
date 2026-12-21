@@ -3,38 +3,6 @@
   "attribution": {
     "commit": "Co-Authored-By: Claude <noreply@anthropic.com>"
   },
-  "permissions": {
-    "ask": [
-      "Edit(/CLAUDE.md)",
-      "Edit(/LANGUAGE.md)",
-      "Edit(/Makefile)",
-      "Edit(/Brewfile)",
-      "Edit(/compose.yaml)",
-      "Edit(/conftest.py)",
-      "Edit(/.squawk.toml)",
-      "Edit(/Dockerfile)",
-      "Edit(/.dockerignore)",
-      "Edit(/tools/**)",
-      "Edit(/.claude/**)",
-      "Edit(/.github/**)",
-      "Edit(**/pyproject.toml)",
-      "Edit(/server/domain/**)",
-      "Edit(/server/adapters/**)",
-      "Edit(/server/logs/**)",
-      "Edit(/server/worker_contract/**)",
-      "Edit(/server/*/tests/contract/**)",
-      "Edit(/web/eslint.config.js)",
-      "Edit(/web/.dependency-cruiser.cjs)",
-      "Edit(/web/tsconfig.json)",
-      "Edit(/web/vite.config.ts)",
-      "Edit(/web/src/test/**)",
-      "Edit(/web/flows/**)",
-      "Edit(/web/playwright.config.ts)",
-      "Edit(/web/package.json)",
-      "Edit(/web/nginx.conf)",
-      "Edit(/api/oasdiff-levels.txt)"
-    ]
-  },
   "hooks": {
     "SessionStart": [
       {
@@ -50,6 +18,16 @@
       }
     ],
     "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && python3 -m tools.agent_guard edit",
+            "timeout": 10
+          }
+        ]
+      },
       {
         "matcher": "Bash",
         "hooks": [

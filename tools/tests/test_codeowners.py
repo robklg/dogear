@@ -17,8 +17,12 @@ REPOSITORY_ROOT = Path(__file__).resolve().parent.parent.parent
 OWNER = "@maintainer"
 
 
-def settings(*rules: str) -> str:
-    return json.dumps({"permissions": {"ask": list(rules)}})
+LIST = ".claude/protected-paths.json"
+
+
+def listed(*groups: list[str]) -> str:
+    """Return a list of protected paths with the given groups of globs."""
+    return json.dumps({"groups": [{"paths": paths, "note": "A note."} for paths in groups]})
 
 
 def findings(globs: list[str], *lines: str) -> list[str]:
@@ -26,20 +30,20 @@ def findings(globs: list[str], *lines: str) -> list[str]:
 
 
 class ProtectedPaths(unittest.TestCase):
-    def test_the_protected_paths_are_the_edit_rules(self) -> None:
-        text = settings("Edit(/Makefile)", "Bash(git push *)", "Edit(/tools/**)")
+    def test_the_protected_paths_are_the_paths_of_every_group(self) -> None:
+        text = listed(["/Makefile"], ["/tools/**", "/Makefile"])
         self.assertEqual(protected_globs([text]), ["/Makefile", "/tools/**"])
 
-    def test_a_path_that_one_of_the_settings_names_is_protected(self) -> None:
-        committed = settings("Edit(/Makefile)", "Edit(/tools/**)")
-        relaxed = settings()
-        extended = settings("Edit(/Makefile)", "Edit(/deploy/**)")
+    def test_a_path_that_one_of_the_lists_names_is_protected(self) -> None:
+        committed = listed(["/Makefile", "/tools/**"])
+        relaxed = listed()
+        extended = listed(["/Makefile"], ["/deploy/**"])
         self.assertEqual(protected_globs([committed, relaxed]), ["/Makefile", "/tools/**"])
         self.assertEqual(
             protected_globs([committed, extended]), ["/Makefile", "/tools/**", "/deploy/**"]
         )
 
-    def test_settings_without_permissions_protect_nothing(self) -> None:
+    def test_a_list_without_groups_protects_nothing(self) -> None:
         self.assertEqual(protected_globs(["{}"]), [])
 
     def test_a_directory_is_owned_by_its_name_with_a_slash(self) -> None:
@@ -81,7 +85,7 @@ class CodeOwners(unittest.TestCase):
             [
                 (
                     ".github/CODEOWNERS:2: /deploy/ is no protected path; add"
-                    ' "Edit(/deploy/**)" to permissions.ask in .claude/settings.json,'
+                    ' "/deploy/**" to a group of .claude/protected-paths.json,'
                     " or remove the line"
                 )
             ],
@@ -161,47 +165,47 @@ class CommandLine(unittest.TestCase):
         )
 
     def test_files_that_are_in_step_pass_before_the_first_commit(self) -> None:
-        self.write(".claude/settings.json", settings("Edit(/Makefile)", "Edit(/tools/**)"))
+        self.write(LIST, listed(["/Makefile", "/tools/**"]))
         self.write(".github/CODEOWNERS", f"/Makefile {OWNER}\n/tools/ {OWNER}\n")
         result = self.check()
         self.assertEqual((result.returncode, result.stderr), (0, ""))
 
     def test_a_new_protected_path_is_checked_before_it_is_committed(self) -> None:
-        self.write(".claude/settings.json", settings("Edit(/Makefile)"))
+        self.write(LIST, listed(["/Makefile"]))
         self.write(".github/CODEOWNERS", f"/Makefile {OWNER}\n")
         self.commit()
-        self.write(".claude/settings.json", settings("Edit(/Makefile)", "Edit(/deploy/**)"))
+        self.write(LIST, listed(["/Makefile"], ["/deploy/**"]))
         result = self.check()
         self.assertEqual(result.returncode, 1)
         self.assertIn("the protected path /deploy/** has no line", result.stderr)
         self.write(".github/CODEOWNERS", f"/Makefile {OWNER}\n/deploy/ {OWNER}\n")
         self.assertEqual(self.check().returncode, 0)
 
-    def test_a_session_that_relaxes_its_settings_unprotects_nothing(self) -> None:
-        self.write(".claude/settings.json", settings("Edit(/Makefile)"))
+    def test_a_session_that_relaxes_its_list_unprotects_nothing(self) -> None:
+        self.write(LIST, listed(["/Makefile"]))
         self.write(".github/CODEOWNERS", f"/Makefile {OWNER}\n")
         self.commit()
-        self.write(".claude/settings.json", settings())
+        self.write(LIST, listed())
         self.assertEqual(self.check().returncode, 0)
         self.write(".github/CODEOWNERS", "")
         self.assertEqual(self.check().returncode, 1)
 
     def test_the_removal_of_a_protected_path_passes_once_it_is_committed(self) -> None:
-        self.write(".claude/settings.json", settings("Edit(/Makefile)", "Edit(/tools/**)"))
+        self.write(LIST, listed(["/Makefile", "/tools/**"]))
         self.write(".github/CODEOWNERS", f"/Makefile {OWNER}\n/tools/ {OWNER}\n")
         self.commit()
-        self.write(".claude/settings.json", settings("Edit(/Makefile)"))
+        self.write(LIST, listed(["/Makefile"]))
         self.write(".github/CODEOWNERS", f"/Makefile {OWNER}\n")
         self.assertEqual(self.check().returncode, 1)
         self.commit()
         self.assertEqual(self.check().returncode, 0)
 
-    def test_committed_settings_that_git_cannot_read_stop_the_check(self) -> None:
-        self.write(".claude/settings.json", settings("Edit(/Makefile)"))
+    def test_a_committed_list_that_git_cannot_read_stops_the_check(self) -> None:
+        self.write(LIST, listed(["/Makefile"]))
         self.write(".github/CODEOWNERS", f"/Makefile {OWNER}\n")
         self.commit()
         identifier = subprocess.run(
-            ["git", "rev-parse", "HEAD:.claude/settings.json"],
+            ["git", "rev-parse", f"HEAD:{LIST}"],
             cwd=self.work_tree,
             env=self.environment,
             check=True,
@@ -209,14 +213,14 @@ class CommandLine(unittest.TestCase):
             encoding="utf-8",
         ).stdout.strip()
         (self.work_tree / ".git" / "objects" / identifier[:2] / identifier[2:]).unlink()
-        self.write(".claude/settings.json", settings())
+        self.write(LIST, listed())
         self.write(".github/CODEOWNERS", "")
         result = self.check()
         self.assertEqual(result.returncode, 2)
         self.assertIn("the code owners check cannot run", result.stderr)
 
-    def test_settings_that_are_no_json_stop_the_check(self) -> None:
-        self.write(".claude/settings.json", "{")
+    def test_a_list_that_is_no_json_stops_the_check(self) -> None:
+        self.write(LIST, "{")
         result = self.check()
         self.assertEqual(result.returncode, 2)
         self.assertIn("the code owners check cannot run", result.stderr)

@@ -16,9 +16,6 @@ the person names. Propose none yourself. Leave every existing core flow
 and flow test as it is, unless the person asks for that change in so many
 words.
 
-`CLAUDE.md` and `web/flows/` are protected paths. Before each edit, say
-which file and why. The session then asks the person.
-
 Steps:
 
 1. When no journey is given, ask for it. Write the journey as one

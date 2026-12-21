@@ -125,18 +125,27 @@ types:
 	$(UV) basedpyright
 	$(NPM) run typecheck
 
+# A contract test and a flow test carry a guarantee of the project. A session
+# that sees one fail reads what to do where it reads the failure. The Stop
+# hook of tools/agent_guard.py says the same.
+GUARANTEE := Change the code, and leave a test that existed before your change as it is. \
+	When the code cannot pass it, stop and report to the person; \
+	the requirement skill changes a behaviour that a test states.
+
 test-unit: ## Run the unit tests
 	$(keep) $(UV) pytest -q -m unit $(PYTEST_NAMES) $(call kept,unit-server)
 	$(keep) $(NPM) run test $(VITEST_NAMES) $(call kept,unit-browser-app)
 
 # Each run creates a database of its own on the local PostgreSQL and removes it.
 test-contract: db-up ## Run the contract tests of each component, on PostgreSQL
-	$(keep) $(UV) pytest -q -m contract $(PYTEST_NAMES) $(call kept,contract)
+	@$(keep) $(UV) pytest -q -m contract $(PYTEST_NAMES) $(call kept,contract) \
+		|| { status=$$?; echo "A contract test fails. $(GUARANTEE)"; exit $$status; }
 
 # Each run starts the browser app, the core server and the worker on ports of
 # its own, with a database of its own on the local PostgreSQL, and removes them.
 test-flows: db-up ## Run the flow tests, in a browser on the whole app
-	$(keep) $(NPM) run test-flows $(call kept,flows)
+	@$(keep) $(NPM) run test-flows $(call kept,flows) \
+		|| { status=$$?; echo "A flow test fails. $(GUARANTEE)"; exit $$status; }
 
 # oasdiff reports the removal of an optional property of a response as
 # information. The browser app reads such a property, so api/oasdiff-levels.txt

@@ -39,10 +39,11 @@ Rationale: the repository is public, and a pushed commit cannot be recalled.
 - `make setup` prepares a working copy. `make check` passes before work is
   reported as done.
 - Write a failing test first, then the code.
-- Protected paths are the `Edit(...)` entries under `permissions.ask` in
-  `.claude/settings.json`. Ask the person before editing them. When a test
-  of a protected path that existed before your change fails, stop and
-  report; leave the test unchanged.
+- `.claude/protected-paths.json` lists the protected paths, each with what
+  it guarantees. When a test of a protected path that existed before your
+  change fails, stop and report; leave the test unchanged.
+- Run `make review-flags` before you propose a commit, and name each flag
+  with its reason.
 - A commit message follows Conventional Commits and states what changed and
   why, in terms of the product. It names no real person, device or book
   title and no personal circumstance, and does not narrate.

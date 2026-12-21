@@ -32,7 +32,7 @@ leave out a step that the feature does not need.
    `web/src/test/fakes.ts`.
 8. Screen: `web/src/components/BooksScreen.tsx`.
 
-Protected paths, where the person is asked before an edit: the domain of
-step 2, all of step 4, and `web/src/test/fakes.ts` of step 7. A derived
-value adds no fact and no migration. It needs step 4 when it reads facts
-that no port method returns yet.
+Protected paths: the domain of step 2, all of step 4, and
+`web/src/test/fakes.ts` of step 7. A derived value adds no fact and no
+migration. It needs step 4 when it reads facts that no port method returns
+yet.

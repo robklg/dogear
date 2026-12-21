@@ -1,9 +1,9 @@
 # The owner of the protected paths. GitHub asks the owner to review a pull
 # request that changes one of them.
 #
-# The protected paths are the Edit(...) entries under permissions.ask in
-# .claude/settings.json. `make lint` fails when the two lists differ: a path
-# that is added to one of them is added to the other.
+# The protected paths are the paths of .claude/protected-paths.json.
+# `make lint` fails when the two lists differ: a path that is added to one
+# of them is added to the other.
 
 /CLAUDE.md                   @robklg
 /LANGUAGE.md                 @robklg

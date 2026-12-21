@@ -17,8 +17,6 @@ and 2 and then the last paragraph.
 At every step:
 
 - The person decides the wording and every product decision. Ask and wait.
-- Before you edit a protected path (working rules of `CLAUDE.md`), say
-  which path and why. The session then asks the person.
 - When a test that does not carry this ID fails, and it lies under a
   protected path or in `web/flows/`, stop and report it to the person.
   Leave the test as it is.
@@ -52,8 +50,9 @@ Steps:
    statement. Run `make check`. Repair what your change caused, and report
    every other failure to the person.
 8. Report to the person: the new text, the tests and the code that
-   changed, each protected path you edited. Propose a commit message that
-   follows the working rules of `CLAUDE.md` and names the ID.
+   changed, and each flag of `make review-flags` with its reason. Propose a
+   commit message that follows the working rules of `CLAUDE.md` and names
+   the ID.
 
 Removal, after steps 1 and 2: tell the person that each test of step 2
 loses the ID and stays, as the code does, and wait for the answer. Remove

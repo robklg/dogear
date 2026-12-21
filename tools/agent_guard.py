@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Guard an agent session against two oversights.
 
-Goal: an agent does not skip the git hooks, and it asks the person before it
-changes a protected path through the shell. The guard targets oversight; a
-person stays free to decide.
+Goal: an agent does not skip the git hooks, and it knows what a protected
+path guarantees at the moment it changes one. The guard steers the session
+and prompts nobody: the maintainer reads a change of a protected path in the
+review flags.
+
+The protected paths are the groups of ``.claude/protected-paths.json``: globs
+in gitignore syntax, and the note that a session gets when it changes a path
+of the group.
 
 Claude Code runs this module as a hook (see ``.claude/settings.json``):
 
+* ``edit``: before an edit of a file. An edit of a protected path adds the
+  note of its group to the context of the session.
 * ``bash``: before a shell command. A command that skips the git hooks is
-  denied. A command that writes to a protected path needs the person's
-  confirmation. The protected paths are the ``Edit(...)`` entries of
-  ``permissions.ask`` in ``.claude/settings.json``.
+  denied. A command that writes to a protected path adds the same note.
 * ``stop``: before the agent ends its turn. When ``make check-fast`` fails,
   the agent continues with the failure in view.
 
@@ -25,7 +30,7 @@ import re
 import shlex
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -33,7 +38,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from typing_extensions import TypeGuard
 
-SETTINGS = Path(".claude") / "settings.json"
+PROTECTED_PATHS = Path(".claude") / "protected-paths.json"
 HOOKS_PATH_SETTING = "core.hooksPath"
 HOOKS_PATH = "tools/githooks"
 ACTIVATE_HOOKS = ["git", "config", HOOKS_PATH_SETTING, HOOKS_PATH]
@@ -61,32 +66,48 @@ WRITE_COMMANDS = frozenset(
 IN_PLACE_EDITORS = frozenset({"sed", "perl"})
 GIT_WRITES = frozenset({"checkout", "restore", "apply", "rm", "mv", "reset", "clean", "stash"})
 SHORT_NO_VERIFY = re.compile(r"^-[a-zA-Z]*n[a-zA-Z]*$")
-EDIT_RULE = re.compile(r"^Edit\((.+)\)$")
 REPORTED_LINES = 40
+# Claude Code keeps the worktree of a session under this directory of the repository.
+WORKTREE = re.compile(r"^\.claude/worktrees/[^/]+(?:/|$)")
+# What a session reads when a check fails. `make test-contract` and
+# `make test-flows` print the same line.
+ADVICE = (
+    "Change the code, and leave a test that existed before your change as it is."
+    " When the code cannot pass it, stop and report to the person;"
+    " the requirement skill changes a behaviour that a test states."
+)
 
 
 @dataclass(frozen=True)
 class Decision:
-    action: str  # "allow", "ask" or "deny", as Claude Code names them
-    reason: str = ""
+    action: str  # "allow", "note" or "deny". A note allows the command.
+    reason: str = ""  # Why the command is denied, or the note for the session.
 
 
 ALLOW = Decision("allow")
 
 
-def protected_patterns(ask_rules: Sequence[str]) -> list[re.Pattern[str]]:
-    """Turn the ``Edit(...)`` ask rules, which use gitignore syntax, into patterns."""
+def protected_patterns(globs: Iterable[str]) -> list[re.Pattern[str]]:
+    """Turn globs in gitignore syntax into patterns."""
     patterns: list[re.Pattern[str]] = []
-    for rule in ask_rules:
-        match = EDIT_RULE.match(rule)
-        if match is None:
-            continue
-        glob = match.group(1)
+    for glob in globs:
         anchored = glob.startswith("/")
         body = re.escape(glob.lstrip("/"))
         body = body.replace(r"\*\*/", "(?:.*/)?").replace(r"/\*\*", "/.*").replace(r"\*", "[^/]*")
         patterns.append(re.compile(f"^{body}$" if anchored else f"^(?:.*/)?{body}$"))
     return patterns
+
+
+@dataclass(frozen=True)
+class Group:
+    """Protected paths that guarantee one thing, and the note on a change of one of them."""
+
+    paths: tuple[str, ...]
+    note: str
+
+    @property
+    def patterns(self) -> list[re.Pattern[str]]:
+        return protected_patterns(self.paths)
 
 
 def tokens_of(command: str) -> list[str]:
@@ -108,12 +129,21 @@ def segments_of(tokens: Sequence[str]) -> list[list[str]]:
     return [segment for segment in segments if segment]
 
 
+def in_working_copy(path: str) -> str:
+    """Return a path from the root of its working copy.
+
+    A path in the worktree of a session starts at the root of that worktree,
+    so that a file there is protected as the same file of the repository is.
+    """
+    return WORKTREE.sub("", path)
+
+
 def as_repository_path(token: str) -> str:
     """Reduce a path as typed in any directory to a path from the root."""
     path = token
     while path.startswith(("./", "../")):
         path = path.split("/", 1)[1]
-    return path
+    return in_working_copy(path)
 
 
 def words_of(segment: Sequence[str]) -> list[str]:
@@ -147,7 +177,9 @@ class Place:
         path = posixpath.normpath(posixpath.join(self.root, self.directory, token))
         if path == self.root:
             return ""
-        return path[len(self.root) + 1 :] if path.startswith(self.root + "/") else path
+        if not path.startswith(self.root + "/"):
+            return path
+        return in_working_copy(path[len(self.root) + 1 :])
 
     def moved_to(self, directory: str) -> Place:
         return Place(self.root, self.from_root(directory))
@@ -237,14 +269,28 @@ def written_protected_path(
     return next((token for token in segment if is_protected(token, patterns, place)), None)
 
 
-def decide(
-    command: str, patterns: Sequence[re.Pattern[str]], directory: str | None = None
-) -> Decision:
-    """Decide on a command of a session that is in a directory: the root of the repository,
-    where the hook runs, unless the event of the hook names another.
+def written_group(
+    segment: Sequence[str], groups: Sequence[Group], place: Place
+) -> tuple[str, Group] | None:
+    """Return the protected path that a segment writes, with its group."""
+    for group in groups:
+        path = written_protected_path(segment, group.patterns, place)
+        if path is not None:
+            return path, group
+    return None
+
+
+def place_of(directory: str | None) -> Place:
+    """Return where a session is: the root of the repository, where the hook runs, unless
+    the event of the hook names another directory.
     """
-    asked: Decision | None = None
-    place = Place(Path.cwd().as_posix()).moved_to(directory or "")
+    return Place(Path.cwd().as_posix()).moved_to(directory or "")
+
+
+def decide(command: str, groups: Sequence[Group], directory: str | None = None) -> Decision:
+    """Decide on a command of a session that is in a directory. A denial wins over a note."""
+    noted: Decision | None = None
+    place = place_of(directory)
     for segment in segments_of(tokens_of(command)):
         if skips_git_hooks(segment):
             reason = (
@@ -253,15 +299,30 @@ def decide(
                 " the commit, fix what it reports or ask the person."
             )
             return Decision("deny", reason)
-        path = written_protected_path(segment, patterns, place)
-        if path is not None and asked is None:
-            reason = (
-                f"This command changes {path}, a protected path. The person at the"
-                " keyboard confirms changes to protected paths."
-            )
-            asked = Decision("ask", reason)
+        written = written_group(segment, groups, place)
+        if written is not None and noted is None:
+            path, group = written
+            noted = Decision("note", f"This command changes {path}, a protected path. {group.note}")
         place = place.after(segment)
-    return asked or ALLOW
+    return noted or ALLOW
+
+
+def note_on_edit(event: object, groups: Sequence[Group]) -> str | None:
+    """Return the note on the file that the edit of a hook event changes.
+
+    None when the file is no protected path of the repository.
+    """
+    file_path = member(member(event, "tool_input"), "file_path")
+    directory = member(event, "cwd")
+    if not isinstance(file_path, str):
+        return None
+    path = place_of(directory if isinstance(directory, str) else None).from_root(file_path)
+    if posixpath.isabs(path):
+        return None
+    for group in groups:
+        if any(pattern.match(path) for pattern in group.patterns):
+            return f"{path} is a protected path. {group.note}"
+    return None
 
 
 # --- Hook entry points --------------------------------------------------------
@@ -284,26 +345,53 @@ def member(value: object, key: str) -> object:
     return value.get(key) if is_json_object(value) else None
 
 
-def ask_rules(settings: object) -> list[str]:
-    rules = member(member(settings, "permissions"), "ask")
-    if not is_json_array(rules):
+def groups_of(text: str) -> list[Group]:
+    """Read a list of protected paths. What is no group of paths with a note is left out."""
+    listed = member(parse_json(text), "groups")
+    groups: list[Group] = []
+    for entry in listed if is_json_array(listed) else []:
+        paths, note = member(entry, "paths"), member(entry, "note")
+        if is_json_array(paths) and isinstance(note, str):
+            groups.append(Group(tuple(path for path in paths if isinstance(path, str)), note))
+    return groups
+
+
+def groups_now() -> list[Group]:
+    """Read the list of the working copy.
+
+    A list that is missing or is no JSON protects nothing, so that it fails no edit.
+    """
+    try:
+        return groups_of(PROTECTED_PATHS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return []
-    return [rule for rule in rules if isinstance(rule, str)]
 
 
-def decision_on(event: object, patterns: Sequence[re.Pattern[str]]) -> Decision:
+def decision_on(event: object, groups: Sequence[Group]) -> Decision:
     """Decide on the command of a hook event, in the directory that the event names."""
     command = member(member(event, "tool_input"), "command")
     directory = member(event, "cwd")
     if not isinstance(command, str):
         return ALLOW
-    return decide(command, patterns, directory if isinstance(directory, str) else None)
+    return decide(command, groups, directory if isinstance(directory, str) else None)
+
+
+def print_note(note: str) -> None:
+    """Add a note to the context of the session. The tool call goes on as it would without."""
+    output = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": note}}
+    print(json.dumps(output))
+
+
+def before_edit(event: object) -> int:
+    note = note_on_edit(event, groups_now())
+    if note is not None:
+        print_note(note)
+    return 0
 
 
 def before_bash(event: object) -> int:
-    settings = parse_json(SETTINGS.read_text(encoding="utf-8") if SETTINGS.is_file() else "{}")
-    decision = decision_on(event, protected_patterns(ask_rules(settings)))
-    if decision.action != "allow":
+    decision = decision_on(event, groups_now())
+    if decision.action == "deny":
         output = {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
@@ -312,6 +400,8 @@ def before_bash(event: object) -> int:
             }
         }
         print(json.dumps(output))
+    elif decision.action == "note":
+        print_note(decision.reason)
     return 0
 
 
@@ -353,20 +443,17 @@ def before_stop(event: object) -> int:
     if checks.returncode == 0:
         return 0
     tail = "\n".join(checks.stdout.splitlines()[-REPORTED_LINES:])
-    print(
-        f"`make check-fast` fails. Fix the cause, or report it to the person when a test of"
-        f" a protected path fails.\n{tail}",
-        file=sys.stderr,
-    )
+    print(f"`make check-fast` fails. {ADVICE}\n{tail}", file=sys.stderr)
     return 2
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
     arguments = sys.argv[1:] if arguments is None else arguments
-    hooks = {"bash": before_bash, "stop": before_stop}
+    hooks = {"edit": before_edit, "bash": before_bash, "stop": before_stop}
     if len(arguments) != 1 or arguments[0] not in hooks:
         print(
-            "usage: agent_guard bash|stop, with the hook event on standard input", file=sys.stderr
+            "usage: agent_guard edit|bash|stop, with the hook event on standard input",
+            file=sys.stderr,
         )
         return 2
     event = parse_json(sys.stdin.read() or "{}")

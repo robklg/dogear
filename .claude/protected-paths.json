@@ -1,0 +1,67 @@
+{
+  "groups": [
+    {
+      "paths": [
+        "/Makefile",
+        "/tools/**",
+        "/.claude/**",
+        "/.github/**",
+        "/conftest.py",
+        "/.squawk.toml"
+      ],
+      "note": "A safeguard of the repository. Change it only when the request is about the safeguard; when a check fails, change the code that it checks."
+    },
+    {
+      "paths": [
+        "/web/eslint.config.js",
+        "/web/.dependency-cruiser.cjs",
+        "/web/tsconfig.json",
+        "/web/vite.config.ts",
+        "/web/playwright.config.ts",
+        "/api/oasdiff-levels.txt"
+      ],
+      "note": "The configuration of a check. Relax no rule to make a check pass: change the code."
+    },
+    {
+      "paths": [
+        "**/pyproject.toml",
+        "/web/package.json",
+        "/Brewfile",
+        "/Dockerfile",
+        "/.dockerignore",
+        "/compose.yaml",
+        "/web/nginx.conf"
+      ],
+      "note": "What the project depends on and how it is deployed. A new dependency is the person's decision: name it in the commit proposal."
+    },
+    {
+      "paths": [
+        "/CLAUDE.md",
+        "/LANGUAGE.md"
+      ],
+      "note": "Requirements, decisions and terms. Change a requirement with the `requirement` skill and add a core flow with the `core-flow` skill."
+    },
+    {
+      "paths": [
+        "/server/domain/**",
+        "/server/logs/**",
+        "/server/worker_contract/**"
+      ],
+      "note": "Rules that the other layers rely on. A change here changes a requirement: say which one."
+    },
+    {
+      "paths": [
+        "/server/adapters/**"
+      ],
+      "note": "Storage, migrations and fakes. A migration that `main` holds never changes: write a new one."
+    },
+    {
+      "paths": [
+        "/server/*/tests/contract/**",
+        "/web/flows/**",
+        "/web/src/test/**"
+      ],
+      "note": "These tests and helpers guard the contracts and the core flows. Add to them freely; change or remove an existing test only when the request changes the behaviour it states."
+    }
+  ]
+}

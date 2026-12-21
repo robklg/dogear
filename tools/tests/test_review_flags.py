@@ -25,14 +25,22 @@ from tools.review_flags import (
 )
 
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent.parent
-RULES = [
-    "Edit(/Makefile)",
-    "Edit(/tools/**)",
-    "Edit(**/pyproject.toml)",
-    "Edit(/server/*/tests/contract/**)",
-    "Edit(/web/flows/**)",
+GLOBS = [
+    "/Makefile",
+    "/tools/**",
+    "**/pyproject.toml",
+    "/server/*/tests/contract/**",
+    "/web/flows/**",
 ]
-PATTERNS = protected_patterns(RULES)
+PATTERNS = protected_patterns(GLOBS)
+LIST = ".claude/protected-paths.json"
+
+
+def listed(*groups: list[str]) -> str:
+    """Return a list of protected paths with the given groups of globs."""
+    return json.dumps({"groups": [{"paths": paths, "note": "A note."} for paths in groups]})
+
+
 CONTRACT_TEST = "server/api/tests/contract/test_http_contract.py"
 # Assembled at run time, so that the report on a change of this file counts
 # none of these examples as a test that is switched off.
@@ -366,7 +374,7 @@ class CommandLine(unittest.TestCase):
             "PYTHONPATH": str(REPOSITORY_ROOT),
         }
         self.git("init", "--quiet", "--initial-branch=main")
-        self.write(".claude/settings.json", json.dumps({"permissions": {"ask": RULES}}))
+        self.write(LIST, listed(GLOBS[:2], GLOBS[2:]))
         self.write("Makefile", "check:\n")
         self.write("README.md", "# App\n")
         self.write(CONTRACT_TEST, PYTHON_BEFORE)
@@ -438,10 +446,23 @@ class CommandLine(unittest.TestCase):
                 self.assertIn(f"- `{name}` (added)", result.stdout)
 
     def test_the_protected_paths_are_those_of_the_base(self) -> None:
-        self.write(".claude/settings.json", json.dumps({"permissions": {"ask": []}}))
+        self.write(LIST, listed())
         self.write("Makefile", "check:\n\ttrue\n")
         self.commit("unprotect and change")
         self.assertIn("- `Makefile` (changed)", self.report().stdout)
+
+    def test_a_base_without_a_list_has_no_protected_path(self) -> None:
+        self.git("switch", "--quiet", "main")
+        self.git("rm", "--quiet", LIST)
+        self.commit("a base without a list")
+        self.git("switch", "--quiet", "--create", "later")
+        self.write(LIST, listed(GLOBS))
+        self.write("Makefile", "check:\n\ttrue\n")
+        self.write(CONTRACT_TEST, PYTHON_AFTER)
+        self.commit("protect and change")
+        result = self.report()
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertEqual(result.stdout.count("None."), 3)
 
     def test_a_change_of_the_base_after_the_branch_left_it_is_not_flagged(self) -> None:
         self.git("switch", "--quiet", "main")
