@@ -25,8 +25,19 @@ nothing about people.
   error and the places in the code need a validated type in the logs
   package. Open: whether the operation needs a sign-in, and whether the
   places in the code are sent together with an identifier of the build.
-- **A start test of the container images.** CI builds the images and never
-  starts them, so a renamed entry point is found at a deployment.
+- **CI on a pull request.** The workflows of `.github/workflows` have run
+  on a push of `main` only. Requirements: a pull request runs every part
+  of `make check`, the privacy check of its commits, title and description,
+  and the report for the maintainer; a pull request from a fork passes
+  without a secret; the images are built and started, so a renamed entry
+  point fails in CI and not at a deployment. CI builds the images and never
+  starts them.
+- **Dependency updates by Renovate.** `.github/renovate.json` is written
+  and has never run. Requirements: updates arrive once a week, in one pull
+  request for each group; versions that are pinned in several files move
+  in one pull request; a commit and a title of Renovate pass the commit
+  message check; a new major version of Python or PostgreSQL stays a
+  decision of a maintainer.
 - **Bounds in the HTTP contract.** `api/openapi.yaml` states no length of a
   book title or a summary and no range of a page count. The domain holds
   them, and a test binds the stand-ins of the browser app to the domain.
