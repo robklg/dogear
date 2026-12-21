@@ -14,10 +14,17 @@ interface Device {
   readonly signOut: SignOut;
 }
 
+let homes = 0;
+
 async function deviceOfBookworm(): Promise<Device> {
+  homes = 0;
   const server = fakeCoreServer([bookworm]);
   const signIn = createSignIn({ api: server, storage: fakeStorage(), scheduler: fakeScheduler() });
-  const signOut = createSignOut(signIn);
+  const signOut = createSignOut(signIn, {
+    home: () => {
+      homes += 1;
+    },
+  });
   await signIn.signIn(asBookworm);
   return { server, signIn, signOut };
 }
@@ -60,4 +67,25 @@ test("the message of a failed sign-out goes when the sign-in ends", async () => 
   await signIn.signIn(asBookworm);
 
   expect(signOut.failure.value).toBeNull();
+});
+
+test("the initial is the first letter of the name, in capitals, and none without an account", async () => {
+  const { signIn, signOut } = await deviceOfBookworm();
+  expect(signOut.accountInitial.value).toBe("B");
+
+  await signIn.signOut();
+
+  expect(signOut.accountInitial.value).toBeNull();
+});
+
+test("a confirmed sign-out returns to the first screen, and an unanswered one does not", async () => {
+  const { server, signOut } = await deviceOfBookworm();
+  server.goDown();
+  await signOut.signOut();
+  expect(homes).toBe(0);
+
+  server.comeUp();
+  await signOut.signOut();
+
+  expect(homes).toBe(1);
 });

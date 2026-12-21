@@ -5,6 +5,7 @@ import {
   device,
   deviceOfBookworm,
   enter,
+  follow,
   heading,
   press,
   said,
@@ -108,6 +109,8 @@ test("a reader who signs out sees an empty sign-in form", async () => {
   signInAsBookworm();
   await heading("Books");
 
+  follow("Your account");
+  await heading("Your account");
   press("Sign out");
 
   await heading("Sign in");
@@ -116,6 +119,8 @@ test("a reader who signs out sees an empty sign-in form", async () => {
 
 test("a sign-out that the core server does not answer is told, and the reader stays signed in", async () => {
   const { server } = await deviceOfBookworm();
+  follow("Your account");
+  await heading("Your account");
   server.goDown();
 
   press("Sign out");
@@ -123,5 +128,5 @@ test("a sign-out that the core server does not answer is told, and the reader st
   await waitFor(() => {
     expect(said().alerts).toEqual(["Signing out did not work. Wait a moment and try again."]);
   });
-  expect(await heading("Books")).toBeDefined();
+  expect(await heading("Your account")).toBeDefined();
 });

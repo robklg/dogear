@@ -3,6 +3,7 @@ import { useId, useLayoutEffect } from "preact/hooks";
 
 import { messages } from "../../messages";
 import { Button } from "./Button";
+import { Icon } from "./Icon";
 
 // The app shows one screen at a time, so one heading.
 const heading = createRef<HTMLHeadingElement>();
@@ -92,6 +93,7 @@ export function ScreenFrame({ title, back, primary, theme, children }: ScreenFra
     <main data-theme={theme}>
       {back === undefined ? null : (
         <Button variant="text" press={back}>
+          <Icon name="back" />
           {messages.value.backAction}
         </Button>
       )}

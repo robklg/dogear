@@ -41,6 +41,10 @@ export function button(page: Page, name: string): Locator {
   return page.getByRole("button", { name, exact: true });
 }
 
+export function link(page: Page, name: string): Locator {
+  return page.getByRole("link", { name, exact: true });
+}
+
 export function field(page: Page, label: string): Locator {
   return page.getByLabel(label, { exact: true });
 }
@@ -76,6 +80,10 @@ export async function signIn(page: Page): Promise<void> {
 }
 
 export async function addBook(page: Page, title: string, pageCount: string): Promise<void> {
+  await link(page, "Add a book").click();
+  await expectScreen(page, "Find your book");
+  await link(page, "Type it in yourself").click();
+  await expectScreen(page, "Check your book");
   await field(page, "Title").fill(title);
   await field(page, "Language").selectOption("English");
   await field(page, "Number of pages (you can skip this)").fill(pageCount);

@@ -1,17 +1,19 @@
 import type { JSX } from "preact";
 
-import type { Logic, Screen, SignOut } from "../logic";
-import { fill, messages } from "../messages";
+import type { Logic, Screen } from "../logic";
+import { messages } from "../messages";
+import { AccountScreen } from "./AccountScreen";
 import { BooksScreen } from "./BooksScreen";
+import { CheckBookScreen } from "./CheckBookScreen";
 import { CheckingScreen } from "./CheckingScreen";
+import { FindBookScreen } from "./FindBookScreen";
 import { Notices } from "./Notices";
 import { ReadingScreen } from "./ReadingScreen";
 import { SignInScreen } from "./SignInScreen";
 import { SubmittedScreen } from "./SubmittedScreen";
 import { SummaryScreen } from "./SummaryScreen";
-import { Button } from "./ui/Button";
+import { Link } from "./ui/Link";
 import { Mark } from "./ui/Mark";
-import { Alert } from "./ui/Notice";
 
 // One component per screen, so a screen that appears is new on the page and
 // takes the focus.
@@ -19,6 +21,9 @@ const screens: Readonly<Record<Screen, (props: { readonly logic: Logic }) => JSX
   checkingSignIn: CheckingScreen,
   signIn: SignInScreen,
   books: BooksScreen,
+  findBook: FindBookScreen,
+  checkBook: CheckBookScreen,
+  account: AccountScreen,
   reading: ReadingScreen,
   summary: SummaryScreen,
   submitted: SubmittedScreen,
@@ -29,22 +34,29 @@ function isReading(logic: Logic): boolean {
   return logic.view.screen.value === "reading";
 }
 
-function AccountBar({ name, signOut }: { readonly name: string; readonly signOut: SignOut }): JSX.Element {
-  const text = messages.value;
-  return (
-    <div class="account">
-      <p>{fill(text.greeting, { name })}</p>
-      <Button variant="text" press={() => void signOut.signOut()}>
-        {text.signOutAction}
-      </Button>
-      <Alert message={signOut.failure.value} />
-    </div>
+const sessionScreens: readonly Screen[] = ["reading", "summary", "submitted"];
+
+function AccountLink({ logic }: { readonly logic: Logic }): JSX.Element | null {
+  const initial = logic.signOut.accountInitial.value;
+  const { navigation } = logic;
+  // A reading session takes the screen from the path, so a link to the account would do nothing.
+  return initial === null || sessionScreens.includes(logic.view.screen.value) ? null : (
+    <Link
+      variant="account"
+      href={navigation.pathOf("account")}
+      name={messages.value.accountTitle}
+      current={logic.view.screen.value === "account"}
+      open={() => {
+        navigation.open("account");
+      }}
+    >
+      <span aria-hidden="true">{initial}</span>
+    </Link>
   );
 }
 
 export function App({ logic }: { readonly logic: Logic }): JSX.Element {
   const CurrentScreen = screens[logic.view.screen.value];
-  const name = logic.signOut.accountName.value;
   return (
     <>
       {isReading(logic) ? null : (
@@ -53,7 +65,7 @@ export function App({ logic }: { readonly logic: Logic }): JSX.Element {
             <Mark />
             {messages.value.appName}
           </p>
-          {name === null ? null : <AccountBar name={name} signOut={logic.signOut} />}
+          <AccountLink logic={logic} />
         </header>
       )}
       <Notices logic={logic} />

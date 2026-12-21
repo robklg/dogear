@@ -111,25 +111,13 @@ body {
     max(var(--space-4), env(safe-area-inset-left));
 }
 
-header,
-.account {
+header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0 var(--space-3);
-}
-
-header {
   min-height: var(--touch);
-}
-
-.account {
-  font-size: var(--text-small);
-}
-
-.account .alert {
-  flex-basis: 100%;
 }
 
 .app-name {
@@ -184,7 +172,9 @@ main:not(:has(.actions)) {
 }
 
 main > button,
-form > button {
+form > button,
+main > a,
+form > a {
   align-self: flex-start;
 }
 
@@ -431,6 +421,66 @@ button.text {
   border-color: transparent;
   text-decoration: underline;
   text-underline-offset: 0.25em;
+}
+
+/* A link to another screen looks as a button does: an outline, or text. */
+a.quiet,
+a.text,
+a.account {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  color: inherit;
+  font-weight: 500;
+}
+
+a.quiet,
+a.text {
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+  text-decoration: none;
+}
+
+a.text {
+  padding-inline: 0;
+  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+/* The initial of the account, in a circle that a thumb finds. */
+a.account {
+  border: var(--border) solid var(--line);
+  border-radius: 50%;
+  background: var(--soft);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+a.account[aria-current="page"] {
+  border-color: var(--ink);
+}
+
+/* An icon sits beside the words of its button or link and takes their colour. */
+button:has(> .icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* A button that waits for an answer: an outline, and it says so. */

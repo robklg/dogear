@@ -44,6 +44,8 @@ function device(householdBooks: readonly Book[] = [fox], api?: (server: FakeCore
     onNotSignedIn: () => {
       expired += 1;
     },
+    onCandidateChosen: () => undefined,
+    onBookAdded: () => undefined,
   });
   return { server, scheduler, accountId, books, expired: () => expired };
 }
@@ -226,6 +228,8 @@ test("the form starts in the language that it is given", () => {
     covers: fakeCovers,
     formLanguage: "nl",
     onNotSignedIn: () => undefined,
+    onCandidateChosen: () => undefined,
+    onBookAdded: () => undefined,
   });
 
   expect(values(books.form)).toEqual(["", "nl", ""]);
@@ -241,7 +245,7 @@ test("an added book joins the list, and the form is emptied and says so", async 
   expect(server.books).toEqual([fox, hare]);
   expect(books.list.value).toEqual([fox, hare]);
   expect(values(books.form)).toEqual(["", "en", ""]);
-  expect(books.form.success.value).toBe("bookAdded");
+  expect(books.added.value).toBe("bookAdded");
   expect(books.form.failure.value).toBeNull();
 });
 
@@ -438,7 +442,7 @@ test("the messages of the form go when it is submitted again", async () => {
 
   expect(books.form.sending.value).toBe(false);
   expect(books.form.action.value).toBe("addBookAction");
-  expect(books.form.success.value).toBe("bookAdded");
+  expect(books.added.value).toBe("bookAdded");
 });
 
 test("a book that is answered 'not signed in' ends the sign-in", async () => {
@@ -696,7 +700,7 @@ test("SCREEN-006 what a reader chooses while a book is being added stays when th
   expect(form.coverUrl.value).toBe(fakeCovers.ofCandidate("8461797"));
   expect(form.pageCountChoices.value).toEqual([48, 52]);
   expect(search.text.value).toBe("crow");
-  expect(form.success.value).toBe("bookAdded");
+  expect(books.added.value).toBe("bookAdded");
 });
 
 test("SCREEN-006 what a reader typed for a book that was not added comes back after another candidate", async () => {

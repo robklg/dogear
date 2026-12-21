@@ -2,15 +2,16 @@ import type { JSX } from "preact";
 
 import type { Logic } from "../logic";
 import { fill, messages } from "../messages";
-import { AddBookForm } from "./AddBookForm";
-import { FindBookForm } from "./FindBookForm";
 import { Button } from "./ui/Button";
 import { Cover } from "./ui/Cover";
+import { Icon } from "./ui/Icon";
+import { Link } from "./ui/Link";
 import { Status } from "./ui/Notice";
 import { ScreenFrame } from "./ui/ScreenFrame";
 
 export function BooksScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
+  const { navigation } = logic;
   return (
     <ScreenFrame title={text.booksTitle}>
       <Status message={logic.books.notice.value} />
@@ -33,8 +34,15 @@ export function BooksScreen({ logic }: { readonly logic: Logic }): JSX.Element {
           );
         })}
       </ul>
-      <FindBookForm search={logic.books.search} />
-      <AddBookForm form={logic.books.form} />
+      <Link
+        href={navigation.pathOf("findBook")}
+        open={() => {
+          navigation.open("findBook");
+        }}
+      >
+        <Icon name="add" />
+        {text.addBookLink}
+      </Link>
     </ScreenFrame>
   );
 }

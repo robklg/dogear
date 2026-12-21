@@ -6,7 +6,9 @@ import type {
   Answer,
   Book,
   BookApi,
+  BrowserHistory,
   Clock,
+  HistoryEntry,
   Covers,
   KeyValueStorage,
   ReadingSessionReads,
@@ -311,4 +313,61 @@ export async function settled(): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, 0);
   });
+}
+
+export interface FakeHistory extends BrowserHistory {
+  /** The entries, the oldest first. */
+  readonly entries: () => readonly HistoryEntry[];
+  /** The place of the current entry among them. */
+  readonly current: () => number;
+  /** Change the current entry, as the browser does for a page that the app did not write. */
+  readonly replaceCurrent: (entry: HistoryEntry) => void;
+  /** Tell this function after each move, as the browser tells the app with its popstate event. It returns a function that stops. */
+  readonly onMove: (listener: () => void) => () => void;
+  /** Wait until the moves that were asked for have arrived. */
+  readonly moved: () => Promise<void>;
+  /** Open a path as a person does who types an address: one entry, not written by the app. */
+  readonly visit: (path: string) => void;
+}
+
+/** The history of a browser that starts on a path that the app did not write. A move arrives after the call that asked for it. */
+export function fakeHistory(path: string): FakeHistory {
+  let entries: HistoryEntry[] = [{ path, depth: null }];
+  let current = 0;
+  const listeners = new Set<() => void>();
+  let moves: Promise<void> = Promise.resolve();
+  return {
+    entry: () => entries[current] ?? { path: "/", depth: null },
+    push: (next, depth) => {
+      entries = [...entries.slice(0, current + 1), { path: next, depth }];
+      current += 1;
+    },
+    replace: (next, depth) => {
+      entries = entries.map((entry, place) => (place === current ? { path: next, depth } : entry));
+    },
+    go: (delta) => {
+      moves = moves.then(() => {
+        current = Math.min(Math.max(current + delta, 0), entries.length - 1);
+        listeners.forEach((listener) => {
+          listener();
+        });
+      });
+    },
+    entries: () => entries,
+    current: () => current,
+    replaceCurrent: (entry) => {
+      entries = entries.map((other, place) => (place === current ? entry : other));
+    },
+    onMove: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    moved: async () => moves,
+    visit: (next) => {
+      entries = [{ path: next, depth: null }];
+      current = 0;
+    },
+  };
 }

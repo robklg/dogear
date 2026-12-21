@@ -1,37 +1,38 @@
 import type { JSX } from "preact";
 
-import type { BookSearch } from "../logic";
+import type { Logic } from "../logic";
 import { fill, messages } from "../messages";
 import { Button } from "./ui/Button";
 import { Cover } from "./ui/Cover";
 import { TextField } from "./ui/Field";
+import { Link } from "./ui/Link";
 import { Alert } from "./ui/Notice";
+import { ScreenFrame } from "./ui/ScreenFrame";
 
-export function FindBookForm({ search }: { readonly search: BookSearch }): JSX.Element {
+export function FindBookScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
+  const { navigation, books } = logic;
+  const { search } = books;
   const candidates = search.candidates.value;
   return (
-    <>
-      <form
-        aria-labelledby="find-book-title"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void search.find();
-        }}
-      >
-        <h2 id="find-book-title">{text.findBookTitle}</h2>
-        <TextField
-          label={text.findBookLabel}
-          hint={text.findBookHint}
-          autocomplete="off"
-          value={search.text.value}
-          onChange={search.changeText}
-        />
-        <Button sendsForm waiting={search.searching.value}>
-          {text[search.action.value]}
-        </Button>
-        <Alert message={search.failure.value} />
-      </form>
+    <ScreenFrame
+      title={text.findBookTitle}
+      back={navigation.back}
+      primary={{
+        label: text[search.action.value],
+        act: () => void search.find(),
+        waiting: search.searching.value,
+        sendsFields: true,
+      }}
+    >
+      <TextField
+        label={text.findBookLabel}
+        hint={text.findBookHint}
+        autocomplete="off"
+        value={search.text.value}
+        onChange={search.changeText}
+      />
+      <Alert message={search.failure.value} />
       {candidates.length === 0 ? null : (
         <ul aria-label={text.candidatesLabel}>
           {candidates.map((candidate, index) => (
@@ -54,6 +55,15 @@ export function FindBookForm({ search }: { readonly search: BookSearch }): JSX.E
           ))}
         </ul>
       )}
-    </>
+      <Link
+        variant="text"
+        href={navigation.pathOf("checkBook")}
+        open={() => {
+          navigation.open("checkBook");
+        }}
+      >
+        {text.typeBookLink}
+      </Link>
+    </ScreenFrame>
   );
 }

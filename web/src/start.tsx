@@ -35,6 +35,7 @@ export interface Browser {
   readonly events: Pick<Window, "addEventListener">;
   readonly timers: BrowserTimers;
   readonly storage: KeyValueStorage;
+  readonly history: LogicPorts["history"];
   /** The languages that the person prefers, the most preferred first. */
   readonly languages: readonly string[];
   /** The root element of the document, which carries its language. */
@@ -91,6 +92,7 @@ export function startApp(browser: Browser): StartedApp {
     api: browser.api,
     covers: browser.covers,
     storage: browser.storage,
+    history: browser.history,
     clock: { now: browser.now },
     scheduler: {
       schedule: (task, delayMilliseconds) => {
@@ -107,6 +109,8 @@ export function startApp(browser: Browser): StartedApp {
   events.addEventListener("online", () => void logic.wake(), { signal });
   // Fires when another tab of this browser changed the storage.
   events.addEventListener("storage", (event) => void logic.storageChanged(event.key), { signal });
+  // Back and forward of the browser, and every other move through its history.
+  events.addEventListener("popstate", logic.navigation.follow, { signal });
   // A page in the back/forward cache receives no storage events.
   events.addEventListener(
     "pageshow",

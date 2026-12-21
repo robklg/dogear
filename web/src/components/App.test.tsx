@@ -5,8 +5,8 @@ import * as api from "../api";
 import { createLogic } from "../logic";
 import { locale } from "../messages";
 import { mockHouseholdHandlers } from "../mock/household";
-import { device, enter, heading, press, said, signInAsBookworm } from "../test/app";
-import { fakeClock, fakeScheduler, fakeStorage, fakeUuidSource } from "../test/fakes";
+import { device, enter, follow, heading, openCheckBook, press, said, signInAsBookworm } from "../test/app";
+import { fakeClock, fakeHistory, fakeScheduler, fakeStorage, fakeUuidSource } from "../test/fakes";
 import { mockApi } from "../test/setup";
 import { App } from "./App";
 
@@ -38,6 +38,8 @@ test("SCREEN-001 the focus moves to the one heading of each screen of the flow",
   await shown("Well done!");
   press("Done");
   await shown("Books");
+  follow("Your account");
+  await shown("Your account");
   press("Sign out");
   await shown("Sign in");
 });
@@ -78,8 +80,14 @@ test("the app greets the account that is signed in, and no account before that",
 
   signInAsBookworm();
   await heading("Books");
+  expect(screen.getByRole("link", { name: "Your account" }).textContent).toBe("B");
+  expect(screen.getByRole("banner").textContent).not.toContain("Hello, Bookworm!");
 
-  expect(screen.getByRole("banner").textContent).toContain("Hello, Bookworm!");
+  follow("Your account");
+
+  await heading("Your account");
+  expect(screen.getByRole("main").textContent).toContain("Hello, Bookworm!");
+  expect(screen.getByRole("link", { name: "Your account" }).getAttribute("aria-current")).toBe("page");
 });
 
 test("the app speaks Dutch in the Dutch locale", async () => {
@@ -96,16 +104,19 @@ test("a reader goes through the first flow against the mock API", async () => {
   mockApi.use(...mockHouseholdHandlers(fakeStorage()));
   const clock = fakeClock();
   const scheduler = fakeScheduler();
+  const history = fakeHistory("/");
   const logic = createLogic({
     api,
     covers: { ofBook: api.bookCoverUrl, ofCandidate: api.catalogueCoverUrl },
     storage: fakeStorage(),
+    history,
     clock,
     scheduler,
     newId: fakeUuidSource(),
     bookLanguage: "en",
     reload: () => undefined,
   });
+  history.onMove(logic.navigation.follow);
   render(<App logic={logic} />);
   await logic.wake();
 
@@ -116,6 +127,7 @@ test("a reader goes through the first flow against the mock API", async () => {
   await waitFor(() => {
     expect(said().statuses).toEqual(["There are no books yet. Add the book you are reading."]);
   });
+  await openCheckBook();
   enter("Title", "The Fox and the Crow");
   enter("Number of pages (you can skip this)", "48");
   press("Add book");

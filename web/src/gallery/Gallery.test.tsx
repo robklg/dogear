@@ -13,6 +13,7 @@ test("the gallery shows every component in the light and in the dark theme", () 
       "Screen frame",
       "Screen frame, dark",
       "Button",
+      "Link",
       "Fields",
       "Notices",
       "Figure",

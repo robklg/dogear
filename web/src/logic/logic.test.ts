@@ -5,6 +5,7 @@ import {
   fakeClock,
   fakeCoreServer,
   fakeCovers,
+  fakeHistory,
   fakeScheduler,
   fakeStorage,
   fakeUuidSource,
@@ -14,6 +15,7 @@ import {
   fakeUuid,
   settled,
   type FakeClock,
+  type FakeHistory,
   type FakeCoreServer,
   type FakeScheduler,
   type FakeStorage,
@@ -42,6 +44,8 @@ const afterTwentyFiveMinutes = "2026-03-14T16:25:00.000Z";
 interface OpenApp {
   readonly logic: Logic;
   readonly scheduler: FakeScheduler;
+  /** The history of the browser in this tab. */
+  readonly history: FakeHistory;
 }
 
 interface Device {
@@ -63,17 +67,20 @@ function device(): Device {
     clock,
     open: (tabStorage = storage) => {
       const scheduler = fakeScheduler();
+      const history = fakeHistory("/");
       const logic = createLogic({
         api: server,
         covers: fakeCovers,
         storage: tabStorage,
+        history,
         clock,
         scheduler,
         newId,
         bookLanguage: "en",
         reload: () => undefined,
       });
-      return { logic, scheduler };
+      history.onMove(logic.navigation.follow);
+      return { logic, scheduler, history };
     },
   };
 }
@@ -904,6 +911,109 @@ describe("what the screens show", () => {
     expect(logic.view.summaryHint.value).toBe("summaryHint");
   });
 
+  test("the screen is the one that the reader chose, until a reading session or a sign-out takes over", async () => {
+    const { logic } = await deviceOfBookworm();
+    await settled();
+
+    logic.navigation.open("account");
+    expect(logic.view.screen.value).toBe("account");
+
+    logic.reading.start(bookId);
+    expect(logic.view.screen.value).toBe("reading");
+  });
+
+  test("the reader who leaves the submitted summary returns to the books, wherever the history stands", async () => {
+    const { logic, clock, history } = await deviceOfBookworm();
+    await settled();
+    readAndSummarize(logic, clock, "A fox outwits a crow.");
+    logic.navigation.open("account");
+    expect(logic.view.screen.value).toBe("submitted");
+
+    logic.view.showBooks();
+    await history.moved();
+
+    expect(logic.view.screen.value).toBe("books");
+    expect(history.current()).toBe(0);
+  });
+
+  test("a sign-out returns to the root, and the next sign-in shows the books", async () => {
+    const { logic, history } = await deviceOfBookworm();
+    await settled();
+    logic.navigation.open("account");
+
+    await logic.signOut.signOut();
+    await history.moved();
+
+    expect(logic.view.screen.value).toBe("signIn");
+    expect(history.entry().path).toBe("/");
+    await logic.signIn.signIn(asBookworm);
+    expect(logic.view.screen.value).toBe("books");
+  });
+
+  test("a candidate that fills the form opens the screen that checks the book", async () => {
+    const { logic } = await deviceOfBookworm();
+    await settled();
+    logic.navigation.open("findBook");
+    logic.books.search.changeText("fox");
+    await logic.books.search.find();
+
+    logic.books.search.choose(0);
+
+    expect(logic.view.screen.value).toBe("checkBook");
+    expect(logic.books.form.title.value).toBe("The Fox and the Crow");
+  });
+
+  test("a book that is added returns to the books and is told there until the reader leaves them", async () => {
+    const { logic, history } = await deviceOfBookworm();
+    await settled();
+    logic.navigation.open("findBook");
+    logic.navigation.open("checkBook");
+    logic.books.form.changeTitle("The Tortoise and the Hare");
+
+    await logic.books.form.submit();
+    await history.moved();
+
+    expect(logic.view.screen.value).toBe("books");
+    expect(logic.books.added.value).toBe("bookAdded");
+    logic.navigation.open("account");
+    expect(logic.books.added.value).toBeNull();
+  });
+
+  test("a book that the core server adds after the reader left the form does not take the reader back to the books", async () => {
+    const { logic } = await deviceOfBookworm();
+    await settled();
+    logic.navigation.open("findBook");
+    logic.navigation.open("checkBook");
+    logic.books.form.changeTitle("The Tortoise and the Hare");
+    const adding = logic.books.form.submit();
+    logic.navigation.open("account");
+
+    await adding;
+
+    expect(logic.view.screen.value).toBe("account");
+  });
+
+  test("SCREEN-009 what a reader typed stays when the reader leaves a screen, and what the screen said goes", async () => {
+    const { logic } = await deviceOfBookworm();
+    await settled();
+    logic.navigation.open("findBook");
+    logic.books.search.changeText("fox");
+    await logic.books.search.find();
+    logic.navigation.open("checkBook");
+    logic.books.form.changePageCount("many");
+    await logic.books.form.submit();
+    expect(logic.books.form.failure.value).not.toBeNull();
+
+    logic.navigation.back();
+    await settled();
+    logic.navigation.open("account");
+
+    expect(logic.books.form.failure.value).toBeNull();
+    expect(logic.books.form.pageCount.value).toBe("many");
+    expect(logic.books.search.text.value).toBe("fox");
+    expect(logic.books.search.candidates.value).toHaveLength(2);
+  });
+
   test("a book that the list does not hold has no title to show", async () => {
     const { logic } = await deviceOfBookworm();
     await settled();
@@ -918,11 +1028,11 @@ describe("what the screens show", () => {
     await settled();
     logic.books.form.changeTitle("The Tortoise and the Hare");
     await logic.books.form.submit();
-    expect(logic.books.form.success.value).toBe("bookAdded");
+    expect(logic.books.added.value).toBe("bookAdded");
 
     logic.reading.start(bookId);
 
-    expect(logic.books.form.success.value).toBeNull();
+    expect(logic.books.added.value).toBeNull();
   });
 
   test("the sign-in form is emptied when another tab signs an account in", async () => {

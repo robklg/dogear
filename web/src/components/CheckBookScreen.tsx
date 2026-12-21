@@ -1,38 +1,31 @@
 import type { JSX } from "preact";
-import { useLayoutEffect, useRef } from "preact/hooks";
 
-import { bookLanguages, languageMessage, type BookForm } from "../logic";
+import { bookLanguages, languageMessage, type Logic } from "../logic";
 import { fill, messages } from "../messages";
 import { Button } from "./ui/Button";
 import { Cover } from "./ui/Cover";
 import { SelectField, TextField } from "./ui/Field";
 import { Alert, Status } from "./ui/Notice";
+import { ScreenFrame } from "./ui/ScreenFrame";
 
-export function AddBookForm({ form }: { readonly form: BookForm }): JSX.Element {
+export function CheckBookScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
-  const fills = form.fills.value;
+  const { form } = logic.books;
   const coverUrl = form.coverUrl.value;
-  const title = useRef<HTMLInputElement>(null);
-  const filledBefore = useRef(fills);
-  // A candidate that fills the form takes the focus to the first value to check.
-  useLayoutEffect(() => {
-    if (filledBefore.current !== fills) {
-      filledBefore.current = fills;
-      title.current?.focus();
-    }
-  }, [fills]);
   return (
-    <form
-      aria-labelledby="add-book-title"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void form.submit();
+    <ScreenFrame
+      title={text.addBookTitle}
+      back={logic.navigation.back}
+      primary={{
+        label: text[form.action.value],
+        act: () => void form.submit(),
+        waiting: form.sending.value,
+        sendsFields: true,
       }}
     >
-      <h2 id="add-book-title">{text.addBookTitle}</h2>
+      <Status message={form.success.value} />
       <TextField
         label={text.bookTitle}
-        field={title}
         autocomplete="off"
         value={form.title.value}
         onChange={form.changeTitle}
@@ -77,11 +70,7 @@ export function AddBookForm({ form }: { readonly form: BookForm }): JSX.Element 
           </Button>
         </div>
       )}
-      <Button sendsForm waiting={form.sending.value}>
-        {text[form.action.value]}
-      </Button>
       <Alert message={form.failure.value} />
-      <Status message={form.success.value} />
-    </form>
+    </ScreenFrame>
   );
 }

@@ -21,7 +21,7 @@ export interface BookSearch {
   readonly searching: ReadonlySignal<boolean>;
   /** What the button of the search says: what it does, or that a search is under way. */
   readonly action: ReadonlySignal<MessageKey>;
-  /** The candidates of the last search, the best match first. Empty once one is chosen. */
+  /** The candidates of the last search, the best match first. They stay after a choice, so that a reader who goes back can choose another. */
   readonly candidates: ReadonlySignal<readonly CandidateChoice[]>;
   /** Why the last search gave no candidate to choose from, or null. */
   readonly failure: ReadonlySignal<MessageKey | null>;
@@ -31,7 +31,7 @@ export interface BookSearch {
    * person who gets no answer presses the button again.
    */
   readonly find: () => Promise<void>;
-  /** Give the nth candidate to the form, and drop the list. */
+  /** Give the nth candidate to the form. */
   readonly choose: (index: number) => void;
   /** Forget what the last search said. */
   readonly clearMessages: () => void;
@@ -137,7 +137,6 @@ export function createBookSearch({
     choose: (index) => {
       const candidate = found.peek()[index];
       if (candidate !== undefined) {
-        found.value = [];
         clearMessages();
         fill(candidate);
       }

@@ -3,6 +3,7 @@ import { render } from "preact";
 import * as api from "./api";
 import "./app.css";
 import { uuidSource } from "./logic";
+import { browserHistory } from "./history";
 import { startApp } from "./start";
 import { followKeyboard } from "./viewport";
 
@@ -36,6 +37,7 @@ async function start(): Promise<void> {
         localStorage.removeItem(key);
       },
     },
+    history: browserHistory(window),
     languages: navigator.languages,
     page: document.documentElement,
     root,

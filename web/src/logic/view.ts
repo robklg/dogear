@@ -3,6 +3,7 @@ import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import { locale, type MessageKey } from "../messages";
 import type { Books } from "./books";
 import { formatElapsed, readingTimeInWords } from "./format";
+import type { Navigation } from "./navigation";
 import type { Reading } from "./reading";
 import { bookIdOf, draftOf, screenFor, summaryIsSaved, summaryOf, type Screen } from "./screen";
 import type { SignIn } from "./sign-in";
@@ -28,7 +29,7 @@ export interface View {
   readonly summarySaved: ReadonlySignal<boolean>;
   /** That writes stay on the device for now, or null. */
   readonly unsentNotice: ReadonlySignal<MessageKey | null>;
-  /** Leave the screen of the submitted reading session. */
+  /** Leave the screen of the submitted reading session, for the books. */
   readonly showBooks: () => void;
 }
 
@@ -36,9 +37,10 @@ export interface ViewPorts {
   readonly signIn: Pick<SignIn, "state" | "unanswered">;
   readonly reading: Pick<Reading, "session" | "elapsedMilliseconds" | "waitingWrites" | "rejections">;
   readonly books: Pick<Books, "titleOf" | "coverOf">;
+  readonly navigation: Pick<Navigation, "route" | "home">;
 }
 
-export function createView({ signIn, reading, books }: ViewPorts): View {
+export function createView({ signIn, reading, books, navigation }: ViewPorts): View {
   const { session } = reading;
   // The submitted reading session whose screen the reader left. Not stored:
   // after a restart the app shows the reading session with its assessment again.
@@ -55,7 +57,13 @@ export function createView({ signIn, reading, books }: ViewPorts): View {
 
   return {
     screen: computed(() =>
-      screenFor(signIn.state.value, session.value, leftReadingSessionId.value, confirmedAccountId.value),
+      screenFor(
+        signIn.state.value,
+        session.value,
+        leftReadingSessionId.value,
+        confirmedAccountId.value,
+        navigation.route.value,
+      ),
     ),
     checkingNotice: computed(() => (signIn.unanswered.value ? "serverUnreachable" : "serverChecking")),
     bookTitle: computed(() => books.titleOf(bookIdOf(session.value)) ?? ""),
@@ -75,6 +83,8 @@ export function createView({ signIn, reading, books }: ViewPorts): View {
       if (shown.kind === "submitted") {
         leftReadingSessionId.value = shown.id;
       }
+      // The reader leaves a screen of the history too, wherever it stands.
+      navigation.home();
     },
   };
 }

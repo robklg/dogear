@@ -1,8 +1,9 @@
 import type { DeviceReadingSession, Rejection } from "./device-record";
+import type { Route } from "./navigation";
 import type { SignInState } from "./sign-in";
 
 /** The screens of the browser app. It shows one at a time. */
-export type Screen = "checkingSignIn" | "signIn" | "books" | "reading" | "summary" | "submitted";
+export type Screen = "checkingSignIn" | "signIn" | "reading" | "summary" | "submitted" | Route;
 
 function sessionScreen(
   session: DeviceReadingSession,
@@ -38,17 +39,19 @@ function isAccountOfPage(
  * the sign-in, so an outage does not hide it. `leftReadingSessionId` names the
  * submitted reading session whose screen the reader left. `confirmedAccountId`
  * names the account whose sign-in the core server confirmed last in this page.
+ * Without a reading session, `route` is the screen that the reader chose.
  */
 export function screenFor(
   signIn: SignInState,
   session: DeviceReadingSession,
   leftReadingSessionId: string | null,
   confirmedAccountId: string | null,
+  route: Route,
 ): Screen {
   if (signIn.kind === "signedOut") {
     return "signIn";
   }
-  const withoutReadingSession = isAccountOfPage(signIn, confirmedAccountId) ? "books" : "checkingSignIn";
+  const withoutReadingSession = isAccountOfPage(signIn, confirmedAccountId) ? route : "checkingSignIn";
   return sessionScreen(session, leftReadingSessionId) ?? withoutReadingSession;
 }
 

@@ -31,6 +31,8 @@ function device(api?: (server: FakeCoreServer) => BookApi): Device {
     onNotSignedIn: () => {
       expired += 1;
     },
+    onCandidateChosen: () => undefined,
+    onBookAdded: () => undefined,
   });
   return { server, scheduler, accountId, books, expired: () => expired };
 }
@@ -184,7 +186,7 @@ test("a new search replaces the candidates and the message of the earlier one", 
   expect(books.search.candidates.value.map(({ title }) => title)).toEqual(["The Tortoise and the Hare"]);
 });
 
-test("SCREEN-006 choosing a candidate fills the form, clears the candidates and keeps the search text", async () => {
+test("SCREEN-006 choosing a candidate fills the form and keeps the candidates and the search text", async () => {
   const { books } = await deviceOfBookworm();
   books.search.changeText("fox");
   await books.search.find();
@@ -199,7 +201,8 @@ test("SCREEN-006 choosing a candidate fills the form, clears the candidates and 
   expect(books.form.pageCountChoices.value).toEqual([48, 52]);
   expect(books.form.coverUrl.value).toBe(fakeCovers.ofCandidate("8461797"));
   expect(books.form.success.value).toBe("bookFilled");
-  expect(books.search.candidates.value).toEqual([]);
+  expect(books.search.text.value).toBe("fox");
+  expect(books.search.candidates.value).toHaveLength(2);
 });
 
 test("a choice of a place that the list does not have changes nothing", async () => {

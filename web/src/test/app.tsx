@@ -9,12 +9,14 @@ import {
   fakeClock,
   fakeCoreServer,
   fakeCovers,
+  fakeHistory,
   fakeScheduler,
   fakeStorage,
   fakeUuidSource,
   PASSWORD,
   type FakeClock,
   type FakeCoreServer,
+  type FakeHistory,
   type FakeScheduler,
 } from "./fakes";
 
@@ -35,6 +37,8 @@ export interface OpenApp {
 export interface Device {
   readonly server: FakeCoreServer;
   readonly clock: FakeClock;
+  /** The history of the browser: the page that the next `open` shows, and its moves. */
+  readonly history: FakeHistory;
   /** Open the browser app on the device and let it ask who is signed in: a first visit or a reload. */
   readonly open: () => Promise<OpenApp>;
 }
@@ -45,24 +49,35 @@ export function device(householdBooks: readonly Book[] = [fox]): Device {
   const storage = fakeStorage();
   const clock = fakeClock();
   const newId = fakeUuidSource();
+  const history = fakeHistory("/");
   return {
     server,
     clock,
+    history,
     open: async () => {
       const scheduler = fakeScheduler();
       const logic = createLogic({
         api: server,
         covers: fakeCovers,
         storage,
+        history,
         clock,
         scheduler,
         newId,
         bookLanguage: "en",
         reload: () => undefined,
       });
+      const stopFollowing = history.onMove(logic.navigation.follow);
       const { unmount } = render(<App logic={logic} />);
       await logic.wake();
-      return { logic, scheduler, close: unmount };
+      return {
+        logic,
+        scheduler,
+        close: () => {
+          stopFollowing();
+          unmount();
+        },
+      };
     },
   };
 }
@@ -91,6 +106,24 @@ export function enter(label: string, value: string): void {
 export function choose(label: string, option: string): void {
   const value = screen.getByRole<HTMLOptionElement>("option", { name: option }).value;
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+/** Follow the link with this name, as a person does with a plain click. */
+export function follow(name: string): void {
+  fireEvent.click(screen.getByRole("link", { name }));
+}
+
+/** From the books to the screen that finds a book. */
+export async function openFindBook(): Promise<void> {
+  follow("Add a book");
+  await heading("Find your book");
+}
+
+/** From the books to the screen that checks a book, by the way of the person who types it in. */
+export async function openCheckBook(): Promise<void> {
+  await openFindBook();
+  follow("Type it in yourself");
+  await heading("Check your book");
 }
 
 export function press(name: string): void {

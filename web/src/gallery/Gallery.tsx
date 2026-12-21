@@ -7,6 +7,8 @@ import { Button } from "../components/ui/Button";
 import { Cover } from "../components/ui/Cover";
 import { SelectField, TextArea, TextField } from "../components/ui/Field";
 import { Figure } from "../components/ui/Figure";
+import { Icon } from "../components/ui/Icon";
+import { Link } from "../components/ui/Link";
 import { Mark } from "../components/ui/Mark";
 import { Alert, AlertToDismiss, Status } from "../components/ui/Notice";
 import { Score } from "../components/ui/Score";
@@ -86,6 +88,20 @@ function Components(): JSX.Element {
           <Button variant="text" waiting>
             Text, waiting
           </Button>
+        </div>
+      </Samples>
+      <Samples of="Link">
+        <div class="row">
+          <Link href="/books/find" open={nothing}>
+            <Icon name="add" />
+            Quiet link
+          </Link>
+          <Link variant="text" href="/books/new" open={nothing}>
+            Text link
+          </Link>
+          <Link variant="account" href="/account" name="The account" open={nothing}>
+            <span aria-hidden="true">B</span>
+          </Link>
         </div>
       </Samples>
       <Samples of="Fields">

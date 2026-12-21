@@ -171,3 +171,21 @@ export interface Scheduler {
 }
 
 export type UuidSource = () => string;
+
+/** Where the browser is in its history: the path of the entry, and how deep the app wrote it. */
+export interface HistoryEntry {
+  readonly path: string;
+  /** The number of screens before this one in the app, or null for an entry that the app did not write. */
+  readonly depth: number | null;
+}
+
+/** The part of the browser's history that the logic uses. */
+export interface BrowserHistory {
+  readonly entry: () => HistoryEntry;
+  /** Add an entry after the current one. */
+  readonly push: (path: string, depth: number) => void;
+  /** Change the current entry. */
+  readonly replace: (path: string, depth: number) => void;
+  /** Move by entries. The browser tells the app when it has moved. */
+  readonly go: (delta: number) => void;
+}

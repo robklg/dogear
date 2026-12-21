@@ -4,7 +4,8 @@ import { computed } from "@preact/signals";
 import { createAssessment, submissionToAssess, type Assessment } from "./assessment";
 import { createBooks, type Books } from "./books";
 import { createFaultNotices, type FaultNotices } from "./faults";
-import type { Api, Clock, Covers, KeyValueStorage, Scheduler, UuidSource } from "./ports";
+import { createNavigation, type Navigation } from "./navigation";
+import type { Api, BrowserHistory, Clock, Covers, KeyValueStorage, Scheduler, UuidSource } from "./ports";
 import { createReading, recordKey, type Owner, type Reading } from "./reading";
 import { ACCOUNT_KEY, createSignIn, type SignIn } from "./sign-in";
 import { createSignInForm, type SignInForm } from "./sign-in-form";
@@ -24,12 +25,14 @@ export type {
   AccountApi,
   Answer,
   Api,
+  BrowserHistory,
   Book,
   BookApi,
   Candidate,
   Clock,
   Covers,
   Credentials,
+  HistoryEntry,
   KeyValueStorage,
   NewBook,
   ProblemCode,
@@ -41,6 +44,7 @@ export type {
   UuidSource,
 } from "./ports";
 export type { Reading } from "./reading";
+export type { Navigation, Route } from "./navigation";
 export type { Screen } from "./screen";
 export type { SignIn, SignInState } from "./sign-in";
 export type { SignInForm } from "./sign-in-form";
@@ -53,6 +57,8 @@ export interface LogicPorts {
   /** Where the browser finds the covers of books and of candidates. */
   readonly covers: Covers;
   readonly storage: KeyValueStorage;
+  /** The history of the browser, where the screens that a person chose have their paths. */
+  readonly history: BrowserHistory;
   readonly clock: Clock;
   readonly scheduler: Scheduler;
   readonly newId: UuidSource;
@@ -73,6 +79,8 @@ export interface Logic {
   /** What to tell the person about the faults of this page. */
   readonly faults: FaultNotices;
   readonly view: View;
+  /** The screens that a person chose, and the history of the browser. */
+  readonly navigation: Navigation;
   /**
    * Ask who is signed in, send the pending writes and repeat the reads that
    * wait: at the start of the app and when the network returns.
@@ -89,6 +97,7 @@ export interface Logic {
 export function createLogic(ports: LogicPorts): Logic {
   const { api, storage, clock, scheduler, newId } = ports;
   const signIn = createSignIn({ api, storage, scheduler });
+  const navigation = createNavigation(ports.history);
   // Until the core server has said who is signed in, the device shows the
   // record of the account that signed in last, and sends nothing.
   const owner = computed<Owner | null>(() => {
@@ -122,6 +131,15 @@ export function createLogic(ports: LogicPorts): Logic {
       return state.kind === "signedIn" ? state.account.id : null;
     }),
     onNotSignedIn: signIn.expire,
+    onCandidateChosen: () => {
+      navigation.open("checkBook");
+    },
+    // A reader who left the form while the core server answered stays where they are.
+    onBookAdded: () => {
+      if (navigation.route.peek() === "checkBook") {
+        navigation.home();
+      }
+    },
   });
   const assessment = createAssessment({
     reads: api,
@@ -134,12 +152,17 @@ export function createLogic(ports: LogicPorts): Logic {
   });
 
   const signInForm = createSignInForm(signIn);
-  const view = createView({ signIn, reading, books });
+  const view = createView({ signIn, reading, books, navigation });
   // What a form says belongs to the visit of its screen, and the sign-in form
-  // holds a password.
+  // holds a password. What a person typed stays for the way back.
   view.screen.subscribe((screen) => {
-    if (screen !== "books") {
+    if (screen !== "checkBook") {
       books.form.clearMessages();
+    }
+    if (screen !== "books") {
+      books.clearAdded();
+    }
+    if (screen !== "findBook") {
       books.search.clearMessages();
     }
     if (screen !== "signIn") {
@@ -155,12 +178,13 @@ export function createLogic(ports: LogicPorts): Logic {
   return {
     signIn,
     signInForm,
-    signOut: createSignOut(signIn),
+    signOut: createSignOut(signIn, navigation),
     reading,
     books,
     assessment,
     faults: createFaultNotices(ports.reload),
     view,
+    navigation,
     wake,
     storageChanged: async (key) => {
       const shown = owner.peek();

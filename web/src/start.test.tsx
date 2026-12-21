@@ -4,8 +4,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { reportFault, takeFaults, type Fault } from "./logic";
 import { locale } from "./messages";
 import { startApp, type BrowserTimers, type StartedApp } from "./start";
-import { bookworm, fox, heading, press, said } from "./test/app";
-import { fakeClock, fakeCoreServer, fakeCovers, fakeStorage, fakeUuidSource, settled, type FakeCoreServer } from "./test/fakes";
+import { bookworm, follow, fox, heading, openFindBook, press, said } from "./test/app";
+import { fakeClock, fakeCoreServer, fakeCovers, fakeHistory, fakeStorage, fakeUuidSource, settled, type FakeCoreServer, type FakeHistory } from "./test/fakes";
 
 interface FakeTimers extends BrowserTimers {
   /** The waits of the tasks that run once, in the order in which they were set. */
@@ -65,6 +65,7 @@ interface Page {
   /** The faults that the app recorded, oldest first. */
   readonly recorded: Fault[];
   readonly reload: () => void;
+  readonly history: FakeHistory;
   readonly app: StartedApp;
 }
 
@@ -85,12 +86,14 @@ function start(prepare: (server: FakeCoreServer) => void = () => undefined, lang
   const root = document.body.appendChild(document.createElement("div"));
   const recorded: Fault[] = [];
   const reload = vi.fn<() => void>();
+  const history = fakeHistory("/");
   const app = startApp({
     api: server,
     covers: fakeCovers,
     events: window,
     timers,
     storage: fakeStorage(),
+    history,
     languages,
     page,
     root,
@@ -100,7 +103,7 @@ function start(prepare: (server: FakeCoreServer) => void = () => undefined, lang
     reload,
   });
   started = app;
-  return { server, clock, timers, page, recorded, reload, app };
+  return { server, clock, timers, page, recorded, reload, history, app };
 }
 
 test("the app speaks the first supported language that the person prefers, and the document says which", async () => {
@@ -116,7 +119,26 @@ test("the form for a book starts in the language of the app", async () => {
   }, ["nl-NL"]);
   await heading("Boeken");
 
+  follow("Een boek toevoegen");
+  await heading("Zoek je boek");
+  follow("Zelf invullen");
+  await heading("Controleer je boek");
+
   expect(screen.getByLabelText<HTMLSelectElement>("Taal").value).toBe("nl");
+});
+
+test("the app follows the history of the browser when the browser moves back", async () => {
+  const { history } = start((server) => {
+    server.holdSignIn(bookworm);
+  });
+  await heading("Books");
+  await openFindBook();
+
+  history.go(-1);
+  await history.moved();
+  window.dispatchEvent(new PopStateEvent("popstate"));
+
+  expect(await heading("Books")).toBeDefined();
 });
 
 test("the reading time follows the clock every second", async () => {
@@ -222,6 +244,7 @@ test("a document without the element for the app is refused", () => {
       events: window,
       timers: fakeTimers(),
       storage: fakeStorage(),
+      history: fakeHistory("/"),
       languages: [],
       page: { lang: "" },
       root: null,

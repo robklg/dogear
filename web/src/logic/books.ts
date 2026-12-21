@@ -59,6 +59,10 @@ export interface Books {
   readonly notice: ReadonlySignal<MessageKey | null>;
   readonly form: BookForm;
   readonly search: BookSearch;
+  /** That the last book was added, or null. The books screen tells it, until the reader leaves the books. */
+  readonly added: ReadonlySignal<MessageKey | null>;
+  /** Forget that a book was added. */
+  readonly clearAdded: () => void;
   /** Where the browser finds the cover of a book of the list, or null when the book has none or the list lacks it. */
   readonly coverOf: (bookId: string | null) => string | null;
   /** The title of a book of the list, or null while the list does not hold the book. */
@@ -77,6 +81,10 @@ export interface BooksPorts {
   readonly formLanguage: string;
   /** Called when the core server answers a request with "not signed in". */
   readonly onNotSignedIn: () => void;
+  /** Called when a candidate filled the form: the reader checks it next. */
+  readonly onCandidateChosen: () => void;
+  /** Called when the core server added the book of the form. */
+  readonly onBookAdded: () => void;
 }
 
 const listNotice: Readonly<Record<ReadState["kind"], MessageKey | null>> = {
@@ -140,7 +148,16 @@ function choicesOf({ pageCount, otherPageCounts }: Candidate): readonly number[]
   return [...new Set(known)].sort((one, other) => one - other);
 }
 
-export function createBooks({ api, covers, scheduler, accountId, formLanguage, onNotSignedIn }: BooksPorts): Books {
+export function createBooks({
+  api,
+  covers,
+  scheduler,
+  accountId,
+  formLanguage,
+  onNotSignedIn,
+  onCandidateChosen,
+  onBookAdded,
+}: BooksPorts): Books {
   const title = signal("");
   const language = signal(formLanguage);
   const pageCount = signal("");
@@ -155,6 +172,7 @@ export function createBooks({ api, covers, scheduler, accountId, formLanguage, o
   const sending = signal(false);
   const failure = signal<MessageKey | null>(null);
   const success = signal<MessageKey | null>(null);
+  const added = signal<MessageKey | null>(null);
   // The account that the list and the form belong to: the one that signed in last.
   const owner = signal<string | null>(null);
   // Counts the changes of the sign-in. An answer "not signed in" to a request
@@ -225,14 +243,15 @@ export function createBooks({ api, covers, scheduler, accountId, formLanguage, o
       typed = asked.typed;
     }
     if (answer.kind === "confirmed") {
-      const added = answer.data;
+      const addedBook = answer.data;
       // A list that was asked for before the book may lack it.
-      read.update((books) => [...(books ?? []).filter((other) => other.id !== added.id), added]);
-      success.value = "bookAdded";
+      read.update((books) => [...(books ?? []).filter((other) => other.id !== addedBook.id), addedBook]);
+      added.value = "bookAdded";
       if (unchanged) {
         emptyForm();
       }
       resetSearch();
+      onBookAdded();
     } else if (answer.kind === "unreachable" && accountId.peek() !== null) {
       // The core server may have added the book and its answer got lost. The
       // list shows it before the reader adds it a second time.
@@ -247,6 +266,7 @@ export function createBooks({ api, covers, scheduler, accountId, formLanguage, o
       return;
     }
     clearMessages();
+    added.value = null;
     const book = newBookOf(formValues());
     if (book === null) {
       failure.value = rejectionMessage.book_page_count_out_of_range;
@@ -264,7 +284,10 @@ export function createBooks({ api, covers, scheduler, accountId, formLanguage, o
     accountId,
     owner,
     signIns: () => signIns,
-    fill: fillFrom,
+    fill: (candidate) => {
+      fillFrom(candidate);
+      onCandidateChosen();
+    },
     onNotSignedIn,
   });
 
@@ -273,6 +296,7 @@ export function createBooks({ api, covers, scheduler, accountId, formLanguage, o
     if (signedIn !== null && signedIn !== owner.peek()) {
       owner.value = signedIn;
       clearMessages();
+      added.value = null;
       emptyForm();
     }
   });
@@ -318,6 +342,10 @@ export function createBooks({ api, covers, scheduler, accountId, formLanguage, o
       submit,
     },
     search,
+    added,
+    clearAdded: () => {
+      added.value = null;
+    },
     coverOf: (bookId) => {
       const book = list.value.find((other) => other.id === bookId);
       return book?.hasCover === true ? covers.ofBook(book.id) : null;
