@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.doctor import missing_browsers
+from tools.doctor import HOOKS, missing_browsers
 
 DRY_RUN = """Chrome Headless Shell 161.0.8219.4 (playwright chromium-headless-shell v1260)
   Install location:    {shell}
@@ -18,6 +18,13 @@ FFmpeg (playwright ffmpeg v1013)
   Download url:        https://cdn.example/ffmpeg.zip
   Download fallback 1: https://cdn.example/fallback/ffmpeg.zip
 """
+
+
+class Hooks(unittest.TestCase):
+    def test_every_hook_of_the_repository_is_checked_and_executable(self) -> None:
+        directory = Path(__file__).resolve().parents[1] / "githooks"
+        self.assertEqual(sorted(HOOKS), sorted(path.name for path in directory.iterdir()))
+        self.assertIn("pre-push", HOOKS)
 
 
 class Browsers(unittest.TestCase):

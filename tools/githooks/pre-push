@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Rejects a push that would publish personal information: in the commits the
+# remote lacks, in the names of the remote refs and in the message of a tag.
+# Git runs this from the top of the working tree, passes the name and the
+# location of the remote as $1 and $2, and writes one line per ref to
+# standard input.
+exec python3 -m tools.privacy_check push "$@"

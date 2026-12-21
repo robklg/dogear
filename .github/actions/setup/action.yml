@@ -30,8 +30,7 @@ runs:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}
 
-    # `make doctor` asks for the file. Only the privacy check reads terms,
-    # and that job writes its own file.
+    # `make doctor` asks for the file. No job reads terms, so the file is empty.
     - name: Create an empty private terms file
       shell: bash
       run: |

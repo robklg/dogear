@@ -4,7 +4,7 @@
 Goal: no detail about the life of a real person reaches the public
 repository, in committed files or in commit messages. A push to a public
 repository cannot be recalled, so the git hooks run this check before a
-commit exists, and CI repeats it.
+commit exists and before a push. A check on a host runs too late.
 
 The names and email addresses of contributors in commit identities are
 public by intent. The check leaves the author, the committer and identity
@@ -363,7 +363,7 @@ def scan_diff(
 ) -> Iterator[Finding]:
     """Check the lines that a diff adds.
 
-    A finding names its file. Where the output is kept, as in CI, a file name
+    A finding names its file. Where the output can end in a log, a file name
     that holds a private term is withheld.
     """
     for path, number, text in added_lines(diff):
@@ -508,10 +508,21 @@ def check_message(path: Path, generic: Sequence[Rule], private: Sequence[Rule]) 
 def check_range(revisions: str, generic: Sequence[Rule], private: Sequence[Rule]) -> list[Finding]:
     """Check every commit in a revision range: content, file names and message.
 
-    CI keeps what this prints, so no finding shows a file name that holds a private term.
+    What this prints can end in a log, so no finding shows a file name that holds a
+    private term.
+    """
+    return check_commits(git("rev-list", "--reverse", revisions).split(), generic, private)
+
+
+def check_commits(
+    commits: Iterable[str], generic: Sequence[Rule], private: Sequence[Rule]
+) -> list[Finding]:
+    """Check each commit: content, file names and message.
+
+    A merge is read as the change it makes to its first parent.
     """
     findings: list[Finding] = []
-    for commit in git("rev-list", "--reverse", revisions).split():
+    for commit in commits:
         short = commit[:10]
         message = git("show", "-s", "--format=%B", commit)
         findings.extend(scan_message(f"message of {short}", message, generic, private))
@@ -528,32 +539,102 @@ def check_range(revisions: str, generic: Sequence[Rule], private: Sequence[Rule]
     return findings
 
 
-NO_TERMS_NOTICE = """\
-## Privacy check
+# --- Push -------------------------------------------------------------------
 
-This run had no private terms, so only the committed patterns ran. The
-maintainer runs `make privacy-check` with the private terms before the
-change is merged.
-"""
+ZERO_OBJECT_NAME = re.compile(r"0+")
+OBJECT_NAME = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+PUSH_LINE_FIELDS = 4
 
 
-def check_terms(private: Sequence[Rule], secret: str) -> str:
-    """Return what a run says about its private terms. A run that needs them fails without."""
-    if private:
-        return ""
-    if secret:
-        raise ConfigurationError(
-            f"The private terms are empty. This run reads them from the secret {secret} of"
-            " the repository: add that secret, with one term per line."
-        )
-    return NO_TERMS_NOTICE
+@dataclass(frozen=True)
+class PushedRef:
+    local_object: str
+    remote_ref: str
+    remote_object: str
 
 
-def check_text(
-    label: str, text: str, generic: Sequence[Rule], private: Sequence[Rule]
+def parse_push_lines(text: str) -> list[PushedRef]:
+    """Read the lines that git writes to a pre-push hook.
+
+    Each line is `<local ref> <local object> <remote ref> <remote object>`. A
+    line that cannot be read is an error, so that no ref goes unchecked.
+    """
+    pushed: list[PushedRef] = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        fields = line.split(" ")
+        if len(fields) != PUSH_LINE_FIELDS or not all(fields):
+            raise ConfigurationError(f"Line {number} of the push is not readable.")
+        _, local_object, remote_ref, remote_object = fields
+        for name in (local_object, remote_object):
+            if OBJECT_NAME.fullmatch(name) is None:
+                raise ConfigurationError(
+                    f"Line {number} of the push has an unreadable object name."
+                )
+        pushed.append(PushedRef(local_object, remote_ref, remote_object))
+    return pushed
+
+
+def is_zero(object_name: str) -> bool:
+    return ZERO_OBJECT_NAME.fullmatch(object_name) is not None
+
+
+def exists_locally(object_name: str) -> bool:
+    try:
+        _ = git("cat-file", "-e", f"{object_name}^{{commit}}")
+    except ConfigurationError:
+        return False
+    return True
+
+
+def new_commits(pushed: PushedRef, remote: str) -> list[str]:
+    """Return the commits that a push of one ref publishes, oldest first.
+
+    The remote has the commits behind its current object. When this
+    repository lacks that object, or the ref is new, the commits behind the
+    remote-tracking refs of the remote are left out and every other commit is
+    read. A merge is listed with the commits of the branch it merges.
+    """
+    if not is_zero(pushed.remote_object) and exists_locally(pushed.remote_object):
+        known = [pushed.remote_object]
+    else:
+        known = [f"--remotes={remote}"] if remote else []
+    arguments = ["rev-list", "--reverse", pushed.local_object]
+    if known:
+        arguments += ["--not", *known]
+    return git(*arguments).split()
+
+
+def tag_messages(object_name: str) -> Iterator[str]:
+    """Yield the message of each annotated tag that an object name leads to."""
+    while git("cat-file", "-t", object_name).strip() == "tag":
+        header, _, message = git("cat-file", "tag", object_name).partition("\n\n")
+        yield message
+        following = [line for line in header.splitlines() if line.startswith("object ")]
+        if not following:
+            raise ConfigurationError("A tag of the push names no object.")
+        object_name = following[0].removeprefix("object ")
+
+
+def check_push(
+    text: str, remote: str, generic: Sequence[Rule], private: Sequence[Rule]
 ) -> list[Finding]:
-    numbered = enumerate(text.splitlines(), start=1)
-    return list(scan_lines(label, numbered, [*private, *generic]))
+    """Check what a push publishes: the new commits, the names of the refs and tag messages."""
+    findings: list[Finding] = []
+    commits: dict[str, None] = {}
+    tags: dict[str, None] = {}
+    for number, pushed in enumerate(parse_push_lines(text), start=1):
+        if is_zero(pushed.local_object):
+            continue  # A deletion publishes nothing.
+        findings.extend(
+            scan_lines("name of a remote ref", [(number, pushed.remote_ref)], [*private, *generic])
+        )
+        commits.update(dict.fromkeys(new_commits(pushed, remote)))
+        tags[pushed.local_object] = None
+    findings.extend(check_commits(commits, generic, private))
+    for tag in tags:
+        for message in tag_messages(tag):
+            findings.extend(scan_message("message of a tag", message, generic, private))
+    return findings
 
 
 # --- Command line -----------------------------------------------------------
@@ -565,13 +646,13 @@ class Arguments(argparse.Namespace):
     command: str = ""
     file: Path = Path()
     revisions: str = ""
-    label: str = "text"
-    secret: str = ""
+    remote: str = ""
+    url: str = ""
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="privacy_check", description="Reject personal information before it is committed."
+        prog="privacy_check", description="Reject personal information before it is public."
     )
     commands = parser.add_subparsers(dest="command", required=True)
     _ = commands.add_parser("staged", help="check the staged changes")
@@ -579,10 +660,9 @@ def build_parser() -> argparse.ArgumentParser:
     _ = message.add_argument("file", type=Path)
     revisions = commands.add_parser("range", help="check every commit in a revision range")
     _ = revisions.add_argument("revisions", help="for example origin/main..HEAD")
-    text = commands.add_parser("text", help="check text read from standard input")
-    _ = text.add_argument("--label", default="text", help="name shown in findings")
-    terms = commands.add_parser("terms", help="say whether the run has private terms")
-    _ = terms.add_argument("--secret", default="", help="the secret that must hold the terms")
+    push = commands.add_parser("push", help="check what a push publishes, read from standard input")
+    _ = push.add_argument("remote", nargs="?", default="", help="name of the remote")
+    _ = push.add_argument("url", nargs="?", default="", help="location of the remote")
     return parser
 
 
@@ -594,10 +674,7 @@ def run(arguments: Arguments) -> list[Finding]:
         return check_message(arguments.file, GENERIC_RULES, private)
     if arguments.command == "range":
         return check_range(arguments.revisions, GENERIC_RULES, private)
-    if arguments.command == "terms":
-        print(check_terms(private, arguments.secret), end="")
-        return []
-    return check_text(arguments.label, sys.stdin.read(), GENERIC_RULES, private)
+    return check_push(sys.stdin.read(), arguments.remote, GENERIC_RULES, private)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

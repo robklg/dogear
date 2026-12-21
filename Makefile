@@ -14,8 +14,6 @@ NPM := npm --prefix web --silent
 CONTRACT_BASE ?= main
 # The commits that `make privacy-check` reads.
 PRIVACY_RANGE ?= $(CONTRACT_BASE)..HEAD
-# CI names here the secret that holds the private terms, for a run that fails without them.
-PRIVATE_TERMS_SECRET ?=
 # The targets of the Dockerfile. `make build` tags the image of each as dogear-<target>.
 IMAGES := core-server worker browser-app
 MIGRATIONS := server/adapters/src/dogear_adapters/postgres/migrations/versions
@@ -85,7 +83,7 @@ format: ## Format the code and apply the safe lint fixes
 	$(UV) ruff check --fix .
 
 # CI also builds the container images, with `make build`.
-check: check-fast test-contract contract-diff migration-diff test-flows privacy-check ## Run every check that CI requires, apart from the build of the images
+check: check-fast test-contract contract-diff migration-diff test-flows privacy-check ## Run the privacy check and every check that CI requires, apart from the build of the images
 
 check-fast: lint types test-unit ## Run the checks that need no container
 
@@ -185,23 +183,13 @@ review-flags: ## Report what the maintainer reads first in the change since CONT
 		$(PYTHON) -m tools.review_flags "$(CONTRACT_BASE)"; \
 	fi
 
-# The git hooks check a commit before it exists. CI repeats the check on the
-# commits of a pull request, and on its title and description, which it
-# passes in PULL_REQUEST_TITLE and PULL_REQUEST_DESCRIPTION. A run without
-# private terms says on standard output that only the committed patterns ran.
-# The form of the first line of each commit message is checked with them, and
-# that of the title, which is the first line of a pull request that is squashed.
+# The git hooks check a commit before it exists, and a push before it leaves
+# the device. CI does not run this check: a push has published the commits by
+# then. The form of the first line of each commit message is checked with them.
 privacy-check: ## Check the commits since CONTRACT_BASE for personal information and the form of their messages
 	@status=0; \
-	$(PYTHON) -m tools.privacy_check terms --secret "$(PRIVATE_TERMS_SECRET)" || status=1; \
 	$(PYTHON) -m tools.privacy_check range "$(PRIVACY_RANGE)" || status=1; \
 	$(PYTHON) -m tools.commit_message range "$(PRIVACY_RANGE)" || status=1; \
-	printf '%s\n' "$$PULL_REQUEST_TITLE" \
-		| $(PYTHON) -m tools.privacy_check text --label "pull request title" || status=1; \
-	printf '%s\n' "$$PULL_REQUEST_TITLE" \
-		| $(PYTHON) -m tools.commit_message text --label "pull request title" || status=1; \
-	printf '%s\n' "$$PULL_REQUEST_DESCRIPTION" \
-		| $(PYTHON) -m tools.privacy_check text --label "pull request description" || status=1; \
 	exit $$status
 
 build: ## Build the container images of the core server, the worker and the browser app

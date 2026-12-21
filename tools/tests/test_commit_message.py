@@ -109,12 +109,11 @@ class Repository(unittest.TestCase):
     def commit(self, subject: str) -> None:
         self.git("commit", "--quiet", "--allow-empty", "-m", subject)
 
-    def check(self, *arguments: str, stdin: str = "") -> subprocess.CompletedProcess[str]:
+    def check(self, *arguments: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, "-m", "tools.commit_message", *arguments],
             cwd=self.root,
             env=self.environment,
-            input=stdin,
             capture_output=True,
             encoding="utf-8",
             check=False,
@@ -160,19 +159,6 @@ class CommandLine(Repository):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
         self.assertIn("cannot run", result.stderr)
-
-    def test_a_title_is_checked_as_the_first_line_it_becomes(self) -> None:
-        for title, status in (
-            ("feat: show the reading time (#12)\n", 0),
-            ("\n", 0),
-            ("Show the reading time\n", 1),
-            ("#12 show the reading time\n", 1),
-        ):
-            with self.subTest(title=title):
-                result = self.check("text", "--label", "pull request title", stdin=title)
-                self.assertEqual(result.returncode, status, result.stderr)
-                if status:
-                    self.assertIn("pull request title: the first line", result.stderr)
 
     def test_revision_range_checks_the_message_of_each_commit(self) -> None:
         self.commit("chore: first")

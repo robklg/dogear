@@ -45,24 +45,31 @@ def one(pattern: str, text: str) -> str:
     return found[0]
 
 
+# The part of `make check` that no workflow runs. The git hooks run it before a
+# push; a workflow runs after the push has published the commits.
+CHECKED_BEFORE_A_PUSH = "privacy-check"
+
+
 class ChecksOfCi(unittest.TestCase):
     def test_the_targets_of_a_run_line_are_read_up_to_its_options(self) -> None:
         workflow = (
             '        run: make check-fast REPORT="$RUNNER_TEMP/report"\n'
             "        run: make contract-diff migration-diff\n"
-            '        run: make privacy-check | tee -a "$GITHUB_STEP_SUMMARY"\n'
+            '        run: make review-flags | tee -a "$GITHUB_STEP_SUMMARY"\n'
         )
         self.assertEqual(
             targets_run(workflow),
-            {"check-fast", "contract-diff", "migration-diff", "privacy-check"},
+            {"check-fast", "contract-diff", "migration-diff", "review-flags"},
         )
 
     def test_the_prerequisites_of_a_target_end_at_its_description(self) -> None:
         makefile = "check: check-fast test-flows ## Run every check\n\ncheck-fast: lint\n"
         self.assertEqual(prerequisites(makefile, "check"), ["check-fast", "test-flows"])
 
-    def test_a_workflow_runs_each_part_of_make_check(self) -> None:
+    def test_a_workflow_runs_each_part_of_make_check_but_the_privacy_check(self) -> None:
         parts = prerequisites(read("Makefile"), "check")
+        self.assertIn(CHECKED_BEFORE_A_PUSH, parts)
+        parts.remove(CHECKED_BEFORE_A_PUSH)
         self.assertGreater(len(parts), 0)
         run: set[str] = set()
         for workflow in sorted((ROOT / ".github" / "workflows").glob("*.yml")):

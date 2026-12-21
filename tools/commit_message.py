@@ -10,9 +10,8 @@ revert, and a commit that a rebase squashes into another one.
 
 The ``commit-msg`` git hook runs this check on the message file before git
 stores the message, and ``make privacy-check`` repeats it on the commits of
-a revision range and on the title of a pull request, which becomes a first
-line when the pull request is squashed. A finding names the commit and never
-repeats the text of its message, which the privacy check reads.
+a revision range. A finding names the commit and never repeats the text of
+its message, which the privacy check reads.
 
 The module uses the standard library only and runs on Python 3.9.
 """
@@ -122,7 +121,6 @@ class Arguments(argparse.Namespace):
     command: str = ""
     file: Path = Path()
     revisions: str = ""
-    label: str = "text"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -134,8 +132,6 @@ def build_parser() -> argparse.ArgumentParser:
     _ = file.add_argument("file", type=Path)
     revisions = commands.add_parser("range", help="check every commit in a revision range")
     _ = revisions.add_argument("revisions", help="for example origin/main..HEAD")
-    text = commands.add_parser("text", help="check a first line read from standard input")
-    _ = text.add_argument("--label", default="text", help="name shown in findings")
     return parser
 
 
@@ -144,10 +140,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if arguments.command == "file":
             found = check_file(arguments.file)
-        elif arguments.command == "range":
-            found = check_range(arguments.revisions)
         else:
-            found = findings(arguments.label, sys.stdin.read())
+            found = check_range(arguments.revisions)
     except ConfigurationError as error:
         print(f"commit message check cannot run: {error}", file=sys.stderr)
         return EXIT_CONFIGURATION

@@ -594,33 +594,231 @@ class CommandLine(unittest.TestCase):
 
     # --- The private terms of a run ---------------------------------------------
 
-    def test_a_run_with_private_terms_says_nothing_about_them(self) -> None:
-        for arguments in (("terms",), ("terms", "--secret", "PRIVATE_TERMS")):
-            with self.subTest(arguments=arguments):
-                result = self.check(*arguments)
-                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
 
-    def test_a_run_without_private_terms_says_that_only_the_patterns_ran(self) -> None:
-        for content in ("", "\n", "# no terms\n\n"):
-            with self.subTest(content=content):
-                _ = self.terms.write_text(content, encoding="utf-8")
-                result = self.check("terms")
-                self.assertEqual((result.returncode, result.stderr), (0, ""))
-                self.assertIn("only the committed patterns ran", result.stdout)
-                self.assertIn("`make privacy-check`", result.stdout)
+class Push(unittest.TestCase):
+    """The pre-push check, with a local bare repository as the remote."""
 
-    def test_a_run_that_needs_the_private_terms_fails_without_them(self) -> None:
-        _ = self.terms.write_text("\n", encoding="utf-8")
-        result = self.check("terms", "--secret", "PRIVATE_TERMS")
-        self.assertEqual((result.returncode, result.stdout), (2, ""))
-        self.assertIn("the secret PRIVATE_TERMS", result.stderr)
+    root: Path
+    work_tree: Path
+    remote: Path
+    environment: dict[str, str]
+    zero: str = "0" * 40
 
-    def test_text_from_standard_input_is_checked_under_its_label(self) -> None:
-        result = self.check(
-            "text", "--label", "pull request title", stdin=f"fix for {PERSONAL_EMAIL}\n"
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.work_tree = self.root / "work"
+        self.remote = self.root / "remote.git"
+        self.work_tree.mkdir()
+        terms = self.root / "private-terms.txt"
+        _ = terms.write_text("zebedee\n", encoding="utf-8")
+        self.environment = {
+            "PATH": os.environ["PATH"],
+            "HOME": str(self.root),
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "Zebedee Example",
+            "GIT_AUTHOR_EMAIL": PERSONAL_EMAIL,
+            "GIT_COMMITTER_NAME": "Zebedee Example",
+            "GIT_COMMITTER_EMAIL": PERSONAL_EMAIL,
+            "PYTHONPATH": str(REPOSITORY_ROOT),
+            privacy_check.PRIVATE_TERMS_ENV: str(terms),
+        }
+        _ = self.git("init", "--quiet", "--bare", str(self.remote), cwd=self.root)
+        _ = self.git("init", "--quiet", "--initial-branch=main")
+        _ = self.git("remote", "add", "origin", str(self.remote))
+        _ = self.commit("a.txt", "clean\n", "chore: first")
+
+    def git(self, *arguments: str, cwd: Path | None = None) -> str:
+        completed = subprocess.run(
+            ["git", *arguments],
+            cwd=cwd or self.work_tree,
+            env=self.environment,
+            check=True,
+            capture_output=True,
+            encoding="utf-8",
         )
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("pull request title:1:9: email address", result.stderr)
+        return completed.stdout.strip()
+
+    def commit(self, name: str, content: str, subject: str = "chore: change") -> str:
+        _ = (self.work_tree / name).write_text(content, encoding="utf-8")
+        _ = self.git("add", name)
+        _ = self.git("commit", "--quiet", "--no-verify", "-m", subject)
+        return self.git("rev-parse", "HEAD")
+
+    def publish(self, *refs: str) -> None:
+        _ = self.git("push", "--quiet", "--no-verify", "origin", *refs)
+
+    def line(self, local: str, remote_ref: str, remote: str | None = None) -> str:
+        sha = self.git("rev-parse", local) if local != "delete" else self.zero
+        return f"{local} {sha} {remote_ref} {remote or self.zero}\n"
+
+    def remote_sha(self, ref: str) -> str:
+        return self.git("rev-parse", ref, cwd=self.remote)
+
+    def push_check(self, stdin: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "-m", "tools.privacy_check", "push", "origin", str(self.remote)],
+            cwd=self.work_tree,
+            env=self.environment,
+            input=stdin,
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+
+    def assert_refused(self, result: subprocess.CompletedProcess[str], expected: str) -> None:
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(expected, result.stderr)
+        self.assertNotIn("zebedee", result.stderr.lower())
+        self.assertNotIn(PERSONAL_EMAIL, result.stderr)
+
+    def test_a_clean_push_passes(self) -> None:
+        result = self.push_check(self.line("main", "refs/heads/main"))
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+    def test_a_push_of_nothing_passes(self) -> None:
+        self.assertEqual(self.push_check("").returncode, 0)
+
+    def test_a_private_term_in_a_file_is_refused(self) -> None:
+        _ = self.commit("b.txt", "Made by Zebedee.\n")
+        result = self.push_check(self.line("main", "refs/heads/main"))
+        self.assert_refused(result, ":b.txt:1:9: private term")
+
+    def test_a_finding_in_a_commit_message_is_refused(self) -> None:
+        _ = self.commit("b.txt", "clean\n", f"chore: {ENGLISH_FAMILY_PHRASE}")
+        result = self.push_check(self.line("main", "refs/heads/main"))
+        self.assert_refused(result, "message of ")
+
+    def test_a_private_term_in_a_remote_ref_name_is_refused(self) -> None:
+        result = self.push_check(self.line("main", "refs/heads/zebedee-notes"))
+        self.assert_refused(result, "name of a remote ref:1:")
+
+    def test_an_email_address_in_a_tag_message_is_refused(self) -> None:
+        _ = self.git("tag", "--annotate", "--message", f"release for {PERSONAL_EMAIL}", "v1")
+        result = self.push_check(self.line("v1", "refs/tags/v1"))
+        self.assert_refused(result, "message of a tag:1:")
+
+    def test_a_tag_of_a_tag_is_read_through(self) -> None:
+        _ = self.git("tag", "--annotate", "--message", "release", "inner")
+        _ = self.git(
+            "tag", "--annotate", "--message", f"{PRIVATE_NETWORK_ADDRESS}", "outer", "inner"
+        )
+        result = self.push_check(self.line("outer", "refs/tags/outer"))
+        self.assert_refused(result, "message of a tag:1:")
+
+    def test_a_commit_made_with_no_verify_is_caught(self) -> None:
+        _ = self.commit("b.txt", f"server at {PRIVATE_NETWORK_ADDRESS}\n")
+        result = self.push_check(self.line("main", "refs/heads/main"))
+        self.assert_refused(result, "IP address")
+
+    def test_a_term_added_after_the_commit_is_caught(self) -> None:
+        _ = self.commit("b.txt", "Made by Quentin.\n")
+        stdin = self.line("main", "refs/heads/main")
+        self.assertEqual(self.push_check(stdin).returncode, 0)
+        terms = Path(self.environment[privacy_check.PRIVATE_TERMS_ENV])
+        _ = terms.write_text("zebedee\nquentin\n", encoding="utf-8")
+        result = self.push_check(stdin)
+        self.assert_refused(result, ":b.txt:1:9: private term")
+        self.assertNotIn("quentin", result.stderr.lower())
+
+    def test_a_new_branch_checks_its_commits_that_the_remote_lacks(self) -> None:
+        self.publish("main")
+        _ = self.git("checkout", "--quiet", "-b", "feature")
+        _ = self.commit("b.txt", f"server at {PRIVATE_NETWORK_ADDRESS}\n")
+        result = self.push_check(self.line("feature", "refs/heads/feature"))
+        self.assert_refused(result, "IP address")
+        self.assertEqual(result.stderr.count("IP address"), 1)
+
+    def test_a_new_branch_of_a_remote_without_tracking_refs_checks_every_commit(self) -> None:
+        self.stage_history_finding()
+        result = self.push_check(self.line("main", "refs/heads/main"))
+        self.assert_refused(result, "IP address")
+
+    def stage_history_finding(self) -> None:
+        _ = self.commit("b.txt", f"server at {PRIVATE_NETWORK_ADDRESS}\n")
+        _ = self.commit("c.txt", "clean\n")
+
+    def test_a_push_to_an_existing_branch_checks_only_the_new_commits(self) -> None:
+        self.stage_history_finding()
+        self.publish("main")
+        before = self.remote_sha("main")
+        _ = self.commit("d.txt", "clean\n")
+        result = self.push_check(self.line("main", "refs/heads/main", before))
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+    def test_a_remote_object_that_is_not_in_this_repository_checks_every_commit(self) -> None:
+        self.stage_history_finding()
+        unknown = "1" * 40
+        result = self.push_check(self.line("main", "refs/heads/main", unknown))
+        self.assert_refused(result, "IP address")
+
+    def test_a_deletion_passes(self) -> None:
+        stdin = f"(delete) {self.zero} refs/heads/{'zebedee'} {'1' * 40}\n"
+        result = self.push_check(stdin)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+    def test_the_commits_of_a_merged_branch_are_checked(self) -> None:
+        self.publish("main")
+        before = self.remote_sha("main")
+        _ = self.git("checkout", "--quiet", "-b", "side")
+        _ = self.commit("b.txt", f"server at {PRIVATE_NETWORK_ADDRESS}\n")
+        _ = self.commit("c.txt", "clean\n")
+        _ = self.git("checkout", "--quiet", "main")
+        _ = self.commit("d.txt", "clean\n")
+        _ = self.git("merge", "--quiet", "--no-ff", "--no-verify", "-m", "chore: merge", "side")
+        result = self.push_check(self.line("main", "refs/heads/main", before))
+        self.assert_refused(result, "IP address")
+
+    def test_several_refs_in_one_push_are_all_checked(self) -> None:
+        self.publish("main")
+        _ = self.git("checkout", "--quiet", "-b", "one")
+        _ = self.commit("b.txt", "clean\n")
+        _ = self.git("checkout", "--quiet", "-b", "two", "main")
+        _ = self.commit("c.txt", f"server at {PRIVATE_NETWORK_ADDRESS}\n")
+        stdin = self.line("one", "refs/heads/one") + self.line("two", "refs/heads/two")
+        self.assert_refused(self.push_check(stdin), "IP address")
+
+    def test_an_unreadable_line_refuses_the_push(self) -> None:
+        sha = self.git("rev-parse", "main")
+        for stdin in (
+            "garbage\n",
+            f"main {sha} refs/heads/main\n",
+            f"main {sha[:10]} refs/heads/main {self.zero}\n",
+            f"main {sha} refs/heads/main {self.zero} extra\n",
+            f"main {sha}  refs/heads/main {self.zero}\n",
+            "\n",
+        ):
+            with self.subTest(stdin=stdin):
+                result = self.push_check(stdin)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("privacy check cannot run", result.stderr)
+
+    def test_a_missing_private_terms_file_refuses_the_push(self) -> None:
+        Path(self.environment[privacy_check.PRIVATE_TERMS_ENV]).unlink()
+        result = self.push_check(self.line("main", "refs/heads/main"))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("private terms file is missing", result.stderr)
+
+    def test_a_failing_git_command_refuses_the_push(self) -> None:
+        stdin = f"main {'2' * 40} refs/heads/main {self.zero}\n"
+        result = self.push_check(stdin)
+        self.assertEqual(result.returncode, 2, result.stderr)
+
+    def test_the_hook_passes_the_remote_and_the_lines_to_the_check(self) -> None:
+        hook = REPOSITORY_ROOT / "tools" / "githooks" / "pre-push"
+        _ = self.commit("b.txt", f"server at {PRIVATE_NETWORK_ADDRESS}\n")
+        result = subprocess.run(
+            [str(hook), "origin", str(self.remote)],
+            cwd=self.work_tree,
+            env=self.environment,
+            input=self.line("main", "refs/heads/main"),
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
 
 
 if __name__ == "__main__":

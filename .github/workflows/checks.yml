@@ -2,10 +2,12 @@
 #
 # The checks of a pull request and of the main branch. A job runs `make`
 # targets, the ones a person runs. A local `make check` runs the targets of
-# these jobs and of the privacy workflow, apart from `make build` and
-# `make review-flags`, which fails no check. No job needs a secret, so a pull
-# request from a fork gets every check. One job for each level: a failure
-# names the level.
+# these jobs and `make privacy-check`, apart from `make build` and
+# `make review-flags`, which fails no check. The privacy check runs in the
+# git hooks, before a push, and not here: a check on the host runs after the
+# push has published the commits. No job needs a secret, so a pull request
+# from a fork gets every check. One job for each level: a failure names the
+# level.
 name: Checks
 
 on:

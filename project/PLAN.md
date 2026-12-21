@@ -32,11 +32,11 @@ nothing about people.
   places in the code are sent together with an identifier of the build.
 - **CI on a pull request.** The workflows of `.github/workflows` have run
   on a push of `main` only. Requirements: a pull request runs every part
-  of `make check`, the privacy check of its commits, title and description,
-  and the report for the maintainer; a pull request from a fork passes
-  without a secret; the images are built and started, so a renamed entry
-  point fails in CI and not at a deployment. CI builds the images and never
-  starts them.
+  of `make check` except the privacy check, which the `pre-push` git hook
+  runs before the commits are published, and the report for the maintainer;
+  a pull request from a fork passes without a secret; the images are built
+  and started, so a renamed entry point fails in CI and not at a deployment.
+  CI builds the images and never starts them.
 - **Dependency updates by Renovate.** `.github/renovate.json` is written
   and has never run. Requirements: updates arrive once a week, in one pull
   request for each group; versions that are pinned in several files move

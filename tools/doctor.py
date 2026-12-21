@@ -23,7 +23,7 @@ from tools.privacy_check import ConfigurationError
 MINIMUM_PYTHON = (3, 9)
 MINIMUM_NODE = (22, 19)
 HOOKS_PATH = "tools/githooks"
-HOOKS = ("pre-commit", "commit-msg")
+HOOKS = ("pre-commit", "commit-msg", "pre-push")
 # The npm script with which `make setup` installs the browser of the flow
 # tests. A dry run lists each download and the directory it is installed in.
 BROWSER_DRY_RUN = (
