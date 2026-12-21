@@ -163,3 +163,36 @@ async def test_a_summary_outside_the_worker_contract_is_a_fault() -> None:
 
 def test_the_worker_accepts_every_summary_that_the_domain_accepts() -> None:
     assert reading.SUMMARY_MAX_LENGTH <= summary_assessment.SUMMARY_MAX_LENGTH
+
+
+@pytest.mark.requirement("ASM-003")
+@pytest.mark.parametrize(
+    ("status", "code", "event"),
+    [
+        (422, "request_malformed", "assessment_worker_refused_request"),
+        (404, "path_unknown", "assessment_worker_refused_request"),
+        (503, "llm_provider_unavailable", "assessment_worker_gave_no_answer"),
+    ],
+)
+async def test_the_line_of_a_refusal_holds_the_code_of_the_worker(
+    status: int, code: str, event: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    refusal = httpx.Response(status, json={"code": code})
+
+    judgement = await assessor(httpx.MockTransport(lambda _: refusal)).assess(TEXT)
+
+    assert judgement == Rejected("assessor_unavailable")
+    (record,) = records(caplog)
+    assert line_of(record)["event"] == event
+    assert line_of(record)["problem"] == code
+
+
+async def test_the_line_of_a_refusal_without_a_code_of_the_worker_holds_none(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    refusal = httpx.Response(502, text="Bad Gateway")
+
+    _ = await assessor(httpx.MockTransport(lambda _: refusal)).assess(TEXT)
+
+    (record,) = records(caplog)
+    assert line_of(record)["problem"] is None

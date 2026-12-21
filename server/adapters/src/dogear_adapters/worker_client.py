@@ -13,6 +13,7 @@ from dogear_domain.reading import SummaryText
 from dogear_domain.rejection import Rejected
 from dogear_logs import request_id
 from dogear_logs.events import get_logger
+from dogear_worker_contract.problem import Problem, ProblemCode
 from dogear_worker_contract.summary_assessment import (
     SUMMARY_ASSESSMENT_PATH,
     SummaryAssessmentRequest,
@@ -27,20 +28,40 @@ INTERNAL_SERVER_ERROR = 500
 
 
 def unavailable(
-    reason: LiteralString, error: BaseException, status: int | None = None
+    reason: LiteralString,
+    error: BaseException,
+    status: int | None = None,
+    problem: ProblemCode | None = None,
 ) -> Rejected[AssessorRejection]:
     """An outage of the worker: the core server asks again later."""
-    logger.warning("assessment_worker_gave_no_answer", reason=reason, status=status, cause=error)
+    logger.warning(
+        "assessment_worker_gave_no_answer",
+        reason=reason,
+        status=status,
+        problem=problem,
+        cause=error,
+    )
     return Rejected("assessor_unavailable")
+
+
+def problem_of(response: httpx.Response) -> ProblemCode | None:
+    """The code of the refusal, when the worker gave one."""
+    try:
+        return Problem.model_validate_json(response.content).code
+    except ValidationError:
+        return None
 
 
 def refused(error: httpx.HTTPStatusError) -> Rejected[AssessorRejection]:
     status = error.response.status_code
+    problem = problem_of(error.response)
     if BAD_REQUEST <= status < INTERNAL_SERVER_ERROR:
         # The core server sent a request outside the worker contract: a defect.
-        logger.error("assessment_worker_refused_request", status=status, cause=error)
+        logger.error(
+            "assessment_worker_refused_request", status=status, problem=problem, cause=error
+        )
         return Rejected("assessor_unavailable")
-    return unavailable("status", error, status)
+    return unavailable("status", error, status, problem)
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,6 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
+from dogear_worker_contract.problem import Problem
 from dogear_worker_contract.summary_assessment import (
     SUMMARY_MAX_LENGTH,
     SummaryAssessmentRequest,
@@ -67,3 +68,17 @@ def test_a_refused_message_keeps_its_content_out_of_the_error() -> None:
 def test_a_response_that_breaks_the_contract_is_refused(response: str) -> None:
     with pytest.raises(ValidationError):
         _ = SummaryAssessmentResponse.model_validate_json(response)
+
+
+@pytest.mark.requirement("ASM-011")
+def test_a_problem_survives_the_wire() -> None:
+    problem = Problem(code="request_malformed")
+
+    assert Problem.model_validate_json(problem.model_dump_json()) == problem
+    assert set(Problem.model_fields) == {"code"}
+
+
+@pytest.mark.requirement("ASM-011")
+def test_a_problem_names_a_code_of_the_closed_set() -> None:
+    with pytest.raises(ValidationError):
+        _ = Problem.model_validate_json('{"code": "no such code"}')

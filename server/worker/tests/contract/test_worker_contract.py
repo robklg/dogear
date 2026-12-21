@@ -98,6 +98,46 @@ async def test_an_unavailable_llm_provider_makes_the_worker_unavailable() -> Non
         _ = SummaryAssessmentResponse.model_validate_json(response.content)
 
 
+@pytest.mark.requirement("ASM-011")
+@pytest.mark.parametrize(
+    "body", [json.dumps({}), json.dumps({"summary": ""}), json.dumps({"summary": 5}), "not json"]
+)
+async def test_a_request_outside_the_contract_is_answered_with_a_code(body: str) -> None:
+    response = await ask(FixedProvider(), body)
+
+    assert response.status_code == httpx.codes.UNPROCESSABLE_ENTITY
+    assert response.json() == {"code": "request_malformed"}
+
+
+@pytest.mark.requirement("ASM-011")
+async def test_a_path_that_the_worker_does_not_serve_is_answered_with_a_code() -> None:
+    async with worker(FixedProvider()) as client:
+        response = await client.post("/no-such-path", content="{}", headers=JSON)
+
+    assert response.status_code == httpx.codes.NOT_FOUND
+    assert response.json() == {"code": "path_unknown"}
+
+
+@pytest.mark.requirement("ASM-011")
+async def test_a_method_that_the_worker_does_not_serve_is_answered_with_a_code() -> None:
+    async with worker(FixedProvider()) as client:
+        response = await client.get(SUMMARY_ASSESSMENT_PATH)
+
+    assert response.status_code == httpx.codes.METHOD_NOT_ALLOWED
+    assert response.json() == {"code": "method_unsupported"}
+    assert response.headers["allow"] == "POST"
+
+
+@pytest.mark.requirement("ASM-011")
+async def test_an_unavailable_llm_provider_is_answered_with_a_code() -> None:
+    request = SummaryAssessmentRequest(summary=SUMMARY)
+
+    response = await ask(FixedProvider(ProviderUnavailable()), request.model_dump_json())
+
+    assert response.status_code == httpx.codes.SERVICE_UNAVAILABLE
+    assert response.json() == {"code": "llm_provider_unavailable"}
+
+
 class FaultyProvider(LlmProvider):
     """Raises as a library does: with a message that quotes what it failed on."""
 

@@ -24,6 +24,13 @@ shall refuse to start.
 Rationale: the fixed provider judges nothing, so it runs only where the
 configuration asks for it.
 
+### ASM-011 A refusal is a code
+If the assessment worker refuses a request, then the assessment worker shall
+answer with the status of the refusal and a `Problem` of the worker contract:
+one member, `code`, and no text.
+Rationale: a refusal has one form in every component, and the log line of
+the core server names the code of a refused request.
+
 ## Decisions
 
 - An LLM provider is a class in `providers/` that implements the port in
