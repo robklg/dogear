@@ -1,1 +1,4 @@
 response-optional-property-removed	err
+response-optional-property-added	warn
+response-required-property-added	warn
+response-property-enum-value-added	warn

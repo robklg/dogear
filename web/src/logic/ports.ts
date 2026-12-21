@@ -8,8 +8,13 @@ export const problemCodes = [
   "credentials_rejected",
   "book_title_blank",
   "book_title_too_long",
+  "book_author_too_long",
   "book_page_count_out_of_range",
   "book_unknown",
+  "book_cover_unknown",
+  "book_search_blank",
+  "book_search_too_long",
+  "book_catalogue_unavailable",
   "language_malformed",
   "reading_session_unknown",
   "reading_session_conflict",
@@ -86,16 +91,50 @@ export interface Book {
   readonly title: string;
   /** An ISO 639 code. */
   readonly language: string;
+  readonly author?: string;
   readonly pageCount?: number;
+  /** Whether the core server holds a cover of the book. */
+  readonly hasCover: boolean;
 }
 
-export type NewBook = Omit<Book, "id">;
+export interface NewBook {
+  readonly title: string;
+  /** An ISO 639 code. */
+  readonly language: string;
+  readonly author?: string;
+  readonly pageCount?: number;
+  /** The cover of the candidate that the book was chosen from. */
+  readonly coverId?: string;
+}
+
+/** A book of the catalogue that matches a search. */
+export interface Candidate {
+  readonly title: string;
+  readonly author?: string;
+  /** An ISO 639 code. */
+  readonly language?: string;
+  /** The page count of the edition that matches. */
+  readonly pageCount?: number;
+  /** Page counts of other editions. */
+  readonly otherPageCounts: readonly number[];
+  readonly coverId?: string;
+}
+
+/** Where the browser finds a cover. The address is the core server's: the browser never contacts the catalogue. */
+export interface Covers {
+  /** The cover of a book of the household. */
+  readonly ofBook: (bookId: string) => string;
+  /** The cover of a candidate. */
+  readonly ofCandidate: (coverId: string) => string;
+}
 
 export interface BookApi {
   /** The books of the household, in the order in which they were added. */
   listBooks: () => Promise<Answer<readonly Book[]>>;
   /** Not idempotent: a repeat adds the book a second time. */
   addBook: (book: NewBook) => Promise<Answer<Book>>;
+  /** Not repeated by the logic. The candidates come best match first. */
+  searchBooks: (text: string) => Promise<Answer<readonly Candidate[]>>;
 }
 
 /** What the logic reads of a reading session that the core server recorded. */

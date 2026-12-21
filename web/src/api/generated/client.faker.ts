@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Dogear
  * Public HTTP contract of the core server.
- * OpenAPI spec version: 0.4.0
+ * OpenAPI spec version: 0.5.0
  */
 import {
   faker
@@ -13,6 +13,8 @@ import type {
   Account,
   Book,
   BookList,
+  CandidateList,
+  CoverResponse,
   Health,
   ReadingSession
 } from './client.schemas';
@@ -26,9 +28,15 @@ export const getSignInResponseMock = (overrideResponse: Partial<Extract<Account,
 
 export const getGetAccountResponseMock = (overrideResponse: Partial<Extract<Account, object>> = {}): Account => ({id: faker.string.uuid(), name: faker.string.alpha({length: {min: 10, max: 20}}), role: faker.helpers.arrayElement(['reader','parent'] as const), ...overrideResponse})
 
-export const getListBooksResponseMock = (overrideResponse: Partial<Extract<BookList, object>> = {}): BookList => ({books: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({id: faker.string.uuid(), title: faker.string.alpha({length: {min: 10, max: 20}}), language: faker.string.alpha({length: {min: 10, max: 20}}), ...(faker.datatype.boolean() ? {pageCount: faker.number.int()} : {})})), ...overrideResponse})
+export const getListBooksResponseMock = (overrideResponse: Partial<Extract<BookList, object>> = {}): BookList => ({books: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({id: faker.string.uuid(), title: faker.string.alpha({length: {min: 10, max: 20}}), language: faker.string.alpha({length: {min: 10, max: 20}}), ...(faker.datatype.boolean() ? {author: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...(faker.datatype.boolean() ? {pageCount: faker.number.int()} : {}), hasCover: faker.datatype.boolean()})), ...overrideResponse})
 
-export const getAddBookResponseMock = (overrideResponse: Partial<Extract<Book, object>> = {}): Book => ({id: faker.string.uuid(), title: faker.string.alpha({length: {min: 10, max: 20}}), language: faker.string.alpha({length: {min: 10, max: 20}}), ...(faker.datatype.boolean() ? {pageCount: faker.number.int()} : {}), ...overrideResponse})
+export const getAddBookResponseMock = (overrideResponse: Partial<Extract<Book, object>> = {}): Book => ({id: faker.string.uuid(), title: faker.string.alpha({length: {min: 10, max: 20}}), language: faker.string.alpha({length: {min: 10, max: 20}}), ...(faker.datatype.boolean() ? {author: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...(faker.datatype.boolean() ? {pageCount: faker.number.int()} : {}), hasCover: faker.datatype.boolean(), ...overrideResponse})
+
+export const getGetBookCoverResponseMock = (): CoverResponse => (new Blob([new Uint8Array(faker.number.int({ min: 1, max: 64 }))]))
+
+export const getSearchBooksResponseMock = (overrideResponse: Partial<Extract<CandidateList, object>> = {}): CandidateList => ({candidates: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({title: faker.string.alpha({length: {min: 10, max: 20}}), ...(faker.datatype.boolean() ? {author: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...(faker.datatype.boolean() ? {language: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...(faker.datatype.boolean() ? {pageCount: faker.number.int()} : {}), otherPageCounts: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.number.int())), ...(faker.datatype.boolean() ? {coverId: faker.helpers.fromRegExp("^[0-9]{1,12}$")} : {})})), ...overrideResponse})
+
+export const getGetCatalogueCoverResponseMock = (): CoverResponse => (new Blob([new Uint8Array(faker.number.int({ min: 1, max: 64 }))]))
 
 export const getStartReadingSessionResponseMock = (overrideResponse: Partial<Extract<ReadingSession, object>> = {}): ReadingSession => ({id: faker.string.uuid(), bookId: faker.string.uuid(), state: faker.helpers.arrayElement(['reading','awaiting_summary','completed'] as const), startedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', ...(faker.datatype.boolean() ? {stoppedAt: faker.date.past().toISOString().slice(0, 19) + 'Z'} : {}), ...(faker.datatype.boolean() ? {summary: {text: faker.string.alpha({length: {min: 10, max: 20}}), writtenAt: faker.date.past().toISOString().slice(0, 19) + 'Z'}} : {}), ...(faker.datatype.boolean() ? {assessment: {score: faker.number.int({min: 0, max: 100})}} : {}), ...overrideResponse})
 

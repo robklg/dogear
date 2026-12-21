@@ -42,7 +42,11 @@ from typing import TYPE_CHECKING, BinaryIO
 
 from dogear_adapters.postgres.migrate import DATABASE_URL_VARIABLE
 from dogear_adapters.postgres.temporary import temporary_database
-from dogear_api.composition import INSECURE_COOKIE_VARIABLE, WORKER_URL_VARIABLE
+from dogear_api.composition import (
+    BOOK_CATALOGUE_VARIABLE,
+    INSECURE_COOKIE_VARIABLE,
+    WORKER_URL_VARIABLE,
+)
 from dogear_worker.app import LLM_PROVIDER_VARIABLE
 
 if TYPE_CHECKING:
@@ -150,11 +154,15 @@ def without_database(environment: Mapping[str, str]) -> dict[str, str]:
 def on_database(
     settings: Settings, environment: Mapping[str, str], database_url: str
 ) -> dict[str, str]:
-    """The environment of a process that reads and writes the database of the run."""
+    """The environment of a process that reads and writes the database of the run.
+
+    The catalogue is none: a flow test needs no internet, and no search leaves the run.
+    """
     return {
         **environment,
         DATABASE_URL_VARIABLE: database_url,
         WORKER_URL_VARIABLE: address(settings.worker_port),
+        BOOK_CATALOGUE_VARIABLE: "none",
     }
 
 

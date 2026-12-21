@@ -6,6 +6,8 @@ import { http, HttpResponse, type JsonBodyType, type PathParams, type RequestHan
 
 import type {
   Account,
+  Book,
+  BookSearch,
   Credentials,
   NewBook,
   NewSummary,
@@ -14,6 +16,14 @@ import type {
   ReadingStop,
 } from "../api/generated/client.schemas";
 import { createCoreServer, EMPTY_HOUSEHOLD, type Household, type Outcome } from "./core-server";
+
+interface BookPath {
+  readonly bookId: string;
+}
+
+interface CoverPath {
+  readonly coverId: string;
+}
 
 interface ReadingSessionPath {
   readonly readingSessionId: string;
@@ -37,10 +47,16 @@ function isHousehold(value: unknown): value is Household {
   );
 }
 
+// A household that an earlier session stored has books without a cover property.
+function withCovers(household: Household): Household {
+  const stored: readonly (Omit<Book, "hasCover"> & { readonly hasCover?: boolean })[] = household.books;
+  return { ...household, books: stored.map((book) => ({ ...book, hasCover: book.hasCover ?? false })) };
+}
+
 function parse(text: string): Household {
   try {
     const value: unknown = JSON.parse(text);
-    return isHousehold(value) ? value : EMPTY_HOUSEHOLD;
+    return isHousehold(value) ? withCovers(value) : EMPTY_HOUSEHOLD;
   } catch (error) {
     if (!(error instanceof SyntaxError)) {
       throw error;
@@ -67,11 +83,19 @@ function accountIdOf(name: string): string {
 const STATUS: Partial<Readonly<Record<ProblemCode, number>>> = {
   not_signed_in: 401,
   credentials_rejected: 401,
+  book_cover_unknown: 404,
+  book_catalogue_unavailable: 503,
   reading_session_unknown: 404,
   reading_session_conflict: 409,
   reading_session_not_reading: 409,
   reading_session_not_awaiting_summary: 409,
 };
+
+function respondWithCover(outcome: Outcome<Uint8Array>): Response {
+  return outcome.kind === "confirmed"
+    ? new HttpResponse(outcome.data, { headers: { "Content-Type": "image/jpeg" } })
+    : respond(outcome);
+}
 
 function respond<Data extends JsonBodyType>(outcome: Outcome<Data>, status = 200): Response {
   return outcome.kind === "confirmed"
@@ -105,6 +129,16 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
     }),
     http.post<PathParams, NewBook>("*/books", async ({ request }) =>
       respond(server.addBook(server.signedIn(), await request.json()), 201),
+    ),
+    http.post<PathParams, BookSearch>("*/book-searches", async ({ request }) => {
+      const found = server.searchBooks(server.signedIn(), await request.json());
+      return respond(found.kind === "confirmed" ? { ...found, data: { candidates: found.data } } : found);
+    }),
+    http.get<BookPath>("*/books/:bookId/cover", ({ params }) =>
+      respondWithCover(server.getBookCover(server.signedIn(), params.bookId)),
+    ),
+    http.get<CoverPath>("*/catalogue-covers/:coverId", ({ params }) =>
+      respondWithCover(server.getCatalogueCover(server.signedIn(), params.coverId)),
     ),
     http.put<ReadingSessionPath, ReadingStart>("*/reading-sessions/:readingSessionId", async ({ params, request }) =>
       respond(server.startReadingSession(server.signedIn(), params.readingSessionId, await request.json())),

@@ -30,6 +30,7 @@ export interface BrowserTimers {
 /** What the app uses of the browser. */
 export interface Browser {
   readonly api: LogicPorts["api"];
+  readonly covers: LogicPorts["covers"];
   /** The window, for its events. */
   readonly events: Pick<Window, "addEventListener">;
   readonly timers: BrowserTimers;
@@ -88,6 +89,7 @@ export function startApp(browser: Browser): StartedApp {
   const stopFollowingLocale = followLocale(browser.page);
   const logic = createLogic({
     api: browser.api,
+    covers: browser.covers,
     storage: browser.storage,
     clock: { now: browser.now },
     scheduler: {

@@ -98,6 +98,7 @@ test("a reader goes through the first flow against the mock API", async () => {
   const scheduler = fakeScheduler();
   const logic = createLogic({
     api,
+    covers: { ofBook: api.bookCoverUrl, ofCandidate: api.catalogueCoverUrl },
     storage: fakeStorage(),
     clock,
     scheduler,

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import override
 
-from sqlalchemy import NullPool, delete, select, update
+from sqlalchemy import NullPool, delete, exists, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
@@ -33,10 +33,14 @@ from dogear_adapters.postgres.schema import (
     assessment_summary,
     assessments,
     book_added_at,
+    book_author,
+    book_covers,
     book_language,
     book_page_count,
     book_title,
     books,
+    cover_book,
+    cover_image,
     pending_assessments,
     pending_attempts,
     pending_due_at,
@@ -72,7 +76,7 @@ from dogear_application.ports import (
 )
 from dogear_domain.accounts import Account, AccountName, Role, role_named
 from dogear_domain.assessment import Assessment, ModelId, Origin, RubricVersion, Score
-from dogear_domain.books import Book, BookTitle, PageCount
+from dogear_domain.books import Author, Book, BookTitle, Cover, PageCount
 from dogear_domain.identifiers import (
     AccountId,
     AssessmentId,
@@ -184,13 +188,24 @@ class PostgresAccounts(Accounts):
         _ = await self.connection.execute(delete(sign_ins).where(sign_in_digest == digest))
 
 
-def book_of(identifier: BookId, title: str, language: str, page_count: int | None) -> Book:
+type Stored = tuple[str, str, int | None, str | None, bool]
+
+
+def book_of(identifier: BookId, stored: Stored) -> Book:
+    """The book of a row: title, language, page count, author, whether it has a cover."""
+    title, language, page_count, author, has_cover = stored
     return Book(
         id=identifier,
         title=BookTitle(title),
         language=Language(language),
         page_count=None if page_count is None else PageCount(page_count),
+        author=None if author is None else Author(author),
+        has_cover=has_cover,
     )
+
+
+# Whether a cover row exists. The picture itself is read by `cover` alone.
+cover_exists = exists().where(cover_book == book_key)
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,37 +213,50 @@ class PostgresBooks(Books):
     connection: AsyncConnection
 
     @override
-    async def add(self, book: Book, at: datetime) -> None:
+    async def add(self, book: Book, at: datetime, cover: Cover | None = None) -> None:
         statement = insert(books).values(
             {
                 book_key: book.id,
                 book_title: book.title,
                 book_language: book.language,
+                book_author: book.author,
                 book_page_count: book.page_count,
                 book_added_at: at,
             }
         )
         _ = await self.connection.execute(statement)
+        if cover is not None:
+            _ = await self.connection.execute(
+                insert(book_covers).values({cover_book: book.id, cover_image: cover})
+            )
 
     @override
     async def get(self, book_id: BookId) -> Book | None:
-        statement = select(book_title, book_language, book_page_count).where(book_key == book_id)
+        statement = select(
+            book_title, book_language, book_page_count, book_author, cover_exists
+        ).where(book_key == book_id)
         row = (await self.connection.execute(statement)).one_or_none()
         if row is None:
             return None
-        title, language, page_count = row
-        return book_of(book_id, title, language, page_count)
+        title, language, page_count, author, has_cover = row
+        return book_of(book_id, (title, language, page_count, author, has_cover))
 
     @override
     async def list_all(self) -> Sequence[Book]:
-        statement = select(book_key, book_title, book_language, book_page_count).order_by(
-            book_added_at, book_key
-        )
+        statement = select(
+            book_key, book_title, book_language, book_page_count, book_author, cover_exists
+        ).order_by(book_added_at, book_key)
         rows = (await self.connection.execute(statement)).all()
         return [
-            book_of(BookId(identifier), title, language, page_count)
-            for identifier, title, language, page_count in rows
+            book_of(BookId(identifier), (title, language, page_count, author, has_cover))
+            for identifier, title, language, page_count, author, has_cover in rows
         ]
+
+    @override
+    async def cover(self, book_id: BookId) -> Cover | None:
+        statement = select(cover_image).where(cover_book == book_id)
+        stored = (await self.connection.execute(statement)).scalar_one_or_none()
+        return None if stored is None else Cover(stored)
 
 
 @dataclass(frozen=True, slots=True)

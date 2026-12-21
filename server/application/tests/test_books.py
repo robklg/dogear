@@ -1,6 +1,26 @@
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import override
+from uuid import UUID
+
+import pytest
+
+from dogear_adapters.fakes import MemoryDatabase, ScriptedCatalogue
 from dogear_application.books import BookUseCases
-from dogear_domain.books import Book
+from dogear_application.ports import Candidate, Catalogue, CatalogueRejection, CoverRejection
+from dogear_domain.books import Book, Cover, SearchText
+from dogear_domain.identifiers import BookId
 from dogear_domain.rejection import Rejected
+
+FOX = Candidate(
+    title="The Fox and the Crow",
+    author="Aesop",
+    language="en",
+    page_count=48,
+    other_page_counts=(52,),
+    cover_id="8461797",
+)
+PICTURE = Cover(b"\xff\xd8\xff\xe0 a picture of a fox")
 
 
 async def test_an_added_book_is_listed(books: BookUseCases) -> None:
@@ -22,3 +42,157 @@ async def test_a_refused_book_is_not_stored(books: BookUseCases) -> None:
 
     assert book == Rejected("book_title_blank")
     assert await books.list_all() == []
+
+
+async def test_a_book_keeps_its_author(books: BookUseCases) -> None:
+    book = await books.add("The Fox and the Crow", "en", 48, author=" Aesop ")
+
+    assert isinstance(book, Book)
+    assert book.author == "Aesop"
+    assert await books.list_all() == [book]
+
+
+async def test_an_author_that_is_too_long_refuses_the_book(books: BookUseCases) -> None:
+    book = await books.add("The Fox and the Crow", "en", 48, author="a" * 201)
+
+    assert book == Rejected("book_author_too_long")
+    assert await books.list_all() == []
+
+
+@pytest.mark.requirement("BOOK-003")
+async def test_a_search_gives_the_candidates_of_the_catalogue(
+    books: BookUseCases, catalogue: ScriptedCatalogue
+) -> None:
+    catalogue.candidates = [FOX]
+
+    found = await books.search("  The Fox and the Crow ")
+
+    assert found == [FOX]
+    assert catalogue.searched == [SearchText("The Fox and the Crow")]
+
+
+@pytest.mark.requirement("BOOK-003")
+@pytest.mark.parametrize(
+    ("text", "code"),
+    [("  ", "book_search_blank"), ("a" * 201, "book_search_too_long")],
+)
+async def test_a_search_that_is_refused_does_not_reach_the_catalogue(
+    books: BookUseCases, catalogue: ScriptedCatalogue, text: str, code: str
+) -> None:
+    assert await books.search(text) == Rejected(code)
+    assert catalogue.searched == []
+
+
+@pytest.mark.requirement("BOOK-003")
+async def test_a_search_gives_at_most_five_candidates(
+    books: BookUseCases, catalogue: ScriptedCatalogue
+) -> None:
+    catalogue.candidates = [FOX] * 7
+
+    found = await books.search("fox")
+
+    assert not isinstance(found, Rejected)
+    assert len(found) == 5
+
+
+@pytest.mark.requirement("BOOK-004")
+async def test_an_outage_of_the_catalogue_is_the_answer_to_a_search(
+    books: BookUseCases, catalogue: ScriptedCatalogue
+) -> None:
+    catalogue.candidates = Rejected("book_catalogue_unavailable")
+
+    assert await books.search("fox") == Rejected("book_catalogue_unavailable")
+
+
+async def test_the_cover_of_a_candidate_comes_from_the_catalogue(
+    books: BookUseCases, catalogue: ScriptedCatalogue
+) -> None:
+    catalogue.covers["8461797"] = PICTURE
+
+    assert await books.catalogue_cover("8461797") == PICTURE
+    assert await books.catalogue_cover("1") == Rejected("book_cover_unknown")
+
+
+@pytest.mark.requirement("BOOK-005")
+async def test_a_book_added_with_a_cover_stores_the_cover(
+    books: BookUseCases, catalogue: ScriptedCatalogue
+) -> None:
+    catalogue.covers["8461797"] = PICTURE
+
+    book = await books.add("The Fox and the Crow", "en", 48, cover_id="8461797")
+
+    assert isinstance(book, Book)
+    assert book.has_cover
+    assert await books.list_all() == [book]
+    assert await books.stored_cover(book.id) == PICTURE
+
+
+@pytest.mark.requirement("BOOK-005")
+@pytest.mark.parametrize(
+    "answer",
+    [Rejected("book_catalogue_unavailable"), Rejected("book_cover_unknown")],
+)
+async def test_a_book_is_added_without_a_cover_that_the_catalogue_does_not_give(
+    books: BookUseCases,
+    catalogue: ScriptedCatalogue,
+    answer: Rejected[CoverRejection],
+) -> None:
+    catalogue.covers["8461797"] = answer
+
+    book = await books.add("The Fox and the Crow", "en", 48, cover_id="8461797")
+
+    assert isinstance(book, Book)
+    assert not book.has_cover
+    assert await books.stored_cover(book.id) == Rejected("book_cover_unknown")
+
+
+@pytest.mark.requirement("BOOK-005")
+async def test_a_refused_book_does_not_ask_the_catalogue(
+    books: BookUseCases, catalogue: ScriptedCatalogue
+) -> None:
+    book = await books.add("  ", "en", 48, cover_id="8461797")
+
+    assert book == Rejected("book_title_blank")
+    assert catalogue.asked_covers == []
+
+
+async def test_a_book_without_a_cover_has_none_to_show(books: BookUseCases) -> None:
+    book = await books.add("The Fox and the Crow", "en", 48)
+
+    assert isinstance(book, Book)
+    assert await books.stored_cover(book.id) == Rejected("book_cover_unknown")
+    assert await books.stored_cover(BookId(UUID(int=99))) == Rejected("book_cover_unknown")
+
+
+@dataclass(slots=True)
+class WatchingCatalogue(Catalogue):
+    """Says how many units of work were open when it was asked for a cover."""
+
+    database: MemoryDatabase
+    open_when_asked: list[int] = field(default_factory=list)
+
+    @override
+    async def search(self, text: SearchText) -> Sequence[Candidate] | Rejected[CatalogueRejection]:
+        return []
+
+    @override
+    async def cover(self, cover_id: str) -> Cover | Rejected[CoverRejection]:
+        self.open_when_asked.append(self.database.open_units)
+        return PICTURE
+
+
+@pytest.mark.requirement("BOOK-005")
+async def test_no_unit_of_work_is_open_while_the_catalogue_is_asked(
+    database: MemoryDatabase, books: BookUseCases
+) -> None:
+    watching = WatchingCatalogue(database)
+    asking = BookUseCases(
+        database=database,
+        identifiers=books.identifiers,
+        clock=books.clock,
+        catalogue=watching,
+    )
+
+    _ = await asking.add("The Fox and the Crow", "en", 48, cover_id="8461797")
+
+    assert watching.open_when_asked == [0]

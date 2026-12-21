@@ -7,6 +7,7 @@ import type {
   Book,
   BookApi,
   Clock,
+  Covers,
   KeyValueStorage,
   ReadingSessionReads,
   ReadingSessionWrites,
@@ -115,6 +116,12 @@ export interface ReceivedWrite {
   readonly content: unknown;
 }
 
+/** Where the app finds a cover, in the fake core server. */
+export const fakeCovers: Covers = {
+  ofBook: (bookId) => `/api/books/${bookId}/cover`,
+  ofCandidate: (coverId) => `/api/catalogue-covers/${coverId}`,
+};
+
 /** The identifier that the fake core server gives the nth book of the household. */
 export const fakeBookId = bookIdOf;
 
@@ -125,6 +132,8 @@ export interface FakeCoreServer extends AccountApi, ReadingSessionWrites, BookAp
   readonly received: readonly ReceivedWrite[];
   /** The books of the household, in the order in which they were added. */
   readonly books: readonly Book[];
+  /** The texts of the searches that reached the core server, in the order of their arrival. */
+  readonly searches: readonly string[];
   goDown: () => void;
   comeUp: () => void;
   /** Keep every answer back until `resume`, as a slow network does. */
@@ -174,6 +183,7 @@ export function fakeCoreServer(
     },
   );
   const received: ReceivedWrite[] = [];
+  const searches: string[] = [];
   const rejections = new Map<WriteKind, RejectionCode>();
   let bookRejection: RejectionCode | null = null;
   let assessing = true;
@@ -224,6 +234,7 @@ export function fakeCoreServer(
 
   return {
     received,
+    searches,
     get books() {
       return household.books;
     },
@@ -240,6 +251,11 @@ export function fakeCoreServer(
           (account) => core.addBook(account, newBook),
         ),
       ),
+    searchBooks: async (text) =>
+      answer((sender) => {
+        searches.push(text);
+        return core.searchBooks(sender, { text });
+      }),
     getReadingSession: async (readingSessionId) =>
       answer((sender) => {
         if (assessing) {

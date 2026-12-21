@@ -28,14 +28,16 @@ from fastapi import FastAPI
 from schemathesis.checks import positive_data_acceptance
 from schemathesis.core.result import Ok
 
-from dogear_adapters.fakes import PlainHasher, ScriptedAssessor
+from dogear_adapters.fakes import PlainHasher, ScriptedAssessor, ScriptedCatalogue
 from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
 from dogear_adapters.system import SecretTokens, SystemClock, TimeOrderedIdentifiers
 from dogear_api.composition import Wiring, build_app
 from dogear_application.accounts import SignedIn
+from dogear_application.ports import Candidate
 from dogear_domain.accounts import Account
-from dogear_domain.books import Book
+from dogear_domain.books import Book, new_cover
 from dogear_domain.identifiers import ReadingSessionId
+from dogear_domain.rejection import Rejected
 
 CONTRACT = Path(__file__).parents[4] / "api" / "openapi.yaml"
 SIGN_IN_COOKIE = "dogear_sign_in"
@@ -46,6 +48,17 @@ STARTED = datetime(2026, 3, 14, 16, 0, tzinfo=UTC)
 STOPPED = datetime(2026, 3, 14, 16, 20, tzinfo=UTC)
 WRITTEN = datetime(2026, 3, 14, 16, 25, tzinfo=UTC)
 SUMMARY = "A fox outwits a crow."
+# The cover that the scripted catalogue gives, and the candidate that it finds.
+COVER_ID = "8461797"
+PICTURE = b"\xff\xd8\xff\xe0 a picture of a fox"
+FOX = Candidate(
+    title="The Fox and the Crow",
+    author="Aesop",
+    language="en",
+    page_count=48,
+    other_page_counts=(52,),
+    cover_id=COVER_ID,
+)
 
 type State = Literal["reading", "awaiting_summary", "assessed"]
 # The identifier that Schemathesis generates decides what a request finds, so
@@ -72,6 +85,10 @@ PREPARED: dict[str, tuple[State | None, State, State, State]] = {
         "awaiting_summary",
     ),
 }
+# The cover of the household's book, and the cover of the catalogue, are found by
+# an identifier of the last kind and an odd one.
+COVER_OF_A_BOOK = "GET /books/{bookId}/cover"
+COVER_OF_A_CANDIDATE = "GET /catalogue-covers/{coverId}"
 SUCCESS = range(200, 300)
 
 schema = schemathesis.pytest.from_fixture("contract")
@@ -89,6 +106,11 @@ def kind_of(identifier: object) -> int:
         return UUID(identifier).int % KINDS if isinstance(identifier, str) else NOTHING
     except ValueError:
         return NOTHING
+
+
+def is_odd(identifier: str) -> bool:
+    """Whether a generated identifier is a number and odd. A malformed one is not."""
+    return identifier.isascii() and identifier.isdecimal() and int(identifier) % 2 == 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,6 +143,14 @@ class Household:
         """Point the request at the book or the reading session that its identifier chose."""
         if isinstance(case.body, dict) and kind_of(case.body.get("bookId")) != NOTHING:
             case.body["bookId"] = str(self.book.id)
+        if (
+            label_of(case) == COVER_OF_A_BOOK
+            and kind_of(case.path_parameters.get("bookId")) == KINDS - 1
+        ):
+            case.path_parameters["bookId"] = str(self.book.id)
+        cover: object = case.path_parameters.get("coverId")
+        if label_of(case) == COVER_OF_A_CANDIDATE and is_odd(str(cover)):
+            case.path_parameters["coverId"] = COVER_ID
         states = PREPARED.get(label_of(case))
         state = states[kind_of(case.path_parameters.get("readingSessionId"))] if states else None
         if state is not None:
@@ -156,10 +186,13 @@ class Answers:
 
 @pytest.fixture(scope="session")
 def wiring(database_url: str) -> Wiring:
+    cover = new_cover(PICTURE)
+    assert not isinstance(cover, Rejected)
     # Without a pool, no connection outlives the event loop of one request.
     return Wiring(
         database=PostgresDatabase(create_engine(database_url, pooled=False)),
         assessor=ScriptedAssessor(),
+        catalogue=ScriptedCatalogue(candidates=[FOX], covers={COVER_ID: cover}),
         hasher=PlainHasher(),
         tokens=SecretTokens(),
         identifiers=TimeOrderedIdentifiers(),
@@ -177,9 +210,10 @@ def household(wiring: Wiring) -> Household:
     async def prepare() -> Household:
         name, password = CREDENTIALS
         reader = await wiring.accounts.create(name, "reader", password)
-        book = await wiring.books.add("The Fox and the Crow", "en", 48)
+        book = await wiring.books.add("The Fox and the Crow", "en", 48, "Aesop", COVER_ID)
         assert isinstance(reader, Account)
         assert isinstance(book, Book)
+        assert book.has_cover
         return Household(wiring, reader, book)
 
     return asyncio.run(prepare())

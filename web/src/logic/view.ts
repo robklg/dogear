@@ -14,6 +14,8 @@ export interface View {
   readonly checkingNotice: ReadonlySignal<MessageKey>;
   /** The title of the book of the reading session. Empty while the app does not know it. */
   readonly bookTitle: ReadonlySignal<string>;
+  /** Where the browser finds the cover of the book of the reading session, or null when the book has none. */
+  readonly bookCover: ReadonlySignal<string | null>;
   /** The elapsed reading time, as a reader reads it. */
   readonly elapsed: ReadonlySignal<string>;
   readonly draft: ReadonlySignal<string>;
@@ -29,7 +31,7 @@ export interface View {
 export interface ViewPorts {
   readonly signIn: Pick<SignIn, "state" | "unanswered">;
   readonly reading: Pick<Reading, "session" | "elapsedMilliseconds" | "waitingWrites" | "rejections">;
-  readonly books: Pick<Books, "titleOf">;
+  readonly books: Pick<Books, "titleOf" | "coverOf">;
 }
 
 export function createView({ signIn, reading, books }: ViewPorts): View {
@@ -53,6 +55,7 @@ export function createView({ signIn, reading, books }: ViewPorts): View {
     ),
     checkingNotice: computed(() => (signIn.unanswered.value ? "serverUnreachable" : "serverChecking")),
     bookTitle: computed(() => books.titleOf(bookIdOf(session.value)) ?? ""),
+    bookCover: computed(() => books.coverOf(bookIdOf(session.value))),
     elapsed: computed(() => formatElapsed(reading.elapsedMilliseconds.value)),
     draft: computed(() => draftOf(session.value)),
     summary: computed(() => summaryOf(session.value)),

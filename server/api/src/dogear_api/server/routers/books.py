@@ -12,8 +12,11 @@ from ..security import sign_in
 from ..services import BooksService
 from collections.abc import Sequence
 from dogear_api import models
-from fastapi import APIRouter, Body, Depends, Security, params
+from fastapi import APIRouter, Body, Depends, Path, Security, params
+from fastapi.responses import Response
+from pydantic import StringConstraints
 from typing import Annotated, Final, Generic, TypedDict
+from uuid import UUID
 
 
 class Services(TypedDict, Generic[PrincipalT]):
@@ -128,11 +131,182 @@ def _add_add_book(
     )
 
 
+def _add_get_book_cover(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    books: BooksService[PrincipalT] = wiring.services["books"]
+    get_book_cover_handler = checked(
+        books.get_book_cover,
+        "The books.get_book_cover method of GET /books/{bookId}/cover",
+        ("principal", "bookId"),
+        asynchronous=True,
+    )
+
+    get_book_cover_authorize = wiring.authorizer()
+
+    async def get_book_cover_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            get_book_cover_authorize,
+            "APIKey",
+        )
+
+    async def get_book_cover(
+        *,
+        principal: Annotated[PrincipalT, Depends(get_book_cover_principal)],
+        bookId: Annotated[UUID, Path(alias="bookId", description="The identifier of a book.")],
+    ) -> object:
+        return dispatch(
+            await get_book_cover_handler(
+                principal=principal,
+                bookId=bookId,
+            ),
+            contract.GetBookCover.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/books/{bookId}/cover",
+        get_book_cover,
+        methods=["GET"],
+        status_code=200,
+        response_model=None,
+        response_class=Response,
+        operation_id="getBookCover",
+        tags=["books"],
+        summary="Return the cover of a book of the household",
+        description="The cover of a book never changes, so a browser may keep it.",
+        response_description="The cover.",
+        dependencies=wiring.dependencies.get("get_book_cover"),
+    )
+
+
+def _add_search_books(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    books: BooksService[PrincipalT] = wiring.services["books"]
+    search_books_handler = checked(
+        books.search_books,
+        "The books.search_books method of POST /book-searches",
+        ("principal", "body"),
+        asynchronous=True,
+    )
+
+    search_books_authorize = wiring.authorizer()
+
+    async def search_books_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            search_books_authorize,
+            "APIKey",
+        )
+
+    async def search_books(
+        *,
+        principal: Annotated[PrincipalT, Depends(search_books_principal)],
+        body: Annotated[models.BookSearch, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await search_books_handler(
+                principal=principal,
+                body=body,
+            ),
+            contract.SearchBooks.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/book-searches",
+        search_books,
+        methods=["POST"],
+        status_code=200,
+        response_model=models.CandidateList,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="searchBooks",
+        tags=["books"],
+        summary="Search the book catalogue for candidates",
+        description="The core server asks the catalogue and stores nothing. The search text travels in the body, because a proxy writes a URL to its log.",
+        response_description="The candidates, the best match first. The list is empty without a match.",
+        dependencies=wiring.dependencies.get("search_books"),
+    )
+
+
+def _add_get_catalogue_cover(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    books: BooksService[PrincipalT] = wiring.services["books"]
+    get_catalogue_cover_handler = checked(
+        books.get_catalogue_cover,
+        "The books.get_catalogue_cover method of GET /catalogue-covers/{coverId}",
+        ("principal", "coverId"),
+        asynchronous=True,
+    )
+
+    get_catalogue_cover_authorize = wiring.authorizer()
+
+    async def get_catalogue_cover_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            get_catalogue_cover_authorize,
+            "APIKey",
+        )
+
+    async def get_catalogue_cover(
+        *,
+        principal: Annotated[PrincipalT, Depends(get_catalogue_cover_principal)],
+        coverId: Annotated[
+            str,
+            StringConstraints(pattern="^[0-9]{1,12}$"),
+            Path(alias="coverId", description="The identifier that the catalogue gives a cover."),
+        ],
+    ) -> object:
+        return dispatch(
+            await get_catalogue_cover_handler(
+                principal=principal,
+                coverId=coverId,
+            ),
+            contract.GetCatalogueCover.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/catalogue-covers/{coverId}",
+        get_catalogue_cover,
+        methods=["GET"],
+        status_code=200,
+        response_model=None,
+        response_class=Response,
+        operation_id="getCatalogueCover",
+        tags=["books"],
+        summary="Return the cover of a candidate",
+        description="The core server asks the catalogue, so the browser never contacts it.",
+        response_description="The cover.",
+        dependencies=wiring.dependencies.get("get_catalogue_cover"),
+    )
+
+
 LITERAL_ROUTES: Final = (
     ("list_books", _add_list_books),
     ("add_book", _add_add_book),
+    ("search_books", _add_search_books),
 )
-TEMPLATED_ROUTES: Final = ()
+TEMPLATED_ROUTES: Final = (
+    ("get_book_cover", _add_get_book_cover),
+    ("get_catalogue_cover", _add_get_catalogue_cover),
+)
 
 
 def build_router(

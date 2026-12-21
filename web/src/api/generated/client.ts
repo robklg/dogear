@@ -3,12 +3,17 @@
  * Do not edit manually.
  * Dogear
  * Public HTTP contract of the core server.
- * OpenAPI spec version: 0.4.0
+ * OpenAPI spec version: 0.5.0
  */
 import type {
   Account,
   Book,
   BookList,
+  BookSearch,
+  CandidateList,
+  CatalogueUnavailableResponse,
+  CoverResponse,
+  CoverUnknownResponse,
   Credentials,
   FaultResponse,
   Health,
@@ -435,6 +440,205 @@ export const addBook = async (newBook: NewBook, options?: RequestInit): Promise<
 
   const data: addBookResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as addBookResponse
+}
+
+
+
+export type getBookCoverResponse200 = {
+  data: CoverResponse
+  status: 200
+}
+
+export type getBookCoverResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type getBookCoverResponse404 = {
+  data: CoverUnknownResponse
+  status: 404
+}
+
+export type getBookCoverResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type getBookCoverResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type getBookCoverResponseSuccess = (getBookCoverResponse200) & {
+  headers: Headers;
+};
+export type getBookCoverResponseError = (getBookCoverResponse401 | getBookCoverResponse404 | getBookCoverResponse422 | getBookCoverResponse500) & {
+  headers: Headers;
+};
+
+export type getBookCoverResponse = (getBookCoverResponseSuccess | getBookCoverResponseError)
+
+export const getGetBookCoverUrl = (bookId: string,) => {
+
+
+
+
+  return `/api/books/${bookId}/cover`
+}
+
+/**
+ * The cover of a book never changes, so a browser may keep it.
+ * @summary Return the cover of a book of the household
+ */
+export const getBookCover = async (bookId: string, options?: RequestInit): Promise<getBookCoverResponse> => {
+
+  const res = await fetch(getGetBookCoverUrl(bookId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: getBookCoverResponse['data'] = body as getBookCoverResponse['data']
+  return { data, status: res.status, headers: res.headers } as getBookCoverResponse
+}
+
+
+
+export type searchBooksResponse200 = {
+  data: CandidateList
+  status: 200
+}
+
+export type searchBooksResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type searchBooksResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type searchBooksResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type searchBooksResponse503 = {
+  data: CatalogueUnavailableResponse
+  status: 503
+}
+
+export type searchBooksResponseSuccess = (searchBooksResponse200) & {
+  headers: Headers;
+};
+export type searchBooksResponseError = (searchBooksResponse401 | searchBooksResponse422 | searchBooksResponse500 | searchBooksResponse503) & {
+  headers: Headers;
+};
+
+export type searchBooksResponse = (searchBooksResponseSuccess | searchBooksResponseError)
+
+export const getSearchBooksUrl = () => {
+
+
+
+
+  return `/api/book-searches`
+}
+
+/**
+ * The core server asks the catalogue and stores nothing. The search text travels in the body, because a proxy writes a URL to its log.
+ * @summary Search the book catalogue for candidates
+ */
+export const searchBooks = async (bookSearch: BookSearch, options?: RequestInit): Promise<searchBooksResponse> => {
+
+  const res = await fetch(getSearchBooksUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', bookSearch, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: searchBooksResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as searchBooksResponse
+}
+
+
+
+export type getCatalogueCoverResponse200 = {
+  data: CoverResponse
+  status: 200
+}
+
+export type getCatalogueCoverResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type getCatalogueCoverResponse404 = {
+  data: CoverUnknownResponse
+  status: 404
+}
+
+export type getCatalogueCoverResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type getCatalogueCoverResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type getCatalogueCoverResponse503 = {
+  data: CatalogueUnavailableResponse
+  status: 503
+}
+
+export type getCatalogueCoverResponseSuccess = (getCatalogueCoverResponse200) & {
+  headers: Headers;
+};
+export type getCatalogueCoverResponseError = (getCatalogueCoverResponse401 | getCatalogueCoverResponse404 | getCatalogueCoverResponse422 | getCatalogueCoverResponse500 | getCatalogueCoverResponse503) & {
+  headers: Headers;
+};
+
+export type getCatalogueCoverResponse = (getCatalogueCoverResponseSuccess | getCatalogueCoverResponseError)
+
+export const getGetCatalogueCoverUrl = (coverId: string,) => {
+
+
+
+
+  return `/api/catalogue-covers/${coverId}`
+}
+
+/**
+ * The core server asks the catalogue, so the browser never contacts it.
+ * @summary Return the cover of a candidate
+ */
+export const getCatalogueCover = async (coverId: string, options?: RequestInit): Promise<getCatalogueCoverResponse> => {
+
+  const res = await fetch(getGetCatalogueCoverUrl(coverId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: getCatalogueCoverResponse['data'] = body as getCatalogueCoverResponse['data']
+  return { data, status: res.status, headers: res.headers } as getCatalogueCoverResponse
 }
 
 

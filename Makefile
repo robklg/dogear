@@ -23,6 +23,8 @@ MIGRATIONS := server/adapters/src/dogear_adapters/postgres/migrations/versions
 # Set these to work against another instance.
 export DOGEAR_DATABASE_URL ?= postgresql+psycopg://dogear:dogear@localhost:5432/dogear
 export DOGEAR_WORKER_URL ?= http://localhost:8001
+# The catalogue that a local core server asks for books: open_library, or none.
+export DOGEAR_BOOK_CATALOGUE ?= open_library
 
 .PHONY: help setup hooks doctor generate format check check-fast lint types test-unit \
 	test-contract test-flows contract-diff migration-diff review-flags privacy-check build \
@@ -140,7 +142,9 @@ test-flows: db-up ## Run the flow tests, in a browser on the whole app
 
 # oasdiff reports the removal of an optional property of a response as
 # information. The browser app reads such a property, so api/oasdiff-levels.txt
-# makes the removal an error. That file holds one check and its level on a
+# makes the removal an error. A property or a code that a response gains is a
+# warning: the browser app ignores a property that it does not know, and it is
+# served with the core server. That file holds one check and its level on a
 # line, with a tab between them, and no comment.
 contract-diff: ## Report breaking changes of api/openapi.yaml against CONTRACT_BASE
 	@base=$$(mktemp); trap 'rm -f "$$base"' EXIT; \

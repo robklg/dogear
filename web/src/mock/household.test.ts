@@ -68,6 +68,9 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.getAccount()).toEqual(notSignedIn);
   expect(await api.listBooks()).toEqual(notSignedIn);
   expect(await api.addBook({ title: "The Fox and the Crow", language: "en" })).toEqual(notSignedIn);
+  expect(await api.searchBooks("fox")).toEqual(notSignedIn);
+  expect((await fetch(api.bookCoverUrl(first))).status).toBe(401);
+  expect((await fetch(api.catalogueCoverUrl("8461797"))).status).toBe(401);
   expect(await api.startReadingSession(first, { bookId: first, startedAt })).toEqual(notSignedIn);
   expect(await api.stopReading(first, { stoppedAt })).toEqual(notSignedIn);
   expect(await api.submitSummary(first, summary)).toEqual(notSignedIn);
@@ -210,4 +213,62 @@ test("a stored household that cannot be read is an empty household", async () =>
   expect(await api.getAccount()).toEqual(notSignedIn);
   expect(await signIn("Bookworm")).toHaveLength(36);
   expect(await api.listBooks()).toEqual({ kind: "confirmed", data: [] });
+});
+
+function isJpeg(bytes: Uint8Array): boolean {
+  return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+}
+
+test("the cover of a candidate and the cover of a book that was added with it are JPEG pictures", async () => {
+  loadPage();
+  await signIn("Bookworm");
+  const answer = await api.searchBooks("fox");
+  const coverId = (answer.kind === "confirmed" ? answer.data[0]?.coverId : undefined) ?? "";
+  const added = await api.addBook({ title: "The Fox and the Crow", language: "en", coverId });
+  const bookId = added.kind === "confirmed" ? added.data.id : added.kind;
+
+  const ofCandidate = await fetch(api.catalogueCoverUrl(coverId));
+  const ofBook = await fetch(api.bookCoverUrl(bookId));
+
+  expect([ofCandidate.status, ofCandidate.headers.get("content-type")]).toEqual([200, "image/jpeg"]);
+  expect([ofBook.status, ofBook.headers.get("content-type")]).toEqual([200, "image/jpeg"]);
+  expect(isJpeg(new Uint8Array(await ofBook.arrayBuffer()))).toBe(true);
+});
+
+test("an unknown cover is answered with its code and the status 404", async () => {
+  loadPage();
+  await signIn("Bookworm");
+  const withoutCover = await addFox();
+
+  const ofBook = await fetch(api.bookCoverUrl(withoutCover));
+  const ofCandidate = await fetch(api.catalogueCoverUrl("1"));
+
+  expect([ofBook.status, await ofBook.json()]).toEqual([404, { code: "book_cover_unknown" }]);
+  expect([ofCandidate.status, await ofCandidate.json()]).toEqual([404, { code: "book_cover_unknown" }]);
+});
+
+test("a search for the outage word is answered with the status 503 that the browser app reads as a rejection", async () => {
+  loadPage();
+  await signIn("Bookworm");
+
+  expect(await api.searchBooks("outage")).toEqual(rejected("book_catalogue_unavailable"));
+});
+
+test("a stored household of an earlier session, whose books have no cover property, still lists them", async () => {
+  const storage = fakeStorage();
+  const bookId = "00000000-0000-4000-9000-000000000001";
+  storage.setItem(
+    "dogear.mock.household",
+    JSON.stringify({
+      signedIn: { id: "00000000-0000-4000-8000-00000000000a", name: "Bookworm", role: "reader" },
+      books: [{ id: bookId, title: "The Fox and the Crow", language: "en" }],
+      readingSessions: [],
+    }),
+  );
+  loadPage(storage);
+
+  expect(await api.listBooks()).toEqual({
+    kind: "confirmed",
+    data: [{ id: bookId, title: "The Fox and the Crow", language: "en", hasCover: false }],
+  });
 });

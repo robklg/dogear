@@ -1,8 +1,6 @@
 # Screens
 
-The screens of the browser app. `App` shows one screen at a time, the one
-that `src/logic` chooses. A component renders signals of the logic and
-passes events to it; it decides nothing.
+The screens of the browser app: `App` shows the one that `src/logic` chooses.
 
 ## Requirements
 
@@ -38,15 +36,25 @@ server is unreachable.
 Rationale: the addition of a book is not idempotent, so the browser app
 sends it once. The reader sends it again without typing again.
 
+### SCREEN-006 A candidate fills the form
+When a reader or a parent chooses a candidate, the browser app shall fill the
+form to add a book with what the catalogue knows, keep what the person typed
+for the rest, and let every value be changed.
+Rationale: an edition differs from the book in the reader's hands, and only the
+reader can see that.
+
+### SCREEN-007 A book shows its cover
+Where a book has a cover, the browser app shall show the cover next to its title
+in the list of books and while the reader reads it. A book without a cover shall
+show its title alone.
+Rationale: a child recognises a book by its cover sooner than by its title.
+
 ## Decisions
 
-- A live region stays in the page while it is empty. `App` renders the
-  notices about reading sessions once, outside the screen. Reason: assistive
-  technology announces text that appears in a region it already knows, and
-  announces a filled region that enters the page with a screen once more.
-- A form holds no bounds of a book or a summary. It shows the rejection of
-  the core server. Reason: the domain holds each bound once (BOOK-001,
-  SUM-001).
-- After a restart the app shows the screen of the submitted reading session
-  again, until the next reading session starts. Reason: the assessment
-  arrives after the summary, and a reader finds the summary next to it.
+- A live region stays in the page while empty, and `App` renders the reading
+  session notices once, outside the screen. Reason: assistive technology
+  announces text that appears in a known region, not one that enters filled.
+- A form holds no bounds of a book, search or summary; it shows the rejection.
+  Reason: the core server holds each bound once (BOOK-001, SUM-001).
+- After a restart the app shows the submitted reading session again until the
+  next one starts. Reason: the assessment arrives after the summary.

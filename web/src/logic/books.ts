@@ -1,8 +1,9 @@
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
 
 import type { MessageKey } from "../messages";
-import { failureMessage, rejectionMessage } from "./message-keys";
-import type { Book, BookApi, NewBook, Scheduler } from "./ports";
+import { bookLanguages, failureMessage, rejectionMessage } from "./message-keys";
+import { createBookSearch, type BookSearch } from "./book-search";
+import type { Book, BookApi, Candidate, Covers, NewBook, Scheduler } from "./ports";
 import { createRead, type ReadState } from "./read";
 
 // The functions are properties, so a component can pass one on as a handler.
@@ -12,6 +13,14 @@ export interface BookForm {
   readonly language: ReadonlySignal<string>;
   /** The page count as the reader typed it. Empty when the reader left it out. */
   readonly pageCount: ReadonlySignal<string>;
+  /** Who wrote the book, as the reader typed it. Empty when the reader left it out. */
+  readonly author: ReadonlySignal<string>;
+  /** Where the browser finds the cover that will be stored with the book, or null. */
+  readonly coverUrl: ReadonlySignal<string | null>;
+  /** The page counts that editions of the chosen candidate have, smallest first. Empty without a choice among them. */
+  readonly pageCountChoices: ReadonlySignal<readonly number[]>;
+  /** How often a candidate filled the form. A screen moves the focus to the form when it grows. */
+  readonly fills: ReadonlySignal<number>;
   /** Whether a book waits for its answer. */
   readonly sending: ReadonlySignal<boolean>;
   /** What the button of the form says: what it does, or that a book is under way. */
@@ -23,6 +32,17 @@ export interface BookForm {
   readonly changeTitle: (title: string) => void;
   readonly changeLanguage: (language: string) => void;
   readonly changePageCount: (pageCount: string) => void;
+  readonly changeAuthor: (author: string) => void;
+  /** Put one of the page counts of `pageCountChoices` in the page count field. */
+  readonly choosePageCount: (pageCount: number) => void;
+  /** Add the book without the cover of its candidate. */
+  readonly leaveOutCover: () => void;
+  /**
+   * Fill the form with what the candidate knows. A value that the candidate
+   * lacks is what the reader typed; the cover and the page count choices are
+   * those of the candidate.
+   */
+  readonly fillFrom: (candidate: Candidate) => void;
   /** Forget what the form said about the last book. The values stay. */
   readonly clearMessages: () => void;
   /**
@@ -38,6 +58,9 @@ export interface Books {
   /** What to say where the list has no books to show, or null. */
   readonly notice: ReadonlySignal<MessageKey | null>;
   readonly form: BookForm;
+  readonly search: BookSearch;
+  /** Where the browser finds the cover of a book of the list, or null when the book has none or the list lacks it. */
+  readonly coverOf: (bookId: string | null) => string | null;
   /** The title of a book of the list, or null while the list does not hold the book. */
   readonly titleOf: (bookId: string | null) => string | null;
   /** Ask now for books that wait for a retry: when the network returns. */
@@ -46,6 +69,7 @@ export interface Books {
 
 export interface BooksPorts {
   readonly api: BookApi;
+  readonly covers: Covers;
   readonly scheduler: Scheduler;
   /** The account whose sign-in the core server confirmed, or null. */
   readonly accountId: ReadonlySignal<string | null>;
@@ -65,25 +89,69 @@ const listNotice: Readonly<Record<ReadState["kind"], MessageKey | null>> = {
 
 const WHOLE_NUMBER = /^\d+$/;
 
+/** What a form says, as the reader typed it. */
+interface FormValues {
+  readonly title: string;
+  readonly language: string;
+  readonly pageCount: string;
+  readonly author: string;
+  readonly coverId: string | null;
+}
+
 /**
  * The book of a form, or null when the page count is text that is no whole
  * number. The core server holds the bounds and refuses what lies outside them.
  */
-export function newBookOf(title: string, language: string, pageCount: string): NewBook | null {
+export function newBookOf({ title, language, pageCount, author, coverId }: FormValues): NewBook | null {
   const digits = pageCount.trim();
-  if (digits === "") {
-    return { title, language };
-  }
   const count = Number(digits);
-  return WHOLE_NUMBER.test(digits) && Number.isSafeInteger(count)
-    ? { title, language, pageCount: count }
-    : null;
+  if (digits !== "" && !(WHOLE_NUMBER.test(digits) && Number.isSafeInteger(count))) {
+    return null;
+  }
+  return {
+    title,
+    language,
+    ...(author.trim() === "" ? {} : { author }),
+    ...(digits === "" ? {} : { pageCount: count }),
+    ...(coverId === null ? {} : { coverId }),
+  };
 }
 
-export function createBooks({ api, scheduler, accountId, formLanguage, onNotSignedIn }: BooksPorts): Books {
+function sameValues(one: FormValues, other: FormValues): boolean {
+  return (
+    one.title === other.title &&
+    one.language === other.language &&
+    one.pageCount === other.pageCount &&
+    one.author === other.author &&
+    one.coverId === other.coverId
+  );
+}
+
+function isBookLanguage(code: string): boolean {
+  return bookLanguages.some((language) => language === code);
+}
+
+/** Every known page count once, the smallest first, when an edition other than the matching one has one. */
+function choicesOf({ pageCount, otherPageCounts }: Candidate): readonly number[] {
+  if (otherPageCounts.length === 0) {
+    return [];
+  }
+  const known = pageCount === undefined ? otherPageCounts : [pageCount, ...otherPageCounts];
+  return [...new Set(known)].sort((one, other) => one - other);
+}
+
+export function createBooks({ api, covers, scheduler, accountId, formLanguage, onNotSignedIn }: BooksPorts): Books {
   const title = signal("");
   const language = signal(formLanguage);
   const pageCount = signal("");
+  const author = signal("");
+  // What a person put in the form. A candidate fills in what it knows, and what
+  // it does not know is the person's, never that of an earlier candidate.
+  const nothingTyped = { language: formLanguage, pageCount: "", author: "" };
+  let typed = nothingTyped;
+  const coverId = signal<string | null>(null);
+  const pageCountChoices = signal<readonly number[]>([]);
+  const fills = signal(0);
   const sending = signal(false);
   const failure = signal<MessageKey | null>(null);
   const success = signal<MessageKey | null>(null);
@@ -106,14 +174,44 @@ export function createBooks({ api, scheduler, accountId, formLanguage, onNotSign
     success.value = null;
   }
 
+  function formValues(): FormValues {
+    return {
+      title: title.value,
+      language: language.value,
+      pageCount: pageCount.value,
+      author: author.value,
+      coverId: coverId.value,
+    };
+  }
+
   function emptyForm(): void {
+    typed = nothingTyped;
     title.value = "";
-    language.value = formLanguage;
-    pageCount.value = "";
+    language.value = typed.language;
+    pageCount.value = typed.pageCount;
+    author.value = typed.author;
+    coverId.value = null;
+    pageCountChoices.value = [];
+  }
+
+  function fillFrom(candidate: Candidate): void {
+    title.value = candidate.title;
+    author.value = candidate.author ?? typed.author;
+    const code = candidate.language?.toLowerCase();
+    language.value = code !== undefined && isBookLanguage(code) ? code : typed.language;
+    pageCount.value = candidate.pageCount === undefined ? typed.pageCount : String(candidate.pageCount);
+    coverId.value = candidate.coverId ?? null;
+    pageCountChoices.value = choicesOf(candidate);
+    clearMessages();
+    success.value = "bookFilled";
+    fills.value += 1;
   }
 
   async function send(book: NewBook): Promise<void> {
-    const asked = { owner: owner.peek(), signIn: signIns };
+    const asked = { owner: owner.peek(), signIn: signIns, values: formValues(), typed };
+    const resetSearch = search.resetIfUnused();
+    // What a person puts in the form from here on is for the next book.
+    typed = nothingTyped;
     sending.value = true;
     const answer = await api.addBook(book);
     sending.value = false;
@@ -122,12 +220,19 @@ export function createBooks({ api, scheduler, accountId, formLanguage, onNotSign
       return;
     }
     failure.value = failureMessage(answer);
+    const unchanged = sameValues(asked.values, formValues());
+    if (answer.kind !== "confirmed" && unchanged) {
+      typed = asked.typed;
+    }
     if (answer.kind === "confirmed") {
       const added = answer.data;
       // A list that was asked for before the book may lack it.
       read.update((books) => [...(books ?? []).filter((other) => other.id !== added.id), added]);
       success.value = "bookAdded";
-      emptyForm();
+      if (unchanged) {
+        emptyForm();
+      }
+      resetSearch();
     } else if (answer.kind === "unreachable" && accountId.peek() !== null) {
       // The core server may have added the book and its answer got lost. The
       // list shows it before the reader adds it a second time.
@@ -142,7 +247,7 @@ export function createBooks({ api, scheduler, accountId, formLanguage, onNotSign
       return;
     }
     clearMessages();
-    const book = newBookOf(title.value, language.value, pageCount.value);
+    const book = newBookOf(formValues());
     if (book === null) {
       failure.value = rejectionMessage.book_page_count_out_of_range;
     } else if (accountId.peek() === null) {
@@ -152,6 +257,16 @@ export function createBooks({ api, scheduler, accountId, formLanguage, onNotSign
       await send(book);
     }
   }
+
+  const search = createBookSearch({
+    api,
+    covers,
+    accountId,
+    owner,
+    signIns: () => signIns,
+    fill: fillFrom,
+    onNotSignedIn,
+  });
 
   accountId.subscribe((signedIn) => {
     signIns += 1;
@@ -169,6 +284,10 @@ export function createBooks({ api, scheduler, accountId, formLanguage, onNotSign
       title,
       language,
       pageCount,
+      author,
+      coverUrl: computed(() => (coverId.value === null ? null : covers.ofCandidate(coverId.value))),
+      pageCountChoices,
+      fills,
       sending,
       action: computed(() => (sending.value ? "addBookWaiting" : "addBookAction")),
       failure,
@@ -177,13 +296,31 @@ export function createBooks({ api, scheduler, accountId, formLanguage, onNotSign
         title.value = value;
       },
       changeLanguage: (value) => {
+        typed = { ...typed, language: value };
         language.value = value;
       },
       changePageCount: (value) => {
+        typed = { ...typed, pageCount: value };
         pageCount.value = value;
       },
+      changeAuthor: (value) => {
+        typed = { ...typed, author: value };
+        author.value = value;
+      },
+      choosePageCount: (value) => {
+        pageCount.value = String(value);
+      },
+      leaveOutCover: () => {
+        coverId.value = null;
+      },
+      fillFrom,
       clearMessages,
       submit,
+    },
+    search,
+    coverOf: (bookId) => {
+      const book = list.value.find((other) => other.id === bookId);
+      return book?.hasCover === true ? covers.ofBook(book.id) : null;
     },
     titleOf: (bookId) => list.value.find((book) => book.id === bookId)?.title ?? null,
     wake: read.wake,

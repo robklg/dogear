@@ -4,13 +4,14 @@ import { expect, test } from "vitest";
 import {
   fakeBookId,
   fakeCoreServer,
+  fakeCovers,
   fakeScheduler,
   settled,
   type FakeCoreServer,
   type FakeScheduler,
 } from "../test/fakes";
 import { createBooks, type BookForm, type Books } from "./books";
-import type { Account, Answer, Book, BookApi } from "./ports";
+import type { Account, Answer, Book, BookApi, Candidate } from "./ports";
 
 const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader" };
 const storyteller: Account = {
@@ -18,7 +19,7 @@ const storyteller: Account = {
   name: "storyteller",
   role: "parent",
 };
-const fox: Book = { id: fakeBookId(1), title: "The Fox and the Crow", language: "en", pageCount: 48 };
+const fox: Book = { id: fakeBookId(1), title: "The Fox and the Crow", language: "en", pageCount: 48, hasCover: false };
 
 interface Device {
   readonly server: FakeCoreServer;
@@ -38,6 +39,7 @@ function device(householdBooks: readonly Book[] = [fox], api?: (server: FakeCore
     api: api?.(server) ?? server,
     scheduler,
     accountId,
+    covers: fakeCovers,
     formLanguage: "en",
     onNotSignedIn: () => {
       expired += 1;
@@ -64,6 +66,7 @@ function slowApi(): BookApi & {
       new Promise((resolve) => {
         additions.push(resolve);
       }),
+    searchBooks: async () => Promise.resolve({ kind: "confirmed", data: [] }),
   };
 }
 
@@ -180,7 +183,7 @@ test("the books and the form are forgotten when another account signs in", async
 });
 
 test("an account whose sign-in is confirmed once more finds its books and its form, and the list is asked for again", async () => {
-  const hare = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "en" };
+  const hare = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "en", hasCover: false };
   const { server, accountId, books } = await deviceOfBookworm();
   fill(books.form, "The Hare", "fr", "32");
 
@@ -220,6 +223,7 @@ test("the form starts in the language that it is given", () => {
     api: fakeCoreServer([bookworm]),
     scheduler: fakeScheduler(),
     accountId: signal(null),
+    covers: fakeCovers,
     formLanguage: "nl",
     onNotSignedIn: () => undefined,
   });
@@ -233,7 +237,7 @@ test("an added book joins the list, and the form is emptied and says so", async 
 
   await books.form.submit();
 
-  const hare = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "fr", pageCount: 32 };
+  const hare = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "fr", pageCount: 32, hasCover: false };
   expect(server.books).toEqual([fox, hare]);
   expect(books.list.value).toEqual([fox, hare]);
   expect(values(books.form)).toEqual(["", "en", ""]);
@@ -247,7 +251,9 @@ test("a page count that is left empty is not sent", async () => {
 
   await books.form.submit();
 
-  expect(server.books).toEqual([{ id: fakeBookId(1), title: "The Tortoise and the Hare", language: "en" }]);
+  expect(server.books).toEqual([
+    { id: fakeBookId(1), title: "The Tortoise and the Hare", language: "en", hasCover: false },
+  ]);
   expect(books.notice.value).toBeNull();
 });
 
@@ -271,6 +277,7 @@ test("after a book that the core server did not answer, the list is asked for ag
   // The core server adds the book, and its answer is lost.
   const { server, scheduler, books } = await deviceOfBookworm([fox], (core) => ({
     listBooks: async () => core.listBooks(),
+    searchBooks: async (text) => core.searchBooks(text),
     addBook: async (book) => {
       await core.addBook(book);
       core.goDown();
@@ -299,7 +306,7 @@ test("after a book that the core server did not answer, the list is asked for ag
 test("a list that was asked for before a book was added does not take the book out of the list", async () => {
   const api = slowApi();
   const { accountId, books } = device([], () => api);
-  const hare = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "en" };
+  const hare = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "en", hasCover: false };
   accountId.value = bookworm.id;
   fill(books.form, hare.title, hare.language, "");
   const submitted = books.form.submit();
@@ -354,7 +361,7 @@ test("a late answer 'not signed in' to a book does not end a new sign-in of the 
 test("a book that is confirmed after the sign-in was confirmed once more joins the list", async () => {
   const api = slowApi();
   const { accountId, books } = device([], () => api);
-  const hare = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "en" };
+  const hare = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "en", hasCover: false };
   accountId.value = bookworm.id;
   fill(books.form, hare.title, hare.language, "");
   const submitted = books.form.submit();
@@ -467,4 +474,299 @@ test("a form whose messages are cleared keeps its values", async () => {
 
   expect([books.form.failure.value, books.form.success.value]).toEqual([null, null]);
   expect(values(books.form)).toEqual(["The Tortoise and the Hare", "fr", "32"]);
+});
+
+const foxOfAesop: Candidate = {
+  title: "The Fox and the Crow",
+  author: "Aesop",
+  language: "en",
+  pageCount: 48,
+  otherPageCounts: [52],
+  coverId: "8461797",
+};
+const foxOfLaFontaine: Candidate = {
+  title: "The Fox and the Crow",
+  author: "Jean de La Fontaine",
+  language: "fr",
+  otherPageCounts: [],
+};
+
+test("SCREEN-006 a candidate fills the title, the author, the language and the page count of the form", async () => {
+  const { books } = await deviceOfBookworm();
+  const { form } = books;
+
+  form.fillFrom(foxOfAesop);
+
+  expect(values(form)).toEqual(["The Fox and the Crow", "en", "48"]);
+  expect(form.author.value).toBe("Aesop");
+  expect(form.success.value).toBe("bookFilled");
+  expect(form.failure.value).toBeNull();
+});
+
+test("SCREEN-006 what the catalogue does not know stays as the reader had it", async () => {
+  const { books } = await deviceOfBookworm();
+  const { form } = books;
+  fill(form, "A fox", "de", "99");
+  form.changeAuthor("Someone");
+
+  form.fillFrom({ title: "The Fox and the Crow", otherPageCounts: [] });
+
+  expect(values(form)).toEqual(["The Fox and the Crow", "de", "99"]);
+  expect(form.author.value).toBe("Someone");
+});
+
+test("SCREEN-006 a language that the form does not offer is left as it was, and every value can be changed", async () => {
+  const { books } = await deviceOfBookworm();
+  const { form } = books;
+
+  form.fillFrom({ ...foxOfAesop, language: "wel" });
+  form.changeTitle("The Tortoise and the Hare");
+  form.changeAuthor("");
+  form.changeLanguage("fr");
+  form.changePageCount("32");
+
+  expect(values(form)).toEqual(["The Tortoise and the Hare", "fr", "32"]);
+  expect(form.author.value).toBe("");
+});
+
+test("SCREEN-006 a candidate gives the form its cover, and the reader can leave the cover out", async () => {
+  const { books } = await deviceOfBookworm();
+  const { form } = books;
+  expect(form.coverUrl.value).toBeNull();
+
+  form.fillFrom(foxOfAesop);
+  expect(form.coverUrl.value).toBe(fakeCovers.ofCandidate("8461797"));
+
+  form.leaveOutCover();
+  expect(form.coverUrl.value).toBeNull();
+  expect(values(form)).toEqual(["The Fox and the Crow", "en", "48"]);
+});
+
+test("SCREEN-006 a new candidate replaces the cover and the page count choices of the earlier one", async () => {
+  const { books } = await deviceOfBookworm();
+  const { form } = books;
+  form.fillFrom(foxOfAesop);
+  expect(form.pageCountChoices.value).toEqual([48, 52]);
+
+  form.fillFrom(foxOfLaFontaine);
+
+  expect(form.coverUrl.value).toBeNull();
+  expect(form.pageCountChoices.value).toEqual([]);
+  // The page count was that of the earlier candidate, not of this one.
+  expect(values(form)).toEqual(["The Fox and the Crow", "fr", ""]);
+});
+
+test("SCREEN-006 a new candidate brings back what the reader typed, not what the earlier candidate filled in", async () => {
+  const { books } = await deviceOfBookworm();
+  const { form } = books;
+  fill(form, "A fox", "de", "99");
+  form.changeAuthor("Someone");
+  form.fillFrom(foxOfAesop);
+  form.choosePageCount(52);
+
+  form.fillFrom({ title: "The Tortoise and the Hare", otherPageCounts: [] });
+
+  expect(values(form)).toEqual(["The Tortoise and the Hare", "de", "99"]);
+  expect(form.author.value).toBe("Someone");
+});
+
+test("SCREEN-006 after a book is added, a candidate brings back nothing that was typed for that book", async () => {
+  const { books } = await deviceOfBookworm();
+  const { form } = books;
+  fill(form, "A fox", "de", "99");
+  form.changeAuthor("Someone");
+  await form.submit();
+
+  form.fillFrom({ title: "The Tortoise and the Hare", otherPageCounts: [] });
+
+  expect(values(form)).toEqual(["The Tortoise and the Hare", "en", ""]);
+  expect(form.author.value).toBe("");
+});
+
+test("the page counts of all editions are offered once, the smallest first, only when another edition has one", async () => {
+  const { books } = await deviceOfBookworm();
+  const { form } = books;
+
+  form.fillFrom({ title: "x", pageCount: 60, otherPageCounts: [] });
+  expect(form.pageCountChoices.value).toEqual([]);
+
+  form.fillFrom({ title: "x", pageCount: 60, otherPageCounts: [52, 60, 48] });
+  expect(form.pageCountChoices.value).toEqual([48, 52, 60]);
+
+  form.fillFrom({ title: "x", otherPageCounts: [52, 48] });
+  expect(form.pageCountChoices.value).toEqual([48, 52]);
+  expect(form.pageCount.value).toBe("");
+});
+
+test("a page count choice fills the page count, and the reader can still type", async () => {
+  const { books } = await deviceOfBookworm();
+  const { form } = books;
+  form.fillFrom(foxOfAesop);
+
+  form.choosePageCount(52);
+  expect(form.pageCount.value).toBe("52");
+
+  form.changePageCount("50");
+  expect(form.pageCount.value).toBe("50");
+  expect(form.pageCountChoices.value).toEqual([48, 52]);
+});
+
+test("each choice of a candidate counts, so a screen can move the focus", async () => {
+  const { books } = await deviceOfBookworm();
+  const { form } = books;
+  expect(form.fills.value).toBe(0);
+
+  form.fillFrom(foxOfAesop);
+  form.fillFrom(foxOfAesop);
+
+  expect(form.fills.value).toBe(2);
+});
+
+test("SCREEN-006 a book is added with its author and the cover of its candidate, and the form is emptied", async () => {
+  const { server, books } = await deviceOfBookworm([]);
+  const { form } = books;
+  form.fillFrom(foxOfAesop);
+
+  await form.submit();
+
+  expect(server.books).toEqual([
+    {
+      id: fakeBookId(1),
+      title: "The Fox and the Crow",
+      language: "en",
+      author: "Aesop",
+      pageCount: 48,
+      hasCover: true,
+    },
+  ]);
+  expect(values(form)).toEqual(["", "en", ""]);
+  expect(form.author.value).toBe("");
+  expect(form.coverUrl.value).toBeNull();
+  expect(form.pageCountChoices.value).toEqual([]);
+});
+
+test("a book without an author and a book whose cover is left out are added without them", async () => {
+  const { server, books } = await deviceOfBookworm([]);
+  const { form } = books;
+  form.fillFrom(foxOfAesop);
+  form.changeAuthor("   ");
+  form.leaveOutCover();
+
+  await form.submit();
+
+  expect(server.books[0]).toEqual({
+    id: fakeBookId(1),
+    title: "The Fox and the Crow",
+    language: "en",
+    pageCount: 48,
+    hasCover: false,
+  });
+});
+
+test("a book that was not added keeps its author and its cover", async () => {
+  const { server, books } = await deviceOfBookworm();
+  const { form } = books;
+  form.fillFrom(foxOfAesop);
+  server.goDown();
+
+  await form.submit();
+
+  expect(form.author.value).toBe("Aesop");
+  expect(form.coverUrl.value).toBe(fakeCovers.ofCandidate("8461797"));
+  expect(form.pageCountChoices.value).toEqual([48, 52]);
+});
+
+test("SCREEN-006 what a reader chooses while a book is being added stays when the book is added", async () => {
+  const { server, books } = await deviceOfBookworm([]);
+  const { form, search } = books;
+  fill(form, "The Tortoise and the Hare", "de", "32");
+  form.changeAuthor("Someone");
+  server.pause();
+  const submitted = form.submit();
+
+  search.changeText("crow");
+  form.fillFrom({ title: "The Fox and the Crow", otherPageCounts: [48, 52], coverId: "8461797" });
+  server.resume();
+  await submitted;
+
+  expect(books.list.value.map((book) => book.title)).toEqual(["The Tortoise and the Hare"]);
+  // What was typed for the first book is not brought back for the second.
+  expect(values(form)).toEqual(["The Fox and the Crow", "en", ""]);
+  expect(form.author.value).toBe("");
+  expect(form.coverUrl.value).toBe(fakeCovers.ofCandidate("8461797"));
+  expect(form.pageCountChoices.value).toEqual([48, 52]);
+  expect(search.text.value).toBe("crow");
+  expect(form.success.value).toBe("bookAdded");
+});
+
+test("SCREEN-006 what a reader typed for a book that was not added comes back after another candidate", async () => {
+  const { server, books } = await deviceOfBookworm();
+  const { form } = books;
+  fill(form, "A fox", "de", "99");
+  server.goDown();
+  await form.submit();
+
+  form.fillFrom({ title: "The Fox and the Crow", otherPageCounts: [] });
+
+  expect(values(form)).toEqual(["The Fox and the Crow", "de", "99"]);
+});
+
+test("a search that is under way when a book is added gives its candidates", async () => {
+  const api = slowApi();
+  const answers: ((answer: Answer<readonly Candidate[]>) => void)[] = [];
+  const { accountId, books } = device([], () => ({
+    ...api,
+    searchBooks: async () =>
+      new Promise((resolve) => {
+        answers.push(resolve);
+      }),
+  }));
+  accountId.value = bookworm.id;
+  fill(books.form, fox.title, "en", "");
+  const submitted = books.form.submit();
+  books.search.changeText("hare");
+  const searched = books.search.find();
+
+  api.additions[0]?.({ kind: "confirmed", data: fox });
+  await submitted;
+  answers[0]?.({ kind: "confirmed", data: [foxOfAesop] });
+  await searched;
+
+  expect(values(books.form)).toEqual(["", "en", ""]);
+  expect(books.search.text.value).toBe("hare");
+  expect(books.search.candidates.value).toHaveLength(1);
+});
+
+test("a rejected author is told with the message of its code", async () => {
+  const { books } = await deviceOfBookworm();
+  books.form.changeTitle("x");
+  books.form.changeAuthor("a".repeat(201));
+
+  await books.form.submit();
+
+  expect(books.form.failure.value).toBe("rejectionBookAuthorTooLong");
+});
+
+test("the author, the cover and the choices are forgotten when another account signs in", async () => {
+  const { server, accountId, books } = await deviceOfBookworm();
+  books.form.fillFrom(foxOfAesop);
+
+  accountId.value = null;
+  server.holdSignIn(storyteller);
+  accountId.value = storyteller.id;
+
+  expect(books.form.author.value).toBe("");
+  expect(books.form.coverUrl.value).toBeNull();
+  expect(books.form.pageCountChoices.value).toEqual([]);
+  expect(books.form.success.value).toBeNull();
+});
+
+test("SCREEN-007 the cover of a book is known by its identifier when the book has one", async () => {
+  const hare = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "en", hasCover: true };
+  const { books } = await deviceOfBookworm([fox, hare]);
+
+  expect(books.coverOf(hare.id)).toBe(fakeCovers.ofBook(hare.id));
+  expect(books.coverOf(fox.id)).toBeNull();
+  expect(books.coverOf(fakeBookId(9))).toBeNull();
+  expect(books.coverOf(null)).toBeNull();
 });

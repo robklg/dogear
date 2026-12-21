@@ -8,6 +8,8 @@
 import type {
   Account,
   Book,
+  BookSearch,
+  Candidate,
   Credentials,
   NewBook,
   NewSummary,
@@ -16,6 +18,8 @@ import type {
   ReadingStart,
   ReadingStop,
 } from "../api/generated/client.schemas";
+import { candidatesFor, knowsCover } from "./catalogue";
+import { coverBytes } from "./cover";
 
 export interface RecordedReadingSession {
   /** The account that started the reading session. */
@@ -38,9 +42,14 @@ export const EMPTY_HOUSEHOLD: Household = { signedIn: null, books: [], readingSe
 // description does not carry. tools/tests/test_repository_agreement.py fails
 // when one differs from the server.
 export const BOOK_TITLE_MAX_LENGTH = 200;
+export const AUTHOR_MAX_LENGTH = 200;
+export const SEARCH_MAX_LENGTH = 200;
 export const BOOK_PAGE_COUNT_MAX = 100_000;
 export const LANGUAGE_CODE_LENGTHS: readonly number[] = [2, 3];
 export const SUMMARY_MAX_LENGTH = 4000;
+
+/** A search for this word finds the catalogue unavailable, so that a person sees what the app says then. */
+export const OUTAGE_SEARCH = "outage";
 
 /** The length as the core server counts it: in code points. */
 function lengthOf(text: string): number {
@@ -92,6 +101,11 @@ export interface CoreServer {
   readonly getAccount: (sender: Account | null) => Outcome<Account>;
   readonly listBooks: (sender: Account | null) => Outcome<readonly Book[]>;
   readonly addBook: (sender: Account | null, book: NewBook) => Outcome<Book>;
+  readonly searchBooks: (sender: Account | null, search: BookSearch) => Outcome<readonly Candidate[]>;
+  /** The JPEG of the cover of a book of the household. */
+  readonly getBookCover: (sender: Account | null, bookId: string) => Outcome<Uint8Array>;
+  /** The JPEG of the cover of a candidate. */
+  readonly getCatalogueCover: (sender: Account | null, coverId: string) => Outcome<Uint8Array>;
   readonly startReadingSession: (
     sender: Account | null,
     readingSessionId: string,
@@ -235,6 +249,10 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         if (lengthOf(title) > BOOK_TITLE_MAX_LENGTH) {
           return refused("book_title_too_long");
         }
+        const author = newBook.author?.trim() ?? "";
+        if (lengthOf(author) > AUTHOR_MAX_LENGTH) {
+          return refused("book_author_too_long");
+        }
         const language = languageOf(newBook.language);
         if (language === null) {
           return refused("language_malformed");
@@ -244,10 +262,40 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
           return refused("book_page_count_out_of_range");
         }
         const { books } = store.read();
-        const book = { ...newBook, title, language, id: bookIdOf(books.length + 1) };
+        // A cover that the catalogue does not give leaves the book without one.
+        const hasCover = newBook.coverId !== undefined && knowsCover(newBook.coverId);
+        const book: Book = {
+          id: bookIdOf(books.length + 1),
+          title,
+          language,
+          ...(author === "" ? {} : { author }),
+          ...(pageCount === undefined ? {} : { pageCount }),
+          hasCover,
+        };
         change((household) => ({ ...household, books: [...household.books, book] }));
         return confirmed(book);
       }),
+    searchBooks: (sender, { text }) =>
+      asSignedIn(sender, () => {
+        const search = text.trim();
+        if (search === "") {
+          return refused("book_search_blank");
+        }
+        if (lengthOf(search) > SEARCH_MAX_LENGTH) {
+          return refused("book_search_too_long");
+        }
+        return search.toLowerCase() === OUTAGE_SEARCH
+          ? refused("book_catalogue_unavailable")
+          : confirmed(candidatesFor(search));
+      }),
+    getBookCover: (sender, bookId) =>
+      asSignedIn(sender, () =>
+        store.read().books.some((book) => book.id === bookId && book.hasCover)
+          ? confirmed(coverBytes())
+          : refused("book_cover_unknown"),
+      ),
+    getCatalogueCover: (sender, coverId) =>
+      asSignedIn(sender, () => (knowsCover(coverId) ? confirmed(coverBytes()) : refused("book_cover_unknown"))),
     startReadingSession: (sender, readingSessionId, start) =>
       asSignedIn(sender, (account) => {
         if (!store.read().books.some((book) => book.id === start.bookId)) {

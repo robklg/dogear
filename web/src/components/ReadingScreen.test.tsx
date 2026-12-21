@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 
 import {
   deviceOfBookworm,
+  fox,
   enter,
   heading,
   liveRegion,
@@ -115,4 +116,22 @@ test("a write that is under way to a core server that answers is not told as wai
   await logic.reading.flush();
   expect(logic.reading.pendingWrites.value).toEqual([]);
   expect(said().statuses).toEqual([]);
+});
+
+test("SCREEN-007 the reading screen shows the cover of the book next to its title, as a decoration", async () => {
+  await deviceOfBookworm([{ ...fox, hasCover: true }]);
+  press("Start reading The Fox and the Crow");
+  await heading("You are reading");
+
+  const images = Array.from(screen.getByRole("main").querySelectorAll("img"));
+
+  expect(images.map((image) => image.getAttribute("src"))).toEqual([`/api/books/${fox.id}/cover`]);
+  expect(images[0]?.getAttribute("alt")).toBe("");
+  expect(screen.getByRole("main").textContent).toContain("The Fox and the Crow");
+});
+
+test("SCREEN-007 the reading screen of a book without a cover shows the title alone", async () => {
+  await deviceOfReader();
+
+  expect(screen.getByRole("main").querySelectorAll("img")).toHaveLength(0);
 });

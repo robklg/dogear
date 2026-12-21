@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Dogear
  * Public HTTP contract of the core server.
- * OpenAPI spec version: 0.4.0
+ * OpenAPI spec version: 0.5.0
  */
 /**
  * The state of the core server.
@@ -35,8 +35,13 @@ export const ProblemCode = {
   credentials_rejected: 'credentials_rejected',
   book_title_blank: 'book_title_blank',
   book_title_too_long: 'book_title_too_long',
+  book_author_too_long: 'book_author_too_long',
   book_page_count_out_of_range: 'book_page_count_out_of_range',
   book_unknown: 'book_unknown',
+  book_cover_unknown: 'book_cover_unknown',
+  book_search_blank: 'book_search_blank',
+  book_search_too_long: 'book_search_too_long',
+  book_catalogue_unavailable: 'book_catalogue_unavailable',
   language_malformed: 'language_malformed',
   reading_session_unknown: 'reading_session_unknown',
   reading_session_conflict: 'reading_session_conflict',
@@ -134,8 +139,15 @@ export interface NewBook {
   title: string;
   /** The language of the book as an ISO 639 code. */
   language: string;
+  /** Who wrote the book. The names of several authors are separated by commas. */
+  author?: string;
   /** The number of pages of the book. */
   pageCount?: number;
+  /**
+     * The cover of the candidate that the book was chosen from. The core server stores the cover with the book.
+     * @pattern ^[0-9]{1,12}$
+     */
+  coverId?: string;
 }
 
 /**
@@ -148,8 +160,52 @@ export interface Book {
   title: string;
   /** The language of the book as an ISO 639 code. */
   language: string;
+  /** Who wrote the book. The names of several authors are separated by commas. */
+  author?: string;
   /** The number of pages of the book. */
   pageCount?: number;
+  /** Whether the core server holds a cover of the book. */
+  hasCover: boolean;
+}
+
+/**
+ * What an account typed to find a book.
+ */
+export interface BookSearch {
+  /** A title, with or without its author, or an ISBN. The core server holds its bounds. */
+  text: string;
+}
+
+/**
+ * A book that the catalogue knows and that matches a search. A property that the catalogue does not know is left out.
+ */
+export interface Candidate {
+  /** The title of the book. */
+  title: string;
+  /** Who wrote the book. The names of several authors are separated by commas. */
+  author?: string;
+  /** The language of the book as an ISO 639 code. */
+  language?: string;
+  /** The number of pages of the edition that matches the search. */
+  pageCount?: number;
+  /** Page counts of other editions, without that of the edition that matches. */
+  otherPageCounts: number[];
+  /**
+     * The identifier that the catalogue gives the cover.
+     * @pattern ^[0-9]{1,12}$
+     */
+  coverId?: string;
+}
+
+/**
+ * The candidates of a search.
+ */
+export interface CandidateList {
+  /**
+     * The candidates, the best match first.
+     * @maxItems 5
+     */
+  candidates: Candidate[];
 }
 
 /**
@@ -239,6 +295,21 @@ export interface NewSummary {
   /** The moment the reader finished the summary. */
   writtenAt: string;
 }
+
+/**
+ * The cover.
+ */
+export type CoverResponse = Blob;
+
+/**
+ * There is no such cover.
+ */
+export type CoverUnknownResponse = Problem;
+
+/**
+ * The catalogue gives no usable answer now. A book can be added without it.
+ */
+export type CatalogueUnavailableResponse = Problem;
 
 /**
  * No account is signed in.

@@ -4,6 +4,7 @@ import {
   CLOCK_START,
   fakeClock,
   fakeCoreServer,
+  fakeCovers,
   fakeScheduler,
   fakeStorage,
   fakeUuidSource,
@@ -29,7 +30,7 @@ const storyteller: Account = {
 const asBookworm = { name: bookworm.name, password: PASSWORD };
 const asStoryteller = { name: storyteller.name, password: PASSWORD };
 const bookId = "00000000-0000-4000-8000-00000000000b";
-const fox = { id: bookId, title: "The Fox and the Crow", language: "en", pageCount: 48 };
+const fox = { id: bookId, title: "The Fox and the Crow", language: "en", pageCount: 48, hasCover: false };
 const recordKey = `dogear.reading.${bookworm.id}`;
 const first = fakeUuid(1);
 const second = fakeUuid(2);
@@ -63,6 +64,7 @@ function device(): Device {
       const scheduler = fakeScheduler();
       const logic = createLogic({
         api: server,
+        covers: fakeCovers,
         storage: tabStorage,
         clock,
         scheduler,

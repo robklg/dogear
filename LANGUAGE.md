@@ -22,6 +22,8 @@ _Avoid_: user, login
 
 **Book**: A work a reader is reading or has read, with its properties such as page count and word count.
 
+**Candidate**: A book that matches a search in the catalogue, the service outside the instance that the core server asks for books. It is not a book of the household until a reader or a parent adds it.
+
 **Reading session**: A timed period in which a reader reads one book. It ends with a summary.
 _Avoid_: sitting, reading block
 

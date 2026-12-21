@@ -4,7 +4,7 @@ import { computed } from "@preact/signals";
 import { createAssessment, submissionToAssess, type Assessment } from "./assessment";
 import { createBooks, type Books } from "./books";
 import { createFaultNotices, type FaultNotices } from "./faults";
-import type { Api, Clock, KeyValueStorage, Scheduler, UuidSource } from "./ports";
+import type { Api, Clock, Covers, KeyValueStorage, Scheduler, UuidSource } from "./ports";
 import { createReading, recordKey, type Owner, type Reading } from "./reading";
 import { ACCOUNT_KEY, createSignIn, type SignIn } from "./sign-in";
 import { createSignInForm, type SignInForm } from "./sign-in-form";
@@ -13,6 +13,7 @@ import { createView, type View } from "./view";
 
 export type { Assessment, AssessmentState } from "./assessment";
 export type { BookForm, Books } from "./books";
+export type { BookSearch, CandidateChoice } from "./book-search";
 export { rejectionKey } from "./device-record";
 export { faultOf, faults, reportFault, takeFaults } from "./faults";
 export type { Fault, FaultNotices } from "./faults";
@@ -25,7 +26,9 @@ export type {
   Api,
   Book,
   BookApi,
+  Candidate,
   Clock,
+  Covers,
   Credentials,
   KeyValueStorage,
   NewBook,
@@ -47,6 +50,8 @@ export type { View } from "./view";
 
 export interface LogicPorts {
   readonly api: Api;
+  /** Where the browser finds the covers of books and of candidates. */
+  readonly covers: Covers;
   readonly storage: KeyValueStorage;
   readonly clock: Clock;
   readonly scheduler: Scheduler;
@@ -109,6 +114,7 @@ export function createLogic(ports: LogicPorts): Logic {
 
   const books = createBooks({
     api,
+    covers: ports.covers,
     scheduler,
     formLanguage: ports.bookLanguage,
     accountId: computed(() => {
@@ -134,6 +140,7 @@ export function createLogic(ports: LogicPorts): Logic {
   view.screen.subscribe((screen) => {
     if (screen !== "books") {
       books.form.clearMessages();
+      books.search.clearMessages();
     }
     if (screen !== "signIn") {
       signInForm.clear();

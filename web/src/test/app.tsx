@@ -8,6 +8,7 @@ import {
   fakeBookId,
   fakeClock,
   fakeCoreServer,
+  fakeCovers,
   fakeScheduler,
   fakeStorage,
   fakeUuidSource,
@@ -22,7 +23,7 @@ export const bookworm: Account = {
   name: "Bookworm",
   role: "reader",
 };
-export const fox: Book = { id: fakeBookId(1), title: "The Fox and the Crow", language: "en", pageCount: 48 };
+export const fox: Book = { id: fakeBookId(1), title: "The Fox and the Crow", language: "en", pageCount: 48, hasCover: false };
 
 export interface OpenApp {
   readonly logic: Logic;
@@ -51,6 +52,7 @@ export function device(householdBooks: readonly Book[] = [fox]): Device {
       const scheduler = fakeScheduler();
       const logic = createLogic({
         api: server,
+        covers: fakeCovers,
         storage,
         clock,
         scheduler,

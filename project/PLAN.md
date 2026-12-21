@@ -14,6 +14,11 @@ nothing about people.
 - **The screens of a parent.** Decide what a parent sees of a reader's
   progress. A parent gets the screens of a reader.
 
+- **Recognise a book with an LLM.** A reader or a parent sends a photo of a
+  book, or only a title, and an LLM names the book. It adds to the search of
+  the catalogue and ends in the same candidates. Decide what happens to the
+  photo, and which provider may see it.
+
 ## Later
 
 - **Faults of the browser app reach the core server.** The browser app

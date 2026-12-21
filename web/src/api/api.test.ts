@@ -9,6 +9,7 @@ import {
   getGetAccountMockHandler,
   getGetReadingSessionMockHandler,
   getListBooksMockHandler,
+  getSearchBooksMockHandler,
   getSignInMockHandler,
   getStartReadingSessionMockHandler,
   getStopReadingMockHandler,
@@ -18,9 +19,12 @@ import { AccountRole, ProblemCode } from "./generated/client.schemas";
 import * as api from ".";
 import {
   addBook,
+  bookCoverUrl,
+  catalogueCoverUrl,
   getAccount,
   getReadingSession,
   listBooks,
+  searchBooks,
   signIn,
   signOut,
   startReadingSession,
@@ -31,7 +35,15 @@ import {
 const readingSessionId = "00000000-0000-4000-8000-000000000001";
 const bookId = "00000000-0000-4000-8000-00000000000b";
 const account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader" } as const;
-const book = { id: bookId, title: "The Fox and the Crow", language: "en", pageCount: 48 };
+const book = { id: bookId, title: "The Fox and the Crow", language: "en", pageCount: 48, hasCover: false };
+const candidate = {
+  title: "The Fox and the Crow",
+  author: "Aesop",
+  language: "en",
+  pageCount: 48,
+  otherPageCounts: [52],
+  coverId: "8461797",
+};
 const credentials = { name: "bookworm", password: "correct horse battery staple" };
 const start = { bookId, startedAt: "2026-03-14T16:00:00.000Z" };
 const stop = { stoppedAt: "2026-03-14T16:20:00.000Z" };
@@ -46,6 +58,7 @@ const requests = [
   ["getAccount", "get", "*/account", async () => getAccount()],
   ["listBooks", "get", "*/books", async () => listBooks()],
   ["addBook", "post", "*/books", async () => addBook({ title: book.title, language: book.language })],
+  ["searchBooks", "post", "*/book-searches", async () => searchBooks("The Fox and the Crow")],
   [
     "startReadingSession",
     "put",
@@ -66,8 +79,10 @@ const signedInRequests = requests.filter(([name]) => name !== "signIn" && name !
 
 test("every function of the API module has a row in the table of requests", () => {
   const rows: readonly string[] = requests.map(([name]) => name);
+  // A function that gives an address makes no request.
+  const addresses = ["bookCoverUrl", "catalogueCoverUrl"];
   const functions = Object.entries(api).flatMap(([name, exported]) =>
-    typeof exported === "function" ? [name] : [],
+    typeof exported === "function" && !addresses.includes(name) ? [name] : [],
   );
   const missing = functions.filter((name) => !rows.includes(name));
 
@@ -129,6 +144,39 @@ describe("a confirmed request", () => {
 
     expect(answer).toEqual({ kind: "confirmed", data: book });
     expect(sent).toEqual({ title: book.title, language: "en", pageCount: 48 });
+  });
+
+  test("searchBooks sends the text and gives the candidates", async () => {
+    let sent: unknown;
+    mockApi.use(
+      getSearchBooksMockHandler(async ({ request }) => {
+        sent = await request.json();
+        return { candidates: [candidate] };
+      }),
+    );
+
+    expect(await searchBooks("The Fox and the Crow")).toEqual({ kind: "confirmed", data: [candidate] });
+    expect(sent).toEqual({ text: "The Fox and the Crow" });
+  });
+
+  test("addBook sends the author and the cover of a candidate", async () => {
+    let sent: unknown;
+    mockApi.use(
+      getAddBookMockHandler(async ({ request }) => {
+        sent = await request.json();
+        return { ...book, author: "Aesop", hasCover: true };
+      }),
+    );
+
+    const added = { title: book.title, language: "en", author: "Aesop", coverId: "8461797" };
+
+    expect(await addBook(added)).toMatchObject({ kind: "confirmed", data: { author: "Aesop", hasCover: true } });
+    expect(sent).toEqual(added);
+  });
+
+  test("the address of the cover of a book and of a candidate is that of the HTTP contract", () => {
+    expect(bookCoverUrl(bookId)).toBe(`/api/books/${bookId}/cover`);
+    expect(catalogueCoverUrl("8461797")).toBe("/api/catalogue-covers/8461797");
   });
 
   test("startReadingSession sends the identifier and the start", async () => {
@@ -205,6 +253,25 @@ describe("a rejected request", () => {
       kind: "rejected",
       code: "book_title_blank",
     });
+  });
+
+  test("searchBooks gives the code of an outage of the catalogue, which has the status of a failure", async () => {
+    mockApi.use(
+      http.post("*/book-searches", () =>
+        HttpResponse.json({ code: "book_catalogue_unavailable" }, { status: 503 }),
+      ),
+    );
+
+    expect(await searchBooks("The Fox and the Crow")).toEqual({
+      kind: "rejected",
+      code: "book_catalogue_unavailable",
+    });
+  });
+
+  test("searchBooks gives the code of a blank search", async () => {
+    mockApi.use(http.post("*/book-searches", () => HttpResponse.json({ code: "book_search_blank" }, { status: 422 })));
+
+    expect(await searchBooks(" ")).toEqual({ kind: "rejected", code: "book_search_blank" });
   });
 
   test("stopReading gives the code of a conflict", async () => {
@@ -332,6 +399,16 @@ describe("a request that the core server does not answer within the contract", (
     expect(takeFaults()).toEqual(faults);
   });
 
+  test("another code under the status of an outage of the catalogue is no rejection", async () => {
+    mockApi.use(
+      http.post("*/book-searches", () => HttpResponse.json({ code: "book_search_blank" }, { status: 503 })),
+      http.post("*/books", () => HttpResponse.json({ code: "book_catalogue_unavailable" }, { status: 500 })),
+    );
+
+    expect(await searchBooks("x")).toEqual({ kind: "unreachable" });
+    expect(await addBook({ title: "x", language: "en" })).toEqual({ kind: "unreachable" });
+  });
+
   test("listBooks is unreachable when one book has another shape", async () => {
     mockApi.use(http.get("*/books", () => HttpResponse.json({ books: [book, { id: bookId }] })));
 
@@ -393,11 +470,14 @@ describe("a request that the core server does not answer in time", () => {
   }
   const neverAnswers = async (): Promise<never> => new Promise(() => undefined);
 
-  test.each(requests)("%s is unreachable after ten seconds", async (_name, method, path, send) => {
+  // The core server may take ten seconds to ask the catalogue.
+  const slow = ["searchBooks", "addBook"];
+
+  test.each(requests)("%s is unreachable after its time", async (name, method, path, send) => {
     const timeout = passTimeoutsAtOnce();
     mockApi.use(http[method](path, neverAnswers));
 
     expect(await send()).toEqual({ kind: "unreachable" });
-    expect(timeout).toHaveBeenCalledWith(10_000);
+    expect(timeout).toHaveBeenCalledWith(slow.includes(name) ? 15_000 : 10_000);
   });
 });

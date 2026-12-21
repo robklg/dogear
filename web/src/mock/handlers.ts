@@ -4,7 +4,13 @@
 import type { RequestHandler } from "msw";
 
 import {
+  getAddBookMockHandler,
+  getAddBookResponseMock,
   getDogearMock,
+  getListBooksMockHandler,
+  getListBooksResponseMock,
+  getSearchBooksMockHandler,
+  getSearchBooksResponseMock,
   getStartReadingSessionMockHandler,
   getStartReadingSessionResponseMock,
   getStopReadingMockHandler,
@@ -15,6 +21,20 @@ import {
 
 export function mockApiHandlers(): RequestHandler[] {
   return [
+    // A random whole number is beyond the 32 bits of a page count, and a random
+    // identifier does not match the pattern of a cover.
+    getListBooksMockHandler(() => ({
+      books: getListBooksResponseMock().books.map((book) => ({ ...book, pageCount: 48 })),
+    })),
+    getAddBookMockHandler(() => getAddBookResponseMock({ pageCount: 48 })),
+    getSearchBooksMockHandler(() => ({
+      candidates: getSearchBooksResponseMock().candidates.map((candidate) => ({
+        ...candidate,
+        pageCount: 48,
+        otherPageCounts: [52],
+        coverId: "8461797",
+      })),
+    })),
     // The answer to a write names the reading session of the request.
     getStartReadingSessionMockHandler(({ params }) => ({
       ...getStartReadingSessionResponseMock(),

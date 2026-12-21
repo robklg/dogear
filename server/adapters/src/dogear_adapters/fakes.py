@@ -17,7 +17,11 @@ from dogear_application.ports import (
     Assessments,
     AssessorRejection,
     Books,
+    Candidate,
+    Catalogue,
+    CatalogueRejection,
     Clock,
+    CoverRejection,
     Credential,
     Database,
     Identifiers,
@@ -34,7 +38,7 @@ from dogear_application.ports import (
 )
 from dogear_domain.accounts import Account, AccountName
 from dogear_domain.assessment import Assessment
-from dogear_domain.books import Book
+from dogear_domain.books import Book, Cover, SearchText
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
 from dogear_domain.reading import AwaitingSummary, Completed, Reading, ReadingSession, SummaryText
 from dogear_domain.rejection import Rejected
@@ -99,6 +103,26 @@ class ScriptedAssessor(SummaryAssessor):
         return Judgement(score=50, model="scripted", rubric="scripted-1")
 
 
+@dataclass(slots=True)
+class ScriptedCatalogue(Catalogue):
+    """Gives the scripted candidates and covers. A cover that is not scripted is unknown."""
+
+    candidates: Sequence[Candidate] | Rejected[CatalogueRejection] = ()
+    covers: dict[str, Cover | Rejected[CoverRejection]] = field(default_factory=dict)
+    searched: list[SearchText] = field(default_factory=list)
+    asked_covers: list[str] = field(default_factory=list)
+
+    @override
+    async def search(self, text: SearchText) -> Sequence[Candidate] | Rejected[CatalogueRejection]:
+        self.searched.append(text)
+        return self.candidates
+
+    @override
+    async def cover(self, cover_id: str) -> Cover | Rejected[CoverRejection]:
+        self.asked_covers.append(cover_id)
+        return self.covers.get(cover_id, Rejected("book_cover_unknown"))
+
+
 @dataclass(frozen=True, slots=True)
 class Due:
     at: datetime
@@ -110,6 +134,7 @@ class State:
     credentials: dict[AccountId, Credential] = field(default_factory=dict)
     sign_ins: dict[TokenDigest, tuple[AccountId, datetime]] = field(default_factory=dict)
     books: dict[BookId, Book] = field(default_factory=dict)
+    covers: dict[BookId, Cover] = field(default_factory=dict)
     sessions: dict[ReadingSessionId, ReadingSession] = field(default_factory=dict)
     pending: dict[SummaryId, Due] = field(default_factory=dict)
     assessments: dict[SummaryId, Assessment] = field(default_factory=dict)
@@ -121,6 +146,7 @@ class State:
             credentials=dict(self.credentials),
             sign_ins=dict(self.sign_ins),
             books=dict(self.books),
+            covers=dict(self.covers),
             sessions=dict(self.sessions),
             pending=dict(self.pending),
             assessments=dict(self.assessments),
@@ -168,8 +194,10 @@ class MemoryBooks(Books):
     state: State
 
     @override
-    async def add(self, book: Book, at: datetime) -> None:
-        self.state.books[book.id] = book
+    async def add(self, book: Book, at: datetime, cover: Cover | None = None) -> None:
+        self.state.books[book.id] = replace(book, has_cover=cover is not None)
+        if cover is not None:
+            self.state.covers[book.id] = cover
 
     @override
     async def get(self, book_id: BookId) -> Book | None:
@@ -178,6 +206,10 @@ class MemoryBooks(Books):
     @override
     async def list_all(self) -> Sequence[Book]:
         return list(self.state.books.values())
+
+    @override
+    async def cover(self, book_id: BookId) -> Cover | None:
+        return self.state.covers.get(book_id)
 
 
 @dataclass(frozen=True, slots=True)
@@ -281,12 +313,18 @@ class MemoryUnitOfWork(UnitOfWork):
 @dataclass(slots=True)
 class MemoryDatabase(Database):
     state: State = field(default_factory=State)
+    # The units of work that are open now.
+    open_units: int = 0
 
     @override
     @asynccontextmanager
     async def begin(self) -> AsyncGenerator[UnitOfWork]:
         working = self.state.copy()
-        yield MemoryUnitOfWork(working)
+        self.open_units += 1
+        try:
+            yield MemoryUnitOfWork(working)
+        finally:
+            self.open_units -= 1
         self.state = working
 
     @override

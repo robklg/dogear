@@ -14,8 +14,13 @@ type ProblemCode = Literal[
     "credentials_rejected",
     "book_title_blank",
     "book_title_too_long",
+    "book_author_too_long",
     "book_page_count_out_of_range",
     "book_unknown",
+    "book_cover_unknown",
+    "book_search_blank",
+    "book_search_too_long",
+    "book_catalogue_unavailable",
     "language_malformed",
     "reading_session_unknown",
     "reading_session_conflict",
@@ -29,6 +34,7 @@ type ProblemCode = Literal[
 
 UNAUTHORIZED = 401
 NOT_FOUND = 404
+SERVICE_UNAVAILABLE = 503
 CONFLICT = 409
 UNPROCESSABLE = 422
 
@@ -36,6 +42,8 @@ UNPROCESSABLE = 422
 STATUS: Mapping[ProblemCode, int] = {
     "not_signed_in": UNAUTHORIZED,
     "credentials_rejected": UNAUTHORIZED,
+    "book_cover_unknown": NOT_FOUND,
+    "book_catalogue_unavailable": SERVICE_UNAVAILABLE,
     "reading_session_unknown": NOT_FOUND,
     "reading_session_conflict": CONFLICT,
     "reading_session_not_reading": CONFLICT,

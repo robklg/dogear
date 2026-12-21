@@ -124,6 +124,16 @@ class BoundsOfTheCoreServer(unittest.TestCase):
             ),
         )
 
+    def test_the_bounds_of_an_author_and_of_a_search_are_those_of_the_core_server(self) -> None:
+        books = read("server/domain/src/dogear_domain/books.py")
+        self.assertEqual(
+            (self.stand_in("AUTHOR_MAX_LENGTH"), self.stand_in("SEARCH_MAX_LENGTH")),
+            (
+                int(one(r"AUTHOR_MAX_LENGTH = ([\d_]+)", books).replace("_", "")),
+                int(one(r"SEARCH_MAX_LENGTH = ([\d_]+)", books).replace("_", "")),
+            ),
+        )
+
     def test_the_bound_of_a_summary_is_that_of_the_core_server(self) -> None:
         reading = read("server/domain/src/dogear_domain/reading.py")
         self.assertEqual(

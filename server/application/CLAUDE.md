@@ -39,6 +39,20 @@ Rationale: an attempt that ends in a fault, or with the process, is tried
 again later and holds up no other assessment, and no second instance makes
 the same attempt meanwhile.
 
+### BOOK-003 A book is found in the catalogue
+When a reader or a parent searches with a title or an ISBN, the core server
+shall answer with at most five candidates of the catalogue, each with the
+title and, where the catalogue knows them, the author, the language, the page
+counts and the cover.
+Rationale: nobody has to copy the properties of a book by hand.
+
+### BOOK-005 A book keeps the cover of its candidate
+When a book is added with the cover of a candidate, the core server shall
+store the cover in the same unit of work as the book. If the catalogue does
+not give the cover, then the core server shall add the book without a cover.
+Rationale: a stored cover does not depend on the catalogue, and a missing
+picture stops nobody from adding a book.
+
 ### SYS-001 No request for a core server without its database
 While the database gives no answer, the core server shall answer a request
 for its readiness with status 503 and the code `database_unreachable`.

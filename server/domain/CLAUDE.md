@@ -31,7 +31,8 @@ one assessment predictable.
 
 ### BOOK-001 Bounds of a book
 The core server shall refuse a book whose title is blank or longer than 200
-characters, or whose page count lies outside 1 to 100000.
+characters, whose author is longer than 200 characters, or whose page count
+lies outside 1 to 100000.
 Rationale: a reader finds a book by its title, and statistics divide by the
 page count.
 

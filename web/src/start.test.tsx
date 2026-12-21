@@ -5,7 +5,7 @@ import { reportFault, takeFaults, type Fault } from "./logic";
 import { locale } from "./messages";
 import { startApp, type BrowserTimers, type StartedApp } from "./start";
 import { bookworm, fox, heading, press, said } from "./test/app";
-import { fakeClock, fakeCoreServer, fakeStorage, fakeUuidSource, settled, type FakeCoreServer } from "./test/fakes";
+import { fakeClock, fakeCoreServer, fakeCovers, fakeStorage, fakeUuidSource, settled, type FakeCoreServer } from "./test/fakes";
 
 interface FakeTimers extends BrowserTimers {
   /** The waits of the tasks that run once, in the order in which they were set. */
@@ -87,6 +87,7 @@ function start(prepare: (server: FakeCoreServer) => void = () => undefined, lang
   const reload = vi.fn<() => void>();
   const app = startApp({
     api: server,
+    covers: fakeCovers,
     events: window,
     timers,
     storage: fakeStorage(),
@@ -217,6 +218,7 @@ test("a document without the element for the app is refused", () => {
   expect(() =>
     startApp({
       api: fakeCoreServer([bookworm]),
+      covers: fakeCovers,
       events: window,
       timers: fakeTimers(),
       storage: fakeStorage(),

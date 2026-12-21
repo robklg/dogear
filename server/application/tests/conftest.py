@@ -9,6 +9,7 @@ from dogear_adapters.fakes import (
     MemoryDatabase,
     PlainHasher,
     ScriptedAssessor,
+    ScriptedCatalogue,
     SequentialIdentifiers,
     SequentialTokens,
 )
@@ -36,6 +37,11 @@ def identifiers() -> SequentialIdentifiers:
 
 
 @pytest.fixture
+def catalogue() -> ScriptedCatalogue:
+    return ScriptedCatalogue()
+
+
+@pytest.fixture
 def assessor() -> ScriptedAssessor:
     return ScriptedAssessor()
 
@@ -55,9 +61,14 @@ def accounts(
 
 @pytest.fixture
 def books(
-    database: MemoryDatabase, clock: FixedClock, identifiers: SequentialIdentifiers
+    database: MemoryDatabase,
+    clock: FixedClock,
+    identifiers: SequentialIdentifiers,
+    catalogue: ScriptedCatalogue,
 ) -> BookUseCases:
-    return BookUseCases(database=database, identifiers=identifiers, clock=clock)
+    return BookUseCases(
+        database=database, identifiers=identifiers, clock=clock, catalogue=catalogue
+    )
 
 
 @pytest.fixture

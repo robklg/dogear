@@ -88,6 +88,14 @@ class Configuration(unittest.TestCase):
                 f"http://127.0.0.1:{SETTINGS.worker_port}",
             )
 
+    def test_core_server_and_account_command_send_no_search_to_a_catalogue(self) -> None:
+        environment = {**ENVIRONMENT, "DOGEAR_BOOK_CATALOGUE": "open_library"}
+        for service in (
+            core_server(SETTINGS, environment, RUN_DATABASE),
+            create_account(SETTINGS, environment, RUN_DATABASE),
+        ):
+            self.assertEqual(service.environment["DOGEAR_BOOK_CATALOGUE"], "none")
+
     def test_worker_and_browser_app_get_no_database(self) -> None:
         for service in (worker(SETTINGS, ENVIRONMENT), web_preview(SETTINGS, ENVIRONMENT)):
             self.assertNotIn("DOGEAR_DATABASE_URL", service.environment)

@@ -18,6 +18,7 @@ GENERATED = ("api/src/dogear_api/server/", "api/src/dogear_api/models.py")
 
 # Each file with the one thing that it handles.
 HANDLES_AN_EXPECTED_OUTCOME = {
+    "adapters/src/dogear_adapters/open_library.py": "an outage of the book catalogue",
     "adapters/src/dogear_adapters/passwords.py": "a password that does not match its hash",
     "adapters/src/dogear_adapters/postgres/storage.py": "an outage of the database, when asked",
     "adapters/src/dogear_adapters/worker_client.py": "an outage of the assessment worker",

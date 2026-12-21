@@ -11,6 +11,7 @@ from dogear_adapters.fakes import (
     MemoryDatabase,
     PlainHasher,
     ScriptedAssessor,
+    ScriptedCatalogue,
     SequentialIdentifiers,
     SequentialTokens,
 )
@@ -20,10 +21,16 @@ NOW = datetime(2026, 3, 14, 17, 0, tzinfo=UTC)
 
 
 @pytest.fixture
-def wiring() -> Wiring:
+def catalogue() -> ScriptedCatalogue:
+    return ScriptedCatalogue()
+
+
+@pytest.fixture
+def wiring(catalogue: ScriptedCatalogue) -> Wiring:
     return Wiring(
         database=MemoryDatabase(),
         assessor=ScriptedAssessor(),
+        catalogue=catalogue,
         hasher=PlainHasher(),
         tokens=SequentialTokens(),
         identifiers=SequentialIdentifiers(),

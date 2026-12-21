@@ -9,6 +9,7 @@ import * as client from "./generated/client";
 import type {
   Account,
   Book,
+  Candidate,
   Credentials,
   NewBook,
   NewSummary,
@@ -23,6 +24,7 @@ export type {
   Account,
   Assessment,
   Book,
+  Candidate,
   Credentials,
   NewBook,
   NewSummary,
@@ -55,11 +57,14 @@ function isNoContent(data: unknown): data is undefined {
 }
 
 const REQUEST_TIMEOUT_MILLISECONDS = 10_000;
+// The core server may take 10 seconds to ask the catalogue, and adds the book
+// with its cover only then.
+const CATALOGUE_TIMEOUT_MILLISECONDS = 15_000;
 
 // A request without an answer after this time counts as unanswered, so the
 // request behind it does not wait for as long as the browser keeps trying.
-function inTime(): RequestInit {
-  return { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MILLISECONDS) };
+function inTime(milliseconds = REQUEST_TIMEOUT_MILLISECONDS): RequestInit {
+  return { signal: AbortSignal.timeout(milliseconds) };
 }
 
 /** What the answer to a write must hold. The logic uses nothing else of it. */
@@ -84,10 +89,12 @@ function outsideContract(operation: Operation, status: number): Answer<never> {
 
 function refusalOf(operation: Operation, answer: HttpAnswer): Answer<never> {
   const { status } = answer;
-  if (status >= 500) {
+  const code = isRecord(answer.data) ? answer.data["code"] : undefined;
+  // The one failure that the core server names: the catalogue does not answer.
+  const isOutageOfCatalogue = status === 503 && code === "book_catalogue_unavailable";
+  if (status >= 500 && !isOutageOfCatalogue) {
     return unreachable;
   }
-  const code = isRecord(answer.data) ? answer.data["code"] : undefined;
   if (status >= 400 && code === "not_signed_in") {
     return { kind: "notSignedIn" };
   }
@@ -145,7 +152,33 @@ export async function listBooks(): Promise<Answer<readonly Book[]>> {
 }
 
 export async function addBook(book: NewBook): Promise<Answer<Book>> {
-  return answerTo("addBook", async () => client.addBook(book, inTime()), 201, shaped(contract.AddBookResponse));
+  return answerTo(
+    "addBook",
+    async () => client.addBook(book, inTime(CATALOGUE_TIMEOUT_MILLISECONDS)),
+    201,
+    shaped(contract.AddBookResponse),
+  );
+}
+
+/** The candidates of the catalogue for a title or an ISBN, the best match first. */
+export async function searchBooks(text: string): Promise<Answer<readonly Candidate[]>> {
+  const answer = await answerTo(
+    "searchBooks",
+    async () => client.searchBooks({ text }, inTime(CATALOGUE_TIMEOUT_MILLISECONDS)),
+    200,
+    shaped(contract.SearchBooksResponse),
+  );
+  return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.candidates } : answer;
+}
+
+/** The address of the cover of a book of the household. */
+export function bookCoverUrl(bookId: string): string {
+  return client.getGetBookCoverUrl(bookId);
+}
+
+/** The address of the cover of a candidate. The core server asks the catalogue. */
+export function catalogueCoverUrl(coverId: string): string {
+  return client.getGetCatalogueCoverUrl(coverId);
 }
 
 export async function startReadingSession(

@@ -8,7 +8,14 @@ import * as api from "../api";
 import type { Api, Answer } from "../logic/ports";
 import { fakeCoreServer, fakeStorage, PASSWORD, SCORE } from "../test/fakes";
 import { mockApi } from "../test/setup";
-import { BOOK_PAGE_COUNT_MAX, BOOK_TITLE_MAX_LENGTH, SUMMARY_MAX_LENGTH } from "./core-server";
+import {
+  AUTHOR_MAX_LENGTH,
+  BOOK_PAGE_COUNT_MAX,
+  BOOK_TITLE_MAX_LENGTH,
+  OUTAGE_SEARCH,
+  SEARCH_MAX_LENGTH,
+  SUMMARY_MAX_LENGTH,
+} from "./core-server";
 import { mockHouseholdHandlers } from "./household";
 
 const bookworm = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader" } as const;
@@ -169,6 +176,109 @@ describe.each(standIns)("$name", ({ open }) => {
     expect(await server.addBook({ title: "x", language: "en", pageCount: BOOK_PAGE_COUNT_MAX })).toMatchObject(
       confirmed,
     );
+  });
+
+  test("a book with an author is checked after its title and before its language", async () => {
+    const { server } = await signedInWithBook();
+    const author = "a".repeat(AUTHOR_MAX_LENGTH);
+
+    expect(await server.addBook({ title: " ", language: "dutch", author: author + "a" })).toEqual(
+      rejected("book_title_blank"),
+    );
+    expect(await server.addBook({ title: "x", language: "dutch", author: author + "a" })).toEqual(
+      rejected("book_author_too_long"),
+    );
+    expect(await server.addBook({ title: "x", language: "dutch", author: ` ${author} ` })).toEqual(
+      rejected("language_malformed"),
+    );
+    expect(await dataOf(server.addBook({ title: "x", language: "en", author: ` ${author} ` }))).toMatchObject({
+      author,
+    });
+  });
+
+  test("a blank author is no author", async () => {
+    const { server } = await signedInWithBook();
+
+    const book = await dataOf(server.addBook({ title: "x", language: "en", author: "  " }));
+
+    expect(book).not.toHaveProperty("author");
+    expect(await dataOf(server.addBook({ title: "x", language: "en", author: " Aesop " }))).toMatchObject({
+      author: "Aesop",
+    });
+  });
+
+  test("a book added with the cover of a candidate has a cover, and one with an unknown cover has none", async () => {
+    const { server } = await signedInWithBook();
+    const [candidate] = await dataOf(server.searchBooks("fox"));
+    const coverId = candidate?.coverId ?? "";
+
+    const covered = await dataOf(server.addBook({ title: "x", language: "en", coverId }));
+    const unknown = await dataOf(server.addBook({ title: "x", language: "en", coverId: "1" }));
+    const without = await dataOf(server.addBook({ title: "x", language: "en" }));
+
+    expect([covered.hasCover, unknown.hasCover, without.hasCover]).toEqual([true, false, false]);
+    expect(covered).not.toHaveProperty("coverId");
+    expect(await dataOf(server.listBooks())).toContainEqual(covered);
+  });
+
+  test("a book that is refused is refused before its cover is looked at", async () => {
+    const { server } = await signedInWithBook();
+    const [candidate] = await dataOf(server.searchBooks("fox"));
+    const coverId = candidate?.coverId ?? "";
+
+    expect(await server.addBook({ title: " ", language: "en", coverId })).toEqual(
+      rejected("book_title_blank"),
+    );
+    expect(await dataOf(server.listBooks())).toHaveLength(1);
+  });
+
+  test("a search for a title or an author gives the candidates with what the catalogue knows", async () => {
+    const { server } = await signedInWithBook();
+
+    const foxes = await dataOf(server.searchBooks("  the FOX "));
+
+    expect(foxes.map(({ title, author }) => [title, author])).toEqual([
+      ["The Fox and the Crow", "Aesop"],
+      ["The Fox and the Crow", "Jean de La Fontaine"],
+    ]);
+    expect(foxes[0]).toMatchObject({ language: "en", pageCount: 48, otherPageCounts: [52] });
+    expect(foxes[0]?.coverId).toMatch(/^\d{1,12}$/);
+    expect(foxes[1]).toEqual({
+      title: "The Fox and the Crow",
+      author: "Jean de La Fontaine",
+      language: "fr",
+      otherPageCounts: [],
+    });
+    expect((await dataOf(server.searchBooks("aesop"))).map(({ title }) => title)).toEqual([
+      "The Fox and the Crow",
+      "The Tortoise and the Hare",
+    ]);
+    expect(await dataOf(server.searchBooks("a book that nobody wrote"))).toEqual([]);
+    expect((await dataOf(server.searchBooks("the"))).length).toBeLessThanOrEqual(5);
+  });
+
+  test("a search is refused when it is blank or too long, and after trimming the maximum is accepted", async () => {
+    const { server } = await signedInWithBook();
+
+    expect(await server.searchBooks(" \n ")).toEqual(rejected("book_search_blank"));
+    expect(await server.searchBooks(`  ${"a".repeat(SEARCH_MAX_LENGTH)} `)).toEqual({
+      kind: "confirmed",
+      data: [],
+    });
+    expect(await server.searchBooks("a".repeat(SEARCH_MAX_LENGTH + 1))).toEqual(rejected("book_search_too_long"));
+  });
+
+  test("a search for the outage word is told that the catalogue is unavailable", async () => {
+    const { server } = await signedInWithBook();
+
+    expect(await server.searchBooks(` ${OUTAGE_SEARCH} `)).toEqual(rejected("book_catalogue_unavailable"));
+  });
+
+  test("a search without a sign-in is answered 'not signed in'", async () => {
+    const { server } = await signedInWithBook();
+    await server.signOut();
+
+    expect(await server.searchBooks("fox")).toEqual(notSignedIn);
   });
 
   test("a rejected book is not added", async () => {

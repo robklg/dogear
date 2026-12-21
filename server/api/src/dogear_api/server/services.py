@@ -94,6 +94,43 @@ class BooksService(Protocol[PrincipalT_contra]):
         Handle POST /books.
         """
 
+    @abstractmethod
+    async def get_book_cover(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        bookId: UUID,
+    ) -> bytes | HTTPResult[bytes | models.Problem | models.Fault] | Response:
+        """
+        Handle GET /books/{bookId}/cover.
+        """
+
+    @abstractmethod
+    async def search_books(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        body: models.BookSearch,
+    ) -> (
+        models.CandidateList
+        | HTTPResult[models.CandidateList | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle POST /book-searches.
+        """
+
+    @abstractmethod
+    async def get_catalogue_cover(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        coverId: str,
+    ) -> bytes | HTTPResult[bytes | models.Problem | models.Fault] | Response:
+        """
+        Handle GET /catalogue-covers/{coverId}.
+        """
+
 
 class ReadingService(Protocol[PrincipalT_contra]):
     """Implement the reading operations: subclass this Protocol, or give an object its methods."""

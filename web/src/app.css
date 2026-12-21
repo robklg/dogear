@@ -202,3 +202,66 @@ form button {
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
+
+/* A cover has a fixed size, so the page does not jump while the picture loads.
+   Its border and background show in both colour schemes, also while it is empty. */
+.cover {
+  display: block;
+  flex: none;
+  width: 3rem;
+  height: 4.5rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.25rem;
+  background: var(--page);
+  object-fit: cover;
+}
+
+.cover[hidden] {
+  display: none;
+}
+
+.book,
+.candidate {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.candidate {
+  flex: 1 1 10rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.author,
+.hint {
+  color: var(--quiet);
+}
+
+.book .book-title {
+  margin: 0;
+}
+
+.hint {
+  margin: 0.25rem 0 0;
+}
+
+.choices,
+.chosen-cover {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-top: 1rem;
+}
+
+.choices .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.choices button,
+.chosen-cover button {
+  margin: 0;
+}

@@ -60,8 +60,23 @@ book_id: Column[UUID] = Column("id", Uuid, primary_key=True)
 book_title: Column[str] = Column("title", Text, nullable=False)
 book_language: Column[str] = Column("language", Text, nullable=False)
 book_page_count: Column[int | None] = Column("page_count", Integer, nullable=True)
+book_author: Column[str | None] = Column("author", Text, nullable=True)
 book_added_at: Column[datetime] = Column("added_at", DateTime(timezone=True), nullable=False)
-books = Table("books", metadata, book_id, book_title, book_language, book_page_count, book_added_at)
+books = Table(
+    "books",
+    metadata,
+    book_id,
+    book_title,
+    book_language,
+    book_author,
+    book_page_count,
+    book_added_at,
+)
+
+# The cover of a book, apart from it: listing books never reads the picture.
+cover_book: Column[UUID] = Column("book_id", ForeignKey(book_id), primary_key=True)
+cover_image: Column[bytes] = Column("image", LargeBinary, nullable=False)
+book_covers = Table("book_covers", metadata, cover_book, cover_image)
 
 session_id: Column[UUID] = Column("id", Uuid, primary_key=True)
 session_reader: Column[UUID] = Column("reader_id", ForeignKey(account_id), nullable=False)

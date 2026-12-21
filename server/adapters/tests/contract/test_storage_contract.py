@@ -22,7 +22,7 @@ from dogear_application.ports import (
 )
 from dogear_domain.accounts import ROLES, Account, AccountName, Role
 from dogear_domain.assessment import Assessment, ModelId, Origin, RubricVersion, Score
-from dogear_domain.books import Book, BookTitle, PageCount
+from dogear_domain.books import Author, Book, BookTitle, Cover, PageCount
 from dogear_domain.identifiers import (
     AccountId,
     AssessmentId,
@@ -59,6 +59,14 @@ OTHER_BOOK = Book(
     language=Language("nl"),
     page_count=None,
 )
+AUTHORED = Book(
+    id=BookId(UUID(int=6)),
+    title=BookTitle("The Fox and the Crow"),
+    language=Language("en"),
+    page_count=PageCount(48),
+    author=Author("Aesop"),
+)
+COVER = Cover(b"\xff\xd8\xff\xe0 a picture of a fox")
 READING = Reading(id=ReadingSessionId(UUID(int=3)), reader=ACCOUNT.id, book=BOOK.id, started_at=NOW)
 AWAITING = AwaitingSummary(
     id=READING.id, reader=ACCOUNT.id, book=BOOK.id, started_at=NOW, stopped_at=NOW + 20 * MINUTE
@@ -287,6 +295,40 @@ class StorageContract:
 
         async with database.begin() as work:
             assert list(await work.books.list_all()) == []
+
+    @pytest.mark.requirement("BOOK-005")
+    async def test_a_book_keeps_its_author_and_its_cover(self, database: Database) -> None:
+        async with database.begin() as work:
+            await work.books.add(BOOK, NOW)
+            await work.books.add(AUTHORED, NOW + MINUTE, COVER)
+
+        async with database.begin() as work:
+            listed = await work.books.list_all()
+            found = await work.books.get(AUTHORED.id)
+            cover = await work.books.cover(AUTHORED.id)
+            none = await work.books.cover(BOOK.id)
+            unknown = await work.books.cover(BookId(UUID(int=99)))
+
+        assert list(listed) == [BOOK, replace(AUTHORED, has_cover=True)]
+        assert found == replace(AUTHORED, has_cover=True)
+        assert (cover, none, unknown) == (COVER, None, None)
+
+    @pytest.mark.requirement("DUR-001")
+    @pytest.mark.requirement("BOOK-005")
+    async def test_a_unit_of_work_that_fails_stores_neither_book_nor_cover(
+        self, database: Database
+    ) -> None:
+        async def fail_after_a_write() -> None:
+            async with database.begin() as work:
+                await work.books.add(AUTHORED, NOW, COVER)
+                raise RuntimeError("the unit of work fails")
+
+        with pytest.raises(RuntimeError, match="the unit of work fails"):
+            await fail_after_a_write()
+
+        async with database.begin() as work:
+            assert list(await work.books.list_all()) == []
+            assert await work.books.cover(AUTHORED.id) is None
 
 
 class TestMemoryStorage(StorageContract):

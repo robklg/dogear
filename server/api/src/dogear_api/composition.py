@@ -15,9 +15,12 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.exceptions import HTTPException
 
+from dogear_adapters.no_catalogue import NoCatalogue
+from dogear_adapters.open_library import OpenLibraryCatalogue, new_client
 from dogear_adapters.passwords import Argon2Hasher
 from dogear_adapters.postgres.migrate import DATABASE_URL_VARIABLE
 from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
+from dogear_adapters.recent_covers import RecentCovers
 from dogear_adapters.system import SecretTokens, SystemClock, TimeOrderedIdentifiers
 from dogear_adapters.worker_client import HttpSummaryAssessor
 from dogear_api import server
@@ -32,6 +35,7 @@ from dogear_application.accounts import AccountUseCases
 from dogear_application.assessment import ATTEMPT_TIME_LIMIT, AssessmentUseCases
 from dogear_application.books import BookUseCases
 from dogear_application.ports import (
+    Catalogue,
     Clock,
     Database,
     Identifiers,
@@ -45,12 +49,18 @@ from dogear_logs.requests import RequestLog
 
 API_PREFIX = "/api"
 WORKER_URL_VARIABLE = "DOGEAR_WORKER_URL"
+# Names the book catalogue: `open_library`, or `none` for an instance that sends no search anywhere.
+BOOK_CATALOGUE_VARIABLE = "DOGEAR_BOOK_CATALOGUE"
 # Set for a local instance that is served without TLS.
 INSECURE_COOKIE_VARIABLE = "DOGEAR_INSECURE_COOKIE"
 BAD_REQUEST = 400
 # PostgreSQL stores no U+0000 in text. In JSON the character is the escape
 # \u0000 after an even number of backslashes.
 NULL_CHARACTER = re.compile(rb"(?<!\\)(?:\\\\)*\\u0000")
+
+
+class ConfigurationError(Exception):
+    """The environment of the core server does not say how to run it."""
 
 
 type Lifespan = Callable[[FastAPI], AbstractAsyncContextManager[None]]
@@ -62,6 +72,7 @@ class Wiring:
 
     database: Database
     assessor: SummaryAssessor
+    catalogue: Catalogue
     hasher: PasswordHasher
     tokens: Tokens
     identifiers: Identifiers
@@ -79,7 +90,12 @@ class Wiring:
 
     @property
     def books(self) -> BookUseCases:
-        return BookUseCases(database=self.database, identifiers=self.identifiers, clock=self.clock)
+        return BookUseCases(
+            database=self.database,
+            identifiers=self.identifiers,
+            clock=self.clock,
+            catalogue=self.catalogue,
+        )
 
     @property
     def reading(self) -> ReadingUseCases:
@@ -166,14 +182,36 @@ class Production:
     wiring: Wiring
     engine: AsyncEngine
     worker: httpx.AsyncClient
+    # The client of the catalogue, when the catalogue is reached over HTTP.
+    catalogue_client: httpx.AsyncClient | None
 
     async def close(self) -> None:
         await self.worker.aclose()
+        if self.catalogue_client is not None:
+            await self.catalogue_client.aclose()
         await self.engine.dispose()
+
+
+def catalogue_from(
+    environment: Mapping[str, str],
+) -> tuple[Catalogue, httpx.AsyncClient | None]:
+    """A core server sends a search out of the instance only where its configuration asks for it."""
+    name = environment.get(BOOK_CATALOGUE_VARIABLE, "")
+    match name:
+        case "open_library":
+            client = new_client()
+            return RecentCovers(OpenLibraryCatalogue(client)), client
+        case "none":
+            return NoCatalogue(), None
+        case _:
+            raise ConfigurationError(
+                f"{BOOK_CATALOGUE_VARIABLE} names no known book catalogue: {name!r}"
+            )
 
 
 def production() -> Production:
     """Configure the adapters from the environment. Nothing connects before its first use."""
+    catalogue, catalogue_client = catalogue_from(os.environ)
     engine = create_engine(os.environ[DATABASE_URL_VARIABLE])
     worker = httpx.AsyncClient(
         base_url=os.environ[WORKER_URL_VARIABLE], timeout=ATTEMPT_TIME_LIMIT.total_seconds()
@@ -181,12 +219,15 @@ def production() -> Production:
     wiring = Wiring(
         database=PostgresDatabase(engine),
         assessor=HttpSummaryAssessor(worker, time_limit=ATTEMPT_TIME_LIMIT),
+        catalogue=catalogue,
         hasher=Argon2Hasher(),
         tokens=SecretTokens(),
         identifiers=TimeOrderedIdentifiers(),
         clock=SystemClock(),
     )
-    return Production(wiring=wiring, engine=engine, worker=worker)
+    return Production(
+        wiring=wiring, engine=engine, worker=worker, catalogue_client=catalogue_client
+    )
 
 
 def create_app() -> FastAPI:

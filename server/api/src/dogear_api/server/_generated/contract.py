@@ -21,6 +21,9 @@ OperationDependencies = TypedDict(
         "get_account": Sequence[params.Depends],
         "list_books": Sequence[params.Depends],
         "add_book": Sequence[params.Depends],
+        "get_book_cover": Sequence[params.Depends],
+        "search_books": Sequence[params.Depends],
+        "get_catalogue_cover": Sequence[params.Depends],
         "start_reading_session": Sequence[params.Depends],
         "get_reading_session": Sequence[params.Depends],
         "stop_reading": Sequence[params.Depends],
@@ -113,6 +116,51 @@ class AddBook:
             "422": Declared(media_type="application/json", model=models.Problem),
             "500": Declared(media_type="application/json", model=models.Fault),
         },
+    )
+
+
+class GetBookCover:
+    """Plans of the get_book_cover operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="image/jpeg", kind="binary"),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+        primary=200,
+    )
+
+
+class SearchBooks:
+    """Plans of the search_books operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.CandidateList),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+            "503": Declared(media_type="application/json", model=models.Problem),
+        },
+    )
+
+
+class GetCatalogueCover:
+    """Plans of the get_catalogue_cover operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="image/jpeg", kind="binary"),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+            "503": Declared(media_type="application/json", model=models.Problem),
+        },
+        primary=200,
     )
 
 

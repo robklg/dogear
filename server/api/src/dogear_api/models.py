@@ -26,8 +26,13 @@ class Problem(BaseModel):
             "credentials_rejected",
             "book_title_blank",
             "book_title_too_long",
+            "book_author_too_long",
             "book_page_count_out_of_range",
             "book_unknown",
+            "book_cover_unknown",
+            "book_search_blank",
+            "book_search_too_long",
+            "book_catalogue_unavailable",
             "language_malformed",
             "reading_session_unknown",
             "reading_session_conflict",
@@ -110,8 +115,23 @@ class NewBook(BaseModel):
     language: Annotated[
         str, Field(description="The language of the book as an ISO 639 code.", examples=["en"])
     ]
+    author: Annotated[
+        str | None,
+        Field(
+            description="Who wrote the book. The names of several authors are separated by commas.",
+            examples=["Aesop"],
+        ),
+    ] = None
     pageCount: Annotated[
         int | None, Field(description="The number of pages of the book.", examples=[48])
+    ] = None
+    coverId: Annotated[
+        str | None,
+        Field(
+            description="The cover of the candidate that the book was chosen from. The core server stores the cover with the book.",
+            examples=["8461797"],
+            pattern="^[0-9]{1,12}$",
+        ),
     ] = None
 
 
@@ -132,8 +152,73 @@ class Book(BaseModel):
     language: Annotated[
         str, Field(description="The language of the book as an ISO 639 code.", examples=["en"])
     ]
+    author: Annotated[
+        str | None,
+        Field(
+            description="Who wrote the book. The names of several authors are separated by commas.",
+            examples=["Aesop"],
+        ),
+    ] = None
     pageCount: Annotated[
         int | None, Field(description="The number of pages of the book.", examples=[48])
+    ] = None
+    hasCover: Annotated[
+        bool,
+        Field(description="Whether the core server holds a cover of the book.", examples=[True]),
+    ]
+
+
+class BookSearch(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    text: Annotated[
+        str,
+        Field(
+            description="A title, with or without its author, or an ISBN. The core server holds its bounds.",
+            examples=["The Fox and the Crow"],
+        ),
+    ]
+
+
+class Candidate(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    title: Annotated[
+        str, Field(description="The title of the book.", examples=["The Fox and the Crow"])
+    ]
+    author: Annotated[
+        str | None,
+        Field(
+            description="Who wrote the book. The names of several authors are separated by commas.",
+            examples=["Aesop"],
+        ),
+    ] = None
+    language: Annotated[
+        str | None,
+        Field(description="The language of the book as an ISO 639 code.", examples=["en"]),
+    ] = None
+    pageCount: Annotated[
+        int | None,
+        Field(
+            description="The number of pages of the edition that matches the search.", examples=[48]
+        ),
+    ] = None
+    otherPageCounts: Annotated[
+        list[int],
+        Field(
+            description="Page counts of other editions, without that of the edition that matches.",
+            examples=[[52]],
+        ),
+    ]
+    coverId: Annotated[
+        str | None,
+        Field(
+            description="The identifier that the catalogue gives the cover.",
+            examples=["8461797"],
+            pattern="^[0-9]{1,12}$",
+        ),
     ] = None
 
 
@@ -152,6 +237,7 @@ class BookList(BaseModel):
                         "title": "The Fox and the Crow",
                         "language": "en",
                         "pageCount": 48,
+                        "hasCover": False,
                     }
                 ]
             ],
@@ -244,6 +330,20 @@ class Assessment(BaseModel):
 type ReadingSessionIdParameter = UUID
 
 
+type BookIdParameter = UUID
+
+
+type CoverIdParameter = Annotated[str, Field(pattern="^[0-9]{1,12}$")]
+
+
+class CoverResponse(RootModel[bytes]):
+    root: bytes
+
+
+class CoverResponseCacheControlHeader(RootModel[str]):
+    root: Annotated[str, Field(examples=["private, max-age=31536000, immutable"])]
+
+
 class FaultResponseXRequestIDHeader(RootModel[UUID]):
     root: Annotated[UUID, Field(examples=["018f4e9c-2b3c-7d4e-8f5a-6b7c8d9e0f1a"])]
 
@@ -255,6 +355,20 @@ class SignInPostResponse200SetCookieHeader(RootModel[str]):
 
 
 type SignOutPostCookieDogearSignInParameter = str
+
+
+class CandidateList(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    candidates: Annotated[
+        list[Candidate],
+        Field(
+            description="The candidates, the best match first.",
+            examples=[[{"title": "The Fox and the Crow", "otherPageCounts": []}]],
+            max_length=5,
+        ),
+    ]
 
 
 class ReadingSession(BaseModel):

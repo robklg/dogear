@@ -10,6 +10,7 @@ async function start(): Promise<void> {
   }
   startApp({
     api,
+    covers: { ofBook: api.bookCoverUrl, ofCandidate: api.catalogueCoverUrl },
     events: window,
     timers: window,
     // A browser that blocks its storage refuses each call, and the app tells it.

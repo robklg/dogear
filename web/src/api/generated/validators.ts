@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Dogear
  * Public HTTP contract of the core server.
- * OpenAPI spec version: 0.4.0
+ * OpenAPI spec version: 0.5.0
  */
 import * as v from 'valibot';
 
@@ -53,7 +53,9 @@ export const ListBooksResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
   title: v.pipe(v.string(), v.description('The title of the book.')),
   language: v.pipe(v.string(), v.description('The language of the book as an ISO 639 code.')),
-  pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.')))
+  author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
+  pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
+  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.'))
 }), v.description('A work a reader is reading or has read.'))), v.description('The books, in the order in which they were added.'))
 }), v.description('The books of the household.'))
 
@@ -65,8 +67,26 @@ export const AddBookResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
   title: v.pipe(v.string(), v.description('The title of the book.')),
   language: v.pipe(v.string(), v.description('The language of the book as an ISO 639 code.')),
-  pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.')))
+  author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
+  pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
+  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.'))
 }), v.description('A work a reader is reading or has read.'))
+
+
+/**
+ * The core server asks the catalogue and stores nothing. The search text travels in the body, because a proxy writes a URL to its log.
+ * @summary Search the book catalogue for candidates
+ */
+export const SearchBooksResponse = v.pipe(v.object({
+  candidates: v.pipe(v.array(v.pipe(v.object({
+  title: v.pipe(v.string(), v.description('The title of the book.')),
+  author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
+  language: v.exactOptional(v.pipe(v.string(), v.description('The language of the book as an ISO 639 code.'))),
+  pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the edition that matches the search.'))),
+  otherPageCounts: v.pipe(v.array(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647))), v.description('Page counts of other editions, without that of the edition that matches.')),
+  coverId: v.exactOptional(v.pipe(v.string(), v.regex(new RegExp('^[0-9]{1,12}$')), v.description('The identifier that the catalogue gives the cover.')))
+}), v.description('A book that the catalogue knows and that matches a search. A property that the catalogue does not know is left out.'))), v.maxLength(5), v.description('The candidates, the best match first.'))
+}), v.description('The candidates of a search.'))
 
 
 /**

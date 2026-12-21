@@ -16,7 +16,7 @@ from uuid import UUID
 
 from dogear_domain.accounts import Account, AccountName
 from dogear_domain.assessment import Assessment
-from dogear_domain.books import Book
+from dogear_domain.books import Book, Cover, SearchText
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
 from dogear_domain.reading import AwaitingSummary, Completed, Reading, ReadingSession, SummaryText
 from dogear_domain.rejection import Rejected
@@ -25,6 +25,8 @@ PasswordHash = NewType("PasswordHash", str)
 SignInToken = NewType("SignInToken", str)
 TokenDigest = NewType("TokenDigest", bytes)
 type AssessorRejection = Literal["assessor_unavailable"]
+type CatalogueRejection = Literal["book_catalogue_unavailable"]
+type CoverRejection = Literal["book_cover_unknown", "book_catalogue_unavailable"]
 
 
 @runtime_checkable
@@ -90,14 +92,52 @@ class Accounts(Protocol):
     async def end_sign_in(self, digest: TokenDigest) -> None: ...
 
 
+@dataclass(frozen=True, slots=True)
+class Candidate:
+    """A book that a catalogue knows and that matches a search.
+
+    What the catalogue does not know is left out. The cover is an identifier
+    that the catalogue gave: only the catalogue can turn it into a picture.
+    """
+
+    title: str
+    author: str | None = None
+    language: str | None = None
+    page_count: int | None = None
+    other_page_counts: tuple[int, ...] = ()
+    cover_id: str | None = None
+
+
+@runtime_checkable
+class Catalogue(Protocol):
+    """A source that recognises a book from what a person typed."""
+
+    async def search(self, text: SearchText) -> Sequence[Candidate] | Rejected[CatalogueRejection]:
+        """Return the candidates, the best match first. An outage is a rejection."""
+        ...
+
+    async def cover(self, cover_id: str) -> Cover | Rejected[CoverRejection]:
+        """Return the cover that the catalogue gave the identifier."""
+        ...
+
+
 @runtime_checkable
 class Books(Protocol):
-    async def add(self, book: Book, at: datetime) -> None: ...
+    async def add(self, book: Book, at: datetime, cover: Cover | None = None) -> None:
+        """Store the book and its cover, if any, in the unit of work."""
+        ...
 
     async def get(self, book_id: BookId) -> Book | None: ...
 
     async def list_all(self) -> Sequence[Book]:
-        """Return the books in the order in which they were added."""
+        """Return the books in the order in which they were added.
+
+        The answer holds no cover: a book says only whether it has one.
+        """
+        ...
+
+    async def cover(self, book_id: BookId) -> Cover | None:
+        """Return the cover of the book, or None when it has none or is unknown."""
         ...
 
 

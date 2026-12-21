@@ -1,7 +1,8 @@
 # Adapters
 
 Implementations of the ports: PostgreSQL, the assessment worker over HTTP,
-the clock and secrets of the machine, and the in-memory fakes for tests.
+the book catalogue, the clock and secrets of the machine, and the in-memory
+fakes for tests.
 
 ## Requirements
 
@@ -19,6 +20,20 @@ While one unit of work holds a pending assessment, the core server shall
 give that assessment to no other unit of work.
 Rationale: two instances of the core server never have one summary assessed
 twice.
+
+### BOOK-004 An outage of the catalogue is told
+If the catalogue gives no usable list of books within 10 seconds, then the
+core server shall answer a search with status 503 and the code
+`book_catalogue_unavailable`.
+Rationale: a person who knows that the search does not work adds the book by
+hand.
+
+### PRIV-004 The catalogue learns the search and nothing else
+The core server shall send to the catalogue only the text of a search and
+identifiers that the catalogue gave, and shall give the browser no address of
+the catalogue.
+Rationale: the readers are children, and the catalogue is a service outside
+the instance.
 
 ### MIG-001 The migrations build the declared schema
 The migrations shall build, on an empty database and in one line of
