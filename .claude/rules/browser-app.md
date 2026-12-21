@@ -16,11 +16,11 @@ function and a new mock handler each get a test of their own.
    gets the core server, the clock, the storage and the timers as ports of
    `web/src/logic/ports.ts`. A test passes the fakes of
    `web/src/test/fakes.ts`.
-2. A read of the core server follows the book list of
-   `web/src/logic/books.ts`: it repeats an unanswered request with backoff,
-   `wake` repeats it at once, the latest answer wins, and another account
-   resets it. A value that a write on the device changes is asked for once
-   no write of its reading session is pending: `web/src/logic/assessment.ts`.
+2. A read of the core server uses `createRead` of `web/src/logic/read.ts`,
+   as `web/src/logic/books.ts` does: it repeats an unanswered request with
+   backoff, `wake` repeats it at once, and the latest answer wins. A value
+   that a write on the device changes is asked for once no write of its
+   reading session is pending: `web/src/logic/assessment.ts`.
 3. Add one function for an operation to `web/src/api/index.ts`. It returns
    an `Answer`, and `shaped` checks the data with the generated validator. The
    logic names it in a port, branches on the `kind` and catches nothing.
@@ -36,5 +36,5 @@ function and a new mock handler each get a test of their own.
    and finds an element by its role and its label:
    `web/src/components/BooksScreen.test.tsx`. Its title starts with the ID
    of the requirement it carries.
-7. The mock API of `web/src/mock/household.ts` answers the new operation as
-   the core server does, so `make run-web` shows the behaviour.
+7. Both stand-ins answer the new operation from `web/src/mock/core-server.ts`
+   as the core server does, so a test and `make run-web` show the same.
