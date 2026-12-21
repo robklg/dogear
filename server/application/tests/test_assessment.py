@@ -4,6 +4,8 @@ from typing import override
 from uuid import UUID
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from dogear_adapters.fakes import (
     FixedClock,
@@ -13,6 +15,7 @@ from dogear_adapters.fakes import (
 )
 from dogear_application.assessment import (
     ATTEMPT_TIME_LIMIT,
+    FIRST_RETRY_DELAY,
     LONGEST_RETRY_DELAY,
     Assessed,
     AssessmentUseCases,
@@ -259,3 +262,11 @@ def test_an_assessment_keeps_failing_once_its_wait_is_the_longest_one(summary: S
 
     assert keeps_failing == [False, False, False, False, False, True, True, True]
     assert retry_delay(4) < LONGEST_RETRY_DELAY == retry_delay(5)
+
+
+@pytest.mark.requirement("ASM-003")
+@given(attempts=st.integers(min_value=0, max_value=100_000))
+def test_the_wait_doubles_from_the_first_delay_up_to_the_longest_one(attempts: int) -> None:
+    doubled = FIRST_RETRY_DELAY * (1 << min(attempts, 20))
+
+    assert retry_delay(attempts) == min(doubled, LONGEST_RETRY_DELAY)
