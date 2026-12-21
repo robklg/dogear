@@ -113,11 +113,11 @@ lint:
 types:
 	@mkdir -p .work; scratch=$$(mktemp -d .work/server.XXXXXX); trap 'rm -rf "$$scratch"' EXIT; \
 	$(UV) datamodel-codegen --output "$$scratch/dogear_api/models.py" \
-		--server-output "$$scratch/dogear_api/server" > /dev/null \
+		--server-output "$$scratch/dogear_api/server" > "$$scratch/generator.log" 2>&1 \
 	&& (cd "$$scratch/dogear_api/server" && rm -f $(SERVER_UNUSED)) \
 	&& diff "$$scratch/dogear_api/models.py" server/api/src/dogear_api/models.py \
 	&& diff -r -x __pycache__ "$$scratch/dogear_api/server" server/api/src/dogear_api/server \
-	|| { echo "The generated server code is stale; run: make generate"; exit 1; }
+	|| { cat "$$scratch/generator.log"; echo "The generated server code is stale; run: make generate"; exit 1; }
 	@out=$$(mktemp -d); trap 'rm -rf "$$out"' EXIT; \
 	DOGEAR_GENERATED_OUTPUT="$$out" $(NPM) run generate > /dev/null \
 	&& diff -r "$$out" web/src/api/generated \
