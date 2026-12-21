@@ -72,7 +72,7 @@ export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
   let waitingCheck: Promise<void> | null = null;
   let reloads = 0;
 
-  function inTurn<Result>(ask: () => Promise<Result>, apply: (answer: Result) => void): Promise<Result> {
+  async function inTurn<Result>(ask: () => Promise<Result>, apply: (answer: Result) => void): Promise<Result> {
     const request = async (): Promise<Result> => {
       const reloadsBefore = reloads;
       const answer = await ask();
@@ -104,14 +104,14 @@ export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
     state.value = { kind: "signedOut" };
   }
 
-  function check(): Promise<void> {
+  async function check(): Promise<void> {
     // A check that has not left yet also answers whoever asks in the meantime.
     if (waitingCheck !== null) {
       return waitingCheck;
     }
     const waits = underWay > 0;
     const asked = inTurn(
-      () => {
+      async () => {
         waitingCheck = null;
         return api.getAccount();
       },
@@ -136,9 +136,9 @@ export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
     state,
     unanswered,
     check,
-    signIn: (credentials) =>
+    signIn: async (credentials) =>
       inTurn(
-        () => {
+        async () => {
           const before = state.value;
           if (before.kind === "signedIn") {
             // Until the answer arrives the browser may hold either sign-in, so no
@@ -156,9 +156,9 @@ export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
           }
         },
       ),
-    signOut: () =>
+    signOut: async () =>
       inTurn(
-        () => api.signOut(),
+        async () => api.signOut(),
         (answer) => {
           if (answer.kind === "confirmed") {
             signedOut();
@@ -173,7 +173,7 @@ export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
         void check();
       }
     },
-    reload() {
+    async reload() {
       reloads += 1;
       state.value = stored();
       return check();

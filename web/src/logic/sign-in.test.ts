@@ -255,9 +255,9 @@ test("after a sign-in in another tab no account counts as signed in until the co
 function deviceWithHeldChecks(): Device & { readonly checks: ((answer: Answer<Account>) => void)[] } {
   const checks: ((answer: Answer<Account>) => void)[] = [];
   const made = device((server) => ({
-    signIn: (credentials) => server.signIn(credentials),
-    signOut: () => server.signOut(),
-    getAccount: () =>
+    signIn: async (credentials) => server.signIn(credentials),
+    signOut: async () => server.signOut(),
+    getAccount: async () =>
       new Promise((resolve) => {
         checks.push(resolve);
       }),

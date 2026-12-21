@@ -56,11 +56,11 @@ function slowApi(): BookApi & {
   return {
     lists,
     additions,
-    listBooks: () =>
+    listBooks: async () =>
       new Promise((resolve) => {
         lists.push(resolve);
       }),
-    addBook: () =>
+    addBook: async () =>
       new Promise((resolve) => {
         additions.push(resolve);
       }),
@@ -270,7 +270,7 @@ test("a book that the core server did not answer is not sent again, and the form
 test("after a book that the core server did not answer, the list is asked for again until it answers", async () => {
   // The core server adds the book, and its answer is lost.
   const { server, scheduler, books } = await deviceOfBookworm([fox], (core) => ({
-    listBooks: () => core.listBooks(),
+    listBooks: async () => core.listBooks(),
     addBook: async (book) => {
       await core.addBook(book);
       core.goDown();

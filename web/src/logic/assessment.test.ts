@@ -37,7 +37,7 @@ function deviceThatReads(read: Read): Device {
   let expired = 0;
   const assessment = createAssessment({
     reads: {
-      getReadingSession: (id) => {
+      getReadingSession: async (id) => {
         asked.push(id);
         return read(id);
       },
@@ -54,21 +54,21 @@ function deviceThatReads(read: Read): Device {
 
 /** A device whose core server gives the answers in order, and then none. */
 function device(...answers: Answer<RecordedReadingSession>[]): Device {
-  return deviceThatReads(() => Promise.resolve(answers.shift() ?? unreachable));
+  return deviceThatReads(async () => Promise.resolve(answers.shift() ?? unreachable));
 }
 
 /** A device whose core server answers when the test says so, in the order of the requests. */
 function slowDevice(): Device & { readonly answer: (answer: Answer<RecordedReadingSession>) => Promise<void> } {
   const waiting: ((answer: Answer<RecordedReadingSession>) => void)[] = [];
   const made = deviceThatReads(
-    () =>
+    async () =>
       new Promise((resolve) => {
         waiting.push(resolve);
       }),
   );
   return {
     ...made,
-    answer: (answer) => {
+    answer: async (answer) => {
       waiting.shift()?.(answer);
       return settled();
     },

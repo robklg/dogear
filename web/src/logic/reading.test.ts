@@ -23,7 +23,7 @@ test("DEVICE-004 an answer that arrives after another account took over leaves i
   const owner = signal<Owner | null>({ accountId: bookworm, maySend: true });
   const sent: string[] = [];
   const answers: ((answer: Answer<unknown>) => void)[] = [];
-  const send = (readingSessionId: string): Promise<Answer<unknown>> =>
+  const send = async (readingSessionId: string): Promise<Answer<unknown>> =>
     new Promise((resolve) => {
       sent.push(readingSessionId);
       answers.push(resolve);
@@ -61,7 +61,7 @@ test("the answer to a write that another tab has settled is ignored", async () =
   const owner = signal<Owner | null>({ accountId: bookworm, maySend: true });
   function tab(): { readonly reading: Reading; readonly answers: ((answer: Answer<unknown>) => void)[] } {
     const answers: ((answer: Answer<unknown>) => void)[] = [];
-    const send = (): Promise<Answer<unknown>> =>
+    const send = async (): Promise<Answer<unknown>> =>
       new Promise((resolve) => {
         answers.push(resolve);
       });
@@ -96,7 +96,7 @@ test("the answer to a write that another tab has settled is ignored", async () =
 test("a write of one account that is answered 'not signed in' does not end the sign-in of another", async () => {
   const owner = signal<Owner | null>({ accountId: bookworm, maySend: true });
   const answers: ((answer: Answer<unknown>) => void)[] = [];
-  const send = (): Promise<Answer<unknown>> =>
+  const send = async (): Promise<Answer<unknown>> =>
     new Promise((resolve) => {
       answers.push(resolve);
     });
@@ -128,7 +128,7 @@ test("a write of one account that is answered 'not signed in' does not end the s
 test("a late answer 'not signed in' does not end a new sign-in of the same account, and the write is sent again", async () => {
   const owner = signal<Owner | null>({ accountId: bookworm, maySend: true });
   const answers: ((answer: Answer<unknown>) => void)[] = [];
-  const send = (): Promise<Answer<unknown>> =>
+  const send = async (): Promise<Answer<unknown>> =>
     new Promise((resolve) => {
       answers.push(resolve);
     });
@@ -162,7 +162,7 @@ test("a late answer 'not signed in' does not end a new sign-in of the same accou
 test("a check that confirms the same sign-in again leaves a write under way as it is", async () => {
   const owner = signal<Owner | null>({ accountId: bookworm, maySend: true });
   const answers: ((answer: Answer<unknown>) => void)[] = [];
-  const send = (): Promise<Answer<unknown>> =>
+  const send = async (): Promise<Answer<unknown>> =>
     new Promise((resolve) => {
       answers.push(resolve);
     });

@@ -13,7 +13,7 @@ export const mockApi = setupServer(...mockApiHandlers());
 
 // The browser resolves a relative address against the page; Node does not.
 const nodeFetch = globalThis.fetch;
-globalThis.fetch = (input, init) =>
+globalThis.fetch = async (input, init) =>
   nodeFetch(typeof input === "string" ? new URL(input, location.href) : input, init);
 
 beforeAll(() => {

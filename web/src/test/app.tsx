@@ -78,7 +78,7 @@ export async function deviceOfBookworm(householdBooks?: readonly Book[]): Promis
 }
 
 /** The level-one heading with this name, once the app shows it. */
-export function heading(name: string): Promise<HTMLElement> {
+export async function heading(name: string): Promise<HTMLElement> {
   return screen.findByRole("heading", { level: 1, name });
 }
 

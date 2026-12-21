@@ -209,6 +209,12 @@ export default tseslint.config(
     },
   },
   {
+    // A function that returns a promise and is not async can also throw at
+    // the call, past the handling of a rejected promise.
+    files: ["src/**/*.{ts,tsx}"],
+    rules: { "@typescript-eslint/promise-function-async": "error" },
+  },
+  {
     // The modules where the network and the storage enter the app, and the
     // storage of the mock API.
     files: ["src/api/index.ts", "src/logic/stored.ts", "src/mock/household.ts"],

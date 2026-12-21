@@ -41,25 +41,25 @@ const awaitingSummary = { ...reading, ...stop, state: "awaiting_summary" } as co
 const completed = { ...awaitingSummary, state: "completed", summary, assessment: { score: 70 } } as const;
 
 const requests = [
-  ["signIn", "post", "*/sign-in", () => signIn(credentials)],
-  ["signOut", "post", "*/sign-out", () => signOut()],
-  ["getAccount", "get", "*/account", () => getAccount()],
-  ["listBooks", "get", "*/books", () => listBooks()],
-  ["addBook", "post", "*/books", () => addBook({ title: book.title, language: book.language })],
+  ["signIn", "post", "*/sign-in", async () => signIn(credentials)],
+  ["signOut", "post", "*/sign-out", async () => signOut()],
+  ["getAccount", "get", "*/account", async () => getAccount()],
+  ["listBooks", "get", "*/books", async () => listBooks()],
+  ["addBook", "post", "*/books", async () => addBook({ title: book.title, language: book.language })],
   [
     "startReadingSession",
     "put",
     "*/reading-sessions/:id",
-    () => startReadingSession(readingSessionId, start),
+    async () => startReadingSession(readingSessionId, start),
   ],
-  ["stopReading", "put", "*/reading-sessions/:id/stop", () => stopReading(readingSessionId, stop)],
+  ["stopReading", "put", "*/reading-sessions/:id/stop", async () => stopReading(readingSessionId, stop)],
   [
     "submitSummary",
     "put",
     "*/reading-sessions/:id/summary",
-    () => submitSummary(readingSessionId, summary),
+    async () => submitSummary(readingSessionId, summary),
   ],
-  ["getReadingSession", "get", "*/reading-sessions/:id", () => getReadingSession(readingSessionId)],
+  ["getReadingSession", "get", "*/reading-sessions/:id", async () => getReadingSession(readingSessionId)],
 ] as const;
 
 const signedInRequests = requests.filter(([name]) => name !== "signIn" && name !== "signOut");
@@ -342,9 +342,9 @@ describe("a request that the core server does not answer within the contract", (
 
 describe("the answer to a write of a reading session", () => {
   const writes = [
-    ["startReadingSession", "*/reading-sessions/:id", () => startReadingSession(readingSessionId, start)],
-    ["stopReading", "*/reading-sessions/:id/stop", () => stopReading(readingSessionId, stop)],
-    ["submitSummary", "*/reading-sessions/:id/summary", () => submitSummary(readingSessionId, summary)],
+    ["startReadingSession", "*/reading-sessions/:id", async () => startReadingSession(readingSessionId, start)],
+    ["stopReading", "*/reading-sessions/:id/stop", async () => stopReading(readingSessionId, stop)],
+    ["submitSummary", "*/reading-sessions/:id/summary", async () => submitSummary(readingSessionId, summary)],
   ] as const;
 
   test.each(writes)(
@@ -391,7 +391,7 @@ describe("a request that the core server does not answer in time", () => {
       return controller.signal;
     });
   }
-  const neverAnswers = (): Promise<never> => new Promise(() => undefined);
+  const neverAnswers = async (): Promise<never> => new Promise(() => undefined);
 
   test.each(requests)("%s is unreachable after ten seconds", async (_name, method, path, send) => {
     const timeout = passTimeoutsAtOnce();

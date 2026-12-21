@@ -121,73 +121,73 @@ async function answerTo<Data>(
     : outsideContract(operation, answer.status);
 }
 
-export function signIn(credentials: Credentials): Promise<Answer<Account>> {
-  return answerTo("signIn", () => client.signIn(credentials, inTime()), 200, shaped(contract.SignInResponse));
+export async function signIn(credentials: Credentials): Promise<Answer<Account>> {
+  return answerTo("signIn", async () => client.signIn(credentials, inTime()), 200, shaped(contract.SignInResponse));
 }
 
-export function signOut(): Promise<Answer<undefined>> {
-  return answerTo("signOut", () => client.signOut(inTime()), 204, isNoContent);
+export async function signOut(): Promise<Answer<undefined>> {
+  return answerTo("signOut", async () => client.signOut(inTime()), 204, isNoContent);
 }
 
-export function getAccount(): Promise<Answer<Account>> {
-  return answerTo("getAccount", () => client.getAccount(inTime()), 200, shaped(contract.GetAccountResponse));
+export async function getAccount(): Promise<Answer<Account>> {
+  return answerTo("getAccount", async () => client.getAccount(inTime()), 200, shaped(contract.GetAccountResponse));
 }
 
 /** The books of the household, in the order in which they were added. */
 export async function listBooks(): Promise<Answer<readonly Book[]>> {
   const answer = await answerTo(
     "listBooks",
-    () => client.listBooks(inTime()),
+    async () => client.listBooks(inTime()),
     200,
     shaped(contract.ListBooksResponse),
   );
   return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.books } : answer;
 }
 
-export function addBook(book: NewBook): Promise<Answer<Book>> {
-  return answerTo("addBook", () => client.addBook(book, inTime()), 201, shaped(contract.AddBookResponse));
+export async function addBook(book: NewBook): Promise<Answer<Book>> {
+  return answerTo("addBook", async () => client.addBook(book, inTime()), 201, shaped(contract.AddBookResponse));
 }
 
-export function startReadingSession(
+export async function startReadingSession(
   readingSessionId: string,
   start: ReadingStart,
 ): Promise<Answer<WrittenReadingSession>> {
   return answerTo(
     "startReadingSession",
-    () => client.startReadingSession(readingSessionId, start, inTime()),
+    async () => client.startReadingSession(readingSessionId, start, inTime()),
     200,
     names(readingSessionId),
   );
 }
 
-export function stopReading(
+export async function stopReading(
   readingSessionId: string,
   stop: ReadingStop,
 ): Promise<Answer<WrittenReadingSession>> {
   return answerTo(
     "stopReading",
-    () => client.stopReading(readingSessionId, stop, inTime()),
+    async () => client.stopReading(readingSessionId, stop, inTime()),
     200,
     names(readingSessionId),
   );
 }
 
-export function submitSummary(
+export async function submitSummary(
   readingSessionId: string,
   summary: NewSummary,
 ): Promise<Answer<WrittenReadingSession>> {
   return answerTo(
     "submitSummary",
-    () => client.submitSummary(readingSessionId, summary, inTime()),
+    async () => client.submitSummary(readingSessionId, summary, inTime()),
     200,
     names(readingSessionId),
   );
 }
 
-export function getReadingSession(readingSessionId: string): Promise<Answer<ReadingSession>> {
+export async function getReadingSession(readingSessionId: string): Promise<Answer<ReadingSession>> {
   return answerTo(
     "getReadingSession",
-    () => client.getReadingSession(readingSessionId, inTime()),
+    async () => client.getReadingSession(readingSessionId, inTime()),
     200,
     shaped(contract.GetReadingSessionResponse),
   );

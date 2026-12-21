@@ -87,7 +87,7 @@ test("a form that is under way is not sent a second time", async () => {
   const signIn = createSignIn({
     api: {
       ...server,
-      signIn: (credentials) => {
+      signIn: async (credentials) => {
         asked += 1;
         return server.signIn(credentials);
       },
