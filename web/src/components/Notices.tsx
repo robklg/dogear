@@ -8,7 +8,7 @@ import {
   type Reading,
   type Rejection,
 } from "../logic";
-import { messages } from "../messages";
+import { messages, type MessageKey } from "../messages";
 import { ReloadButton } from "./FaultBoundary";
 import { AlertToDismiss, Status } from "./ui/Notice";
 import { focusScreenHeading } from "./ui/ScreenFrame";
@@ -63,6 +63,11 @@ function Faults({ faults }: { readonly faults: FaultNotices }): JSX.Element {
   );
 }
 
+// The submitted screen tells the assessment in its own region, as the score.
+function assessmentNotice(logic: Logic): MessageKey | null {
+  return logic.view.screen.value === "submitted" ? null : logic.assessment.notice.value;
+}
+
 /**
  * What became of the reading sessions on the device: that writes wait, which
  * were rejected, and the assessment of the submitted one. `App` renders it
@@ -73,7 +78,7 @@ export function Notices({ logic }: { readonly logic: Logic }): JSX.Element {
     <section class="notices" aria-label={messages.value.noticesLabel}>
       <Faults faults={logic.faults} />
       <Status message={logic.view.unsentNotice.value} />
-      <Status message={logic.assessment.notice.value} values={{ score: logic.assessment.score.value }} />
+      <Status message={assessmentNotice(logic)} values={{ score: logic.assessment.score.value }} />
       <Rejections reading={logic.reading} />
     </section>
   );

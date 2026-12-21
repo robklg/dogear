@@ -27,12 +27,37 @@ async function deviceAfterReading(): Promise<Device & OpenApp> {
   return made;
 }
 
-test("the summary screen names the book and the reading time", async () => {
+test("the summary screen names the book and tells the reading time in words", async () => {
   await deviceAfterReading();
 
   const text = screen.getByRole("main").textContent;
   expect(text).toContain("The Fox and the Crow");
-  expect(text).toContain("Your reading time: 20:00");
+  expect(text).toContain("You read for 20 minutes.");
+});
+
+test("the summary screen says less than a minute for a reading time under a minute", async () => {
+  const { clock } = await deviceOfBookworm();
+  press("Start reading The Fox and the Crow");
+  await heading("You are reading");
+  clock.advance(30_000);
+  press("Stop reading");
+  await heading("What did you read?");
+
+  expect(screen.getByRole("main").textContent).toContain("You read for less than a minute.");
+});
+
+test("the question of the summary has a hint that describes the field", async () => {
+  await deviceAfterReading();
+
+  expect(screen.getByLabelText(summaryLabel).getAttribute("aria-describedby")).toBeTruthy();
+  const field = screen.getByRole("textbox", { description: "Who was in it? What happened?" });
+  expect(field).toBe(screen.getByLabelText(summaryLabel));
+  // Under the question, above the text area that grows, so the hint stays in view.
+  expect(Array.from(field.parentElement?.children ?? []).map((element) => element.tagName)).toEqual([
+    "LABEL",
+    "P",
+    "TEXTAREA",
+  ]);
 });
 
 test("what a reader types is the draft of the summary", async () => {

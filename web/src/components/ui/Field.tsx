@@ -5,6 +5,8 @@ import { useId } from "preact/hooks";
 interface FieldProps {
   readonly label: string;
   readonly hint?: string | undefined;
+  /** The hint stands under the label, above the control: for a field that grows, so the hint stays in view. */
+  readonly hintFirst?: boolean | undefined;
   readonly value: string;
   readonly onChange: (value: string) => void;
 }
@@ -15,22 +17,28 @@ interface Described {
   readonly "aria-describedby": string | undefined;
 }
 
-interface LabelledProps extends Pick<FieldProps, "label" | "hint"> {
+interface LabelledProps extends Pick<FieldProps, "label" | "hint" | "hintFirst"> {
   readonly children: (described: Described) => ComponentChildren;
 }
 
-function Labelled({ label, hint, children }: LabelledProps): JSX.Element {
+function Hint({ id, hint }: { readonly id: string; readonly hint: string | undefined }): JSX.Element | null {
+  return hint === undefined ? null : (
+    <p id={id} class="hint">
+      {hint}
+    </p>
+  );
+}
+
+function Labelled({ label, hint, hintFirst, children }: LabelledProps): JSX.Element {
   const id = useId();
   const hintId = `${id}-hint`;
+  const hintElement = <Hint id={hintId} hint={hint} />;
   return (
     <div class="field">
       <label for={id}>{label}</label>
+      {hintFirst === true ? hintElement : null}
       {children({ id, "aria-describedby": hint === undefined ? undefined : hintId })}
-      {hint === undefined ? null : (
-        <p id={hintId} class="hint">
-          {hint}
-        </p>
-      )}
+      {hintFirst === true ? null : hintElement}
     </div>
   );
 }
@@ -70,9 +78,9 @@ export function TextField({ label, hint, field, onChange, secret, ...rest }: Tex
 const VISIBLE_ROWS = 8;
 
 /** A field for a text of several lines. */
-export function TextArea({ label, hint, value, onChange }: FieldProps): JSX.Element {
+export function TextArea({ label, hint, hintFirst, value, onChange }: FieldProps): JSX.Element {
   return (
-    <Labelled label={label} hint={hint}>
+    <Labelled label={label} hint={hint} hintFirst={hintFirst}>
       {(described) => (
         <textarea
           {...described}

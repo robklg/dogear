@@ -9,6 +9,10 @@ nothing about people.
 
 - **The timer after sign-out.** Decide whether a reading session keeps
   running when its reader signs out, and state it as a requirement.
+- **A summary hint per age range.** The summary screen shows one hint under
+  its question. Decide where a reader's age range is kept, and write a hint
+  per range. `view.summaryHint` in `web/src/logic/view.ts` is the one place
+  that chooses the hint.
 - **A blank summary.** Decide whether a reader may end a reading session
   without a summary, and state it as a requirement.
 - **The screens of a parent.** Decide what a parent sees of a reader's

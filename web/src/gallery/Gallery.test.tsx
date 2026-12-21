@@ -11,10 +11,12 @@ test("the gallery shows every component in the light and in the dark theme", () 
     expect(samples.dataset["theme"]).toBe(theme);
     expect(within(samples).getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
       "Screen frame",
+      "Screen frame, dark",
       "Button",
       "Fields",
       "Notices",
       "Figure",
+      "Score",
       "Cover",
       "Mark",
     ]);

@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/preact";
+import { screen, waitFor, within } from "@testing-library/preact";
 import { expect, test } from "vitest";
 
 import {
@@ -40,6 +40,25 @@ test("the reading screen names the book and shows the elapsed reading time", asy
   await waitFor(() => {
     expect(readingTime()).toBe("20:05");
   });
+});
+
+test("SCREEN-008 the reading screen is dark, has no app bar and asks nothing but to stop", async () => {
+  await deviceOfReader();
+
+  const main = screen.getByRole("main");
+  expect(main.getAttribute("data-theme")).toBe("dark");
+  expect(screen.queryByRole("banner")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+  expect(main.textContent).toContain("The Fox and the Crow");
+  expect(main.textContent).toContain("Put your phone down. The time keeps counting.");
+  expect(screen.getByRole("timer", { name: "Reading time" })).toBeDefined();
+  expect(within(main).getAllByRole("button").map((button) => button.textContent)).toEqual(["Stop reading"]);
+
+  press("Stop reading");
+  await heading("What did you read?");
+
+  expect(screen.getByRole("banner")).toBeDefined();
+  expect(screen.getByRole("main").hasAttribute("data-theme")).toBe(false);
 });
 
 test("a reader who stops reading is asked for a summary", async () => {

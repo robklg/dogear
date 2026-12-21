@@ -67,3 +67,16 @@ test("a screen without a way back and without a primary action has no button of 
 
   expect(screen.queryAllByRole("button")).toEqual([]);
 });
+
+test("a screen in the dark theme says so on its main landmark, and a screen without a theme says nothing", () => {
+  const { rerender } = render(<ScreenFrame title="You are reading">{null}</ScreenFrame>);
+  expect(screen.getByRole("main").hasAttribute("data-theme")).toBe(false);
+
+  rerender(
+    <ScreenFrame title="You are reading" theme="dark">
+      {null}
+    </ScreenFrame>,
+  );
+
+  expect(screen.getByRole("main").getAttribute("data-theme")).toBe("dark");
+});

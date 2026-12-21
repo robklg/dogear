@@ -81,3 +81,14 @@ test("a select field offers its options and passes the chosen value on", () => {
 
   expect(change).toHaveBeenCalledExactlyOnceWith("nl");
 });
+
+test("a hint that comes first stands between the label and the control, and still describes it", () => {
+  render(<TextArea label="Summary" hint="Who was in it?" hintFirst value="" onChange={() => undefined} />);
+  const control = screen.getByRole("textbox", { description: "Who was in it?" });
+
+  expect(Array.from(control.parentElement?.children ?? []).map((element) => element.tagName)).toEqual([
+    "LABEL",
+    "P",
+    "TEXTAREA",
+  ]);
+});

@@ -4,6 +4,7 @@ import * as api from "./api";
 import "./app.css";
 import { uuidSource } from "./logic";
 import { startApp } from "./start";
+import { followKeyboard } from "./viewport";
 
 async function start(): Promise<void> {
   const root = document.getElementById("app");
@@ -15,6 +16,10 @@ async function start(): Promise<void> {
   if (import.meta.env.VITE_MOCK_API === "true") {
     const { startMockApi } = await import("./mock/browser");
     await startMockApi();
+  }
+  // The page lives as long as the app, so nothing stops it.
+  if (window.visualViewport !== null) {
+    followKeyboard(window.visualViewport, window, document.documentElement);
   }
   startApp({
     api,

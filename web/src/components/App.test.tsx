@@ -36,7 +36,7 @@ test("SCREEN-001 the focus moves to the one heading of each screen of the flow",
   enter(summaryLabel, "A fox outwits a crow.");
   press("Hand in");
   await shown("Well done!");
-  press("Back to the books");
+  press("Done");
   await shown("Books");
   press("Sign out");
   await shown("Sign in");

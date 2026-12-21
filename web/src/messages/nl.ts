@@ -54,10 +54,13 @@ export const nl: Messages = {
 
   readingTitle: "Je bent aan het lezen",
   readingTime: "Leestijd",
+  readingPutDown: "Leg je telefoon neer. De tijd loopt door.",
   stopReadingAction: "Stop met lezen",
 
   summaryTitle: "Wat heb je gelezen?",
-  readingTimeWas: "Je leestijd: {time}",
+  readFor: "Je hebt {time} gelezen.",
+  readForUnderMinute: "Je hebt minder dan een minuut gelezen.",
+  summaryHint: "Wie kwamen erin voor? Wat gebeurde er?",
   summaryLabel: "Vertel in je eigen woorden wat er gebeurde.",
   submitSummaryAction: "Inleveren",
 
@@ -65,7 +68,8 @@ export const nl: Messages = {
   summarySaved: "Je samenvatting is opgeslagen.",
   assessmentAwaited: "Je score komt eraan…",
   assessmentScore: "Je score: {score} van de 100.",
-  backToBooksAction: "Terug naar de boeken",
+  yourSummary: "Je samenvatting",
+  doneAction: "Klaar",
 
   noticesLabel: "Berichten",
   unsentNotice: "Opgeslagen op dit apparaat. De app verstuurt het zodra dat kan.",

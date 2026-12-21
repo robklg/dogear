@@ -63,6 +63,11 @@
   color-scheme: dark;
 }
 
+/* A screen that keeps the dark theme darkens the page behind it too. */
+:root:has(#app > main[data-theme="dark"]) {
+  color-scheme: dark;
+}
+
 *,
 *::before,
 *::after {
@@ -73,7 +78,9 @@
 
 /* What takes the focus stays clear of the primary action at the bottom: main .actions. */
 html {
-  scroll-padding-bottom: calc(var(--touch-large) + 2 * var(--space-4) + env(safe-area-inset-bottom, 0px));
+  scroll-padding-bottom: calc(
+    var(--touch-large) + 2 * var(--space-4) + env(safe-area-inset-bottom, 0px) + var(--keyboard, 0px)
+  );
 }
 
 body {
@@ -185,7 +192,7 @@ form > button {
    behind it. It is wider than the column, so it covers the outline of a field too. */
 main .actions {
   position: sticky;
-  bottom: 0;
+  bottom: var(--keyboard, 0px);
   margin: auto calc(-1 * var(--space-2)) 0;
   padding: var(--space-4) var(--space-2) max(var(--space-4), env(safe-area-inset-bottom));
   background: var(--paper);
@@ -246,6 +253,112 @@ blockquote:empty {
   display: inline-block;
   width: 0.62em;
   text-align: center;
+}
+
+/* The book of a reading session. The reader recognises it by its cover. */
+.session-book {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* The reading screen: the book and the time, centred, and nothing else. */
+main:has(> .timer) {
+  text-align: center;
+}
+
+/* The book and the time stand in the middle of the room between the title and the action. */
+main:has(> .timer) > .session-book {
+  margin-top: auto;
+}
+
+main > .timer {
+  margin-bottom: auto;
+}
+
+main:has(> .timer) .session-book {
+  flex-direction: column;
+}
+
+main:has(> .timer) .cover {
+  --fold: var(--space-4);
+
+  width: 6rem;
+  height: 9rem;
+}
+
+main:has(> .timer) .actions {
+  margin-top: 0;
+}
+
+.session-book + .hint {
+  margin-top: var(--space-2);
+}
+
+.timer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* The summary field takes the room that the screen has left. */
+form:has(textarea) {
+  gap: var(--space-4);
+}
+
+form > .field:has(textarea) {
+  flex: 1;
+}
+
+form > .field textarea {
+  flex: 1;
+  min-height: 8rem;
+  resize: none;
+}
+
+/* The score is the centre of the screen of a submitted reading session. */
+.score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+
+.score > p {
+  font-size: var(--text-small);
+}
+
+.score .figure {
+  font-size: var(--text-figure);
+}
+
+.score .line {
+  display: block;
+  width: 100%;
+  height: var(--space-2);
+  border-radius: var(--space-2);
+  background: var(--soft);
+  overflow: hidden;
+}
+
+.score .fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.score:has(> p:empty) > .line {
+  display: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .row {

@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/preact";
+import { screen, waitFor, within } from "@testing-library/preact";
 import { expect, test } from "vitest";
 
 import {
@@ -35,13 +35,32 @@ async function deviceAfterSummary(): Promise<Device & OpenApp> {
   return made;
 }
 
-test("the submitted screen shows the reading time and the summary", async () => {
+test("the submitted screen shows the reading time in words and the summary", async () => {
   await deviceAfterSummary();
 
   const text = screen.getByRole("main").textContent;
-  expect(text).toContain("Your reading time: 20:00");
+  expect(text).toContain("You read for 20 minutes.");
   expect(text).toContain("Your summary is saved.");
   expect(text).toContain("A fox outwits a crow.");
+});
+
+test("the score is the centre of the submitted screen: its own live region, in place of the notices", async () => {
+  const { server, scheduler } = await deviceAfterSummary();
+  const main = screen.getByRole("main");
+  await waitFor(() => {
+    expect(within(main).getByRole("status").textContent).toBe("Your score is on its way…");
+  });
+  const region = within(main).getByRole("status");
+  expect(said().statuses).toEqual(["Your score is on its way…"]);
+
+  server.assess();
+  scheduler.runNext();
+
+  await waitFor(() => {
+    expect(region.textContent).toBe("Your score: 70 out of 100.");
+  });
+  expect(within(main).getByRole("status")).toBe(region);
+  expect(said().statuses).toEqual(["Your score: 70 out of 100."]);
 });
 
 test("the assessment is told as on its way, and as a score when it arrives", async () => {
@@ -99,7 +118,7 @@ test("a score that arrives after the reader went back to the books is told there
     expect(scheduler.delays()).toEqual([1_000]);
   });
 
-  press("Back to the books");
+  press("Done");
   await heading("Books");
   expect(said().statuses).toEqual(["Your score is on its way…"]);
   const region = liveRegion("status", "Your score is on its way…");
@@ -119,7 +138,7 @@ test("the score goes from the books when the next reading session starts", async
   });
   server.assess();
   scheduler.runNext();
-  press("Back to the books");
+  press("Done");
   await heading("Books");
   await waitFor(() => {
     expect(said().statuses).toEqual(["Your score: 70 out of 100."]);
@@ -152,7 +171,7 @@ test("the submitted screen does not call a summary saved that the core server re
 test("a reader goes back to the books and starts the next reading session", async () => {
   await deviceAfterSummary();
 
-  press("Back to the books");
+  press("Done");
   await heading("Books");
   press("Start reading The Fox and the Crow");
 

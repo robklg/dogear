@@ -37,6 +37,12 @@ export function fill(text: string, values: Readonly<Record<string, string>>): st
   return text.replace(/\{(\w+)\}/g, (placeholder, name: string) => values[name] ?? placeholder);
 }
 
+/** The text before and after the first placeholder of this name, so that a component can set the value apart. */
+export function around(text: string, name: string): { readonly before: string; readonly after: string } {
+  const [before = "", ...rest] = text.split(`{${name}}`);
+  return { before, after: rest.join(`{${name}}`) };
+}
+
 /** Keep the language of a document that of the locale. The returned function ends it. */
 export function followLocale(root: { lang: string }): () => void {
   return effect(() => {

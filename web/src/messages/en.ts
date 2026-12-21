@@ -55,10 +55,13 @@ export const en = {
 
   readingTitle: "You are reading",
   readingTime: "Reading time",
+  readingPutDown: "Put your phone down. The time keeps counting.",
   stopReadingAction: "Stop reading",
 
   summaryTitle: "What did you read?",
-  readingTimeWas: "Your reading time: {time}",
+  readFor: "You read for {time}.",
+  readForUnderMinute: "You read for less than a minute.",
+  summaryHint: "Who was in it? What happened?",
   summaryLabel: "Say in your own words what happened.",
   submitSummaryAction: "Hand in",
 
@@ -66,7 +69,8 @@ export const en = {
   summarySaved: "Your summary is saved.",
   assessmentAwaited: "Your score is on its way…",
   assessmentScore: "Your score: {score} out of 100.",
-  backToBooksAction: "Back to the books",
+  yourSummary: "Your summary",
+  doneAction: "Done",
 
   noticesLabel: "Messages",
   unsentNotice: "Saved on this device. The app sends it as soon as it can.",

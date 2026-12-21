@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { formatElapsed } from "./format";
+import { formatElapsed, readingTimeInWords } from "./format";
 
 const second = 1_000;
 const minute = 60 * second;
@@ -17,4 +17,21 @@ test.each([
   [11 * hour, "11:00:00"],
 ])("%i milliseconds of reading time read as %s", (milliseconds, text) => {
   expect(formatElapsed(milliseconds)).toBe(text);
+});
+
+test.each([
+  [0, "en", null],
+  [minute - 1, "en", null],
+  [minute, "en", "1 minute"],
+  [23 * minute + 41 * second, "en", "23 minutes"],
+  [59 * minute + 59 * second, "en", "59 minutes"],
+  [hour, "en", "1 hour"],
+  [hour + 5 * minute, "en", "1 hour and 5 minutes"],
+  [2 * hour + minute, "en", "2 hours and 1 minute"],
+  [2 * hour, "en", "2 hours"],
+  [minute, "nl", "1 minuut"],
+  [23 * minute + 41 * second, "nl", "23 minuten"],
+  [hour + 5 * minute, "nl", "1 uur en 5 minuten"],
+] as const)("%i milliseconds of reading time are told in %s as %s", (milliseconds, locale, words) => {
+  expect(readingTimeInWords(milliseconds, locale)).toBe(words);
 });

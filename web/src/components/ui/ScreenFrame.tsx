@@ -28,6 +28,8 @@ interface ScreenFrameProps {
   readonly back?: () => void;
   /** The frame shows it at the bottom of the window, where a thumb reaches it. */
   readonly primary?: PrimaryAction | undefined;
+  /** The screen keeps this theme whatever the device prefers. */
+  readonly theme?: "dark";
   readonly children: ComponentChildren;
 }
 
@@ -82,12 +84,12 @@ function Content({ titleId, primary, children }: ContentProps): JSX.Element {
  * appears takes the focus on its heading, so a keyboard and a screen reader
  * continue at the top of it.
  */
-export function ScreenFrame({ title, back, primary, children }: ScreenFrameProps): JSX.Element {
+export function ScreenFrame({ title, back, primary, theme, children }: ScreenFrameProps): JSX.Element {
   const titleId = useId();
   // Before the browser paints, so the focus never leaves a field that a reader has entered since.
   useLayoutEffect(focusScreenHeading, []);
   return (
-    <main>
+    <main data-theme={theme}>
       {back === undefined ? null : (
         <Button variant="text" press={back}>
           {messages.value.backAction}

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { fill, followLocale, locale, localeFor, locales, messages } from ".";
+import { around, fill, followLocale, locale, localeFor, locales, messages } from ".";
 import { en, type Messages } from "./en";
 
 test("the first supported language a user prefers is the locale", () => {
@@ -27,6 +27,14 @@ test("a value is taken as it is, braces included", () => {
 
 test("a placeholder without a value stays", () => {
   expect(fill("Hello, {name}!", {})).toBe("Hello, {name}!");
+});
+
+test("the text around a placeholder is what stands before and after it", () => {
+  expect(around("Your score: {score} out of 100.", "score")).toEqual({ before: "Your score: ", after: " out of 100." });
+});
+
+test("a text without the placeholder is all before it", () => {
+  expect(around("Your score is on its way…", "score")).toEqual({ before: "Your score is on its way…", after: "" });
 });
 
 test.each(locales)("the catalog of the locale %s names the placeholders of the English one", (code) => {

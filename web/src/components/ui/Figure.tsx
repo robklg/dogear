@@ -13,13 +13,13 @@ function isDigit(character: string): boolean {
 }
 
 /**
- * A number that is read from a distance. Lexend has no digits of one width,
- * so each digit gets a place of the same width, and a value that changes
- * every second does not move.
+ * The characters of a value, each digit in a place of the same width. Lexend
+ * has no digits of one width, and a value that changes every second must not
+ * move.
  */
-export function Figure({ value, role, labelledBy }: FigureProps): JSX.Element {
+export function Digits({ value }: { readonly value: string }): JSX.Element {
   return (
-    <p class="figure" role={role} aria-labelledby={labelledBy}>
+    <>
       {Array.from(value).map((character, index) =>
         // The characters are replaced as a whole, so a place identifies one.
         isDigit(character) ? (
@@ -30,6 +30,15 @@ export function Figure({ value, role, labelledBy }: FigureProps): JSX.Element {
           character
         ),
       )}
+    </>
+  );
+}
+
+/** A number that is read from a distance. */
+export function Figure({ value, role, labelledBy }: FigureProps): JSX.Element {
+  return (
+    <p class="figure" role={role} aria-labelledby={labelledBy}>
+      <Digits value={value} />
     </p>
   );
 }

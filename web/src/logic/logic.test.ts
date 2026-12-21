@@ -18,6 +18,7 @@ import {
   type FakeScheduler,
   type FakeStorage,
 } from "../test/fakes";
+import { locale } from "../messages";
 import { takeFaults } from "./faults";
 import { createLogic, type Account, type KeyValueStorage, type Logic } from ".";
 
@@ -884,6 +885,23 @@ describe("what the screens show", () => {
 
     logic.reading.submit();
     expect([logic.view.draft.value, logic.view.summary.value]).toEqual(["", "A fox"]);
+  });
+
+  test("the reading time is told in words in the language of the app, and the summary hint is one message", async () => {
+    const { clock, logic } = await deviceOfBookworm();
+    await settled();
+    logic.reading.start(bookId);
+    clock.advance(30_000);
+    logic.reading.tick();
+    expect(logic.view.readFor.value).toEqual({ message: "readForUnderMinute", values: {} });
+
+    clock.advance(23 * minutes);
+    logic.reading.tick();
+    expect(logic.view.readFor.value).toEqual({ message: "readFor", values: { time: "23 minutes" } });
+    locale.value = "nl";
+    expect(logic.view.readFor.value).toEqual({ message: "readFor", values: { time: "23 minuten" } });
+    locale.value = "en";
+    expect(logic.view.summaryHint.value).toBe("summaryHint");
   });
 
   test("a book that the list does not hold has no title to show", async () => {

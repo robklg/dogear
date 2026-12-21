@@ -9,6 +9,7 @@ import { SelectField, TextArea, TextField } from "../components/ui/Field";
 import { Figure } from "../components/ui/Figure";
 import { Mark } from "../components/ui/Mark";
 import { Alert, AlertToDismiss, Status } from "../components/ui/Notice";
+import { Score } from "../components/ui/Score";
 import { ScreenFrame } from "../components/ui/ScreenFrame";
 import "./gallery.css";
 
@@ -64,6 +65,13 @@ function Components(): JSX.Element {
           </ScreenFrame>
         </Window>
       </Samples>
+      <Samples of="Screen frame, dark">
+        <Window>
+          <ScreenFrame title="A screen that keeps the dark theme" theme="dark" primary={{ label: "Stop reading", act: nothing }}>
+            <p>The reading screen is dark whatever the device prefers.</p>
+          </ScreenFrame>
+        </Window>
+      </Samples>
       <Samples of="Button">
         <Button variant="primary">Primary</Button>
         <Button variant="primary" waiting>
@@ -93,6 +101,11 @@ function Components(): JSX.Element {
       </Samples>
       <Samples of="Figure">
         <Figure value="1:47:08" />
+      </Samples>
+      <Samples of="Score">
+        <Score message="assessmentScore" score="70" />
+        <Score message="assessmentAwaited" score="" />
+        <Score message={null} score="" />
       </Samples>
       <Samples of="Cover">
         <div class="book">

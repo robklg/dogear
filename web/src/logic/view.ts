@@ -1,8 +1,8 @@
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
 
-import type { MessageKey } from "../messages";
+import { locale, type MessageKey } from "../messages";
 import type { Books } from "./books";
-import { formatElapsed } from "./format";
+import { formatElapsed, readingTimeInWords } from "./format";
 import type { Reading } from "./reading";
 import { bookIdOf, draftOf, screenFor, summaryIsSaved, summaryOf, type Screen } from "./screen";
 import type { SignIn } from "./sign-in";
@@ -18,6 +18,10 @@ export interface View {
   readonly bookCover: ReadonlySignal<string | null>;
   /** The elapsed reading time, as a reader reads it. */
   readonly elapsed: ReadonlySignal<string>;
+  /** How long the reader read, as a message and its values: in words, rounded down to whole minutes. */
+  readonly readFor: ReadonlySignal<{ readonly message: MessageKey; readonly values: Readonly<Record<string, string>> }>;
+  /** The hint under the question of the summary. The one place that chooses it, for a hint per age range later. */
+  readonly summaryHint: ReadonlySignal<MessageKey>;
   readonly draft: ReadonlySignal<string>;
   readonly summary: ReadonlySignal<string>;
   /** Whether the device holds a submitted summary that the core server has not rejected. */
@@ -57,6 +61,11 @@ export function createView({ signIn, reading, books }: ViewPorts): View {
     bookTitle: computed(() => books.titleOf(bookIdOf(session.value)) ?? ""),
     bookCover: computed(() => books.coverOf(bookIdOf(session.value))),
     elapsed: computed(() => formatElapsed(reading.elapsedMilliseconds.value)),
+    readFor: computed(() => {
+      const time = readingTimeInWords(reading.elapsedMilliseconds.value, locale.value);
+      return time === null ? { message: "readForUnderMinute", values: {} } : { message: "readFor", values: { time } };
+    }),
+    summaryHint: computed(() => "summaryHint"),
     draft: computed(() => draftOf(session.value)),
     summary: computed(() => summaryOf(session.value)),
     summarySaved: computed(() => summaryIsSaved(session.value, reading.rejections.value)),

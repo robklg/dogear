@@ -1,7 +1,8 @@
 import type { JSX } from "preact";
 
 import type { Logic } from "../logic";
-import { fill, messages } from "../messages";
+import { messages } from "../messages";
+import { ReadFor, SessionBook } from "./SessionBook";
 import { TextArea } from "./ui/Field";
 import { ScreenFrame } from "./ui/ScreenFrame";
 
@@ -13,10 +14,16 @@ export function SummaryScreen({ logic }: { readonly logic: Logic }): JSX.Element
       primary={{ label: text.submitSummaryAction, act: logic.reading.submit, sendsFields: true }}
     >
       <div>
-        <p>{logic.view.bookTitle.value}</p>
-        <p class="hint">{fill(text.readingTimeWas, { time: logic.view.elapsed.value })}</p>
+        <SessionBook logic={logic} />
+        <ReadFor logic={logic} />
       </div>
-      <TextArea label={text.summaryLabel} value={logic.view.draft.value} onChange={logic.reading.changeDraft} />
+      <TextArea
+        label={text.summaryLabel}
+        hint={text[logic.view.summaryHint.value]}
+        hintFirst
+        value={logic.view.draft.value}
+        onChange={logic.reading.changeDraft}
+      />
     </ScreenFrame>
   );
 }

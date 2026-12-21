@@ -24,6 +24,11 @@ const screens: Readonly<Record<Screen, (props: { readonly logic: Logic }) => JSX
   submitted: SubmittedScreen,
 };
 
+// A reader who reads is asked for nothing, so the app bar waits.
+function isReading(logic: Logic): boolean {
+  return logic.view.screen.value === "reading";
+}
+
 function AccountBar({ name, signOut }: { readonly name: string; readonly signOut: SignOut }): JSX.Element {
   const text = messages.value;
   return (
@@ -42,13 +47,15 @@ export function App({ logic }: { readonly logic: Logic }): JSX.Element {
   const name = logic.signOut.accountName.value;
   return (
     <>
-      <header>
-        <p class="app-name">
-          <Mark />
-          {messages.value.appName}
-        </p>
-        {name === null ? null : <AccountBar name={name} signOut={logic.signOut} />}
-      </header>
+      {isReading(logic) ? null : (
+        <header>
+          <p class="app-name">
+            <Mark />
+            {messages.value.appName}
+          </p>
+          {name === null ? null : <AccountBar name={name} signOut={logic.signOut} />}
+        </header>
+      )}
       <Notices logic={logic} />
       <CurrentScreen logic={logic} />
     </>
