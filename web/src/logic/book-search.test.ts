@@ -3,18 +3,22 @@ import { expect, test } from "vitest";
 
 import {
   fakeBookId,
+  fakeClock,
   fakeCoreServer,
   fakeCovers,
   fakePhotoScaler,
   fakeScheduler,
   fakeStorage,
   settled,
+  type FakeClock,
   type FakeCoreServer,
   type FakePhotoScaler,
   type FakeScheduler,
   type FakeStorage,
 } from "../test/fakes";
 import { createBooks, type Books } from "./books";
+import { SEARCH_KEY, SEARCH_LANGUAGE_KEY } from "./book-search";
+import { takeFaults } from "./faults";
 import type {
   Account,
   Answer,
@@ -43,8 +47,12 @@ interface Device {
   readonly server: FakeCoreServer;
   readonly scheduler: FakeScheduler;
   readonly accountId: Signal<string | null>;
+  /** Whether the core server confirmed that nobody is signed in. */
+  readonly signedOut: Signal<boolean>;
   readonly books: Books;
   readonly photos: FakePhotoScaler;
+  readonly clock: FakeClock;
+  readonly storage: FakeStorage;
   /** How often the core server answered a request with "not signed in". */
   readonly expired: () => number;
 }
@@ -52,6 +60,7 @@ interface Device {
 interface Settings {
   readonly languages?: readonly LanguageCode[];
   readonly storage?: FakeStorage;
+  readonly clock?: FakeClock;
 }
 
 function device(
@@ -63,11 +72,16 @@ function device(
   const accountId = signal<string | null>(null);
   const photos = fakePhotoScaler();
   let expired = 0;
+  const storage = settings.storage ?? fakeStorage();
+  const clock = settings.clock ?? fakeClock();
+  const signedOut = signal(false);
   const books = createBooks({
     api: api?.(server) ?? server,
-    storage: settings.storage ?? fakeStorage(),
+    storage,
+    clock,
     scheduler,
     accountId,
+    signedOut,
     covers: fakeCovers,
     photos,
     formLanguage: knownLanguage("en"),
@@ -82,8 +96,11 @@ function device(
     server,
     scheduler,
     accountId,
+    signedOut,
     books,
     photos,
+    clock,
+    storage,
     expired: () => expired,
   };
 }
@@ -144,6 +161,9 @@ test("a search shows the candidates with their covers, and a name that tells two
     {
       title: "The Fox and the Crow",
       translator: null,
+      publisher: "Athenaeum",
+      year: 2012,
+      edition: "Athenaeum · 2012",
       author: "Aesop",
       language: knownLanguage("en"),
       coverUrl: fakeCovers.ofCandidate("8461797"),
@@ -152,6 +172,9 @@ test("a search shows the candidates with their covers, and a name that tells two
     {
       title: "The Fox and the Crow",
       translator: null,
+      publisher: null,
+      year: 1668,
+      edition: "1668",
       author: "Jean de La Fontaine",
       language: knownLanguage("fr"),
       coverUrl: null,
@@ -186,6 +209,9 @@ test("a candidate without an author has a name of its title alone", async () => 
     {
       title: "The Tortoise and the Hare",
       translator: null,
+      publisher: null,
+      year: null,
+      edition: null,
       author: null,
       language: null,
       coverUrl: null,
@@ -1226,7 +1252,8 @@ test("SCREEN-020 a split with an ISBN searches the ISBN, and the language of a s
 
   await books.search.find();
 
-  expect(server.searchRequests.at(-2)).toEqual({
+  // The ISBN, then the title with the author, then the title without the author.
+  expect(server.searchRequests.at(-3)).toEqual({
     text: "9780306406157",
     page: 1,
   });
@@ -1252,6 +1279,7 @@ test("SCREEN-020 the split is asked once: the search that follows it asks no spl
   expect(counting.server.searchRequests).toEqual([
     { text: "nothing at all", page: 1 },
     { text: "still nothing", author: "Nobody", page: 1 },
+    { text: "still nothing", page: 1 },
   ]);
   expect(counting.books.search.failure.value).toBe("bookNotFound");
 });
@@ -1452,4 +1480,424 @@ test("SCREEN-021 a typed search that is split and finds nothing offers the typed
   expect(books.search.unfound.value).toEqual({ title: "Nobody Wrote This", author: "Zed Nobody" });
   books.search.typeUnfound();
   expect(books.form.title.value).toBe("Nobody Wrote This");
+});
+
+test("SCREEN-019 a recognition with a translator searches the title followed by the translator, with the author as the filter", async () => {
+  const requests: string[] = [];
+  const { books } = await deviceOfBookworm((server) => ({
+    ...server,
+    recognisePhoto: async () =>
+      Promise.resolve(recognised({ title: "Ilias", author: "Homerus", translator: "Lateur" })),
+    searchBooks: async (search) => {
+      requests.push(`${search.text}|${search.author ?? ""}`);
+      return Promise.resolve({ kind: "confirmed", data: { candidates: [foxes[0]], more: false } });
+    },
+  }));
+
+  await books.search.searchPhoto(cover);
+
+  expect(requests).toEqual(["Ilias Lateur|Homerus"]);
+  expect(books.search.text.value).toBe("Ilias Lateur");
+});
+
+test("SCREEN-019 a search with the translator that finds nothing is followed by the title with the author alone", async () => {
+  const { server, books } = await deviceOfBookworm(
+    reading(recognised({ title: "A Tale of 2 Owls", author: "Anna Tale", translator: "Zed" })),
+    { languages: [english] },
+  );
+
+  await books.search.searchPhoto(cover);
+
+  expect(server.searchRequests.map(({ text, author }) => [text, author])).toEqual([
+    ["A Tale of 2 Owls Zed", "Anna Tale"],
+    ["A Tale of 2 Owls", "Anna Tale"],
+  ]);
+  expect(books.search.text.value).toBe("A Tale of 2 Owls");
+  expect(books.search.candidates.value).toHaveLength(1);
+});
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** A new device on the storage and the clock of an earlier one, signed in as the account. */
+async function reopened(
+  earlier: Device,
+  account: Account = bookworm,
+  api?: (server: FakeCoreServer) => BookApi,
+  languages: readonly LanguageCode[] = [english],
+): Promise<Device> {
+  const made = device(api, { storage: earlier.storage, clock: earlier.clock, languages });
+  made.server.holdSignIn(account);
+  made.accountId.value = account.id;
+  await settled();
+  return made;
+}
+
+async function searched(text: string): Promise<Device> {
+  const first = await deviceOfBookworm(undefined, { languages: [english] });
+  first.books.search.changeText(text);
+  await first.books.search.find();
+  return first;
+}
+
+test("SCREEN-023 a device that reopens for the account that searched shows its text, candidates, author chips and more, and sends no request", async () => {
+  const first = await searched("tale");
+  const before = first.books.search.candidates.value;
+
+  const second = await reopened(first);
+
+  expect(second.books.search.text.value).toBe("tale");
+  expect(second.books.search.candidates.value).toEqual(before);
+  expect(second.books.search.authorChips.value.length).toBeGreaterThan(0);
+  expect(second.books.search.more.value).toBe(true);
+  expect(second.server.searchRequests).toEqual([]);
+  await second.books.search.loadMore();
+  expect(second.server.searchRequests.map(({ page }) => page)).toEqual([2]);
+  expect(second.books.search.candidates.value.length).toBeGreaterThan(before.length);
+});
+
+test("SCREEN-023 another account gets no search of the account that searched", async () => {
+  const first = await searched("tale");
+
+  const second = await reopened(first, storyteller);
+
+  expect(second.books.search.text.value).toBe("");
+  expect(second.books.search.candidates.value).toEqual([]);
+});
+
+test("SCREEN-023 a search of more than 24 hours ago is not shown", async () => {
+  const first = await searched("tale");
+  first.clock.advance(DAY + 1);
+
+  const second = await reopened(first);
+
+  expect(second.books.search.text.value).toBe("");
+  expect(second.books.search.candidates.value).toEqual([]);
+});
+
+test("SCREEN-023 a search of less than 24 hours ago is shown", async () => {
+  const first = await searched("tale");
+  first.clock.advance(DAY - 1);
+
+  const second = await reopened(first);
+
+  expect(second.books.search.text.value).toBe("tale");
+});
+
+test("SCREEN-023 an added book, a sign-out and a change of account remove the stored search", async () => {
+  const added = await searched("hare");
+  added.books.search.choose(0);
+  await added.books.form.submit();
+  expect((await reopened(added)).books.search.candidates.value).toEqual([]);
+
+  const out = await searched("tale");
+  out.accountId.value = null;
+  out.signedOut.value = true;
+  expect((await reopened(out)).books.search.candidates.value).toEqual([]);
+
+  const other = await searched("tale");
+  other.server.holdSignIn(storyteller);
+  other.accountId.value = storyteller.id;
+  expect((await reopened(other)).books.search.candidates.value).toEqual([]);
+});
+
+test("SCREEN-023 a search that is stored in a form that is not readable is ignored without a failure, and removed", async () => {
+  for (const kept of ["{not json", JSON.stringify({ text: 3 }), JSON.stringify({ account: bookworm.id })]) {
+    const storage = fakeStorage();
+    storage.setItem(SEARCH_KEY, kept);
+
+    const made = await deviceOfBookworm(undefined, { storage });
+
+    expect(made.books.search.text.value).toBe("");
+    expect(made.books.search.candidates.value).toEqual([]);
+    expect(storage.getItem(SEARCH_KEY)).toBeNull();
+    // The copy that the reading of an unreadable value keeps would hold the titles of the books.
+    expect(storage.getItem(`${SEARCH_KEY}.unreadable`)).toBeNull();
+    expect(takeFaults()).toEqual([{ kind: "unreadableStoredValue", value: "bookSearch" }]);
+  }
+});
+
+const isbnHit: Candidate ={ title: "Ilias", authors: [], otherPageCounts: [], coverId: "77" };
+
+/** A catalogue that answers the ISBN with `isbnHit`, and any other text with `text` by page. */
+function isbnAndText(
+  pages: readonly (readonly Candidate[])[],
+  isbn: readonly Candidate[] = [isbnHit],
+): { readonly api: (server: FakeCoreServer) => BookApi; readonly asked: string[] } {
+  const asked: string[] = [];
+  return {
+    asked,
+    api: (server) => ({
+      ...server,
+      recognisePhoto: async () =>
+        Promise.resolve(recognised({ title: "Ilias", translator: "Lateur", isbn: "9789025305161" })),
+      searchBooks: async (search) => {
+        asked.push(`${search.text}#${String(search.page)}`);
+        const candidates = search.text === "9789025305161" ? isbn : (pages[search.page - 1] ?? []);
+        return Promise.resolve({
+          kind: "confirmed",
+          data: { candidates, more: search.text !== "9789025305161" && search.page < pages.length },
+        });
+      },
+    }),
+  };
+}
+
+test("SCREEN-022 the candidates of the ISBN come first, those of the title after them without a copy of one, and more books continues the title search", async () => {
+  const catalogue = isbnAndText([[isbnHit, foxes[0]], [foxes[1]]]);
+  const { books } = await deviceOfBookworm(catalogue.api);
+
+  await books.search.searchPhoto(cover);
+
+  expect(catalogue.asked).toEqual(["9789025305161#1", "Ilias Lateur#1"]);
+  expect(books.search.candidates.value.map(({ title, author }) => [title, author])).toEqual([
+    ["Ilias", null],
+    ["The Fox and the Crow", "Aesop"],
+  ]);
+  expect(books.search.more.value).toBe(true);
+  await books.search.loadMore();
+  expect(catalogue.asked.at(-1)).toBe("Ilias Lateur#2");
+  expect(books.search.candidates.value).toHaveLength(3);
+});
+
+test("SCREEN-022 an ISBN that finds a book keeps it when the title search finds nothing, and tells nothing is missing", async () => {
+  const catalogue = isbnAndText([]);
+  const { books } = await deviceOfBookworm(catalogue.api);
+
+  await books.search.searchPhoto(cover);
+
+  expect(books.search.candidates.value.map(({ title }) => title)).toEqual(["Ilias"]);
+  expect(books.search.failure.value).toBeNull();
+  expect(books.search.unfound.value).toBeNull();
+});
+
+test("SCREEN-022 an ISBN that finds nothing leaves the candidates of the title search alone", async () => {
+  const catalogue = isbnAndText([[foxes[0]]], []);
+  const { books } = await deviceOfBookworm(catalogue.api);
+
+  await books.search.searchPhoto(cover);
+
+  expect(books.search.candidates.value.map(({ title }) => title)).toEqual(["The Fox and the Crow"]);
+});
+
+/** A catalogue that logs "text|author|language" of each request and answers by the log line. */
+function logging(
+  answers: Readonly<Record<string, readonly Candidate[]>>,
+  log: string[],
+  recognition: Recognition,
+  more = false,
+): (server: FakeCoreServer) => BookApi {
+  return (server) => ({
+    ...server,
+    recognisePhoto: async () => Promise.resolve(recognised(recognition)),
+    searchBooks: async (search) => {
+      const line = `${search.text}|${search.author ?? ""}|${search.language ?? ""}`;
+      log.push(line);
+      const candidates = search.page === 1 ? (answers[line] ?? []) : [];
+      return Promise.resolve({
+        kind: "confirmed",
+        data: { candidates, more: more && candidates.length > 0 },
+      });
+    },
+  });
+}
+
+const ISBN = "9789025305161";
+const ILIAS: Recognition = { title: "Ilias", author: "Homerus", translator: "Lateur", isbn: ISBN };
+
+test("SCREEN-022 an ISBN that finds a book is followed by the title with the author when the title with the translator finds nothing", async () => {
+  const log: string[] = [];
+  const { books } = await deviceOfBookworm(
+    logging({ [`${ISBN}||`]: [isbnHit], "Ilias|Homerus|": [foxes[0]] }, log, ILIAS),
+  );
+
+  await books.search.searchPhoto(cover);
+
+  expect(log).toEqual([`${ISBN}||`, "Ilias Lateur|Homerus|", "Ilias|Homerus|"]);
+  expect(books.search.candidates.value.map(({ title }) => title)).toEqual(["Ilias", "The Fox and the Crow"]);
+  expect(books.search.text.value).toBe(ISBN);
+  expect(books.search.failure.value).toBeNull();
+});
+
+test("SCREEN-016 a new choice of language after an ISBN-first search repeats the ISBN and the text with the author", async () => {
+  const log: string[] = [];
+  const { books } = await deviceOfBookworm(
+    logging({ [`${ISBN}||`]: [isbnHit], "Ilias Lateur|Homerus|": [foxes[0]], "Ilias Lateur|Homerus|nl": [foxes[1]] }, log, ILIAS),
+    { languages: [english, dutch] },
+  );
+  await books.search.searchPhoto(cover);
+
+  books.search.chooseLanguage(dutch);
+  await settled();
+
+  expect(log.slice(2)).toEqual([`${ISBN}||`, "Ilias Lateur|Homerus|nl"]);
+  expect(books.search.candidates.value.map(({ author }) => author)).toEqual([null, "Jean de La Fontaine"]);
+  expect(books.search.text.value).toBe(ISBN);
+});
+
+test("SCREEN-022 a search that a tap on a language overtook leaves the field and the unfound recognition alone", async () => {
+  const slow = { current: null as ReturnType<typeof slowSearch> | null };
+  const { books } = await deviceOfBookworm(
+    (core) => {
+      const api = slowSearch(core);
+      slow.current = api;
+      return { ...api, recognisePhoto: async () => Promise.resolve(recognised({ title: "Ilias", isbn: ISBN })) };
+    },
+    { languages: [english, dutch] },
+  );
+  const photo = books.search.searchPhoto(cover);
+  await settled();
+
+  books.search.chooseLanguage(dutch);
+  slow.current?.answers[1]?.({ kind: "confirmed", data: { candidates: foxes, more: false } });
+  await settled();
+  slow.current?.answers[0]?.({ kind: "confirmed", data: { candidates: [], more: false } });
+  await photo;
+
+  expect(books.search.text.value).toBe(ISBN);
+  expect(books.search.unfound.value).toBeNull();
+  expect(books.search.candidates.value).toHaveLength(2);
+});
+
+test("SCREEN-023 a search of an account whose request ends after the account changed leaves no text of it, in the field or on the device", async () => {
+  const slow = { current: null as ReturnType<typeof slowSearch> | null };
+  const { server, accountId, books, storage } = await deviceOfBookworm((core) => {
+    const api = slowSearch(core);
+    slow.current = api;
+    return { ...api, recognisePhoto: async () => Promise.resolve(recognised({ title: "Ilias", isbn: ISBN })) };
+  });
+  const photo = books.search.searchPhoto(cover);
+  await settled();
+
+  accountId.value = null;
+  server.holdSignIn(storyteller);
+  accountId.value = storyteller.id;
+  slow.current?.answers[0]?.({ kind: "confirmed", data: { candidates: [], more: false } });
+  await photo;
+
+  expect(books.search.text.value).toBe("");
+  expect(books.search.unfound.value).toBeNull();
+  expect(storage.getItem(SEARCH_KEY)).toBeNull();
+});
+
+test("SCREEN-023 a sign-in that is asked about again is no sign-out, so the kept search stays", async () => {
+  const first = await searched("tale");
+
+  first.accountId.value = null;
+  first.accountId.value = bookworm.id;
+
+  expect((await reopened(first)).books.search.text.value).toBe("tale");
+});
+
+test("SCREEN-022 after a reopening, more books leaves out a book that the ISBN gave", async () => {
+  const log: string[] = [];
+  const paged = (server: FakeCoreServer): BookApi => ({
+    ...logging({}, log, ILIAS)(server),
+    searchBooks: async (search) => {
+      const page = search.page;
+      const isbn = search.text === ISBN;
+      const candidates = isbn ? [isbnHit] : page === 1 ? [foxes[0]] : [isbnHit, foxes[1]];
+      return Promise.resolve({ kind: "confirmed", data: { candidates, more: !isbn && page === 1 } });
+    },
+  });
+  const first = await deviceOfBookworm(paged);
+  await first.books.search.searchPhoto(cover);
+
+  const second = await reopened(first, bookworm, paged);
+  await second.books.search.loadMore();
+
+  expect(second.books.search.candidates.value.map(({ title }) => title)).toEqual([
+    "Ilias",
+    "The Fox and the Crow",
+    "The Fox and the Crow",
+  ]);
+});
+
+test("SCREEN-016 a restored search shows the language that it asked, and the device keeps no choice because of it", async () => {
+  const first = await deviceOfBookworm(
+    reading(recognised({ title: "A Tale of 9 Owls", language: dutch })),
+    { languages: [english, dutch] },
+  );
+  await first.books.search.searchPhoto(cover);
+  expect(first.storage.getItem(SEARCH_LANGUAGE_KEY)).toBeNull();
+
+  const second = await reopened(first, bookworm, undefined, [english, dutch]);
+
+  expect(second.books.search.language.value).toBe(dutch);
+  expect(second.storage.getItem(SEARCH_LANGUAGE_KEY)).toBeNull();
+});
+
+const TITLE_ONLY: Recognition = { title: "Ilias", author: "Homerus" };
+const WITH_TRANSLATOR: Recognition = { title: "Ilias", author: "Homerus", translator: "Lateur" };
+
+test("SCREEN-019 the author filters the title with the translator, and a hit there is the only request", async () => {
+  const log: string[] = [];
+  const { books } = await deviceOfBookworm(logging({ "Ilias Lateur|Homerus|": [foxes[0]] }, log, WITH_TRANSLATOR));
+
+  await books.search.searchPhoto(cover);
+
+  expect(log).toEqual(["Ilias Lateur|Homerus|"]);
+  expect(books.search.authorChips.value).toEqual([{ name: "Homerus", pressed: true }]);
+});
+
+test("SCREEN-019 a title with the translator that finds nothing is followed by the title with the author", async () => {
+  const log: string[] = [];
+  const { books } = await deviceOfBookworm(logging({ "Ilias|Homerus|": [foxes[0]] }, log, WITH_TRANSLATOR));
+
+  await books.search.searchPhoto(cover);
+
+  expect(log).toEqual(["Ilias Lateur|Homerus|", "Ilias|Homerus|"]);
+  expect(books.search.text.value).toBe("Ilias");
+});
+
+test("SCREEN-019 when both searches with the author find nothing, the title with the translator is searched without the author, and nothing says that the author was used", async () => {
+  const log: string[] = [];
+  const { books } = await deviceOfBookworm(
+    logging({ "Ilias Lateur||": [foxes[0]], "Ilias Lateur||nl": [foxes[1]] }, log, WITH_TRANSLATOR, true),
+    { languages: [english, dutch] },
+  );
+
+  await books.search.searchPhoto(cover);
+
+  expect(log).toEqual(["Ilias Lateur|Homerus|", "Ilias|Homerus|", "Ilias Lateur||"]);
+  expect(books.search.text.value).toBe("Ilias Lateur");
+  expect(books.search.authorChips.value.every(({ pressed }) => !pressed)).toBe(true);
+  expect(books.search.candidates.value).toHaveLength(1);
+  await books.search.loadMore();
+  expect(log.at(-1)).toBe("Ilias Lateur||");
+
+  books.search.chooseLanguage(dutch);
+  await settled();
+  expect(log.slice(4)).toEqual(["Ilias Lateur|Homerus|nl", "Ilias|Homerus|nl", "Ilias Lateur||nl"]);
+});
+
+test("SCREEN-019 a recognition without an author has no search without it", async () => {
+  const log: string[] = [];
+  const { books } = await deviceOfBookworm(logging({}, log, { title: "Ilias", translator: "Lateur" }));
+
+  await books.search.searchPhoto(cover);
+
+  expect(log).toEqual(["Ilias Lateur||", "Ilias||"]);
+});
+
+test("SCREEN-019 a title that nothing finds, with or without the author, keeps what was read", async () => {
+  const log: string[] = [];
+  const { books } = await deviceOfBookworm(logging({}, log, TITLE_ONLY));
+
+  await books.search.searchPhoto(cover);
+
+  expect(log).toEqual(["Ilias|Homerus|", "Ilias||"]);
+  expect(books.search.unfound.value).toEqual(TITLE_ONLY);
+  expect(books.search.failure.value).toBe("bookNotFound");
+});
+
+test("SCREEN-022 an ISBN that finds a book keeps it when every search of the title finds nothing", async () => {
+  const log: string[] = [];
+  const { books } = await deviceOfBookworm(logging({ [`${ISBN}||`]: [isbnHit] }, log, ILIAS));
+
+  await books.search.searchPhoto(cover);
+
+  expect(log).toEqual([`${ISBN}||`, "Ilias Lateur|Homerus|", "Ilias|Homerus|", "Ilias Lateur||"]);
+  expect(books.search.candidates.value.map(({ title }) => title)).toEqual(["Ilias"]);
+  expect(books.search.failure.value).toBeNull();
+  expect(books.search.unfound.value).toBeNull();
 });

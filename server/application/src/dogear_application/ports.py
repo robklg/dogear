@@ -128,6 +128,8 @@ class Candidate:
     other_page_counts: tuple[int, ...] = ()
     cover_id: str | None = None
     translator: str | None = None
+    publisher: str | None = None
+    year: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

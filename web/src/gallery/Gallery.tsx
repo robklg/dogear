@@ -3,6 +3,7 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 
+import { CoverView } from "../components/CoverView";
 import { Button } from "../components/ui/Button";
 import { Cover } from "../components/ui/Cover";
 import { SelectField, TextArea, TextField } from "../components/ui/Field";
@@ -127,6 +128,10 @@ function Components(): JSX.Element {
         <Score message={null} score="" />
       </Samples>
       <Samples of="Cover">
+        {/* A transform makes the frame the containing block of the fixed dialog. */}
+        <div style="position: relative; height: 24rem; overflow: hidden; transform: translateZ(0)">
+          <CoverView url={picture} title="The Fox and the Crow" close={nothing} modal={false} />
+        </div>
         <div class="book">
           <Cover url={picture} />
           <span class="about">

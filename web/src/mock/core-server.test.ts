@@ -263,6 +263,8 @@ describe.each(standIns)("$name", ({ open }) => {
     expect(foxes[0]).toMatchObject({
       authors: ["Aesop"],
       language: knownLanguage("en"),
+      publisher: "Athenaeum",
+      year: 2012,
       pageCount: 48,
       otherPageCounts: [52],
     });
@@ -272,6 +274,7 @@ describe.each(standIns)("$name", ({ open }) => {
       author: "Jean de La Fontaine",
       authors: ["Jean de La Fontaine"],
       language: knownLanguage("fr"),
+      year: 1668,
       otherPageCounts: [],
     });
     const aesop = await dataOf(server.searchBooks({ text: "aesop", page: 1 }));

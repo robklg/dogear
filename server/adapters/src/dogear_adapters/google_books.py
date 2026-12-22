@@ -26,6 +26,7 @@ from dogear_adapters.open_library import (
     answer_of,
     cover_in,
     holds_covers,
+    latest_year,
     new_client,
     page_count_of,
     unavailable,
@@ -37,7 +38,7 @@ from dogear_application.ports import (
     CatalogueRejection,
     CoverRejection,
 )
-from dogear_domain.books import AUTHOR_MAX_LENGTH, Cover, Search
+from dogear_domain.books import AUTHOR_MAX_LENGTH, Cover, Search, publisher_of, year_of
 from dogear_domain.language import Language, parse_language
 from dogear_domain.rejection import Rejected
 
@@ -62,6 +63,8 @@ class VolumeInfo(BaseModel):
     language: str | None = None
     page_count: int | None = Field(default=None, alias="pageCount")
     image_links: ImageLinks | None = Field(default=None, alias="imageLinks")
+    publisher: str | None = None
+    published_date: str | None = Field(default=None, alias="publishedDate")
 
 
 class Volume(BaseModel):
@@ -134,6 +137,8 @@ def candidate_of(info: VolumeInfo) -> Candidate | None:
         language=language_of(info.language),
         page_count=page_count_of(info.page_count),
         cover_id=cover_id_of(info.image_links.thumbnail if info.image_links else None),
+        publisher=publisher_of(info.publisher),
+        year=year_of(info.published_date, latest_year()),
     )
 
 

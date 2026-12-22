@@ -706,6 +706,56 @@ div.notice:has(> button) {
   aspect-ratio: 2 / 3;
 }
 
+/* The cover of a candidate is large enough to recognise a copy by. It is a
+   button that shows the cover across the screen. */
+.book .cover-button {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: 0;
+}
+
+.book .cover-button .cover {
+  width: 5rem;
+  height: 7.5rem;
+}
+
+/* A cover across the screen, on the paper of the page. A tap beside the
+   picture closes it. */
+.cover-view {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: var(--space-4);
+  border: 0;
+  background: var(--paper);
+  color: inherit;
+}
+
+/* A modal dialog is in the top layer, above a screen that is moving or has a transform. */
+.cover-view[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+}
+
+.cover-view img {
+  display: block;
+  max-width: 100%;
+  min-height: 0;
+  max-height: calc(100% - var(--touch-large) - var(--space-4));
+  object-fit: contain;
+}
+
 /* --- The books ----------------------------------------------------------- */
 
 /* The book that the screen offers, then the other books as covers. */

@@ -9,7 +9,7 @@ import asyncio
 import re
 from collections.abc import Awaitable, Sequence
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import LiteralString, override
 
 import httpx
@@ -30,6 +30,8 @@ from dogear_domain.books import (
     Search,
     SearchText,
     new_cover,
+    publisher_of,
+    year_of,
 )
 from dogear_domain.language import Language, bibliographic_code_of, iso_639_1_of
 from dogear_domain.rejection import Rejected
@@ -49,7 +51,7 @@ MOST_EDITIONS = 12
 MOST_OTHER_PAGE_COUNTS = 4
 SEARCH_URL = "https://openlibrary.org/search.json"
 DETAILS_URL = "https://openlibrary.org/api/books"
-COVER_URL = "https://covers.openlibrary.org/b/id/{}-M.jpg"
+COVER_URL = "https://covers.openlibrary.org/b/id/{}-L.jpg"
 SEARCH_FIELDS = (
     "key,title,author_name,cover_i,edition_key,"
     "editions,editions.key,editions.title,editions.language,editions.cover_i"
@@ -112,6 +114,8 @@ class Details(BaseModel):
     number_of_pages: int | None = None
     languages: list[NamedLanguage] = []
     contributions: list[str] = []
+    publishers: list[str] = []
+    publish_date: str | None = None
 
 
 class Described(BaseModel):
@@ -138,6 +142,8 @@ class Printing:
     language: Language | None
     page_count: int | None
     translator: str | None = None
+    publisher: str | None = None
+    year: int | None = None
 
 
 def new_client(transport: httpx.AsyncBaseTransport | None = None) -> httpx.AsyncClient:
@@ -203,6 +209,16 @@ def translator_of(contributions: Sequence[str]) -> str | None:
         name = f"{names[1]} {names[0]}" if len(names) == FAMILY_AND_GIVEN else ", ".join(names)
         return name if len(name) <= AUTHOR_MAX_LENGTH else None
     return None
+
+
+def first_publisher_of(names: Sequence[str]) -> str | None:
+    """The first publisher that is not blank and within the bound."""
+    return next((name for raw in names if (name := publisher_of(raw)) is not None), None)
+
+
+def latest_year() -> int:
+    """The latest year that an edition may name: the next one, for a book that is announced."""
+    return datetime.now(tz=UTC).year + 1
 
 
 def query_of(text: SearchText) -> str | None:
@@ -295,6 +311,8 @@ def candidate_of(work: Work, printings: dict[str, Printing]) -> Candidate:
         other_page_counts=other_page_counts(work, language, page_count, printings),
         cover_id=cover_id_of(edition.cover_i if edition else None, work.cover_i),
         translator=None if printing is None else printing.translator,
+        publisher=None if printing is None else printing.publisher,
+        year=None if printing is None else printing.year,
     )
 
 
@@ -378,6 +396,8 @@ class OpenLibraryCatalogue(Catalogue):
                 ),
                 page_count=page_count_of(details.number_of_pages),
                 translator=translator_of(details.contributions),
+                publisher=first_publisher_of(details.publishers),
+                year=year_of(details.publish_date, latest_year()),
             )
             for key, entry in described.items()
             if (details := entry.details) is not None

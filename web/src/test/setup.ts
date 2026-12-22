@@ -11,6 +11,24 @@ import { mockApiHandlers } from "../mock/handlers";
 
 export const mockApi = setupServer(...mockApiHandlers());
 
+// jsdom has no top layer and no `showModal`: a dialog that is shown is open.
+const dialogMethods: Readonly<Record<string, (this: HTMLDialogElement) => void>> = {
+  showModal() {
+    this.setAttribute("open", "");
+  },
+  show() {
+    this.setAttribute("open", "");
+  },
+  close() {
+    this.removeAttribute("open");
+  },
+};
+for (const [name, method] of Object.entries(dialogMethods)) {
+  if (!(name in HTMLDialogElement.prototype)) {
+    Object.defineProperty(HTMLDialogElement.prototype, name, { value: method, configurable: true, writable: true });
+  }
+}
+
 // The browser resolves a relative address against the page; Node does not.
 const nodeFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) =>

@@ -26,7 +26,7 @@ _Avoid_: user, login
 
 **Book language**: A language in which an account reads books, as a code of ISO 639-1. An account has none until it sets them, then one to ten, in order; the add-book form offers them, or the language of the app while there are none.
 
-**Candidate**: A book that matches a search in the catalogue, the service outside the instance that the core server asks for books. It is not a book of the household until a reader or a parent adds it.
+**Candidate**: A book that matches a search in the catalogue, the service outside the instance that the core server asks for books, with the publisher and year of its edition, shown and not stored. It is not a book of the household until a reader or a parent adds it.
 
 **Translator**: Who translated a book, as a candidate or a recognition names them. It is shown and not stored in the book.
 

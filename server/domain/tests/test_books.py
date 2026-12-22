@@ -24,6 +24,8 @@ from dogear_domain.books import (
     new_recognition,
     new_search,
     new_search_text,
+    publisher_of,
+    year_of,
 )
 from dogear_domain.identifiers import BookId
 from dogear_domain.language import Language
@@ -351,3 +353,36 @@ def test_a_translator_is_stripped_and_dropped_when_blank_or_over_the_bound() -> 
         found = new_recognition("Owls", None, None, None, translator=dropped)
         assert isinstance(found, Recognition)
         assert found.translator is None
+
+
+LATEST_YEAR = 2027
+
+
+@pytest.mark.requirement("BOOK-015")
+@pytest.mark.parametrize(
+    ("text", "year"),
+    [
+        ("2012", 2012),
+        ("March 2012", 2012),
+        ("2012-05-01", 2012),
+        ("c1999", 1999),
+        ("1999 or 2001", 1999),
+        ("1000", 1000),
+        ("2027", 2027),
+    ],
+)
+def test_the_year_is_the_first_four_digit_number_of_the_date(text: str, year: int) -> None:
+    assert year_of(text, LATEST_YEAR) == year
+
+
+@pytest.mark.requirement("BOOK-015")
+@pytest.mark.parametrize("text", [None, "", "unknown", "0999", "2028", "12345", "May 12"])
+def test_a_date_without_a_year_in_bounds_gives_no_year(text: str | None) -> None:
+    assert year_of(text, LATEST_YEAR) is None
+
+
+@pytest.mark.requirement("BOOK-015")
+def test_a_publisher_is_stripped_and_dropped_when_blank_or_over_the_bound() -> None:
+    assert publisher_of(" Athenaeum ") == "Athenaeum"
+    for dropped in (None, "", "  ", "x" * (AUTHOR_MAX_LENGTH + 1)):
+        assert publisher_of(dropped) is None

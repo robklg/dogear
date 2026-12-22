@@ -458,7 +458,7 @@ async def test_a_cover_is_fetched_by_its_identifier_through_a_redirect() -> None
     found, requests = catalogue(answer)
 
     assert await found.cover("22") == Cover(JPEG)
-    assert str(requests[0].url) == "https://covers.openlibrary.org/b/id/22-M.jpg?default=false"
+    assert str(requests[0].url) == "https://covers.openlibrary.org/b/id/22-L.jpg?default=false"
     assert [request.url.host for request in requests] == [
         "covers.openlibrary.org",
         "ia8.us.archive.org",
@@ -692,3 +692,32 @@ async def test_the_translator_is_the_edition_contribution_that_ends_in_tr(
     assert not isinstance(page, Rejected)
     (candidate,) = page
     assert candidate.translator == translator
+
+
+def details_naming(fields: dict[str, object]) -> dict[str, object]:
+    first: dict[str, object] = {"title": "x", "number_of_pages": 48, "languages": ENGLISH}
+    return {"OLID:OL7M": {"details": {**first, **fields}}, "OLID:OL8M": DETAILS["OLID:OL8M"]}
+
+
+@pytest.mark.requirement("BOOK-015")
+@pytest.mark.parametrize(
+    ("fields", "publisher", "year"),
+    [
+        ({"publishers": ["", " Athenaeum "], "publish_date": "March 2012"}, "Athenaeum", 2012),
+        ({"publishers": ["Athenaeum"]}, "Athenaeum", None),
+        ({"publish_date": "2012-05-01"}, None, 2012),
+        ({"publishers": ["x" * 201], "publish_date": "0999"}, None, None),
+        ({"publish_date": "9999"}, None, None),
+        ({}, None, None),
+    ],
+)
+async def test_a_candidate_names_the_publisher_and_year_of_its_edition(
+    fields: dict[str, object], publisher: str | None, year: int | None
+) -> None:
+    found, _ = catalogue(search_answer(FOX_DOC, details=details_naming(fields)))
+
+    page = await candidates(found, "fox crow")
+
+    assert not isinstance(page, Rejected)
+    (candidate,) = page
+    assert (candidate.publisher, candidate.year) == (publisher, year)

@@ -60,6 +60,10 @@ def candidate_model(candidate: Candidate) -> models.Candidate:
         fields["pageCount"] = candidate.page_count
     if candidate.translator is not None:
         fields["translator"] = candidate.translator
+    if candidate.publisher is not None:
+        fields["publisher"] = candidate.publisher
+    if candidate.year is not None:
+        fields["year"] = candidate.year
     if candidate.cover_id is not None:
         fields["coverId"] = candidate.cover_id
     return models.Candidate.model_validate(fields)

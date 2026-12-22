@@ -115,8 +115,8 @@ Rationale: a book that is not among the first candidates can still be found.
 
 ### SCREEN-019 A photo fills the search
 While the camera is open, the find-book screen shall show only its picture
-above the primary action "Take photo", and a tap on the picture or on the
-primary action shall take a photo that fills the search and runs it. Where the
+above the primary action "Take photo", and a tap on either shall take a photo
+and search with what it reads, the ISBN first. Where the
 camera is missing or refused, the screen shall offer the choice of a photo of
 the device.
 Rationale: nobody has to type a title off a cover, and the way to take the
@@ -133,8 +133,28 @@ find-book screen shall offer to type the book, with the title, the author and
 the language that were read.
 Rationale: nobody types again what the app already read.
 
+### SCREEN-022 The ISBN comes first
+When a recognition gives an ISBN and a title, the find-book screen shall show
+the candidates of the ISBN first and those of the title after them.
+Rationale: one catalogue record per ISBN can be poor, and the copy may be
+among the others.
+
+### SCREEN-023 A search survives an app switch
+When the find-book screen opens for the account that searched within the last
+24 hours, the find-book screen shall show that search and its candidates.
+Rationale: a phone reloads a home-screen app after an app switch.
+
+### SCREEN-024 A cover can be enlarged
+When a person taps the cover of a candidate, the find-book screen shall show
+that cover across the screen.
+Rationale: a cover is how a person recognises a copy.
+
 ## Decisions
 
+- A recognition without an ISBN searches its title and translator as text with
+  its author as the author filter, then the title with the author, and only
+  when both find nothing the title and translator without the author. Reason: the catalogue has no filter for a translator,
+  and a translator tells editions of one work apart.
 - A live region stays in the page while it is empty. `App` renders the
   notices about reading sessions once, outside the screen, except the
   assessment, which the result screen tells. Reason: assistive technology

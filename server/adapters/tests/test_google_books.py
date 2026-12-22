@@ -372,3 +372,26 @@ async def test_an_unknown_cover_is_unknown_and_a_fault_is_an_outage() -> None:
     assert await catalogue(lambda _: httpx.Response(200, content=b"not a jpeg"))[0].cover(
         "gb-abc"
     ) == Rejected("book_catalogue_unavailable")
+
+
+@pytest.mark.requirement("BOOK-015")
+@pytest.mark.parametrize(
+    ("fields", "publisher", "year"),
+    [
+        ({"publisher": " Athenaeum ", "publishedDate": "2012-05"}, "Athenaeum", 2012),
+        ({"publisher": "Athenaeum"}, "Athenaeum", None),
+        ({"publishedDate": "2012"}, None, 2012),
+        ({"publisher": "", "publishedDate": "unknown"}, None, None),
+        ({}, None, None),
+    ],
+)
+async def test_a_volume_names_its_publisher_and_year_where_known(
+    fields: dict[str, object], publisher: str | None, year: int | None
+) -> None:
+    found, _ = catalogue(volumes({"volumeInfo": {"title": "T", **fields}}))
+
+    page = await found.search(search_of("t"))
+
+    assert isinstance(page, CandidatePage)
+    (candidate,) = page.candidates
+    assert (candidate.publisher, candidate.year) == (publisher, year)

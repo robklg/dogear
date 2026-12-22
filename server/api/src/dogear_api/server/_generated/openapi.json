@@ -1634,6 +1634,19 @@
       "description": "Who translated the book, when the catalogue names a translator.",
       "example": "Carel Vosmaer"
      },
+     "publisher": {
+      "type": "string",
+      "description": "Who published the edition, when the catalogue names a publisher.",
+      "example": "Athenaeum"
+     },
+     "year": {
+      "type": "integer",
+      "format": "int32",
+      "minimum": 1000,
+      "maximum": 9999,
+      "description": "The year in which the edition appeared, when the catalogue names it.",
+      "example": 2012
+     },
      "language": {
       "type": "string",
       "description": "The language of the book as a code of ISO 639-1. The core server holds the bound.",

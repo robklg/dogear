@@ -145,6 +145,10 @@ export interface Candidate {
   readonly language?: LanguageCode;
   /** Who translated the edition, when the catalogue names a translator. */
   readonly translator?: string;
+  /** Who published the edition, when the catalogue names a publisher. */
+  readonly publisher?: string;
+  /** The year of the edition, when the catalogue names it. */
+  readonly year?: number;
   /** The authors one by one; empty when the catalogue knows none. */
   readonly authors: readonly string[];
   /** The page count of the edition that matches. */

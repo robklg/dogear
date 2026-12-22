@@ -1,9 +1,10 @@
 import type { JSX } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import { languageName, type CandidateChoice, type Logic } from "../logic";
 import { fill, locale, messages } from "../messages";
 import { CoverCamera, useCamera, Viewfinder, type Camera } from "./CoverCamera";
+import { CoverView } from "./CoverView";
 import { LanguageFlags } from "./LanguageFlags";
 import { Button } from "./ui/Button";
 import { Cover } from "./ui/Cover";
@@ -101,8 +102,56 @@ function About({ candidate }: { readonly candidate: CandidateChoice }): JSX.Elem
       {candidate.translator === null ? null : (
         <span class="author">{fill(messages.value.translatedBy, { translator: candidate.translator })}</span>
       )}
-      {candidate.language === null ? null : <span class="author">{languageName(candidate.language, locale.value)}</span>}
+      <Edition candidate={candidate} />
     </span>
+  );
+}
+
+/** The language, then the publisher and the year, where the catalogue names them. */
+function Edition({ candidate }: { readonly candidate: CandidateChoice }): JSX.Element {
+  return (
+    <>
+      {candidate.language === null ? null : <span class="author">{languageName(candidate.language, locale.value)}</span>}
+      {candidate.edition === null ? null : <span class="author">{candidate.edition}</span>}
+    </>
+  );
+}
+
+/** The cover of a candidate, as the button that shows it across the screen. */
+function CandidateCover({ url, title }: { readonly url: string; readonly title: string }): JSX.Element {
+  const [shown, show] = useState(false);
+  const button = useRef<HTMLButtonElement | null>(null);
+  const wasShown = useRef(false);
+  useEffect(() => {
+    // The dialog is gone, so the focus can return to the button that opened it.
+    if (wasShown.current && !shown) {
+      button.current?.focus();
+    }
+    wasShown.current = shown;
+  }, [shown]);
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        class="cover-button"
+        aria-label={fill(messages.value.showCover, { title })}
+        onClick={() => {
+          show(true);
+        }}
+      >
+        <Cover url={url} />
+      </button>
+      {shown ? (
+        <CoverView
+          url={url}
+          title={title}
+          close={() => {
+            show(false);
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -114,7 +163,7 @@ function CandidateItem({ search, index }: { readonly search: Search; readonly in
   }
   return (
     <li class="book">
-      {candidate.coverUrl === null ? null : <Cover url={candidate.coverUrl} />}
+      {candidate.coverUrl === null ? null : <CandidateCover url={candidate.coverUrl} title={candidate.title} />}
       <About candidate={candidate} />
       <Button
         name={fill(text[candidate.choice], { title: candidate.title, author: candidate.author ?? "" })}

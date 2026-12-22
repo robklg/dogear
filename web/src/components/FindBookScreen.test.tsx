@@ -48,10 +48,62 @@ test("SCREEN-006 a reader finds a book and sees its candidates with their covers
 
   const candidates = screen.getByRole("list", { name: "Books that the app found" });
   expect(candidates.textContent).toBe(
-    "The Fox and the CrowAesopEnglishChooseThe Fox and the CrowJean de La FontaineFrenchChoose",
+    "The Fox and the CrowAesopEnglishAthenaeum · 2012ChooseThe Fox and the CrowJean de La FontaineFrench1668Choose",
   );
   expect(covers(candidates)).toEqual(["/api/catalogue-covers/8461797"]);
   expect(screen.getByRole("button", { name: "Choose The Fox and the Crow by Jean de La Fontaine" })).toBeDefined();
+});
+
+test("SCREEN-006 a candidate row shows the publisher and the year, or the one that is known, or neither", async () => {
+  await findFoxes();
+  const [aesop, fontaine] = within(screen.getByRole("list", { name: "Books that the app found" })).getAllByRole("listitem");
+  expect(aesop?.textContent).toContain("Athenaeum · 2012");
+  expect(fontaine?.textContent).toContain("1668");
+  expect(fontaine?.textContent).not.toContain("·");
+
+  enter(searchLabel, "hare");
+  press("Find book");
+  const hare = await screen.findByRole("button", { name: "Choose The Tortoise and the Hare by Aesop" });
+  expect(hare.closest("li")?.textContent).toBe("The Tortoise and the HareAesopEnglishChoose");
+});
+
+test("SCREEN-024 a tap on the cover of a candidate shows it across the screen, and the close button, Escape and the backdrop close it", async () => {
+  await findFoxes();
+  const coverButton = screen.getByRole("button", { name: "Show the cover of The Fox and the Crow" });
+
+  // A modal dialog keeps the focus inside it and the page behind it out of reach.
+  const modal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+  press("Show the cover of The Fox and the Crow");
+  const dialog = screen.getByRole("dialog", { name: "Cover of The Fox and the Crow" });
+  expect(modal).toHaveBeenCalledOnce();
+  expect(dialog.tagName).toBe("DIALOG");
+  expect(covers(dialog)).toEqual(["/api/catalogue-covers/8461797"]);
+  expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Close" }));
+
+  press("Close");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(coverButton);
+
+  press("Show the cover of The Fox and the Crow");
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(coverButton);
+
+  press("Show the cover of The Fox and the Crow");
+  fireEvent.click(screen.getByRole("dialog"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(coverButton);
+});
+
+test("SCREEN-024 a tap on the cover does not choose the candidate, and the choose button still does", async () => {
+  await findFoxes();
+
+  press("Show the cover of The Fox and the Crow");
+  press("Close");
+  expect(screen.queryByRole("heading", { name: "Check your book" })).toBeNull();
+
+  press("Choose The Fox and the Crow by Aesop");
+  expect(await heading("Check your book")).toBeDefined();
 });
 
 test("a search without a match tells the reader to type the book in", async () => {

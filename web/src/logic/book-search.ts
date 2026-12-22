@@ -4,13 +4,53 @@ import type { MessageKey } from "../messages";
 import { failureMessage, rejectionMessage } from "./message-keys";
 import { isRecord } from "./shape";
 import { languageCodeOf, type LanguageCode } from "./languages";
-import type { Answer, BookApi, Candidate, CandidatePage, Covers, KeyValueStorage, PhotoScaler, Recognition } from "./ports";
+import { storedSearchOf, type Asked } from "./stored-search";
+import type {
+  Answer,
+  BookApi,
+  Candidate,
+  CandidatePage,
+  Clock,
+  Covers,
+  KeyValueStorage,
+  PhotoScaler,
+  Recognition,
+} from "./ports";
 import { readStored, removeStored, writeStored } from "./stored";
 
 /** Where the device keeps the language that a reader last chose to search in. */
 export const SEARCH_LANGUAGE_KEY = "dogear.searchLanguage";
 
+/** Where the device keeps the last search, with the account that made it. */
+export const SEARCH_KEY = "dogear.search";
+
+/** How long a kept search is shown again. */
+const KEEP_MILLISECONDS = 24 * 60 * 60 * 1000;
+
 const MOST_CHIPS = 8;
+
+function editionOf({ publisher, year }: Candidate): string | null {
+  const known = [publisher, year === undefined ? undefined : String(year)].filter((part) => part !== undefined);
+  return known.length === 0 ? null : known.join(" · ");
+}
+
+/** Whether two candidates are one edition for a person: the same title, author and cover. */
+function sameEdition(one: Candidate, other: Candidate): boolean {
+  return one.title === other.title && one.author === other.author && one.coverId === other.coverId;
+}
+
+/** What a search did: found nothing, or was overtaken ("stale") and so changed nothing, or else. */
+type Outcome = "empty" | "other" | "stale";
+
+/** The searches of one request of a person: the ISBN first, then the texts in order of preference. */
+interface Plan {
+  readonly isbn: string | null;
+  readonly texts: readonly Asked[];
+  /** Whether the field shows the text that found the candidates. */
+  readonly showUsed: boolean;
+  /** Whether the texts follow the language of the picker. An ISBN alone names one edition, so no language narrows it. */
+  readonly followsLanguage: boolean;
+}
 
 /** An author that narrows the search. A chip is pressed while its author is the filter. */
 export interface AuthorChip {
@@ -43,6 +83,12 @@ export interface CandidateChoice {
   readonly author: string | null;
   /** Who translated the edition, or null when the catalogue names none. */
   readonly translator: string | null;
+  /** Who published the edition, or null when the catalogue names none. */
+  readonly publisher: string | null;
+  /** The year of the edition, or null when the catalogue names none. */
+  readonly year: number | null;
+  /** The publisher and the year as a person reads them, "Publisher · 2012", or null when the catalogue names neither. */
+  readonly edition: string | null;
   /** The language of the edition, or null when the catalogue has none. */
   readonly language: LanguageCode | null;
   /** Where the browser finds the cover, or null when the catalogue has none. */
@@ -113,12 +159,16 @@ export interface BookSearchPorts {
   readonly api: Pick<BookApi, "searchBooks" | "recognisePhoto" | "recogniseText">;
   readonly covers: Covers;
   readonly photos: PhotoScaler;
-  /** Keeps the language of the last choice. */
+  /** Keeps the language of the last choice, and the last search. */
   readonly storage: KeyValueStorage;
+  /** Dates the kept search. */
+  readonly clock: Clock;
   /** The languages that the account reads, or the language of the app while it has none. */
   readonly languages: ReadonlySignal<readonly LanguageCode[]>;
   /** The account whose sign-in the core server confirmed, or null. */
   readonly accountId: ReadonlySignal<string | null>;
+  /** Whether the core server confirmed that nobody is signed in. */
+  readonly signedOut: ReadonlySignal<boolean>;
   /** The account that the form and the list belong to. A search belongs to it too. */
   readonly owner: ReadonlySignal<string | null>;
   /** How often the sign-in changed. An answer "not signed in" to a request of an earlier sign-in says nothing about the sign-in of now. */
@@ -135,8 +185,10 @@ export function createBookSearch({
   covers,
   photos,
   storage,
+  clock,
   languages,
   accountId,
+  signedOut,
   owner,
   signIns,
   fill,
@@ -161,8 +213,7 @@ export function createBookSearch({
     return kept !== null && languages.value.includes(kept) ? kept : null;
   });
   // What the last search asked, and the last page that it loaded. Null before a search.
-  let asked: { readonly text: string; readonly language: LanguageCode | null; readonly author: string | null } | null =
-    null;
+  let asked: Asked | null = null;
   let page = 0;
   // Counts the searches and the resets. An answer to a search that a reset
   // overtook belongs to nobody any more.
@@ -174,7 +225,74 @@ export function createBookSearch({
     moreFailure.value = null;
   }
 
+  // The candidates of the ISBN that the last search put before those of its text.
+  let ahead: readonly Candidate[] = [];
+  // The ISBN that gave them, while the field still shows it.
+  let aheadIsbn: string | null = null;
+  // The plan of the last recognition, with the text that the field showed after it. A new choice of language repeats it.
+  let repeatable: { readonly plan: Plan; readonly field: string } | null = null;
+
+  /** Take the kept search off the device, with the copy that reading an unreadable one leaves. */
+  function forget(): void {
+    removeStored(storage, SEARCH_KEY);
+    removeStored(storage, `${SEARCH_KEY}.unreadable`);
+  }
+
+  function persist(): void {
+    const account = owner.peek();
+    if (account === null || asked === null) {
+      return;
+    }
+    const kept = {
+      owner: account,
+      savedAt: clock.now(),
+      text: text.peek(),
+      asked,
+      candidates: found.peek(),
+      ahead,
+      isbn: aheadIsbn,
+      page,
+      more: more.peek(),
+      unfound: unfound.peek(),
+    };
+    writeStored(storage, SEARCH_KEY, kept);
+  }
+
+  /** Show the search that the device kept, when it is that of the account and not older than a day. No request is sent. */
+  function restore(account: string | null): void {
+    if (account === null) {
+      return;
+    }
+    const kept = readStored(storage, SEARCH_KEY, "bookSearch", storedSearchOf);
+    const age = clock.now() - (kept?.savedAt ?? 0);
+    if (kept?.owner !== account || age < 0 || age >= KEEP_MILLISECONDS) {
+      forget();
+      return;
+    }
+    if (kept.asked.language !== null) {
+      // Shown, not kept: the device holds only what the reader chose.
+      chosen.value = kept.asked.language;
+    }
+    ahead = kept.ahead;
+    aheadIsbn = kept.isbn;
+    text.value = kept.text;
+    found.value = kept.candidates;
+    unfound.value = kept.unfound;
+    author.value = kept.asked.author;
+    more.value = kept.more;
+    asked = kept.asked;
+    page = kept.page;
+  }
+
   function reset(): void {
+    clearState();
+    forget();
+  }
+
+  function clearState(): void {
+    ahead = [];
+    aheadIsbn = null;
+    repeatable = null;
     generation += 1;
     text.value = "";
     searching.value = false;
@@ -212,15 +330,33 @@ export function createBookSearch({
     withText: string,
     withAuthor: string | null,
     withLanguage: LanguageCode | null = language.peek(),
-  ): Promise<"empty" | "other"> {
+  ): Promise<Outcome> {
+    repeatable = null;
+    return run({ isbn: null, texts: [{ text: withText, language: withLanguage, author: withAuthor }], showUsed: false, followsLanguage: true });
+  }
+
+  /** Whether a page confirmed that the catalogue has nothing for the text. */
+  function isEmpty(answer: Answer<CandidatePage>): boolean {
+    return answer.kind === "confirmed" && answer.data.candidates.length === 0 && !answer.data.more;
+  }
+
+  /**
+   * A search from page 1 of the candidates of the ISBN, if the plan has one,
+   * and then of the first text that finds a candidate, or the last text.
+   * The answer of an earlier search is ignored from now on.
+   */
+  async function run(plan: Plan): Promise<Outcome> {
+    const [firstText] = plan.texts;
     clearMessages();
     recognising.value = false;
+    ahead = [];
+    aheadIsbn = null;
     found.value = [];
     unfound.value = null;
     more.value = false;
     loadingMore.value = false;
-    author.value = withAuthor;
-    if (accountId.peek() === null) {
+    author.value = firstText?.author ?? null;
+    if (accountId.peek() === null || firstText === undefined) {
       // Nothing is sent before the core server has confirmed the sign-in.
       failure.value = "tryAgainLater";
       return "other";
@@ -229,21 +365,45 @@ export function createBookSearch({
     const mine = generation;
     const signIn = signIns();
     searching.value = true;
-    const now = { text: withText, language: withLanguage, author: withAuthor };
-    asked = now;
+    asked = firstText;
     page = 0;
-    const answer = await request(now, 1);
+    // An ISBN names one edition, so no language narrows it. Its answer, whatever it is, is no reason to skip the text.
+    const isbnAnswer = plan.isbn === null ? null : await request({ text: plan.isbn, language: null, author: null }, 1);
+    if (mine !== generation) {
+      return "stale";
+    }
+    const first = isbnAnswer?.kind === "confirmed" ? isbnAnswer.data.candidates : [];
+    let used = firstText;
+    let answer = await request(firstText, 1);
+    for (const next of plan.texts.slice(1)) {
+      if (mine !== generation || !isEmpty(answer)) {
+        break;
+      }
+      // Nothing has the translator in it: the title with the author is the next best.
+      used = next;
+      asked = next;
+      author.value = next.author;
+      answer = await request(next, 1);
+    }
     if (mine !== generation) {
       // The form is that of another account now, or was emptied, or a newer search began.
-      return "other";
+      return "stale";
     }
     searching.value = false;
     failure.value = failureMessage(answer);
+    ahead = first;
+    aheadIsbn = first.length === 0 ? null : plan.isbn;
+    found.value = first;
     if (answer.kind === "confirmed") {
-      found.value = answer.data.candidates;
+      found.value = [...first, ...answer.data.candidates.filter((one) => !first.some((other) => sameEdition(one, other)))];
       more.value = answer.data.more;
       page = 1;
       failure.value = nothingFound();
+      if (plan.showUsed && first.length === 0) {
+        // The field shows what was searched, unless the ISBN found its book.
+        text.value = used.text;
+      }
+      persist();
       return failure.peek() === null ? "other" : "empty";
     }
     if (answer.kind === "notSignedIn" && signIn === signIns()) {
@@ -252,42 +412,68 @@ export function createBookSearch({
     return "other";
   }
 
-  /** What a recognition searches: the ISBN alone, or else the title with the author. Null when it names neither. */
-  function queryOf({ title, author: named, isbn }: Recognition): { readonly text: string; readonly author: string | null } | null {
+  /** What a recognition shows in the field: the ISBN, or else the title followed by the translator. Null when it names neither. */
+  function queryOf({ title, author: named, translator, isbn }: Recognition): { readonly text: string; readonly author: string | null } | null {
     if (isbn !== undefined) {
       return { text: isbn, author: null };
     }
-    return title === undefined ? null : { text: title, author: named ?? null };
+    return title === undefined
+      ? null
+      : { text: translator === undefined ? title : `${title} ${translator}`, author: named ?? null };
   }
 
   /** Search with what an LLM read, and show the field as it was searched. Keeps the recognition when nothing matches it. */
-  async function searchRecognition(recognition: Recognition): Promise<"empty" | "other"> {
+  async function searchRecognition(recognition: Recognition): Promise<Outcome> {
     const outcome = await searchWith(recognition);
     if (outcome === "empty") {
       unfound.value = recognition;
+      persist();
     }
     return outcome;
   }
 
-  async function searchWith(recognition: Recognition): Promise<"empty" | "other"> {
+  /** The searches of a recognition: the ISBN, the title with the translator, then the title alone. */
+  function planOf({ isbn, title, translator, author: named }: Recognition): Plan {
+    const sought = (text: string): Asked => ({ text, language: language.peek(), author: named ?? null });
+    if (title === undefined || (isbn !== undefined && title === isbn && named === undefined && translator === undefined)) {
+      // The ISBN alone. An ISBN names one edition, so no language narrows it.
+      return { isbn: null, texts: [{ text: isbn ?? "", language: null, author: null }], showUsed: true, followsLanguage: false };
+    }
+    const first = translator === undefined ? title : `${title} ${translator}`;
+    const withAuthor = translator === undefined ? [sought(title)] : [sought(first), sought(title)];
+    // The author filters every search, and goes only when none of them found a book.
+    const without = named === undefined ? [] : [{ text: first, language: language.peek(), author: null }];
+    return { isbn: isbn ?? null, texts: [...withAuthor, ...without], showUsed: true, followsLanguage: true };
+  }
+
+  async function searchWith(recognition: Recognition): Promise<Outcome> {
     const query = queryOf(recognition);
     if (query === null) {
       recognitionFailure.value = rejectionMessage.book_not_recognised;
       return "other";
     }
     text.value = query.text;
-    const { isbn, title, author: named } = recognition;
-    if (isbn === undefined) {
-      return search(query.text, query.author);
+    return runRecognised(planOf(recognition));
+  }
+
+  /** The plan of the last recognition in the language that is chosen now, while the field still shows what it showed after it. */
+  function repeatedPlan(field: string): Plan | null {
+    const again = repeatable;
+    if (again?.field !== field) {
+      return null;
     }
-    // An ISBN names one edition, so no language narrows it.
-    const first = await search(query.text, null, null);
-    if (first !== "empty" || title === undefined || (title === query.text && named === undefined)) {
-      return first;
+    const kept = again.plan.followsLanguage ? language.peek() : null;
+    return { ...again.plan, texts: again.plan.texts.map((one) => ({ ...one, language: kept })) };
+  }
+
+  /** Run the plan of a recognition, and keep it for a new choice of language. */
+  async function runRecognised(plan: Plan): Promise<Outcome> {
+    repeatable = null;
+    const outcome = await run(plan);
+    if (outcome !== "stale") {
+      repeatable = { plan, field: text.peek() };
     }
-    // The catalogue does not know the ISBN: the title with the author is the next best.
-    text.value = title;
-    return search(title, named ?? null);
+    return outcome;
   }
 
   /** The answer of the core server to a recognition, as the recognition, or null after the message of the failure. */
@@ -395,16 +581,36 @@ export function createBookSearch({
     loadingMore.value = false;
     moreFailure.value = failureMessage(answer);
     if (answer.kind === "confirmed") {
-      found.value = [...found.peek(), ...answer.data.candidates];
+      found.value = [
+        ...found.peek(),
+        ...answer.data.candidates.filter((one) => !ahead.some((other) => sameEdition(one, other))),
+      ];
       more.value = answer.data.more;
       page += 1;
       failure.value = nothingFound();
+      persist();
     } else if (answer.kind === "notSignedIn" && signIn === signIns()) {
       onNotSignedIn();
     }
   }
 
-  owner.subscribe(reset);
+  // The search of the device is shown again for the account that made it: at the start, and when that account is the owner.
+  clearState();
+  restore(owner.peek() ?? accountId.peek());
+  let started = false;
+  owner.subscribe((account) => {
+    if (started) {
+      clearState();
+      restore(account);
+    }
+    started = true;
+  });
+  // A sign-out takes the search of the device with it.
+  signedOut.subscribe((out) => {
+    if (out) {
+      forget();
+    }
+  });
 
   return {
     text,
@@ -417,6 +623,9 @@ export function createBookSearch({
         title: candidate.title,
         author: candidate.author ?? null,
         translator: candidate.translator ?? null,
+        publisher: candidate.publisher ?? null,
+        year: candidate.year ?? null,
+        edition: editionOf(candidate),
         language: candidate.language ?? null,
         coverUrl: candidate.coverId === undefined ? null : covers.ofCandidate(candidate.coverId),
         choice: candidate.author === undefined ? "chooseCandidateTitle" : "chooseCandidateTitleAuthor",
@@ -432,9 +641,15 @@ export function createBookSearch({
       } else {
         writeStored(storage, SEARCH_LANGUAGE_KEY, { language: code });
       }
-      const wanted = text.peek().trim();
-      if (asked !== null && wanted !== "") {
-        void search(wanted, author.peek());
+      const field = text.peek().trim();
+      const again = repeatedPlan(field);
+      if (again !== null) {
+        void runRecognised(again);
+      } else if (asked !== null && aheadIsbn !== null && field === aheadIsbn) {
+        // The field shows the ISBN that came first: repeat that search, with the text and the author that followed it.
+        void run({ isbn: aheadIsbn, texts: [{ text: asked.text, language: language.peek(), author: author.peek() }], showUsed: false, followsLanguage: true });
+      } else if (asked !== null && field !== "") {
+        void search(field, author.peek());
       }
     },
     authorChips: computed(() => {

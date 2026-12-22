@@ -1,5 +1,6 @@
 """Books: the works that readers read."""
 
+import re
 from dataclasses import dataclass
 from typing import Literal, NewType
 
@@ -18,6 +19,29 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 PHOTO_MAX_BYTES = 2 * 1024 * 1024
 ISBN_10_LENGTH = 10
 ISBN_13_LENGTH = 13
+YEAR_MIN = 1000
+# A year stands alone: it is not part of a longer number.
+YEAR = re.compile(r"(?<!\d)\d{4}(?!\d)")
+
+
+def year_of(text: str | None, latest: int) -> int | None:
+    """The first four-digit number of a date, when it lies between the year 1000 and `latest`.
+
+    A catalogue writes a date as "2012", "March 2012" or "c1999". The latest year
+    is an argument, because the domain does not read the clock.
+    """
+    found = YEAR.search(text or "")
+    if found is None:
+        return None
+    year = int(found.group())
+    return year if YEAR_MIN <= year <= latest else None
+
+
+def publisher_of(name: str | None) -> str | None:
+    """A publisher as a catalogue names it, or none when it is blank or too long."""
+    named = (name or "").strip()
+    return named if named and len(named) <= AUTHOR_MAX_LENGTH else None
+
 
 BookTitle = NewType("BookTitle", str)
 Author = NewType("Author", str)

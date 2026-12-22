@@ -575,3 +575,19 @@ async def test_a_text_without_a_sign_in_is_refused(client: httpx.AsyncClient) ->
     response = await client.post("/text-recognitions", json={"text": "owls"})
 
     assert response.status_code == httpx.codes.UNAUTHORIZED
+
+
+@pytest.mark.requirement("BOOK-015")
+async def test_a_candidate_names_its_publisher_and_year_where_known(
+    reader: httpx.AsyncClient, catalogue: ScriptedCatalogue
+) -> None:
+    catalogue.candidates = [
+        Candidate(title="With", publisher="Athenaeum", year=2012),
+        Candidate(title="Without"),
+    ]
+
+    response = await reader.post("/book-searches", json={"text": "fox"})
+
+    with_edition, without = models.CandidateList.model_validate_json(response.content).candidates
+    assert (with_edition.publisher, with_edition.year) == ("Athenaeum", 2012)
+    assert (without.publisher, without.year) == (None, None)

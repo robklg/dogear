@@ -257,6 +257,14 @@ export interface Candidate {
   authors: string[];
   /** Who translated the book, when the catalogue names a translator. */
   translator?: string;
+  /** Who published the edition, when the catalogue names a publisher. */
+  publisher?: string;
+  /**
+     * The year in which the edition appeared, when the catalogue names it.
+     * @minimum 1000
+     * @maximum 9999
+     */
+  year?: number;
   /** The language of the book as a code of ISO 639-1. The core server holds the bound. */
   language?: string;
   /** The number of pages of the edition that matches the search. */

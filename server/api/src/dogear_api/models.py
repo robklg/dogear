@@ -355,6 +355,22 @@ class Candidate(ContractModel):
             examples=["Carel Vosmaer"],
         ),
     ] = None
+    publisher: Annotated[
+        str | None,
+        Field(
+            description="Who published the edition, when the catalogue names a publisher.",
+            examples=["Athenaeum"],
+        ),
+    ] = None
+    year: Annotated[
+        int | None,
+        Field(
+            description="The year in which the edition appeared, when the catalogue names it.",
+            examples=[2012],
+            ge=1000,
+            le=9999,
+        ),
+    ] = None
     language: Annotated[
         str | None,
         Field(

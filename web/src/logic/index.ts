@@ -154,10 +154,12 @@ export function createLogic(ports: LogicPorts): Logic {
     covers: ports.covers,
     photos: ports.photos,
     storage,
+    clock,
     scheduler,
     formLanguage: ports.bookLanguage,
     bookLanguages: bookLanguagesOfAccount,
     accountId: computed(() => signedInAccount.value?.id ?? null),
+    signedOut: computed(() => signIn.state.value.kind === "signedOut"),
     onNotSignedIn: signIn.expire,
     onCandidateChosen: () => {
       navigation.open("checkBook");

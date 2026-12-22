@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 
 import {
   fakeBookId,
+  fakeClock,
   fakeCoreServer,
   fakeCovers, fakePhotoScaler,
   fakeScheduler,
@@ -44,8 +45,10 @@ function device(householdBooks: readonly Book[] = [fox], api?: (server: FakeCore
   const books = createBooks({
     api: api?.(server) ?? server,
     storage,
+    clock: fakeClock(),
     scheduler,
     accountId,
+    signedOut: signal(false),
     covers: fakeCovers,
         photos: fakePhotoScaler(),
     formLanguage: knownLanguage("en"),
@@ -284,8 +287,10 @@ test("the form starts in the language that it is given", () => {
   const books = createBooks({
     api: fakeCoreServer([bookworm]),
     storage: fakeStorage(),
+    clock: fakeClock(),
     scheduler: fakeScheduler(),
     accountId: signal(null),
+    signedOut: signal(false),
     covers: fakeCovers,
         photos: fakePhotoScaler(),
     formLanguage: knownLanguage("nl"),

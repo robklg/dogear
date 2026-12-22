@@ -5,7 +5,7 @@ import { failureMessage, rejectionMessage } from "./message-keys";
 import { createBookSearch, type BookSearch } from "./book-search";
 import { createCurrentBook } from "./current-book";
 import type { LanguageCode } from "./languages";
-import type { Book, BookApi, Candidate, Covers, KeyValueStorage, NewBook, PhotoScaler, Scheduler } from "./ports";
+import type { Book, BookApi, Candidate, Clock, Covers, KeyValueStorage, NewBook, PhotoScaler, Scheduler } from "./ports";
 import { createRead, type ReadState } from "./read";
 
 // The functions are properties, so a component can pass one on as a handler.
@@ -93,9 +93,13 @@ export interface BooksPorts {
   readonly photos: PhotoScaler;
   /** Keeps the current book of each account. */
   readonly storage: KeyValueStorage;
+  /** Dates the search that the device keeps. */
+  readonly clock: Clock;
   readonly scheduler: Scheduler;
   /** The account whose sign-in the core server confirmed, or null. */
   readonly accountId: ReadonlySignal<string | null>;
+  /** Whether the core server confirmed that nobody is signed in. A sign-in that is asked about again is no sign-out. */
+  readonly signedOut: ReadonlySignal<boolean>;
   /** The language of the app. The form offers it while the account has no book languages. */
   readonly formLanguage: LanguageCode;
   /** The book languages of the signed-in account, the first one first. Empty while it has none or the app does not know it. */
@@ -177,8 +181,10 @@ export function createBooks({
   covers,
   photos,
   storage,
+  clock,
   scheduler,
   accountId,
+  signedOut,
   formLanguage,
   bookLanguages,
   onNotSignedIn,
@@ -322,8 +328,10 @@ export function createBooks({
     covers,
     photos,
     storage,
+    clock,
     languages: accountLanguages,
     accountId,
+    signedOut,
     owner,
     signIns: () => signIns,
     fill: (candidate) => {

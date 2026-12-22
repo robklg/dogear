@@ -112,6 +112,8 @@ export const SearchBooksResponse = v.pipe(v.object({
   author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
   authors: v.pipe(v.array(v.string()), v.description('The names of the authors, one to an item. The list is empty when the catalogue knows none.')),
   translator: v.exactOptional(v.pipe(v.string(), v.description('Who translated the book, when the catalogue names a translator.'))),
+  publisher: v.exactOptional(v.pipe(v.string(), v.description('Who published the edition, when the catalogue names a publisher.'))),
+  year: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1000), v.maxValue(9999), v.description('The year in which the edition appeared, when the catalogue names it.'))),
   language: v.exactOptional(v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.'))),
   pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the edition that matches the search.'))),
   otherPageCounts: v.pipe(v.array(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647))), v.description('Page counts of other editions, without that of the edition that matches.')),
