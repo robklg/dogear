@@ -5,9 +5,9 @@
 # these jobs and `make privacy-check`, apart from `make build` and
 # `make review-flags`, which fails no check. The privacy check runs in the
 # git hooks, before a push, and not here: a check on the host runs after the
-# push has published the commits. No job needs a secret, so a pull request
-# from a fork gets every check. One job for each level: a failure names the
-# level.
+# push has published the commits. Only the publish job needs a secret, and
+# it runs for a push of the main branch alone, so a pull request from a fork
+# gets every check. One job for each level: a failure names the level.
 name: Checks
 
 on:
@@ -141,3 +141,70 @@ jobs:
           fetch-depth: 0
       - name: Write the summary with make review-flags
         run: make review-flags | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Publishes the images of a commit of the main branch once every check of
+  # it passed (DEPLOY-004), tagged with the commit. When the variable
+  # DEPLOY_REPOSITORY names a deploy repository, the job writes the commit
+  # into it with the deploy key DEPLOY_KEY, and the instance that follows
+  # that repository deploys it. Both belong to the environment production,
+  # which only the main branch may use. The job has no concurrency group:
+  # GitHub would cancel a waiting job of a newer commit. Publish jobs run
+  # side by side; the release leaves a newer deployed commit in place
+  # (DEPLOY-005), and a push that another commit beat starts again from it.
+  publish:
+    name: Publish and deploy
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [fast, contract, flows, base, images]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SOURCE: ${{ github.server_url }}/${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The release compares the commit with the deployed one.
+          fetch-depth: 0
+      - name: Sign in to the container registry of GitHub
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Run make publish
+        run: make publish REGISTRY="ghcr.io/${OWNER,,}" TAG="$GITHUB_SHA" SOURCE="$SOURCE"
+      - name: Check out the deploy repository
+        if: ${{ vars.DEPLOY_REPOSITORY != '' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.DEPLOY_REPOSITORY }}
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
+          path: .deploy-repository
+      - name: Run make release and push the deploy commit
+        if: ${{ vars.DEPLOY_REPOSITORY != '' }}
+        env:
+          DEPLOY_DIR: .deploy-repository
+        run: |
+          branch=$(git -C "$DEPLOY_DIR" rev-parse --abbrev-ref HEAD)
+          for attempt in 1 2 3 4 5; do
+            make release DEPLOY_DIR="$DEPLOY_DIR" REGISTRY="ghcr.io/${OWNER,,}"
+            git -C "$DEPLOY_DIR" add --all base
+            if git -C "$DEPLOY_DIR" diff --cached --quiet; then
+              echo "The deploy repository holds this commit or a newer one."
+              exit 0
+            fi
+            git -C "$DEPLOY_DIR" -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet --message "deploy dogear $GITHUB_SHA"
+            if git -C "$DEPLOY_DIR" push --quiet origin "HEAD:$branch"; then
+              exit 0
+            fi
+            echo "Attempt $attempt: another commit reached the deploy repository first."
+            git -C "$DEPLOY_DIR" fetch --quiet origin "$branch"
+            git -C "$DEPLOY_DIR" reset --quiet --hard FETCH_HEAD
+          done
+          echo "The deploy repository kept changing; this commit is not deployed." >&2
+          exit 1

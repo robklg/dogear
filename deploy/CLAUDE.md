@@ -1,0 +1,49 @@
+# Deploy
+
+The shape of the app on Kubernetes, the same for every instance, rendered
+with kustomize. An instance supplies the namespace, the image registry and
+tags, its limits and network policies towards its proxy, the ConfigMap
+`dogear-settings` (`DOGEAR_BOOK_CATALOGUE`, `DOGEAR_LLM_PROVIDER`) and the
+Secret `database-app` (`host`, `port`, `dbname`, `username`, `password`).
+`make deploy-lint` checks the rendered manifests.
+
+## Requirements
+
+### DEPLOY-001 Nothing of an instance
+The manifests of `deploy/` shall hold no Secret, no credential, no host
+name, no memory figure and no namespace.
+Rationale: the repository is public and serves every instance; an instance
+supplies these itself.
+
+### DEPLOY-002 Migrations before the core server
+When a pod of the core server starts, the pod shall apply the migrations
+before the core server serves a request.
+Rationale: a core server of a new version never meets the schema of an old
+one.
+
+### DEPLOY-003 The worker answers the core server only
+The manifests of `deploy/` shall admit connections to the worker from the
+core server only.
+Rationale: the worker checks no sign-in.
+
+### DEPLOY-004 Only a checked commit is deployed
+The CI of the repository shall publish and deploy a commit of the main
+branch only after every check of that commit passed.
+Rationale: an instance runs only checked code.
+
+### DEPLOY-005 No deployment goes back
+If the deployed commit is newer than a commit of the main branch, then the
+release shall leave the deploy repository unchanged.
+Rationale: two pushes in quick succession end on the newer one; going back
+is a decision taken in the deploy repository.
+
+## Decisions
+
+- Each image is named as `make build` tags it (`dogear-<target>`). Reason:
+  the manifests name no registry or account.
+- Migrations run in an init container of the core server. Reason: it works
+  on the first deployment and with any deployment tool.
+- `make release` writes into a deploy repository: `base/` receives the
+  manifests of `deploy/` and the image of each target tagged with the
+  commit, and `base/VERSION` holds the commit. Reason: one commit there
+  moves manifests and images together, and CI writes only into `base/`.

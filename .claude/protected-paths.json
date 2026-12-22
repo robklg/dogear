@@ -30,7 +30,8 @@
         "/Dockerfile",
         "/.dockerignore",
         "/compose.yaml",
-        "/web/nginx.conf"
+        "/web/nginx.conf",
+        "/deploy/**"
       ],
       "note": "What the project depends on and how it is deployed. A new dependency is the person's decision: name it in the commit proposal."
     },

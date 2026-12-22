@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The core server. Each pod applies the migrations in an init container
+# before the core server starts (DEPLOY-002). The database connection comes
+# from the Secret database-app, in the shape that CloudNativePG writes for a
+# cluster named database.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: core-server
+  labels:
+    app.kubernetes.io/name: core-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: core-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: core-server
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: migrate
+          image: dogear-core-server
+          imagePullPolicy: IfNotPresent
+          command: [python, -m, dogear_adapters.postgres.migrate]
+          env:
+            - name: DATABASE_HOST
+              valueFrom:
+                secretKeyRef: {name: database-app, key: host}
+            - name: DATABASE_PORT
+              valueFrom:
+                secretKeyRef: {name: database-app, key: port}
+            - name: DATABASE_NAME
+              valueFrom:
+                secretKeyRef: {name: database-app, key: dbname}
+            - name: DATABASE_USER
+              valueFrom:
+                secretKeyRef: {name: database-app, key: username}
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: database-app, key: password}
+            - name: DOGEAR_DATABASE_URL
+              value: postgresql+psycopg://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: core-server
+          image: dogear-core-server
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: dogear-settings
+          env:
+            - name: DATABASE_HOST
+              valueFrom:
+                secretKeyRef: {name: database-app, key: host}
+            - name: DATABASE_PORT
+              valueFrom:
+                secretKeyRef: {name: database-app, key: port}
+            - name: DATABASE_NAME
+              valueFrom:
+                secretKeyRef: {name: database-app, key: dbname}
+            - name: DATABASE_USER
+              valueFrom:
+                secretKeyRef: {name: database-app, key: username}
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: database-app, key: password}
+            - name: DOGEAR_DATABASE_URL
+              value: postgresql+psycopg://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)
+            - name: DOGEAR_WORKER_URL
+              value: http://worker:8001
+          # SYS-001: no request while the database gives no answer.
+          readinessProbe:
+            httpGet:
+              path: /api/readiness
+              port: http
+            periodSeconds: 10
+          # SYS-002: a restart when the background work has ended.
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 20
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: core-server
+  labels:
+    app.kubernetes.io/name: core-server
+spec:
+  selector:
+    app.kubernetes.io/name: core-server
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

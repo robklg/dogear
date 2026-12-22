@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The worker checks no sign-in: it admits the core server only (DEPLOY-003).
+# The policies of the other pods depend on what sits in front of them, so an
+# instance writes those.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: worker
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: worker
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: core-server
+      ports:
+        - port: http
+          protocol: TCP

@@ -26,7 +26,7 @@ export DOGEAR_BOOK_CATALOGUE ?= open_library
 
 .PHONY: help setup hooks doctor generate format check check-fast lint types test-unit \
 	test-contract test-flows contract-diff migration-diff review-flags privacy-check build \
-	run run-server run-worker run-web account db-up db-migrate db-reset db-down clean
+	deploy-lint publish release run run-server run-worker run-web account db-up db-migrate db-reset db-down clean
 
 # CI names a directory in REPORT. A test level then keeps there what its test
 # runner prints, with the name and the outcome of each test: the behaviour
@@ -105,6 +105,7 @@ lint:
 	$(UV) python -m tools.migration_lint
 	$(UV) python -m tools.codeowners
 	.tools/bin/actionlint -shellcheck= -pyflakes=
+	@$(MAKE) --no-print-directory deploy-lint
 	$(NPM) run contract-lint
 	$(NPM) run lint
 	$(NPM) run imports
@@ -205,6 +206,25 @@ build: ## Build the container images of the core server, the worker and the brow
 	@for image in $(IMAGES); do \
 		docker build --target "$$image" --tag "dogear-$$image" . || exit 1; \
 	done
+
+# The manifests of deploy/ as kustomize renders them, against the schemas of
+# the current Kubernetes. kubeconform downloads a schema once and keeps it in
+# .tools.
+deploy-lint: ## Check the manifests of deploy/ against the schemas of Kubernetes
+	@mkdir -p .tools/kubeconform-cache
+	.tools/bin/kustomize build deploy > .tools/deploy.yaml
+	.tools/bin/kubeconform -strict -summary -cache .tools/kubeconform-cache .tools/deploy.yaml
+
+publish: ## Build each image and push it: make publish REGISTRY=ghcr.io/<owner> TAG=<commit> [SOURCE=<repository URL>]
+	@test -n "$(REGISTRY)" -a -n "$(TAG)" || { echo "make publish needs REGISTRY and TAG" >&2; exit 2; }
+	@for image in $(IMAGES); do \
+		docker build --target "$$image" --tag "$(REGISTRY)/dogear-$$image:$(TAG)" \
+			$(if $(SOURCE),--label "org.opencontainers.image.source=$(SOURCE)") . || exit 1; \
+		docker push "$(REGISTRY)/dogear-$$image:$(TAG)" || exit 1; \
+	done
+
+release: ## Write this commit into a checkout of the deploy repository: make release DEPLOY_DIR=<path> REGISTRY=ghcr.io/<owner>
+	$(PYTHON) -m tools.release "$(DEPLOY_DIR)" "$(REGISTRY)" $(IMAGES)
 
 run: db-migrate ## Start PostgreSQL, the core server, the assessment worker and the browser app
 	@$(MAKE) -j 3 run-server run-worker run-web MOCK_API=false

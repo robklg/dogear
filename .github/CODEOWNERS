@@ -32,4 +32,5 @@
 /web/playwright.config.ts    @robklg
 /web/package.json            @robklg
 /web/nginx.conf              @robklg
+/deploy/                     @robklg
 /api/oasdiff-levels.txt      @robklg

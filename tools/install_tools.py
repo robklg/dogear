@@ -118,7 +118,55 @@ ACTIONLINT = Tool(
         ),
     },
 )
-TOOLS = (OASDIFF, SQUAWK, ACTIONLINT)
+# Renders the manifests of deploy/ as a deployment tool reads them.
+KUSTOMIZE = Tool(
+    name="kustomize",
+    version="5.8.3",
+    releases="github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.8.3",
+    assets={
+        ("Darwin", "arm64"): Asset(
+            "kustomize_v5.8.3_darwin_arm64.tar.gz",
+            "4cbb08e209d8fff47cd60bfb6407daaf5ee699f9b9295849a1065024fac2d1ef",
+        ),
+        ("Darwin", "x86_64"): Asset(
+            "kustomize_v5.8.3_darwin_amd64.tar.gz",
+            "d08fb85846c3d977f0e2a66e7ff45f1b5264c294685e5e726e1a8bdfe0da8dee",
+        ),
+        ("Linux", "x86_64"): Asset(
+            "kustomize_v5.8.3_linux_amd64.tar.gz",
+            "cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61",
+        ),
+        ("Linux", "aarch64"): Asset(
+            "kustomize_v5.8.3_linux_arm64.tar.gz",
+            "9867b76482cfc6d25b546abc1d2b5a32bd137505aba640649b4b378f64f6d68f",
+        ),
+    },
+)
+# Reports a rendered manifest that the Kubernetes API would refuse.
+KUBECONFORM = Tool(
+    name="kubeconform",
+    version="0.8.0",
+    releases="github.com/yannh/kubeconform/releases/download/v0.8.0",
+    assets={
+        ("Darwin", "arm64"): Asset(
+            "kubeconform-darwin-arm64.tar.gz",
+            "f84f4dfbebf4a6b0b230385fa065a39ea35e02608c2b50d025dcf64775a69d67",
+        ),
+        ("Darwin", "x86_64"): Asset(
+            "kubeconform-darwin-amd64.tar.gz",
+            "71dbc87ac9f24099a62b93570e65aa06312ba6ac8aea63b7f86e9d999edf5a92",
+        ),
+        ("Linux", "x86_64"): Asset(
+            "kubeconform-linux-amd64.tar.gz",
+            "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883",
+        ),
+        ("Linux", "aarch64"): Asset(
+            "kubeconform-linux-arm64.tar.gz",
+            "1f53fc8e81258197a35e8603054162a5af1de8c5af13746c71ab680d9534ed87",
+        ),
+    },
+)
+TOOLS = (OASDIFF, SQUAWK, ACTIONLINT, KUSTOMIZE, KUBECONFORM)
 
 
 def asset_for(tool: Tool, system: str, machine: str) -> Asset:

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The shape of the app, the same for every instance. An instance supplies
+# the namespace, the registry and tag of each image, the ConfigMap
+# dogear-settings, the Secret database-app and its limits. See CLAUDE.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: dogear
+resources:
+  - browser-app.yaml
+  - core-server.yaml
+  - network-policy.yaml
+  - worker.yaml

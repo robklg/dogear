@@ -25,6 +25,9 @@ nothing about people.
 
 ## Later
 
+- **Preview environments.** A pull request gets an instance of its own, to
+  try a change before it reaches `main`: a namespace and a database per pull
+  request, made and removed by the pull-request generator of Argo CD.
 - **The app loads without the network.** A service worker keeps the app
   shell, so an installed app opens during an outage. It needs HTTPS, which
   each installation provides.
