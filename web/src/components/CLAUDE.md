@@ -149,6 +149,12 @@ When a person taps the cover of a candidate, the find-book screen shall show
 that cover across the screen.
 Rationale: a cover is how a person recognises a copy.
 
+### SCAN-008 A reader photographs the pages read
+While a reading session awaits its summary, the browser app shall let the
+reader photograph pages and go on to the summary at any moment.
+Rationale: the pages tell what was read, and a reader who cannot or will not
+photograph them still finishes.
+
 ## Decisions
 
 - A recognition without an ISBN searches its title and translator as text with

@@ -5,7 +5,6 @@ import pytest
 from dogear_domain.books import (
     AUTHOR_MAX_LENGTH,
     COVER_MAX_BYTES,
-    PHOTO_MAX_BYTES,
     SEARCH_MAX_LENGTH,
     SEARCH_PAGES,
     TITLE_MAX_LENGTH,
@@ -14,7 +13,6 @@ from dogear_domain.books import (
     BookTitle,
     Cover,
     PageCount,
-    Photo,
     Recognition,
     Search,
     SearchText,
@@ -29,6 +27,7 @@ from dogear_domain.books import (
 )
 from dogear_domain.identifiers import BookId
 from dogear_domain.language import Language
+from dogear_domain.photo import PHOTO_MAX_BYTES, Photo
 from dogear_domain.rejection import Rejected
 
 BOOK = BookId(UUID(int=3))

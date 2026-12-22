@@ -48,7 +48,11 @@ from dogear_api.composition import (
     INSECURE_COOKIE_VARIABLE,
     WORKER_URL_VARIABLE,
 )
-from dogear_worker.app import LLM_PROVIDER_VARIABLE, RECOGNISER_VARIABLE
+from dogear_worker.app import (
+    LLM_PROVIDER_VARIABLE,
+    PAGE_READER_VARIABLE,
+    RECOGNISER_VARIABLE,
+)
 
 if TYPE_CHECKING:
     from types import FrameType
@@ -189,7 +193,11 @@ def core_server(settings: Settings, environment: Mapping[str, str], database_url
 
 def worker(settings: Settings, environment: Mapping[str, str]) -> Service:
     command = serving("dogear_worker", settings.worker_port)
-    fixed = {LLM_PROVIDER_VARIABLE: "fixed", RECOGNISER_VARIABLE: "fixed"}
+    fixed = {
+        LLM_PROVIDER_VARIABLE: "fixed",
+        RECOGNISER_VARIABLE: "fixed",
+        PAGE_READER_VARIABLE: "fixed",
+    }
     return Service("worker", command, {**without_database(environment), **fixed})
 
 

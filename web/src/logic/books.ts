@@ -82,6 +82,8 @@ export interface Books {
   readonly coverOf: (bookId: string | null) => string | null;
   /** The title of a book of the list, or null while the list does not hold the book. */
   readonly titleOf: (bookId: string | null) => string | null;
+  /** The page count of a book of the list, or null. */
+  readonly pageCountOf: (bookId: string | null) => number | null;
   /** Ask now for books that wait for a retry: when the network returns. */
   readonly wake: () => Promise<void>;
 }
@@ -431,6 +433,7 @@ export function createBooks({
       return book?.hasCover === true ? covers.ofBook(book.id) : null;
     },
     titleOf: (bookId) => list.value.find((book) => book.id === bookId)?.title ?? null,
+    pageCountOf: (bookId) => list.value.find((book) => book.id === bookId)?.pageCount ?? null,
     wake: read.wake,
   };
 }

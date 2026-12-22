@@ -23,16 +23,15 @@ from dogear_api.composition import (
 )
 from dogear_application.ports import Candidate, CoverRejection
 from dogear_domain.books import (
-    PHOTO_MAX_BYTES,
     Author,
     BookTitle,
     Cover,
-    Photo,
     Recognition,
     Search,
     SearchText,
 )
 from dogear_domain.language import Language
+from dogear_domain.photo import PHOTO_MAX_BYTES, Photo
 from dogear_domain.rejection import Rejected
 from dogear_logs.lines import JsonLines
 

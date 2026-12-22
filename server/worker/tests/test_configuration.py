@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from dogear_worker.app import (
     ANTHROPIC_KEY_VARIABLE,
     LLM_PROVIDER_VARIABLE,
+    PAGE_READER_VARIABLE,
     PHOTO_MODEL_VARIABLE,
     RECOGNISER_VARIABLE,
     TEXT_MODEL_VARIABLE,
@@ -48,6 +49,7 @@ def test_the_worker_process_reads_the_llm_provider_from_its_environment(
 
     monkeypatch.setenv(LLM_PROVIDER_VARIABLE, "fixed")
     monkeypatch.setenv(RECOGNISER_VARIABLE, "fixed")
+    monkeypatch.setenv(PAGE_READER_VARIABLE, "fixed")
     assert isinstance(create_app(), FastAPI)
 
 

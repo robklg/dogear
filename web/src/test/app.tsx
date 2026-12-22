@@ -177,6 +177,14 @@ export function said(): { readonly statuses: string[]; readonly alerts: string[]
   return { statuses: textsOf("status"), alerts: textsOf("alert") };
 }
 
+/** Stop reading and take no photo of the pages: on to the summary. */
+export async function stopReading(): Promise<void> {
+  press("Stop reading");
+  await heading("Show your pages");
+  press("Skip");
+  await heading("What did you read?");
+}
+
 export function signInAsBookworm(): void {
   enter("Name", "Bookworm");
   enter("Password", PASSWORD);

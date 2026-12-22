@@ -24,6 +24,7 @@ HANDLES_AN_EXPECTED_OUTCOME = {
     "adapters/src/dogear_adapters/worker_client.py": "an outage of the assessment worker",
     "worker/src/dogear_worker/summary_assessment.py": "an answer outside the worker contract",
     "worker/src/dogear_worker/recognition.py": "a recognition outside the worker contract",
+    "worker/src/dogear_worker/page_reading.py": "pages outside the worker contract",
     "worker/src/dogear_worker/app.py": "a photo that is no base64",
     "worker/src/dogear_worker/providers/anthropic_recogniser.py": "an outage of Anthropic",
     "api/src/dogear_api/composition.py": "the end of background work that the server cancels",

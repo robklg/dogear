@@ -9,11 +9,12 @@ from fastapi.responses import Response
 from dogear_api import models
 from dogear_api.server import HTTPResult
 from dogear_api.server.services import ReadingService
+from dogear_api.services.photos import decoded
 from dogear_api.services.problems import ProblemCode, refused
 from dogear_application.reading import ReadingSessionView, ReadingUseCases
 from dogear_domain.accounts import Account
-from dogear_domain.identifiers import BookId, ReadingSessionId
-from dogear_domain.reading import AwaitingSummary, Completed, Reading
+from dogear_domain.identifiers import BookId, ReadingSessionId, ScanId
+from dogear_domain.reading import AwaitingSummary, Completed, Reading, Scan
 from dogear_domain.rejection import Rejected
 
 type Answer = models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response
@@ -21,6 +22,25 @@ type Answer = models.ReadingSession | HTTPResult[models.ReadingSession | models.
 
 def session_model(view: ReadingSessionView) -> models.ReadingSession:
     """A field without a value is left out of the answer, as the HTTP contract says."""
+    model = state_model(view)
+    if view.words_read is not None:
+        model.wordsRead = view.words_read
+    if view.last_page is not None:
+        model.lastPage = view.last_page
+    return model
+
+
+def scan_model(scan: Scan) -> models.Scan:
+    pages: list[dict[str, int]] = [
+        {"words": page.words}
+        if page.number is None
+        else {"number": page.number, "words": page.words}
+        for page in scan.pages
+    ]
+    return models.Scan.model_validate({"pages": pages})
+
+
+def state_model(view: ReadingSessionView) -> models.ReadingSession:
     session = view.session
     match session:
         case Reading():
@@ -90,6 +110,29 @@ class ReadingSessions(ReadingService[Account]):
                 principal.id, ReadingSessionId(readingSessionId), body.stoppedAt
             )
         )
+
+    @override
+    async def scan_pages(
+        self, *, principal: Account, readingSessionId: UUID, scanId: UUID, body: models.PagePhoto
+    ) -> models.Scan | HTTPResult[models.Scan | models.Problem] | Response:
+        content = decoded(body.photo, body.mediaType)
+        if content is None:
+            return refused("page_photo_malformed")
+        scan = await self.use_cases.scan(
+            principal.id, ReadingSessionId(readingSessionId), ScanId(scanId), content
+        )
+        if isinstance(scan, Rejected):
+            return refused(scan.code)
+        return scan_model(scan)
+
+    @override
+    async def finish_book(
+        self, *, principal: Account, bookId: UUID, body: models.BookFinished
+    ) -> HTTPResult[models.Problem] | Response | None:
+        finished = await self.use_cases.finish_book(principal.id, BookId(bookId), body.finishedAt)
+        if isinstance(finished, Rejected):
+            return refused(finished.code)
+        return None
 
     @override
     async def submit_summary(

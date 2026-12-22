@@ -13,12 +13,14 @@ import {
   type Operation,
   type Photo,
   type Recognition,
+  type ScannedPages,
   type SearchRequest,
 } from "../logic/ports";
 import { base64Of } from "../logic/base64";
 import { isRecord } from "../logic/shape";
 import * as client from "./generated/client";
 import type {
+  BookFinished,
   Credentials,
   NewBook,
   NewSummary,
@@ -90,6 +92,8 @@ const CATALOGUE_TIMEOUT_MILLISECONDS = 15_000;
 // so the browser waits a little longer than each.
 const PHOTO_TIMEOUT_MILLISECONDS = 25_000;
 const TEXT_TIMEOUT_MILLISECONDS = 12_000;
+// The core server gives the worker 50 seconds to read the pages on a photo.
+const PAGE_TIMEOUT_MILLISECONDS = 55_000;
 
 // A request without an answer after this time counts as unanswered, so the
 // request behind it does not wait for as long as the browser keeps trying.
@@ -117,12 +121,17 @@ function outsideContract(operation: Operation, status: number): Answer<never> {
   return unreachable;
 }
 
+const NAMED_OUTAGES: readonly string[] = [
+  "book_catalogue_unavailable",
+  "book_recognition_unavailable",
+  "page_reading_unavailable",
+];
+
 function refusalOf(operation: Operation, answer: HttpAnswer): Answer<never> {
   const { status } = answer;
   const code = isRecord(answer.data) ? answer.data["code"] : undefined;
-  // The failures that the core server names: the catalogue or the LLM does not answer.
-  const isNamedOutage =
-    status === 503 && (code === "book_catalogue_unavailable" || code === "book_recognition_unavailable");
+  // The failures that the core server names: the catalogue or a model does not answer.
+  const isNamedOutage = status === 503 && typeof code === "string" && NAMED_OUTAGES.includes(code);
   if (status >= 500 && !isNamedOutage) {
     return unreachable;
   }
@@ -296,6 +305,30 @@ export async function submitSummary(
     200,
     names(readingSessionId),
   );
+}
+
+/** The pages that a model reads on a photo. The core server keeps nothing of the photo. */
+export async function scanPages(
+  readingSessionId: string,
+  scanId: string,
+  { bytes, mediaType }: Photo,
+): Promise<Answer<ScannedPages>> {
+  return answerTo(
+    "scanPages",
+    async () =>
+      client.scanPages(
+        readingSessionId,
+        scanId,
+        { photo: base64Of(bytes), mediaType },
+        inTime(PAGE_TIMEOUT_MILLISECONDS),
+      ),
+    200,
+    shaped(contract.ScanPagesResponse),
+  );
+}
+
+export async function finishBook(bookId: string, finished: BookFinished): Promise<Answer<undefined>> {
+  return answerTo("finishBook", async () => client.finishBook(bookId, finished, inTime()), 204, isNoContent);
 }
 
 export async function getReadingSession(readingSessionId: string): Promise<Answer<ReadingSession>> {

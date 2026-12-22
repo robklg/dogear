@@ -7,6 +7,27 @@ nothing about people.
 
 ## Next
 
+- **A page reader that reads.** The worker's page readers are `fixed` and
+  `none`. Compare a Claude model and an OCR library on real photos of pages
+  for word count, order of lines, page numbers, time and cost, and add the
+  one chosen. It reports a broken format as `BrokenOutput`, keeps a time
+  limit of 45 seconds and logs no text of a page.
+- **Follow the book.** From the passage and a bounded summary of the story so
+  far, a model notes what matters in the passage, each point with a page and
+  a literal quote, before it reads the summary.
+- **Tiers.** The account holds a birth date. Named tiers with adjustable age
+  limits decide what a reader is asked, and a parent can give a reader a
+  higher tier. Default: under 12 a quiz only, from 12 a summary first.
+- **The language of an answer.** The summary, the quiz and the feedback are
+  in the reader's own language, which can be set for each book language.
+  Quotes stay in the language of the book.
+- **Check and reward.** The summary is checked against what matters in the
+  passage. Three multiple-choice questions cover what was missed; under 12
+  they are always asked. A complete summary gets the full score at once. Code
+  computes the score: stars for the younger tiers, points from 12. A wrong
+  answer points to the page. The output of the model is checked against its
+  format and asked again. The flow then becomes a core flow.
+- **Automatic photos of pages**, and reading speed on a parent's screen.
 - **A limit on sign-in attempts.** The core server checks every password
   it is sent, so whoever reaches an instance can guess passwords without
   limit, and each guess costs an Argon2id hash. Decide the limit per

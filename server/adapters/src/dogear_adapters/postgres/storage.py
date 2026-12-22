@@ -8,12 +8,23 @@ concurrent writes are resolved by PostgreSQL and never in memory.
 import asyncio
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import override
 from uuid import UUID
 
-from sqlalchemy import NullPool, Text, collate, delete, exists, func, select, type_coerce, update
+from sqlalchemy import (
+    ColumnElement,
+    NullPool,
+    Text,
+    collate,
+    delete,
+    exists,
+    func,
+    select,
+    type_coerce,
+    update,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by, insert
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
@@ -46,11 +57,26 @@ from dogear_adapters.postgres.schema import (
     books,
     cover_book,
     cover_image,
+    finished_at,
+    finished_book,
+    finished_books,
+    finished_reader,
+    page_digest,
+    page_number,
+    page_position,
+    page_scan,
+    page_text,
+    page_words,
+    pages,
     pending_assessments,
     pending_attempts,
     pending_due_at,
     pending_summary,
     reading_sessions,
+    scan_model,
+    scan_scanned_at,
+    scan_session,
+    scans,
     session_book,
     session_reader,
     session_started_at,
@@ -66,6 +92,7 @@ from dogear_adapters.postgres.schema import (
     summary_written_at,
 )
 from dogear_adapters.postgres.schema import book_id as book_key
+from dogear_adapters.postgres.schema import scan_id as scan_key
 from dogear_adapters.postgres.schema import session_id as session_key
 from dogear_application.ports import (
     Accounts,
@@ -73,6 +100,7 @@ from dogear_application.ports import (
     Books,
     Credential,
     Database,
+    Pages,
     PasswordHash,
     PendingAssessment,
     ReadingSessions,
@@ -87,14 +115,20 @@ from dogear_domain.identifiers import (
     AssessmentId,
     BookId,
     ReadingSessionId,
+    ScanId,
     SummaryId,
 )
 from dogear_domain.language import Language, parse_language
 from dogear_domain.reading import (
     AwaitingSummary,
     Completed,
+    FinishedBook,
+    Page,
+    PageDigest,
+    PageText,
     Reading,
     ReadingSession,
+    Scan,
     Summary,
     SummaryText,
 )
@@ -496,6 +530,140 @@ class PostgresAssessments(Assessments):
         )
 
 
+type StoredPage = tuple[int | None, int | None, str | None, str | None]
+
+
+@dataclass(frozen=True, slots=True)
+class PostgresPages(Pages):
+    connection: AsyncConnection
+
+    @override
+    async def add(self, scan: Scan) -> bool:
+        statement = (
+            insert(scans)
+            .values(
+                {
+                    scan_key: scan.id,
+                    scan_session: scan.session,
+                    scan_scanned_at: scan.scanned_at,
+                    scan_model: scan.model,
+                }
+            )
+            .on_conflict_do_nothing(index_elements=[scan_key])
+            .returning(scan_key)
+        )
+        if (await self.connection.execute(statement)).one_or_none() is None:
+            return False
+        if scan.pages:
+            rows = [
+                {
+                    page_scan.name: scan.id,
+                    page_position.name: position,
+                    page_number.name: page.number,
+                    page_words.name: page.words,
+                    page_digest.name: page.digest,
+                    page_text.name: page.text,
+                }
+                for position, page in enumerate(scan.pages)
+            ]
+            _ = await self.connection.execute(insert(pages), rows)
+        return True
+
+    async def stored(self, *conditions: ColumnElement[bool]) -> Sequence[Scan]:
+        """The scans that meet the conditions, with their pages, in one query."""
+        statement = (
+            select(
+                scan_key,
+                scan_session,
+                session_stopped_at,
+                scan_scanned_at,
+                scan_model,
+                page_number,
+                page_words,
+                page_digest,
+                page_text,
+            )
+            .join_from(scans, reading_sessions, scan_session == session_key)
+            .join(pages, page_scan == scan_key, isouter=True)
+            .where(*conditions)
+            .order_by(scan_scanned_at, scan_key, page_position)
+        )
+        found: dict[ScanId, Scan] = {}
+        for row in (await self.connection.execute(statement)).all():
+            identifier, session, stopped_at, scanned_at, model, number, words, digest, text = row
+            if stopped_at is None:
+                raise LookupError(f"scan {identifier} belongs to a reading session that runs")
+            scan = found.get(ScanId(identifier)) or Scan(
+                id=ScanId(identifier),
+                session=ReadingSessionId(session),
+                stopped_at=utc(stopped_at),
+                scanned_at=utc(scanned_at),
+                model=model,
+                pages=(),
+            )
+            found[scan.id] = with_page(scan, (number, words, digest, text))
+        return list(found.values())
+
+    @override
+    async def scan(self, scan_id: ScanId) -> Scan | None:
+        found = await self.stored(scan_key == scan_id)
+        return found[0] if found else None
+
+    @override
+    async def count(self, session_id: ReadingSessionId) -> int:
+        statement = select(func.count()).select_from(scans).where(scan_session == session_id)
+        return (await self.connection.execute(statement)).scalar_one()
+
+    @override
+    async def history(self, reader: AccountId, book: BookId) -> Sequence[Scan]:
+        return await self.stored(session_reader == reader, session_book == book)
+
+    @override
+    async def finishes(self, reader: AccountId, book: BookId) -> Sequence[datetime]:
+        statement = (
+            select(finished_at)
+            .where(finished_reader == reader, finished_book == book)
+            .order_by(finished_at)
+        )
+        return [utc(moment) for moment in (await self.connection.execute(statement)).scalars()]
+
+    @override
+    async def finish(self, finished: FinishedBook) -> None:
+        of_reader = (session_reader == finished.reader, session_book == finished.book)
+        # A scan holds its reading session while it is stored, so none arrives meanwhile.
+        held = select(session_key).where(*of_reader).with_for_update()
+        _ = await self.connection.execute(held)
+        record = insert(finished_books).values(
+            {
+                finished_reader: finished.reader,
+                finished_book: finished.book,
+                finished_at: finished.finished_at,
+            }
+        )
+        _ = await self.connection.execute(record.on_conflict_do_nothing())
+        of_the_book = (
+            select(scan_key)
+            .join_from(scans, reading_sessions, scan_session == session_key)
+            .where(*of_reader)
+        )
+        removal = update(pages).where(page_scan.in_(of_the_book)).values({page_text: None})
+        _ = await self.connection.execute(removal)
+
+
+def with_page(scan: Scan, stored: StoredPage) -> Scan:
+    """The scan with the page of a row added, when the row holds one."""
+    number, words, digest, text = stored
+    if words is None or digest is None:
+        return scan
+    page = Page(
+        number=number,
+        words=words,
+        digest=PageDigest(digest),
+        text=None if text is None else PageText(text),
+    )
+    return replace(scan, pages=(*scan.pages, page))
+
+
 @dataclass(frozen=True, slots=True)
 class PostgresUnitOfWork(UnitOfWork):
     connection: AsyncConnection
@@ -519,6 +687,11 @@ class PostgresUnitOfWork(UnitOfWork):
     @override
     def assessments(self) -> Assessments:
         return PostgresAssessments(self.connection)
+
+    @property
+    @override
+    def pages(self) -> Pages:
+        return PostgresPages(self.connection)
 
 
 @dataclass(frozen=True, slots=True)

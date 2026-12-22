@@ -6,18 +6,22 @@
 // them in the order of the core server. It never answers `request_malformed`:
 // its input is typed. It holds one sign-in: that of the browser.
 import type {
+  BookFinished,
   BookLanguages,
   BookPhoto,
   BookSearch,
   Credentials,
   NewBook,
   NewSummary,
+  PagePhoto,
   ProblemCode,
   ReadingSession,
   ReadingStart,
   ReadingStop,
   Recognition,
   RecognitionText,
+  Scan,
+  ScannedPage,
 } from "../api/generated/client.schemas";
 import { languageCodeOf, type LanguageCode } from "../logic/languages";
 import type { Account, Book, CandidatePage } from "../logic/ports";
@@ -28,6 +32,8 @@ export interface RecordedReadingSession {
   /** The account that started the reading session. */
   readonly accountId: string;
   readonly readingSession: ReadingSession;
+  /** The pages of each photo, by the identifier of the photo. */
+  readonly scans?: Readonly<Record<string, readonly ScannedPage[]>>;
 }
 
 /** What the core server holds, as plain data that a stand-in can keep in the browser's storage. */
@@ -54,6 +60,10 @@ export const BOOK_PAGE_COUNT_MAX = 100_000;
 export const BOOK_LANGUAGES_MAX = 10;
 export const SUMMARY_MAX_LENGTH = 4000;
 export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+export const SCAN_LIMIT = 60;
+
+/** The page that every photo of pages shows. */
+const SCANNED: readonly ScannedPage[] = [{ number: 12, words: 11 }];
 // The most that the core server reads of a photo route, as server/api/src/dogear_api/photo_upload.py:
 // the photo in base64, and 1,024 characters around it.
 const BODY_MAX_LENGTH = Math.ceil(PHOTO_MAX_BYTES / 3) * 4 + 1024;
@@ -105,6 +115,21 @@ function isKnownFormat(base64: string): boolean {
     startsWith(bytes, PNG_START) ||
     (startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) && startsWith(bytes, [0x57, 0x45, 0x42, 0x50], 8))
   );
+}
+
+/** The words and the last page of a reading session, left out while no page is read. */
+function progressOf(scans: Readonly<Record<string, readonly ScannedPage[]>>): Partial<ReadingSession> {
+  const pages = Object.values(scans).flat();
+  if (pages.length === 0) {
+    return {};
+  }
+  // A numbered page counts once.
+  const counted = new Map(pages.map((page, nth) => [page.number ?? -nth, page]));
+  const numbers = pages.flatMap((page) => page.number ?? []);
+  return {
+    wordsRead: [...counted.values()].reduce((sum, page) => sum + page.words, 0),
+    ...(numbers.length === 0 ? {} : { lastPage: Math.max(...numbers) }),
+  };
 }
 
 /** The title before and the author after the first " by " or " door ", or the whole text as the title. */
@@ -203,6 +228,14 @@ export interface CoreServer {
     summary: NewSummary,
   ) => Outcome<ReadingSession>;
   readonly getReadingSession: (sender: Account | null, readingSessionId: string) => Outcome<ReadingSession>;
+  /** The pages that a model reads on a photo. */
+  readonly scanPages: (
+    sender: Account | null,
+    readingSessionId: string,
+    scanId: string,
+    photo: PagePhoto,
+  ) => Outcome<Scan>;
+  readonly finishBook: (sender: Account | null, bookId: string, finished: BookFinished) => Outcome<null>;
   /** The assessment worker answers: every completed reading session gets its assessment. */
   readonly assessSummaries: () => void;
 }
@@ -493,7 +526,53 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       }),
     stopReading: (sender, readingSessionId, { stoppedAt }) => step(sender, readingSessionId, stopAt(stoppedAt)),
     submitSummary: (sender, readingSessionId, summary) => step(sender, readingSessionId, summarize(summary)),
-    getReadingSession: (sender, readingSessionId) => step(sender, readingSessionId, (readingSession) => readingSession),
+    getReadingSession: (sender, readingSessionId) => {
+      const outcome = step(sender, readingSessionId, (readingSession) => readingSession);
+      return outcome.kind === "confirmed"
+        ? confirmed({ ...outcome.data, ...progressOf(recorded(readingSessionId)?.scans ?? {}) })
+        : outcome;
+    },
+    // The order of the refusals is that of server/api and then of server/application.
+    scanPages: (sender, readingSessionId, scanId, { photo, mediaType }) => {
+      if (photo.length + mediaType.length > BODY_MAX_LENGTH) {
+        return refused("page_photo_too_large");
+      }
+      return asSignedIn(sender, (account) => {
+        if (!PHOTO_MEDIA_TYPES.includes(mediaType) || photo.length % BASE64_BLOCK !== 0 || !BASE64.test(photo)) {
+          return refused("page_photo_malformed");
+        }
+        if (decodedSize(photo) > PHOTO_MAX_BYTES) {
+          return refused("page_photo_too_large");
+        }
+        if (!isKnownFormat(photo)) {
+          return refused("page_photo_malformed");
+        }
+        const found = recorded(readingSessionId);
+        if (found?.accountId !== account.id) {
+          return refused("reading_session_unknown");
+        }
+        const scans = found.scans ?? {};
+        const before = scans[scanId];
+        if (before !== undefined) {
+          return confirmed({ pages: [...before] });
+        }
+        if (store.read().readingSessions.some((other) => other.scans?.[scanId] !== undefined)) {
+          return refused("scan_conflict");
+        }
+        if (found.readingSession.state === "reading") {
+          return refused("reading_session_not_stopped");
+        }
+        if (Object.keys(scans).length >= SCAN_LIMIT) {
+          return refused("scans_too_many");
+        }
+        record({ ...found, scans: { ...scans, [scanId]: SCANNED } });
+        return confirmed({ pages: [...SCANNED] });
+      });
+    },
+    finishBook: (sender, bookId) =>
+      asSignedIn(sender, () =>
+        store.read().books.some((book) => book.id === bookId) ? confirmed(null) : refused("book_unknown"),
+      ),
     assessSummaries: () => {
       change((household) => ({
         ...household,

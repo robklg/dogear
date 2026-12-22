@@ -1,0 +1,219 @@
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+import pytest
+
+from dogear_adapters.fakes import MemoryDatabase, ScriptedPageReader
+from dogear_application.books import BookUseCases
+from dogear_application.ports import ReadPages
+from dogear_application.reading import ReadingSessionView, ReadingUseCases
+from dogear_domain.books import Book
+from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
+from dogear_domain.reading import Scan
+from dogear_domain.rejection import Rejected
+
+READER = AccountId(UUID(int=101))
+OTHER_READER = AccountId(UUID(int=102))
+SESSION = ReadingSessionId(UUID(int=201))
+NEXT_SESSION = ReadingSessionId(UUID(int=202))
+SCAN = ScanId(UUID(int=301))
+SECOND_SCAN = ScanId(UUID(int=302))
+START = datetime(2026, 3, 14, 16, 0, tzinfo=UTC)
+STOP = START + timedelta(minutes=20)
+FINISHED = STOP + timedelta(hours=1)
+PHOTO = b"\xff\xd8\xff\xe0 two pages"
+TWO_PAGES = ReadPages(pages=[(12, "A fox sees a crow."), (13, "The crow sings.")], model="a-model")
+
+
+@pytest.fixture
+async def book(books: BookUseCases) -> BookId:
+    added = await books.add("De vos en de raaf", "nl", 48)
+    assert isinstance(added, Book)
+    return added.id
+
+
+@pytest.fixture
+async def stopped(reading: ReadingUseCases, book: BookId) -> BookId:
+    _ = await reading.start(READER, SESSION, book, START)
+    _ = await reading.stop(READER, SESSION, STOP)
+    return book
+
+
+async def counts(reading: ReadingUseCases, session: ReadingSessionId) -> tuple[int | None, ...]:
+    view = await reading.get(READER, session)
+    assert isinstance(view, ReadingSessionView)
+    return view.words_read, view.last_page
+
+
+def texts(database: MemoryDatabase) -> list[str | None]:
+    return [page.text for scan in database.state.scans.values() for page in scan.pages]
+
+
+@pytest.mark.requirement("SCAN-001")
+@pytest.mark.usefixtures("stopped")
+async def test_the_pages_of_a_photo_are_stored_with_their_words_and_the_model(
+    reading: ReadingUseCases,
+    page_reader: ScriptedPageReader,
+    database: MemoryDatabase,
+) -> None:
+    page_reader.answer = TWO_PAGES
+
+    scan = await reading.scan(READER, SESSION, SCAN, PHOTO)
+
+    assert isinstance(scan, Scan)
+    assert [(page.number, page.words) for page in scan.pages] == [(12, 5), (13, 3)]
+    assert scan.model == "a-model"
+    assert database.state.scans == {SCAN: scan}
+    assert page_reader.read_in == ["nl"]
+    assert await counts(reading, SESSION) == (8, 13)
+
+
+@pytest.mark.usefixtures("stopped")
+async def test_a_reading_session_without_a_scan_tells_no_words(reading: ReadingUseCases) -> None:
+    assert await counts(reading, SESSION) == (None, None)
+
+
+@pytest.mark.usefixtures("stopped")
+async def test_no_unit_of_work_is_open_while_the_pages_are_read(
+    reading: ReadingUseCases,
+    page_reader: ScriptedPageReader,
+    database: MemoryDatabase,
+) -> None:
+    page_reader.answer = TWO_PAGES
+    open_units: list[int] = []
+    page_reader.observe = lambda: open_units.append(database.open_units)
+
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO)
+
+    assert open_units == [0]
+
+
+@pytest.mark.requirement("SCAN-001")
+@pytest.mark.usefixtures("stopped")
+async def test_a_photo_that_gives_no_page_stores_nothing(
+    reading: ReadingUseCases, page_reader: ScriptedPageReader, database: MemoryDatabase
+) -> None:
+    # The page reader is unavailable until a test gives it an answer.
+    assert await reading.scan(READER, SESSION, SCAN, PHOTO) == Rejected("page_reading_unavailable")
+    page_reader.answer = ReadPages(pages=[], model="a-model")
+
+    assert await reading.scan(READER, SESSION, SCAN, PHOTO) == Rejected("page_not_recognised")
+    assert database.state.scans == {}
+
+
+@pytest.mark.parametrize(
+    ("content", "code"),
+    [(b"no picture", "page_photo_malformed"), (PHOTO * 200_000, "page_photo_too_large")],
+    ids=["no picture", "too large"],
+)
+@pytest.mark.usefixtures("stopped")
+async def test_a_photo_outside_its_bounds_is_not_read(
+    reading: ReadingUseCases,
+    page_reader: ScriptedPageReader,
+    content: bytes,
+    code: str,
+) -> None:
+    assert await reading.scan(READER, SESSION, SCAN, content) == Rejected(code)
+    assert page_reader.read_in == []
+
+
+@pytest.mark.requirement("SCAN-003")
+async def test_a_reading_session_that_runs_is_not_read(
+    reading: ReadingUseCases, book: BookId, page_reader: ScriptedPageReader
+) -> None:
+    _ = await reading.start(READER, SESSION, book, START)
+
+    assert await reading.scan(READER, SESSION, SCAN, PHOTO) == Rejected(
+        "reading_session_not_stopped"
+    )
+    assert page_reader.read_in == []
+
+
+@pytest.mark.requirement("SES-004")
+@pytest.mark.usefixtures("stopped")
+async def test_the_session_of_another_reader_takes_no_photo(
+    reading: ReadingUseCases, page_reader: ScriptedPageReader
+) -> None:
+    assert await reading.scan(OTHER_READER, SESSION, SCAN, PHOTO) == Rejected(
+        "reading_session_unknown"
+    )
+    assert page_reader.read_in == []
+
+
+@pytest.mark.requirement("SCAN-004")
+@pytest.mark.usefixtures("stopped")
+async def test_a_repeated_photo_is_not_read_again(
+    reading: ReadingUseCases, page_reader: ScriptedPageReader
+) -> None:
+    page_reader.answer = TWO_PAGES
+    first = await reading.scan(READER, SESSION, SCAN, PHOTO)
+
+    repeated = await reading.scan(READER, SESSION, SCAN, PHOTO)
+
+    assert repeated == first
+    assert page_reader.read_in == ["nl"]
+
+
+@pytest.mark.requirement("SCAN-004")
+async def test_the_identifier_of_a_scan_of_another_session_is_refused(
+    reading: ReadingUseCases, stopped: BookId, page_reader: ScriptedPageReader
+) -> None:
+    page_reader.answer = TWO_PAGES
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO)
+    _ = await reading.start(READER, NEXT_SESSION, stopped, START)
+    _ = await reading.stop(READER, NEXT_SESSION, STOP)
+
+    assert await reading.scan(READER, NEXT_SESSION, SCAN, PHOTO) == Rejected("scan_conflict")
+
+
+@pytest.mark.requirement("SCAN-005")
+async def test_finishing_a_book_removes_the_text_and_keeps_the_words(
+    reading: ReadingUseCases,
+    stopped: BookId,
+    page_reader: ScriptedPageReader,
+    database: MemoryDatabase,
+) -> None:
+    page_reader.answer = TWO_PAGES
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO)
+
+    assert await reading.finish_book(READER, stopped, FINISHED) is None
+    assert await reading.finish_book(READER, stopped, FINISHED) is None
+
+    assert texts(database) == [None, None]
+    assert await counts(reading, SESSION) == (8, 13)
+
+
+@pytest.mark.requirement("SCAN-005")
+async def test_finishing_a_book_leaves_the_pages_of_another_reader(
+    reading: ReadingUseCases,
+    stopped: BookId,
+    page_reader: ScriptedPageReader,
+    database: MemoryDatabase,
+) -> None:
+    page_reader.answer = TWO_PAGES
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO)
+
+    _ = await reading.finish_book(OTHER_READER, stopped, FINISHED)
+
+    assert None not in texts(database)
+
+
+@pytest.mark.requirement("SCAN-005")
+async def test_a_photo_that_arrives_after_the_book_is_finished_keeps_no_text(
+    reading: ReadingUseCases,
+    stopped: BookId,
+    page_reader: ScriptedPageReader,
+    database: MemoryDatabase,
+) -> None:
+    page_reader.answer = TWO_PAGES
+    _ = await reading.finish_book(READER, stopped, FINISHED)
+
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO)
+
+    assert texts(database) == [None, None]
+
+
+async def test_an_unknown_book_cannot_be_finished(reading: ReadingUseCases) -> None:
+    finished = await reading.finish_book(READER, BookId(UUID(int=999)), FINISHED)
+
+    assert finished == Rejected("book_unknown")

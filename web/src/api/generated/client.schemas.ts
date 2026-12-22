@@ -62,6 +62,13 @@ export const ProblemCode = {
   summary_blank: 'summary_blank',
   summary_too_long: 'summary_too_long',
   summary_written_before_stop: 'summary_written_before_stop',
+  reading_session_not_stopped: 'reading_session_not_stopped',
+  scan_conflict: 'scan_conflict',
+  scans_too_many: 'scans_too_many',
+  page_photo_too_large: 'page_photo_too_large',
+  page_photo_malformed: 'page_photo_malformed',
+  page_not_recognised: 'page_not_recognised',
+  page_reading_unavailable: 'page_reading_unavailable',
 } as const;
 
 /**
@@ -367,6 +374,65 @@ export interface ReadingSession {
   stoppedAt?: string;
   summary?: Summary;
   assessment?: Assessment;
+  /**
+     * The words on the pages of this reading session. Present once a page is read.
+     * @minimum 0
+     * @maximum 1000000
+     */
+  wordsRead?: number;
+  /**
+     * The highest page number read in this reading session, where a page prints one.
+     * @minimum 1
+     * @maximum 100000
+     */
+  lastPage?: number;
+}
+
+/**
+ * A photo of one or two pages of a book.
+ */
+export interface PagePhoto {
+  /** The bytes of the photo in base64. The core server holds the bound. */
+  photo: string;
+  /** The format of the photo, one of image/jpeg, image/png and image/webp. The core server holds the bound. */
+  mediaType: string;
+}
+
+/**
+ * One page that was read on a photo.
+ */
+export interface ScannedPage {
+  /**
+     * The number that the page prints, where it shows one.
+     * @minimum 1
+     * @maximum 100000
+     */
+  number?: number;
+  /**
+     * The words on the page.
+     * @minimum 0
+     * @maximum 10000
+     */
+  words: number;
+}
+
+/**
+ * The pages that were read on a photo.
+ */
+export interface Scan {
+  /**
+     * The pages, the left one first.
+     * @maxItems 2
+     */
+  pages: ScannedPage[];
+}
+
+/**
+ * The moment a reader finished a book, as the device of the reader recorded it.
+ */
+export interface BookFinished {
+  /** The moment the reader finished the book. */
+  finishedAt: string;
 }
 
 /**

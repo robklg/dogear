@@ -79,6 +79,7 @@ export function Notices({ logic }: { readonly logic: Logic }): JSX.Element {
       <Faults faults={logic.faults} />
       <Status message={logic.view.unsentNotice.value} />
       <Status message={logic.books.added.value} />
+      <Status message={logic.progress.notice.value} />
       <Status message={assessmentNotice(logic)} values={{ score: logic.assessment.score.value }} />
       <Rejections reading={logic.reading} />
     </section>

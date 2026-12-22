@@ -29,6 +29,12 @@ characters.
 Rationale: an assessment needs text to judge, and a bound keeps the cost of
 one assessment predictable.
 
+### SCAN-003 Photos of a reading session
+The core server shall refuse a photo of pages for a reading session that is
+not stopped, and for one that has 60 recorded photos.
+Rationale: pages are read after reading, and a bound keeps the cost of one
+reading session predictable.
+
 ### BOOK-001 Bounds of a book
 The core server shall refuse a book whose title is blank or longer than 200
 characters, whose author is longer than 200 characters, or whose page count

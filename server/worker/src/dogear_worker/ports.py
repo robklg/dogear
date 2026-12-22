@@ -1,5 +1,6 @@
 """What the assessment worker needs from an LLM provider and from a recogniser."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
@@ -21,6 +22,36 @@ class ProviderUnavailable:
 class LlmProvider(Protocol):
     async def score(self, instructions: str, text: str) -> Scored | ProviderUnavailable:
         """Have a model score the text by the instructions."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class PagesRead:
+    """The pages as a model read them, as printed number and text.
+
+    The worker contract decides whether they are usable.
+    """
+
+    pages: Sequence[tuple[int | None, str]]
+    model_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class BrokenOutput:
+    """An answer of a model that is not in the format, as the rules that it breaks."""
+
+    rules: tuple[str, ...]
+
+
+@runtime_checkable
+class PageReader(Protocol):
+    async def read_pages(
+        self, content: bytes, media_type: str, language: str, broken: Sequence[str]
+    ) -> PagesRead | BrokenOutput | ProviderUnavailable:
+        """Have a model read the pages on a photo of a book in this language.
+
+        `broken` names the rules that the answer before this one broke.
+        """
         ...
 
 

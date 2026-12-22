@@ -151,6 +151,13 @@ class BoundsOfTheCoreServer(unittest.TestCase):
             int(one(r"SUMMARY_MAX_LENGTH = ([\d_]+)", reading).replace("_", "")),
         )
 
+    def test_the_bound_of_the_photos_of_a_session_is_that_of_the_core_server(self) -> None:
+        reading = read("server/domain/src/dogear_domain/reading.py")
+        self.assertEqual(
+            self.stand_in("SCAN_LIMIT"),
+            int(one(r"SCAN_LIMIT = ([\d_]+)", reading).replace("_", "")),
+        )
+
     def test_the_core_server_and_the_stand_in_accept_the_same_languages(self) -> None:
         shipped = read("web/node_modules/iso-639-1/src/data.js")
         stand_in = set(re.findall(r"^  ([a-z]{2}): \{", shipped, re.MULTILINE))

@@ -11,6 +11,7 @@ type ProblemCode = Literal[
     "method_unsupported",
     "llm_provider_unavailable",
     "recogniser_unavailable",
+    "page_reader_unavailable",
 ]
 
 

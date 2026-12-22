@@ -6,7 +6,9 @@ import {
   dismiss,
   elapsedMilliseconds,
   emptyRecord,
+  finishBook,
   leaveSubmitted,
+  markScanned,
   parseRecord,
   parseStoredRecord,
   rejectionKey,
@@ -68,8 +70,35 @@ describe("the states of a reading session on the device", () => {
       startedAt,
       stoppedAt,
       draft: "",
+      scanned: false,
     });
     expect(awaitingSummary.outbox).toEqual([startWrite, stopWrite]);
+  });
+
+  test("SCAN-008 going on to the summary is recorded and queues nothing", () => {
+    const done = markScanned(awaitingSummary, true);
+
+    expect(done.readingSession).toHaveProperty("scanned", true);
+    expect(done.outbox).toBe(awaitingSummary.outbox);
+    expect(markScanned(done, false).readingSession).toHaveProperty("scanned", false);
+    expect(markScanned(reading, true)).toBe(reading);
+  });
+
+  test("a stored reading session without the mark is at the summary", () => {
+    // JSON leaves out a member that is undefined, as a record of before the mark does.
+    const before = { ...awaitingSummary.readingSession, scanned: undefined };
+    const stored: unknown = JSON.parse(JSON.stringify({ ...awaitingSummary, readingSession: before }));
+
+    const parsed = parseRecord(stored, accountId);
+
+    expect(parsed?.readingSession).toHaveProperty("scanned", true);
+  });
+
+  test("SCAN-005 a finished book is queued and survives a reload", () => {
+    const finished = finishBook(none, bookId, t0);
+
+    expect(finished.outbox).toEqual([{ kind: "finish", bookId, finishedAt: startedAt }]);
+    expect(parseRecord(JSON.parse(JSON.stringify(finished)), accountId)).toEqual(finished);
   });
 
   test("a change of the draft queues nothing", () => {
@@ -148,7 +177,8 @@ describe("one reading session at a time", () => {
     const next = startReading(submitted, second, bookId, t0 + 30 * minutes);
 
     expect(next.readingSession).toHaveProperty("id", second);
-    expect(next.outbox.map((write) => `${write.kind} ${write.readingSessionId}`)).toEqual([
+    const named = next.outbox.map((write) => (write.kind === "finish" ? "" : `${write.kind} ${write.readingSessionId}`));
+    expect(named).toEqual([
       `start ${first}`,
       `stop ${first}`,
       `summary ${first}`,
@@ -207,6 +237,8 @@ describe("the answer to a write", () => {
       expect(settled.readingSession).toEqual({
         ...awaitingSummary.readingSession,
         draft: summaryWrite.text,
+        // The reader repairs the summary: they are not asked for the pages again.
+        scanned: true,
       });
       expect(settled.rejections).toEqual([{ write: summaryWrite, code }]);
     },

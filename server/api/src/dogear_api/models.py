@@ -54,6 +54,13 @@ class Problem(ContractModel):
             "summary_blank",
             "summary_too_long",
             "summary_written_before_stop",
+            "reading_session_not_stopped",
+            "scan_conflict",
+            "scans_too_many",
+            "page_photo_too_large",
+            "page_photo_malformed",
+            "page_not_recognised",
+            "page_reading_unavailable",
         ],
         Field(description="The reason of the refusal.", examples=["book_title_blank"]),
     ]
@@ -455,6 +462,57 @@ class ReadingStop(ContractModel):
     ]
 
 
+class PagePhoto(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    photo: Annotated[
+        str,
+        Field(
+            description="The bytes of the photo in base64. The core server holds the bound.",
+            examples=["/9j/4AAQSkZJRg=="],
+        ),
+    ]
+    mediaType: Annotated[
+        str,
+        Field(
+            description="The format of the photo, one of image/jpeg, image/png and image/webp. The core server holds the bound.",
+            examples=["image/jpeg"],
+        ),
+    ]
+
+
+class ScannedPage(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    number: Annotated[
+        int | None,
+        Field(
+            description="The number that the page prints, where it shows one.",
+            examples=[12],
+            ge=1,
+            le=100000,
+        ),
+    ] = None
+    words: Annotated[
+        int, Field(description="The words on the page.", examples=[214], ge=0, le=10000)
+    ]
+
+
+class BookFinished(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    finishedAt: Annotated[
+        AwareDatetime,
+        Field(
+            description="The moment the reader finished the book.",
+            examples=["2026-03-14T16:30:00Z"],
+        ),
+    ]
+
+
 class NewSummary(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -507,6 +565,9 @@ class Assessment(ContractModel):
 
 
 type AccountIdParameter = UUID
+
+
+type ScanIdParameter = UUID
 
 
 type ReadingSessionIdParameter = UUID
@@ -593,3 +654,35 @@ class ReadingSession(ContractModel):
     ] = None
     summary: Summary | None = None
     assessment: Assessment | None = None
+    wordsRead: Annotated[
+        int | None,
+        Field(
+            description="The words on the pages of this reading session. Present once a page is read.",
+            examples=[412],
+            ge=0,
+            le=1000000,
+        ),
+    ] = None
+    lastPage: Annotated[
+        int | None,
+        Field(
+            description="The highest page number read in this reading session, where a page prints one.",
+            examples=[13],
+            ge=1,
+            le=100000,
+        ),
+    ] = None
+
+
+class Scan(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    pages: Annotated[
+        list[ScannedPage],
+        Field(
+            description="The pages, the left one first.",
+            examples=[[{"number": 12, "words": 214}]],
+            max_length=2,
+        ),
+    ]

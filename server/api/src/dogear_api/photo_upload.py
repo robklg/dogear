@@ -1,15 +1,16 @@
 """The bound of a photo upload, held before the body is read into memory.
 
-The generated server reads a whole body. This middleware reads the body of the
+The generated server reads a whole body. This middleware reads the body of a
 photo route up to the bound, refuses a larger one at once, and gives the rest
 of the app the bytes it read.
 """
 
+import re
 from collections.abc import Awaitable, Callable, MutableMapping, Sequence
 from dataclasses import dataclass
 from typing import TypeGuard, TypeIs
 
-from dogear_domain.books import PHOTO_MAX_BYTES
+from dogear_domain.photo import PHOTO_MAX_BYTES
 
 type Scope = MutableMapping[str, object]
 type Message = MutableMapping[str, object]
@@ -24,7 +25,9 @@ BASE64_MAX_LENGTH = (PHOTO_MAX_BYTES + 2) // 3 * 4
 ENVELOPE_MAX_LENGTH = 1024
 BODY_MAX_BYTES = BASE64_MAX_LENGTH + ENVELOPE_MAX_LENGTH
 UNPROCESSABLE = 422
-TOO_LARGE = b'{"code":"book_photo_too_large"}'
+SCAN_PATH = re.compile(r"/reading-sessions/[^/]+/scans/[^/]+")
+BOOK_TOO_LARGE = b'{"code":"book_photo_too_large"}'
+PAGE_TOO_LARGE = b'{"code":"page_photo_too_large"}'
 
 
 def is_list(value: object) -> TypeIs[list[object]]:
@@ -58,12 +61,19 @@ def declared_size(scope: Scope) -> int | None:
     return int(value) if value is not None and value.isdigit() else None
 
 
-def is_photo_request(scope: Scope, prefix: str) -> bool:
-    return (
-        scope["type"] == "http"
-        and scope["method"] == "POST"
-        and scope["path"] == prefix + PHOTO_PATH
-    )
+def refusal_of_a_photo_route(scope: Scope, prefix: str) -> bytes | None:
+    """The answer to a body over the bound, or None when the route takes no photo."""
+    if scope["type"] != "http":
+        return None
+    path = scope["path"]
+    if not isinstance(path, str) or not path.startswith(prefix):
+        return None
+    route = path.removeprefix(prefix)
+    if scope["method"] == "POST" and route == PHOTO_PATH:
+        return BOOK_TOO_LARGE
+    if scope["method"] == "PUT" and SCAN_PATH.fullmatch(route):
+        return PAGE_TOO_LARGE
+    return None
 
 
 async def read_bounded(receive: Receive) -> bytes | None:
@@ -85,22 +95,23 @@ async def read_bounded(receive: Receive) -> bytes | None:
 
 @dataclass(frozen=True, slots=True)
 class PhotoUpload:
-    """ASGI middleware: the photo route reads at most the bound."""
+    """ASGI middleware: a photo route reads at most the bound."""
 
     app: App
     prefix: str
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if not is_photo_request(scope, self.prefix):
+        too_large = refusal_of_a_photo_route(scope, self.prefix)
+        if too_large is None:
             await self.app(scope, receive, send)
             return
         declared = declared_size(scope)
         if declared is not None and declared > BODY_MAX_BYTES:
-            await refuse(send, TOO_LARGE)
+            await refuse(send, too_large)
             return
         body = await read_bounded(receive)
         if body is None:
-            await refuse(send, TOO_LARGE)
+            await refuse(send, too_large)
             return
         replayed = False
 

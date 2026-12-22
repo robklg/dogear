@@ -18,13 +18,13 @@ from dogear_domain.books import (
     Book,
     BookTitle,
     Cover,
-    Photo,
     Recognition,
     Search,
     SearchText,
 )
 from dogear_domain.identifiers import BookId
 from dogear_domain.language import Language
+from dogear_domain.photo import Photo
 from dogear_domain.rejection import Rejected
 
 FOX = Candidate(

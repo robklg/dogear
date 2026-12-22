@@ -1,0 +1,173 @@
+import { signal } from "@preact/signals";
+import { describe, expect, test } from "vitest";
+
+import { fakePhotoScaler, fakeUuidSource, settled } from "../test/fakes";
+import type { DeviceReadingSession, PendingWrite } from "./device-record";
+import type { Answer, ScannedPages } from "./ports";
+import { createScanning } from "./scanning";
+
+const SESSION: DeviceReadingSession = {
+  kind: "awaitingSummary",
+  id: "session-1",
+  bookId: "book-1",
+  startedAt: "2026-03-14T16:00:00.000Z",
+  stoppedAt: "2026-03-14T16:20:00.000Z",
+  draft: "",
+  scanned: false,
+};
+const PHOTO = new Blob(["page"], { type: "image/jpeg" });
+
+function pages(...read: [number | undefined, number][]): Answer<ScannedPages> {
+  return {
+    kind: "confirmed",
+    data: { pages: read.map(([number, words]) => (number === undefined ? { words } : { number, words })) },
+  };
+}
+
+function made(answers: Answer<ScannedPages>[], unsent: PendingWrite[] = []) {
+  const session = signal<DeviceReadingSession>(SESSION);
+  const sender = signal<string | null>("account-1");
+  const pendingWrites = signal<readonly PendingWrite[]>(unsent);
+  const sent: string[] = [];
+  const signedOut: true[] = [];
+  const meanwhile: (() => void)[] = [];
+  const scanning = createScanning({
+    api: {
+      scanPages: async (_session, scanId) => {
+        sent.push(scanId);
+        meanwhile.shift()?.();
+        return Promise.resolve(answers.shift() ?? { kind: "unreachable" });
+      },
+    },
+    photos: fakePhotoScaler(),
+    session,
+    pendingWrites,
+    flush: async () => Promise.resolve(),
+    newId: fakeUuidSource(),
+    sender,
+    onNotSignedIn: () => signedOut.push(true),
+  });
+  return { scanning, session, sender, pendingWrites, sent, signedOut, meanwhile };
+}
+
+describe("the photos of the pages", () => {
+  test("SCAN-008 each photo is sent and the words are counted", async () => {
+    const { scanning } = made([pages([12, 200], [13, 100]), pages([13, 100], [undefined, 5])]);
+
+    scanning.add(PHOTO);
+    scanning.add(PHOTO);
+    expect(scanning.photos.value.map((photo) => photo.message)).toEqual(["pageSending", "pageSending"]);
+    await settled();
+
+    // A numbered page that two photos show counts once.
+    expect(scanning.words.value).toBe(305);
+    expect(scanning.photos.value.map((photo) => photo.message)).toEqual(["pageRead", "pageRead"]);
+    expect(scanning.sending.value).toBe(false);
+  });
+
+  test("SCAN-004 a photo that was not answered is sent again with its identifier", async () => {
+    const { scanning, sent } = made([{ kind: "unreachable" }, pages([1, 3])]);
+
+    scanning.add(PHOTO);
+    await settled();
+    const [failed] = scanning.photos.value;
+    expect(failed).toMatchObject({ message: "pageNotSent", retry: true });
+    scanning.retry(failed?.id ?? "");
+    await settled();
+
+    expect(sent).toEqual([failed?.id, failed?.id]);
+    expect(scanning.words.value).toBe(3);
+  });
+
+  test("a photo that shows no page is told and can only be removed", async () => {
+    const { scanning } = made([{ kind: "rejected", code: "page_not_recognised" }]);
+
+    scanning.add(PHOTO);
+    await settled();
+    const [failed] = scanning.photos.value;
+    expect(failed).toMatchObject({ message: "rejectionPageNotRecognised", retry: false });
+    scanning.remove(failed?.id ?? "");
+
+    expect(scanning.photos.value).toEqual([]);
+  });
+
+  test("SCREEN-002 a photo waits for the stop of its reading session to reach the core server", async () => {
+    const stop: PendingWrite = { kind: "stop", readingSessionId: "session-1", stoppedAt: "2026-03-14T16:20:00.000Z" };
+    const { scanning, sent } = made([], [stop]);
+
+    scanning.add(PHOTO);
+    await settled();
+
+    expect(sent).toEqual([]);
+    expect(scanning.photos.value).toMatchObject([{ message: "pageNotSent", retry: true }]);
+  });
+
+  test("SCREEN-002 a photo that waited is sent once the writes of the device are answered", async () => {
+    const stop: PendingWrite = { kind: "stop", readingSessionId: "session-1", stoppedAt: "2026-03-14T16:20:00.000Z" };
+    const { scanning, pendingWrites } = made([pages([1, 3])], [stop]);
+    scanning.add(PHOTO);
+    await settled();
+
+    pendingWrites.value = [];
+    await settled();
+
+    expect(scanning.words.value).toBe(3);
+  });
+
+  test("SCAN-004 a photo that was not sent is sent again when the network returns", async () => {
+    const { scanning, sent } = made([{ kind: "unreachable" }, pages([1, 3])]);
+    scanning.add(PHOTO);
+    await settled();
+
+    scanning.wake();
+    await settled();
+
+    expect(sent).toHaveLength(2);
+    expect(scanning.words.value).toBe(3);
+  });
+
+  test("DEVICE-004 no photo is sent before the sign-in is confirmed", async () => {
+    const { scanning, sender, sent } = made([pages([1, 3])]);
+    sender.value = null;
+    scanning.add(PHOTO);
+    await settled();
+    expect(sent).toEqual([]);
+
+    sender.value = "account-1";
+    await settled();
+
+    expect(sent).toHaveLength(1);
+  });
+
+  test("DEVICE-004 a late answer of an ended sign-in signs nobody out", async () => {
+    const { scanning, sender, signedOut, meanwhile } = made([{ kind: "notSignedIn" }]);
+    meanwhile.push(() => {
+      sender.value = "account-2";
+    });
+
+    scanning.add(PHOTO);
+    await settled();
+
+    expect(signedOut).toEqual([]);
+  });
+
+  test("an answer that the sign-in ended is told", async () => {
+    const { scanning, signedOut } = made([{ kind: "notSignedIn" }]);
+
+    scanning.add(PHOTO);
+    await settled();
+
+    expect(signedOut).toEqual([true]);
+  });
+
+  test("the photos of another reading session are not shown", async () => {
+    const { scanning, session } = made([pages([1, 3])]);
+    scanning.add(PHOTO);
+    await settled();
+
+    session.value = { ...SESSION, id: "session-2" };
+
+    expect(scanning.photos.value).toEqual([]);
+    expect(scanning.words.value).toBe(0);
+  });
+});

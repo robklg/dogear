@@ -35,6 +35,13 @@ export const rejectionMessage: Readonly<Record<RejectionCode, MessageKey>> = {
   summary_blank: "rejectionSummaryBlank",
   summary_too_long: "rejectionSummaryTooLong",
   summary_written_before_stop: "rejectionSummaryBeforeStop",
+  reading_session_not_stopped: "rejectionReadingSessionNotStopped",
+  scan_conflict: "rejectionScanConflict",
+  scans_too_many: "rejectionScansTooMany",
+  page_photo_too_large: "rejectionPagePhotoTooLarge",
+  page_photo_malformed: "rejectionPagePhotoMalformed",
+  page_not_recognised: "rejectionPageNotRecognised",
+  page_reading_unavailable: "rejectionPageReadingUnavailable",
 };
 
 /** What to tell a person whose request the core server did not confirm, or null when it did. */

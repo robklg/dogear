@@ -10,6 +10,7 @@ import { FindBookScreen } from "./FindBookScreen";
 import { HouseholdScreen } from "./HouseholdScreen";
 import { Notices } from "./Notices";
 import { ReadingScreen } from "./ReadingScreen";
+import { ScanScreen } from "./ScanScreen";
 import { SignInScreen } from "./SignInScreen";
 import { SubmittedScreen } from "./SubmittedScreen";
 import { SummaryScreen } from "./SummaryScreen";
@@ -27,6 +28,7 @@ const screens: Readonly<Record<Screen, (props: { readonly logic: Logic }) => JSX
   account: AccountScreen,
   household: HouseholdScreen,
   reading: ReadingScreen,
+  scan: ScanScreen,
   summary: SummaryScreen,
   submitted: SubmittedScreen,
 };
@@ -36,7 +38,7 @@ function isReading(logic: Logic): boolean {
   return logic.view.screen.value === "reading";
 }
 
-const sessionScreens: readonly Screen[] = ["reading", "summary", "submitted"];
+const sessionScreens: readonly Screen[] = ["reading", "scan", "summary", "submitted"];
 
 function AccountLink({ logic }: { readonly logic: Logic }): JSX.Element | null {
   const initial = logic.signOut.accountInitial.value;

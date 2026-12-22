@@ -16,6 +16,7 @@ import type {
   ReadingSessionReads,
   ReadingSessionWrites,
   RejectionCode,
+  ScanApi,
   Recognition,
   Scheduler,
   SearchRequest,
@@ -115,7 +116,13 @@ export function fakeUuidSource(): UuidSource {
 
 export const PASSWORD = "correct horse battery staple";
 
-export type WriteKind = "start" | "stop" | "summary";
+export type WriteKind = "start" | "stop" | "summary" | "finish";
+
+/** One photo of pages that reached the core server. */
+export interface ReceivedScan {
+  readonly readingSessionId: string;
+  readonly scanId: string;
+}
 
 /** One write that the core server recorded, with the account whose sign-in the request carried. */
 export interface ReceivedWrite {
@@ -169,8 +176,11 @@ function recognitionOf(read: ContractRecognition): Recognition {
   };
 }
 
-export interface FakeCoreServer extends AccountApi, ReadingSessionWrites, BookApi, ReadingSessionReads {
+export interface FakeCoreServer extends AccountApi, ReadingSessionWrites, BookApi, ReadingSessionReads, ScanApi {
   readonly received: readonly ReceivedWrite[];
+  /** The photos of pages that reached the core server, in the order of their arrival. */
+  readonly scans: readonly ReceivedScan[];
+  rejectNextScan: (code: RejectionCode) => void;
   /** The books of the household, in the order in which they were added. */
   readonly books: readonly Book[];
   /** The texts of the searches that reached the core server, in the order of their arrival. */
@@ -236,6 +246,8 @@ export function fakeCoreServer(
     },
   );
   const received: ReceivedWrite[] = [];
+  const scans: ReceivedScan[] = [];
+  let scanRejection: RejectionCode | null = null;
   const searches: string[] = [];
   const searchRequests: SearchRequest[] = [];
   const recognisedPhotos: Photo[] = [];
@@ -291,6 +303,29 @@ export function fakeCoreServer(
 
   return {
     received,
+    scans,
+    rejectNextScan: (code) => {
+      scanRejection = code;
+    },
+    scanPages: async (readingSessionId, scanId, photo) => {
+      scans.push({ readingSessionId, scanId });
+      return answer((sender) =>
+        injected(
+          sender,
+          () => {
+            const code = scanRejection;
+            scanRejection = null;
+            return code;
+          },
+          (account) =>
+            core.scanPages(account, readingSessionId, scanId, {
+              photo: base64Of(photo.bytes),
+              mediaType: photo.mediaType,
+            }),
+        ),
+      );
+    },
+    finishBook: async (bookId, finished) => write("finish", bookId, finished, core.finishBook),
     searches,
     searchRequests,
     recognisedPhotos,
@@ -393,6 +428,11 @@ export function fakeCoreServer(
       assessing = true;
     },
   };
+}
+
+/** A photo of pages, as a device gives it. */
+export function pagePhoto(): File {
+  return new File([new Uint8Array(JPEG_START)], "page.jpg", { type: "image/jpeg" });
 }
 
 /** Let every answer that a fake has given reach the code that waits for it. */

@@ -31,6 +31,8 @@ OperationDependencies = TypedDict(
         "start_reading_session": Sequence[params.Depends],
         "get_reading_session": Sequence[params.Depends],
         "stop_reading": Sequence[params.Depends],
+        "scan_pages": Sequence[params.Depends],
+        "finish_book": Sequence[params.Depends],
         "submit_summary": Sequence[params.Depends],
     },
     total=False,
@@ -264,6 +266,36 @@ class StopReading:
             "422": Declared(media_type="application/json", model=models.Problem),
             "500": Declared(media_type="application/json", model=models.Fault),
         },
+    )
+
+
+class ScanPages:
+    """Plans of the scan_pages operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.Scan),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "409": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+            "503": Declared(media_type="application/json", model=models.Problem),
+        },
+    )
+
+
+class FinishBook:
+    """Plans of the finish_book operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "204": Declared(),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+        primary=204,
     )
 
 

@@ -5,7 +5,7 @@ fakes and against the PostgreSQL adapters, so a test that passes on a fake
 describes what the real adapter does.
 """
 
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -27,10 +27,14 @@ from dogear_application.ports import (
     Database,
     Identifiers,
     Judgement,
+    PageReader,
+    PageReaderRejection,
+    Pages,
     PasswordHash,
     PasswordHasher,
     PendingAssessment,
     ReadingSessions,
+    ReadPages,
     Recogniser,
     RecogniserRejection,
     SignInToken,
@@ -44,15 +48,23 @@ from dogear_domain.assessment import Assessment
 from dogear_domain.books import (
     Book,
     Cover,
-    Photo,
     Recognition,
     RecognitionRejection,
     Search,
     SearchText,
 )
-from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
+from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId, SummaryId
 from dogear_domain.language import Language
-from dogear_domain.reading import AwaitingSummary, Completed, Reading, ReadingSession, SummaryText
+from dogear_domain.photo import Photo
+from dogear_domain.reading import (
+    AwaitingSummary,
+    Completed,
+    FinishedBook,
+    Reading,
+    ReadingSession,
+    Scan,
+    SummaryText,
+)
 from dogear_domain.rejection import Rejected
 
 
@@ -163,6 +175,27 @@ class ScriptedRecogniser(Recogniser):
         return self.answer
 
 
+@dataclass(slots=True)
+class ScriptedPageReader(PageReader):
+    """Gives the scripted answer and records the language of each photo that it was asked."""
+
+    answer: ReadPages | Rejected[PageReaderRejection] = field(
+        default_factory=lambda: Rejected("page_reading_unavailable")
+    )
+    read_in: list[Language] = field(default_factory=list)
+    # Called at each question, so that a test sees what holds at that moment.
+    observe: Callable[[], None] | None = None
+
+    @override
+    async def read(
+        self, photo: Photo, language: Language
+    ) -> ReadPages | Rejected[PageReaderRejection]:
+        self.read_in.append(language)
+        if self.observe is not None:
+            self.observe()
+        return self.answer
+
+
 @dataclass(frozen=True, slots=True)
 class Due:
     at: datetime
@@ -178,6 +211,8 @@ class State:
     sessions: dict[ReadingSessionId, ReadingSession] = field(default_factory=dict)
     pending: dict[SummaryId, Due] = field(default_factory=dict)
     assessments: dict[SummaryId, Assessment] = field(default_factory=dict)
+    scans: dict[ScanId, Scan] = field(default_factory=dict)
+    finished: set[FinishedBook] = field(default_factory=set)
     # The reading sessions that this unit of work held. The next one starts with none.
     held: list[ReadingSessionId] = field(default_factory=list)
 
@@ -190,6 +225,8 @@ class State:
             sessions=dict(self.sessions),
             pending=dict(self.pending),
             assessments=dict(self.assessments),
+            scans=dict(self.scans),
+            finished=set(self.finished),
         )
 
 
@@ -343,6 +380,54 @@ class MemoryAssessments(Assessments):
 
 
 @dataclass(frozen=True, slots=True)
+class MemoryPages(Pages):
+    state: State
+
+    @override
+    async def add(self, scan: Scan) -> bool:
+        if scan.id in self.state.scans:
+            return False
+        self.state.scans[scan.id] = scan
+        return True
+
+    @override
+    async def scan(self, scan_id: ScanId) -> Scan | None:
+        return self.state.scans.get(scan_id)
+
+    @override
+    async def count(self, session_id: ReadingSessionId) -> int:
+        return sum(scan.session == session_id for scan in self.state.scans.values())
+
+    def of(self, reader: AccountId, book: BookId) -> set[ReadingSessionId]:
+        return {
+            session.id
+            for session in self.state.sessions.values()
+            if (session.reader, session.book) == (reader, book)
+        }
+
+    @override
+    async def history(self, reader: AccountId, book: BookId) -> Sequence[Scan]:
+        sessions = self.of(reader, book)
+        scans = (scan for scan in self.state.scans.values() if scan.session in sessions)
+        return sorted(scans, key=lambda scan: (scan.scanned_at, scan.id))
+
+    @override
+    async def finishes(self, reader: AccountId, book: BookId) -> Sequence[datetime]:
+        return sorted(
+            finished.finished_at
+            for finished in self.state.finished
+            if (finished.reader, finished.book) == (reader, book)
+        )
+
+    @override
+    async def finish(self, finished: FinishedBook) -> None:
+        self.state.finished.add(finished)
+        for scan in await self.history(finished.reader, finished.book):
+            pages = tuple(replace(page, text=None) for page in scan.pages)
+            self.state.scans[scan.id] = replace(scan, pages=pages)
+
+
+@dataclass(frozen=True, slots=True)
 class MemoryUnitOfWork(UnitOfWork):
     state: State
 
@@ -365,6 +450,11 @@ class MemoryUnitOfWork(UnitOfWork):
     @override
     def assessments(self) -> Assessments:
         return MemoryAssessments(self.state)
+
+    @property
+    @override
+    def pages(self) -> Pages:
+        return MemoryPages(self.state)
 
 
 @dataclass(slots=True)

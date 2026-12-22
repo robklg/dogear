@@ -19,15 +19,23 @@ from dogear_domain.assessment import Assessment
 from dogear_domain.books import (
     Book,
     Cover,
-    Photo,
     Recognition,
     RecognitionRejection,
     Search,
     SearchText,
 )
-from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
+from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId, SummaryId
 from dogear_domain.language import Language
-from dogear_domain.reading import AwaitingSummary, Completed, Reading, ReadingSession, SummaryText
+from dogear_domain.photo import Photo
+from dogear_domain.reading import (
+    AwaitingSummary,
+    Completed,
+    FinishedBook,
+    Reading,
+    ReadingSession,
+    Scan,
+    SummaryText,
+)
 from dogear_domain.rejection import Rejected
 
 PasswordHash = NewType("PasswordHash", str)
@@ -35,6 +43,7 @@ SignInToken = NewType("SignInToken", str)
 TokenDigest = NewType("TokenDigest", bytes)
 type AssessorRejection = Literal["assessor_unavailable"]
 type RecogniserRejection = Literal["book_recognition_unavailable"]
+type PageReaderRejection = Literal["page_reading_unavailable"]
 type CatalogueRejection = Literal["book_catalogue_unavailable"]
 type CoverRejection = Literal["book_cover_unknown", "book_catalogue_unavailable"]
 
@@ -244,6 +253,55 @@ class Assessments(Protocol):
     async def by_summary(self, summary: SummaryId) -> Assessment | None: ...
 
 
+@dataclass(frozen=True, slots=True)
+class ReadPages:
+    """The pages that a model read on a photo, as printed number and text, before the checks."""
+
+    pages: Sequence[tuple[int | None, str]]
+    model: str
+
+
+@runtime_checkable
+class PageReader(Protocol):
+    """A model that reads the pages of a book on a photo."""
+
+    async def read(
+        self, photo: Photo, language: Language
+    ) -> ReadPages | Rejected[PageReaderRejection]:
+        """Read the pages of a photo of a book in this language. An outage is a rejection."""
+        ...
+
+
+@runtime_checkable
+class Pages(Protocol):
+    async def add(self, scan: Scan) -> bool:
+        """Store the scan and its pages. Return False when the identifier is in use."""
+        ...
+
+    async def scan(self, scan_id: ScanId) -> Scan | None: ...
+
+    async def count(self, session_id: ReadingSessionId) -> int:
+        """Return the number of scans of a reading session."""
+        ...
+
+    async def history(self, reader: AccountId, book: BookId) -> Sequence[Scan]:
+        """Return every scan that the reader made of the book."""
+        ...
+
+    async def finishes(self, reader: AccountId, book: BookId) -> Sequence[datetime]:
+        """Return the moments at which the reader finished the book."""
+        ...
+
+    async def finish(self, finished: FinishedBook) -> None:
+        """Record that the reader finished the book and remove the text of their pages of it.
+
+        It holds the reading sessions of the reader and the book until the unit
+        of work ends, so no scan of them is stored meanwhile. A repeat changes
+        nothing.
+        """
+        ...
+
+
 @runtime_checkable
 class UnitOfWork(Protocol):
     @property
@@ -257,6 +315,9 @@ class UnitOfWork(Protocol):
 
     @property
     def assessments(self) -> Assessments: ...
+
+    @property
+    def pages(self) -> Pages: ...
 
 
 @runtime_checkable

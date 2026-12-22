@@ -1,23 +1,41 @@
-"""Recording reading sessions: the start, the stop and the summary.
+"""Recording reading sessions: the start, the stop, the pages and the summary.
 
 The device of the reader records each moment and repeats a request until it
 is confirmed. Every use case therefore answers a repeat with the recorded
 state, and stores a fact once.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Literal
+from typing import Literal, assert_never
 
-from dogear_application.ports import Clock, Database, Identifiers, UnitOfWork
+from dogear_application.ports import (
+    Clock,
+    Database,
+    Identifiers,
+    PageReader,
+    PageReaderRejection,
+    UnitOfWork,
+)
+from dogear_derived.reading import last_page, words_read
 from dogear_domain.assessment import Assessment
-from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
+from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId, SummaryId
+from dogear_domain.language import Language
+from dogear_domain.photo import Photo, PhotoFault, parse_photo
 from dogear_domain.reading import (
+    AwaitingSummary,
     Completed,
+    FinishedBook,
+    PageRejection,
+    Reading,
     ReadingSession,
+    Scan,
+    ScanRejection,
     StopRejection,
     SummaryRejection,
     complete_with_summary,
+    may_scan,
+    new_scan,
     start_reading,
     stop_reading,
 )
@@ -25,14 +43,29 @@ from dogear_domain.rejection import Rejected
 
 type Unknown = Literal["reading_session_unknown"]
 type StartRejection = Literal["book_unknown", "reading_session_conflict"]
+type PagePhotoRejection = Literal["page_photo_too_large", "page_photo_malformed"]
+type NewScanRejection = (
+    PagePhotoRejection
+    | PageReaderRejection
+    | PageRejection
+    | ScanRejection
+    | Literal["scan_conflict"]
+    | Unknown
+)
 
 
 @dataclass(frozen=True, slots=True)
 class ReadingSessionView:
-    """A reading session with the assessment of its summary, once there is one."""
+    """A reading session with what is known of it.
+
+    That is the assessment of its summary, once there is one, and what was
+    read on its pages, once one is scanned.
+    """
 
     session: ReadingSession
     assessment: Assessment | None
+    words_read: int | None = None
+    last_page: int | None = None
 
 
 async def owned_session(
@@ -52,10 +85,52 @@ def owned(session: ReadingSession | None, reader: AccountId) -> ReadingSession |
 
 
 async def view_of(work: UnitOfWork, session: ReadingSession) -> ReadingSessionView:
+    if isinstance(session, Reading):
+        return ReadingSessionView(session, assessment=None)
+    assessment = None
     if isinstance(session, Completed):
         assessment = await work.assessments.by_summary(session.summary.id)
+    scans = await work.pages.history(session.reader, session.book)
+    if not any(scan.session == session.id for scan in scans):
         return ReadingSessionView(session, assessment)
-    return ReadingSessionView(session, assessment=None)
+    finishes = await work.pages.finishes(session.reader, session.book)
+    return ReadingSessionView(
+        session,
+        assessment,
+        words_read=words_read(scans, finishes, session.id),
+        last_page=last_page(scans, session.id),
+    )
+
+
+def page_photo_rejection(fault: PhotoFault) -> PagePhotoRejection:
+    match fault:
+        case "too_large":
+            return "page_photo_too_large"
+        case "malformed":
+            return "page_photo_malformed"
+        case _:
+            assert_never(fault)
+
+
+def without_text(scan: Scan) -> Scan:
+    return replace(scan, pages=tuple(replace(page, text=None) for page in scan.pages))
+
+
+def recorded_scan(scan: Scan, session_id: ReadingSessionId) -> Scan | Rejected[NewScanRejection]:
+    """A repeat gets the recorded scan; an identifier of another session is a conflict."""
+    return scan if scan.session == session_id else Rejected("scan_conflict")
+
+
+async def add_scan(
+    work: UnitOfWork, reader: AccountId, book: BookId, scan: Scan
+) -> Scan | Rejected[NewScanRejection]:
+    """Store a new scan, without its text where the reader has finished the book since."""
+    finishes = await work.pages.finishes(reader, book)
+    if any(finished >= scan.stopped_at for finished in finishes):
+        scan = without_text(scan)
+    if not await work.pages.add(scan):
+        return Rejected("scan_conflict")
+    return scan
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +138,7 @@ class ReadingUseCases:
     database: Database
     identifiers: Identifiers
     clock: Clock
+    page_reader: PageReader
 
     async def start(
         self, reader: AccountId, session_id: ReadingSessionId, book: BookId, at: datetime
@@ -120,3 +196,69 @@ class ReadingUseCases:
                 await work.reading_sessions.record_summary(completed)
                 await work.assessments.enqueue(completed.summary.id, self.clock.now())
             return await view_of(work, completed)
+
+    async def scan(
+        self, reader: AccountId, session_id: ReadingSessionId, scan_id: ScanId, content: bytes
+    ) -> Scan | Rejected[NewScanRejection]:
+        """Have the pages of a photo read and store what was read, never the photo.
+
+        No unit of work is open while the page reader is asked.
+        """
+        photo = parse_photo(content)
+        if isinstance(photo, Rejected):
+            return Rejected(page_photo_rejection(photo.code))
+        async with self.database.begin() as work:
+            session = owned(await work.reading_sessions.read(session_id), reader)
+            if isinstance(session, Rejected):
+                return session
+            recorded = await work.pages.scan(scan_id)
+            if recorded is not None:
+                return recorded_scan(recorded, session_id)
+            stopped = may_scan(session, await work.pages.count(session_id))
+            if isinstance(stopped, Rejected):
+                return stopped
+            book = await work.books.get(session.book)
+        if book is None:
+            raise LookupError(f"reading session {session_id} names no stored book")
+        scanned = await self._read(photo, book.language, scan_id, stopped)
+        if isinstance(scanned, Rejected):
+            return scanned
+        return await self._store(reader, session_id, scanned)
+
+    async def _read(
+        self,
+        photo: Photo,
+        language: Language,
+        scan_id: ScanId,
+        session: AwaitingSummary | Completed,
+    ) -> Scan | Rejected[NewScanRejection]:
+        read = await self.page_reader.read(photo, language)
+        if isinstance(read, Rejected):
+            return read
+        return new_scan(scan_id, session, read.pages, read.model, self.clock.now())
+
+    async def _store(
+        self, reader: AccountId, session_id: ReadingSessionId, scan: Scan
+    ) -> Scan | Rejected[NewScanRejection]:
+        async with self.database.begin() as work:
+            # The hold makes two photos of one session, and a finished book, take turns.
+            session = await owned_session(work, reader, session_id)
+            if isinstance(session, Rejected):
+                return session
+            recorded = await work.pages.scan(scan.id)
+            if recorded is not None:
+                return recorded_scan(recorded, session_id)
+            stopped = may_scan(session, await work.pages.count(session_id))
+            if isinstance(stopped, Rejected):
+                return stopped
+            return await add_scan(work, reader, session.book, scan)
+
+    async def finish_book(
+        self, reader: AccountId, book: BookId, at: datetime
+    ) -> Rejected[Literal["book_unknown"]] | None:
+        """Record that the reader finished the book. The text of its pages is removed."""
+        async with self.database.begin() as work:
+            if await work.books.get(book) is None:
+                return Rejected("book_unknown")
+            await work.pages.finish(FinishedBook(reader=reader, book=book, finished_at=at))
+        return None

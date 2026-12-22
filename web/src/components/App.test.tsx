@@ -6,7 +6,7 @@ import { createLogic } from "../logic";
 import { locale } from "../messages";
 import { knownLanguage } from "../mock/language";
 import { mockHouseholdHandlers } from "../mock/household";
-import { device, enter, follow, heading, press, said, signInAsBookworm } from "../test/app";
+import { device, enter, follow, heading, press, said, signInAsBookworm, stopReading } from "../test/app";
 import { fakeClock, fakeHistory, fakeScheduler, fakePhotoScaler, fakeStorage, fakeUuidSource } from "../test/fakes";
 import { mockApi } from "../test/setup";
 import { App } from "./App";
@@ -33,6 +33,8 @@ test("SCREEN-001 the focus moves to the one heading of each screen of the flow",
   press("Start reading The Fox and the Crow");
   await shown("You are reading");
   press("Stop reading");
+  await shown("Show your pages");
+  press("Skip");
   await shown("What did you read?");
   enter(summaryLabel, "A fox outwits a crow.");
   press("Hand in");
@@ -139,9 +141,7 @@ test("a reader goes through the first flow against the mock API", async () => {
 
   await heading("You are reading");
   clock.advance(20 * 60_000);
-  press("Stop reading");
-
-  await heading("What did you read?");
+  await stopReading();
   enter(summaryLabel, "A fox outwits a crow.");
   press("Hand in");
 

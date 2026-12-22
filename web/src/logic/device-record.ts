@@ -18,7 +18,7 @@ interface Stopped extends Started {
 export type DeviceReadingSession =
   | { readonly kind: "none" }
   | ({ readonly kind: "reading" } & Started)
-  | ({ readonly kind: "awaitingSummary"; readonly draft: string } & Stopped)
+  | ({ readonly kind: "awaitingSummary"; readonly draft: string; readonly scanned: boolean } & Stopped)
   | ({ readonly kind: "submitted"; readonly summary: string; readonly left: boolean } & Stopped);
 
 /** A fact that the device recorded and the core server has not confirmed. */
@@ -35,7 +35,8 @@ export type PendingWrite =
       readonly readingSessionId: string;
       readonly text: string;
       readonly writtenAt: string;
-    };
+    }
+  | { readonly kind: "finish"; readonly bookId: string; readonly finishedAt: string };
 
 export interface Rejection {
   readonly write: PendingWrite;
@@ -89,6 +90,8 @@ function contentOf(write: PendingWrite): readonly string[] {
       return [write.kind, write.readingSessionId, write.stoppedAt];
     case "summary":
       return [write.kind, write.readingSessionId, write.text, write.writtenAt];
+    case "finish":
+      return [write.kind, write.bookId, write.finishedAt];
   }
 }
 
@@ -129,9 +132,23 @@ export function stopReading(record: DeviceRecord, now: number): DeviceRecord {
   const stoppedAt = momentNotBefore(session.startedAt, now);
   return {
     ...record,
-    readingSession: { ...session, kind: "awaitingSummary", stoppedAt, draft: "" },
+    readingSession: { ...session, kind: "awaitingSummary", stoppedAt, draft: "", scanned: false },
     outbox: [...record.outbox, { kind: "stop", readingSessionId: session.id, stoppedAt }],
   };
+}
+
+/** Whether the reader is done with photographing the pages: they go on to the summary, or back. */
+export function markScanned(record: DeviceRecord, scanned: boolean): DeviceRecord {
+  const session = record.readingSession;
+  if (session.kind !== "awaitingSummary" || session.scanned === scanned) {
+    return record;
+  }
+  return { ...record, readingSession: { ...session, scanned } };
+}
+
+/** The reader read a book to the end. */
+export function finishBook(record: DeviceRecord, bookId: string, now: number): DeviceRecord {
+  return { ...record, outbox: [...record.outbox, { kind: "finish", bookId, finishedAt: moment(now) }] };
 }
 
 export function changeDraft(record: DeviceRecord, draft: string): DeviceRecord {
@@ -147,7 +164,7 @@ export function submitSummary(record: DeviceRecord, now: number): DeviceRecord {
   if (session.kind !== "awaitingSummary") {
     return record;
   }
-  const { draft, ...stopped } = session;
+  const { id, bookId, startedAt, stoppedAt, draft } = session;
   const write: PendingWrite = {
     kind: "summary",
     readingSessionId: session.id,
@@ -156,7 +173,7 @@ export function submitSummary(record: DeviceRecord, now: number): DeviceRecord {
   };
   return {
     ...record,
-    readingSession: { ...stopped, kind: "submitted", summary: draft, left: false },
+    readingSession: { kind: "submitted", id, bookId, startedAt, stoppedAt, summary: draft, left: false },
     outbox: [...record.outbox, write],
     rejections: record.rejections.filter(
       ({ write: rejected }) => rejected.kind !== "summary" || rejected.readingSessionId !== session.id,
@@ -193,7 +210,7 @@ function afterRejection(
     SUMMARY_CONTENT_CODES.includes(code)
   ) {
     const { id, bookId, startedAt, stoppedAt } = session;
-    return { kind: "awaitingSummary", id, bookId, startedAt, stoppedAt, draft: write.text };
+    return { kind: "awaitingSummary", id, bookId, startedAt, stoppedAt, draft: write.text, scanned: true };
   }
   return session;
 }
@@ -284,7 +301,11 @@ const readingSessionParsers: ParserOfEachKind<DeviceReadingSession> = {
   awaitingSummary: (value) => {
     const stopped = stoppedOf(value);
     const { draft } = value;
-    return stopped !== null && isString(draft) ? { kind: "awaitingSummary", ...stopped, draft } : null;
+    // A record without the mark is of a reader who is at the summary.
+    const scanned = "scanned" in value ? value["scanned"] : true;
+    return stopped !== null && isString(draft) && typeof scanned === "boolean"
+      ? { kind: "awaitingSummary", ...stopped, draft, scanned }
+      : null;
   },
   submitted: (value) => {
     const stopped = stoppedOf(value);
@@ -312,6 +333,8 @@ const writeParsers: ParserOfEachKind<PendingWrite> = {
     isString(readingSessionId) && isString(text) && isMoment(writtenAt)
       ? { kind: "summary", readingSessionId, text, writtenAt }
       : null,
+  finish: ({ bookId, finishedAt }) =>
+    isString(bookId) && isMoment(finishedAt) ? { kind: "finish", bookId, finishedAt } : null,
 };
 
 function writeOf(value: unknown): PendingWrite | null {

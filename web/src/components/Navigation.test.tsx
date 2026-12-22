@@ -13,6 +13,7 @@ import {
   press,
   said,
   signInAsBookworm,
+  stopReading,
   valueOf,
 } from "../test/app";
 
@@ -104,8 +105,7 @@ test("a reading session takes the screen from the path, and Done returns to the 
   logic.reading.start(logic.books.list.value[0]?.id ?? "");
 
   expect(await heading("You are reading")).toBeDefined();
-  press("Stop reading");
-  await heading("What did you read?");
+  await stopReading();
   enter("Say in your own words what happened.", "A fox outwits a crow.");
   press("Hand in");
   await heading("Well done!");
@@ -161,8 +161,7 @@ test("the app bar offers the account on the books and not while a reading sessio
   press("Start reading The Fox and the Crow");
   await heading("You are reading");
   expect(screen.queryByRole("link", { name: "Your account" })).toBeNull();
-  press("Stop reading");
-  await heading("What did you read?");
+  await stopReading();
 
   expect(screen.queryByRole("link", { name: "Your account" })).toBeNull();
 });

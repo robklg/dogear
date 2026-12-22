@@ -10,6 +10,7 @@ import type {
   AccountList,
   AccountUnknownResponse,
   Book,
+  BookFinished,
   BookLanguages,
   BookList,
   BookPhoto,
@@ -25,6 +26,7 @@ import type {
   NewSummary,
   NotAParentResponse,
   NotSignedInResponse,
+  PagePhoto,
   Problem,
   ReadingSession,
   ReadingSessionUnknownResponse,
@@ -34,6 +36,7 @@ import type {
   RecognitionText,
   RecognitionUnavailableResponse,
   RefusedResponse,
+  Scan,
   Unavailable
 } from './client.schemas';
 
@@ -1106,6 +1109,143 @@ export const stopReading = async (readingSessionId: string,
 
   const data: stopReadingResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as stopReadingResponse
+}
+
+
+
+export type scanPagesResponse200 = {
+  data: Scan
+  status: 200
+}
+
+export type scanPagesResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type scanPagesResponse404 = {
+  data: ReadingSessionUnknownResponse
+  status: 404
+}
+
+export type scanPagesResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type scanPagesResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type scanPagesResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type scanPagesResponse503 = {
+  data: Problem
+  status: 503
+}
+
+export type scanPagesResponseSuccess = (scanPagesResponse200) & {
+  headers: Headers;
+};
+export type scanPagesResponseError = (scanPagesResponse401 | scanPagesResponse404 | scanPagesResponse409 | scanPagesResponse422 | scanPagesResponse500 | scanPagesResponse503) & {
+  headers: Headers;
+};
+
+export type scanPagesResponse = (scanPagesResponseSuccess | scanPagesResponseError)
+
+export const getScanPagesUrl = (readingSessionId: string,
+    scanId: string,) => {
+
+
+
+
+  return `/api/reading-sessions/${readingSessionId}/scans/${scanId}`
+}
+
+/**
+ * The photo is a JPEG, a PNG or a WebP of at most 2 MiB, in base64. The core server sends it to a model, stores the text and the number of each page that the model reads, and stores nothing of the photo. The browser app chooses the identifier, so a repeat returns the recorded pages.
+ * @summary Read the pages on a photo of a stopped reading session
+ */
+export const scanPages = async (readingSessionId: string,
+    scanId: string,
+    pagePhoto: PagePhoto, options?: RequestInit): Promise<scanPagesResponse> => {
+
+  const res = await fetch(getScanPagesUrl(readingSessionId,scanId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', pagePhoto, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: scanPagesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as scanPagesResponse
+}
+
+
+
+export type finishBookResponse204 = {
+  data: void
+  status: 204
+}
+
+export type finishBookResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type finishBookResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type finishBookResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type finishBookResponseSuccess = (finishBookResponse204) & {
+  headers: Headers;
+};
+export type finishBookResponseError = (finishBookResponse401 | finishBookResponse422 | finishBookResponse500) & {
+  headers: Headers;
+};
+
+export type finishBookResponse = (finishBookResponseSuccess | finishBookResponseError)
+
+export const getFinishBookUrl = (bookId: string,) => {
+
+
+
+
+  return `/api/books/${bookId}/finished`
+}
+
+/**
+ * The core server removes the text of every page that the account scanned of the book, and keeps the word counts. A repeat changes nothing.
+ * @summary Record that the account that is signed in read a book to the end
+ */
+export const finishBook = async (bookId: string,
+    bookFinished: BookFinished, options?: RequestInit): Promise<finishBookResponse> => {
+
+  const res = await fetch(getFinishBookUrl(bookId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', bookFinished, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: finishBookResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as finishBookResponse
 }
 
 

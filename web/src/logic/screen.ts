@@ -3,16 +3,16 @@ import type { Route } from "./navigation";
 import type { SignInState } from "./sign-in";
 
 /** The screens of the browser app. It shows one at a time. */
-export type Screen = "checkingSignIn" | "signIn" | "reading" | "summary" | "submitted" | Route;
+export type Screen = "checkingSignIn" | "signIn" | "reading" | "scan" | "summary" | "submitted" | Route;
 
-function sessionScreen(session: DeviceReadingSession): "reading" | "summary" | "submitted" | null {
+function sessionScreen(session: DeviceReadingSession): "reading" | "scan" | "summary" | "submitted" | null {
   switch (session.kind) {
     case "none":
       return null;
     case "reading":
       return "reading";
     case "awaitingSummary":
-      return "summary";
+      return session.scanned ? "summary" : "scan";
     case "submitted":
       return session.left ? null : "submitted";
   }

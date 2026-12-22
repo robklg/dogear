@@ -1,0 +1,34 @@
+"""The request to read the pages of a book on a photo, and the worker's response.
+
+The request holds the photo and the language of the book, and nothing about
+who sent it. The response holds the pages that a model read.
+"""
+
+from typing import Annotated, Literal
+
+from pydantic import Field
+
+from dogear_worker_contract.book_recognition import PHOTO_BASE64_MAX_LENGTH
+from dogear_worker_contract.summary_assessment import Message
+
+PAGE_READING_PATH = "/page-readings"
+PAGES_PER_PHOTO = 2
+# The bounds of a page in the domain.
+PAGE_TEXT_MAX_LENGTH = 10_000
+PAGE_NUMBER_MAX = 100_000
+
+
+class PageReadingRequest(Message):
+    photo: Annotated[str, Field(min_length=1, max_length=PHOTO_BASE64_MAX_LENGTH)]
+    media_type: Literal["image/jpeg", "image/png", "image/webp"]
+    language: Annotated[str, Field(pattern="^[a-z]{2}$")]
+
+
+class ReadPage(Message):
+    number: Annotated[int, Field(ge=1, le=PAGE_NUMBER_MAX)] | None
+    text: Annotated[str, Field(min_length=1, max_length=PAGE_TEXT_MAX_LENGTH)]
+
+
+class PageReadingResponse(Message):
+    pages: Annotated[list[ReadPage], Field(max_length=PAGES_PER_PHOTO)]
+    model_id: Annotated[str, Field(min_length=1)]

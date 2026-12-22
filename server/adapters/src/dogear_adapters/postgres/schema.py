@@ -17,6 +17,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     MetaData,
@@ -146,6 +147,43 @@ assessments = Table(
     assessment_assessed_at,
     CheckConstraint("score BETWEEN 0 AND 100", name="score_in_range"),
 )
+
+scan_id: Column[UUID] = Column("id", Uuid, primary_key=True)
+scan_session: Column[UUID] = Column("reading_session_id", ForeignKey(session_id), nullable=False)
+scan_scanned_at: Column[datetime] = Column("scanned_at", DateTime(timezone=True), nullable=False)
+scan_model: Column[str] = Column("model_id", Text, nullable=False)
+scans = Table(
+    "scans",
+    metadata,
+    scan_id,
+    scan_session,
+    scan_scanned_at,
+    scan_model,
+    Index("scans_reading_session_id_idx", scan_session),
+)
+
+page_scan: Column[UUID] = Column("scan_id", ForeignKey(scan_id), primary_key=True)
+page_position: Column[int] = Column("position", Integer, primary_key=True)
+page_number: Column[int | None] = Column("number", Integer, nullable=True)
+page_words: Column[int] = Column("words", Integer, nullable=False)
+page_digest: Column[str] = Column("digest", Text, nullable=False)
+# Removed once the reader has finished the book.
+page_text: Column[str | None] = Column("text", Text, nullable=True)
+pages = Table(
+    "pages",
+    metadata,
+    page_scan,
+    page_position,
+    page_number,
+    page_words,
+    page_digest,
+    page_text,
+)
+
+finished_reader: Column[UUID] = Column("reader_id", ForeignKey(account_id), primary_key=True)
+finished_book: Column[UUID] = Column("book_id", ForeignKey(book_id), primary_key=True)
+finished_at: Column[datetime] = Column("finished_at", DateTime(timezone=True), primary_key=True)
+finished_books = Table("finished_books", metadata, finished_reader, finished_book, finished_at)
 
 # A row exists while the assessment of a summary is outstanding.
 pending_summary: Column[UUID] = Column("summary_id", ForeignKey(summary_id), primary_key=True)

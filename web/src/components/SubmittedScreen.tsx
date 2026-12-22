@@ -1,7 +1,9 @@
 import type { JSX } from "preact";
 
 import type { Logic } from "../logic";
-import { messages } from "../messages";
+import { fill, messages } from "../messages";
+import { FinishBook } from "./FinishBook";
+import { PagePhotos } from "./PagePhotos";
 import { ReadFor, SessionBook } from "./SessionBook";
 import { Score } from "./ui/Score";
 import { ScreenFrame } from "./ui/ScreenFrame";
@@ -16,8 +18,28 @@ function Summary({ logic }: { readonly logic: Logic }): JSX.Element | null {
   );
 }
 
+/** The words of the reading session, and how far the reader is in the book. */
+function Read({ logic }: { readonly logic: Logic }): JSX.Element {
+  const text = messages.value;
+  const lines = [logic.progress.words.value, logic.progress.pages.value].flatMap((line) => line ?? []);
+  return (
+    <div>
+      {lines.map(({ message, values }) => (
+        <p key={message}>{fill(text[message], values)}</p>
+      ))}
+    </div>
+  );
+}
+
+/** The photos that the core server gave no pages for, so that none is lost without a word. */
+function Unread({ logic }: { readonly logic: Logic }): JSX.Element | null {
+  const failed = logic.scanning.photos.value.filter((photo) => photo.failed);
+  return failed.length === 0 ? null : <PagePhotos logic={logic} photos={failed} />;
+}
+
 export function SubmittedScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
+  const bookId = logic.view.bookId.value;
   return (
     <ScreenFrame title={text.submittedTitle} primary={{ label: text.doneAction, act: logic.view.showBooks }}>
       <Score message={logic.assessment.notice.value} score={logic.assessment.score.value} />
@@ -25,8 +47,11 @@ export function SubmittedScreen({ logic }: { readonly logic: Logic }): JSX.Eleme
         <SessionBook logic={logic} />
         <ReadFor logic={logic} />
       </div>
+      <Read logic={logic} />
+      <Unread logic={logic} />
       {logic.view.summarySaved.value ? <p>{text.summarySaved}</p> : null}
       <Summary logic={logic} />
+      {bookId === null ? null : <FinishBook logic={logic} bookId={bookId} />}
     </ScreenFrame>
   );
 }

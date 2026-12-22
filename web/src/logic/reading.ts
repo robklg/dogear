@@ -7,7 +7,9 @@ import {
   dismiss,
   elapsedMilliseconds,
   emptyRecord,
+  finishBook,
   leaveSubmitted,
+  markScanned,
   parseStoredRecord,
   settle,
   startReading,
@@ -50,6 +52,9 @@ export interface Reading {
   readonly stop: () => void;
   readonly changeDraft: (text: string) => void;
   readonly submit: () => void;
+  /** The reader goes on from the photos of the pages to the summary, or back to them. */
+  readonly markScanned: (scanned: boolean) => void;
+  readonly finishBook: (bookId: string) => void;
   /** The reader is done with the submitted reading session. It sends nothing. */
   readonly leaveSubmitted: () => void;
   readonly dismissRejection: (rejection: Rejection) => void;
@@ -136,6 +141,8 @@ export function createReading(ports: ReadingPorts): Reading {
           text: write.text,
           writtenAt: write.writtenAt,
         });
+      case "finish":
+        return writes.finishBook(write.bookId, { finishedAt: write.finishedAt });
     }
   }
 
@@ -239,6 +246,12 @@ export function createReading(ports: ReadingPorts): Reading {
     },
     submit: () => {
       act((current) => submitSummary(current, now.peek()));
+    },
+    markScanned: (scanned) => {
+      update((current) => markScanned(current, scanned));
+    },
+    finishBook: (bookId) => {
+      act((current) => finishBook(current, bookId, now.peek()));
     },
     leaveSubmitted: () => {
       update(leaveSubmitted);

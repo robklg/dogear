@@ -13,7 +13,7 @@ import pytest
 ROOT = Path(__file__).parents[3]
 # The modules that every capability of their package may import.
 SHARED = {
-    "dogear_domain": frozenset({"identifiers", "language", "rejection"}),
+    "dogear_domain": frozenset({"identifiers", "language", "photo", "rejection"}),
     "dogear_application": frozenset({"ports"}),
 }
 CONTRACTS = {

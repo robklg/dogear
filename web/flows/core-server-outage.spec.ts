@@ -29,6 +29,8 @@ test("DEVICE-001 DEVICE-003 a reload and an outage of the core server lose no re
   // The core server goes away: its requests fail, and the page still loads.
   await page.route(coreServer, (route) => route.abort());
   await button(page, "Stop reading").click();
+  await expectScreen(page, "Show your pages");
+  await button(page, "Skip").click();
   await expectScreen(page, "What did you read?");
   await expect(status(page, unsent)).toBeVisible();
   await field(page, summaryLabel).fill(summary);

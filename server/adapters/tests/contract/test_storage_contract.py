@@ -28,14 +28,20 @@ from dogear_domain.identifiers import (
     AssessmentId,
     BookId,
     ReadingSessionId,
+    ScanId,
     SummaryId,
 )
 from dogear_domain.language import Language
 from dogear_domain.reading import (
     AwaitingSummary,
     Completed,
+    FinishedBook,
+    Page,
+    PageDigest,
+    PageText,
     Reading,
     ReadingSession,
+    Scan,
     Summary,
     SummaryText,
 )
@@ -90,6 +96,19 @@ ASSESSMENT = Assessment(
     score=Score(70),
     origin=Origin(model=ModelId("model-a"), rubric=RubricVersion("summary-1")),
     assessed_at=NOW + 26 * MINUTE,
+)
+
+
+SCANNED = Scan(
+    id=ScanId(UUID(int=7)),
+    session=READING.id,
+    stopped_at=AWAITING.stopped_at,
+    scanned_at=NOW + 21 * MINUTE,
+    model="model-p",
+    pages=(
+        Page(number=12, words=2, digest=PageDigest("a" * 64), text=PageText("A fox.")),
+        Page(number=None, words=2, digest=PageDigest("b" * 64), text=PageText("The end.")),
+    ),
 )
 
 
@@ -411,6 +430,86 @@ class StorageContract:
         async with database.begin() as work:
             assert list(await work.books.list_all()) == []
             assert await work.books.cover(AUTHORED.id) is None
+
+
+class PageContract:
+    """The tests of scans and finished books. A subclass supplies the ``database`` fixture."""
+
+    @pytest.mark.requirement("SCAN-001")
+    async def test_a_scan_is_read_back_with_its_pages_in_order(self, database: Database) -> None:
+        await store_completed_session(database)
+        async with database.begin() as work:
+            added = await work.pages.add(SCANNED)
+
+        async with database.begin() as work:
+            found = await work.pages.scan(SCANNED.id)
+            missing = await work.pages.scan(ScanId(UUID(int=99)))
+            count = await work.pages.count(READING.id)
+            history = await work.pages.history(ACCOUNT.id, BOOK.id)
+            of_another = await work.pages.history(AccountId(UUID(int=99)), BOOK.id)
+
+        assert added
+        assert (found, missing, count) == (SCANNED, None, 1)
+        assert (list(history), list(of_another)) == ([SCANNED], [])
+
+    @pytest.mark.requirement("SCAN-004")
+    async def test_an_identifier_in_use_keeps_its_scan(self, database: Database) -> None:
+        await store_completed_session(database)
+        async with database.begin() as work:
+            _ = await work.pages.add(SCANNED)
+
+        async with database.begin() as work:
+            added = await work.pages.add(replace(SCANNED, model="another", pages=()))
+            stored = await work.pages.scan(SCANNED.id)
+
+        assert not added
+        assert stored == SCANNED
+
+    @pytest.mark.requirement("SCAN-005")
+    async def test_a_finish_is_recorded_once_and_removes_the_text(self, database: Database) -> None:
+        await store_completed_session(database)
+        finished = FinishedBook(reader=ACCOUNT.id, book=BOOK.id, finished_at=NOW + 60 * MINUTE)
+        async with database.begin() as work:
+            _ = await work.pages.add(SCANNED)
+            await work.pages.finish(finished)
+
+        async with database.begin() as work:
+            await work.pages.finish(finished)
+            finishes = await work.pages.finishes(ACCOUNT.id, BOOK.id)
+            found = await work.pages.scan(SCANNED.id)
+
+        assert list(finishes) == [finished.finished_at]
+        assert found == replace(
+            SCANNED, pages=tuple(replace(page, text=None) for page in SCANNED.pages)
+        )
+
+    @pytest.mark.requirement("SCAN-005")
+    async def test_a_finish_leaves_the_pages_of_another_reader(self, database: Database) -> None:
+        await store_completed_session(database)
+        other = Account(id=AccountId(UUID(int=9)), name=AccountName("Anna"), role="reader")
+        async with database.begin() as work:
+            _ = await work.accounts.add(other, HASH)
+            _ = await work.pages.add(SCANNED)
+
+        async with database.begin() as work:
+            await work.pages.finish(FinishedBook(other.id, BOOK.id, NOW + 60 * MINUTE))
+            found = await work.pages.scan(SCANNED.id)
+            finishes = await work.pages.finishes(ACCOUNT.id, BOOK.id)
+
+        assert found == SCANNED
+        assert list(finishes) == []
+
+
+class TestMemoryPages(PageContract):
+    @pytest.fixture
+    def database(self) -> Database:
+        return MemoryDatabase()
+
+
+class TestPostgresPages(PageContract):
+    @pytest.fixture
+    def database(self, postgres: PostgresDatabase) -> Database:
+        return postgres
 
 
 class TestMemoryStorage(StorageContract):

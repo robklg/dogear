@@ -176,6 +176,29 @@ function Components(): JSX.Element {
           </li>
         </ul>
       </Samples>
+      <Samples of="Photos of pages">
+        <div class="page-camera" />
+        <ol class="page-photos">
+          <li class="page-photo">
+            <p>Photo 1: reading…</p>
+          </li>
+          <li class="page-photo">
+            <p>Photo 2: 214 words</p>
+          </li>
+          <li class="page-photo alert">
+            <p>Photo 3: no page to read</p>
+            <Button press={nothing}>Send again</Button>
+            <Button variant="text" press={nothing}>
+              Remove
+            </Button>
+          </li>
+        </ol>
+        <div class="finish-book">
+          <Button variant="text" press={nothing}>
+            I finished this book
+          </Button>
+        </div>
+      </Samples>
       <Samples of="Mark">
         <p class="app-name">
           <Mark />

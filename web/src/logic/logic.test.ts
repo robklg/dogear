@@ -161,6 +161,7 @@ describe("the reading session on the device", () => {
       startedAt: CLOCK_START,
       stoppedAt: afterTwentyMinutes,
       draft: "A fox outwits",
+      scanned: false,
     });
   });
 
@@ -854,12 +855,14 @@ describe("what the screens show", () => {
     clock.advance(20 * minutes);
     logic.reading.stop();
     see();
+    logic.reading.markScanned(true);
+    see();
     logic.reading.submit();
     see();
     logic.view.showBooks();
     see();
 
-    expect(screens).toEqual(["checkingSignIn", "signIn", "books", "reading", "summary", "submitted", "books"]);
+    expect(screens).toEqual(["checkingSignIn", "signIn", "books", "reading", "scan", "summary", "submitted", "books"]);
   });
 
   test("the next submitted reading session is shown after the reader left the previous one", async () => {

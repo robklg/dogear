@@ -1,0 +1,156 @@
+import base64
+import logging
+from uuid import UUID
+
+import httpx
+import pytest
+
+from dogear_adapters.fakes import ScriptedPageReader
+from dogear_api import models
+from dogear_api.composition import Wiring
+from dogear_application.ports import ReadPages
+from dogear_domain.photo import PHOTO_MAX_BYTES
+from dogear_logs.lines import JsonLines
+
+SESSION = "/reading-sessions/018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f"
+SCAN = SESSION + "/scans/018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2b"
+PHOTO = b"\xff\xd8\xff-a-page"
+ENCODED = base64.b64encode(PHOTO).decode()
+BODY = {"photo": ENCODED, "mediaType": "image/jpeg"}
+SENTENCE = "The owl counted the stars."
+READ = ReadPages(pages=[(12, SENTENCE), (None, "The end.")], model="model-p")
+FINISHED = {"finishedAt": "2026-03-14T16:30:00Z"}
+
+
+def problem(response: httpx.Response) -> tuple[int, str]:
+    return response.status_code, models.Problem.model_validate_json(response.content).code
+
+
+async def started(client: httpx.AsyncClient) -> UUID:
+    added = await client.post("/books", json={"title": "Three Owls", "language": "en"})
+    book = models.Book.model_validate_json(added.content).id
+    body = {"bookId": str(book), "startedAt": "2026-03-14T16:00:00Z"}
+    assert (await client.put(SESSION, json=body)).status_code == httpx.codes.OK
+    return book
+
+
+async def stopped(client: httpx.AsyncClient) -> UUID:
+    book = await started(client)
+    stop = {"stoppedAt": "2026-03-14T16:20:00Z"}
+    assert (await client.put(f"{SESSION}/stop", json=stop)).status_code == httpx.codes.OK
+    return book
+
+
+@pytest.mark.requirement("SCAN-001")
+async def test_a_scan_answers_the_pages_and_the_session_names_the_progress(
+    reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    _ = await stopped(reader)
+    page_reader.answer = READ
+
+    response = await reader.put(SCAN, json=BODY)
+    session = await reader.get(SESSION)
+
+    assert response.status_code == httpx.codes.OK
+    assert response.json() == {"pages": [{"number": 12, "words": 5}, {"words": 2}]}
+    assert (session.json()["wordsRead"], session.json()["lastPage"]) == (7, 12)
+
+
+async def test_a_session_without_pages_names_no_progress(reader: httpx.AsyncClient) -> None:
+    _ = await stopped(reader)
+
+    session = await reader.get(SESSION)
+
+    assert "wordsRead" not in session.text
+    assert "lastPage" not in session.text
+
+
+@pytest.mark.requirement("SCAN-005")
+async def test_a_finished_book_is_recorded_as_often_as_it_is_told(
+    reader: httpx.AsyncClient,
+) -> None:
+    book = await stopped(reader)
+
+    first = await reader.put(f"/books/{book}/finished", json=FINISHED)
+    again = await reader.put(f"/books/{book}/finished", json=FINISHED)
+
+    assert (first.status_code, again.status_code) == (204, 204)
+
+
+async def test_an_unknown_book_is_not_finished(reader: httpx.AsyncClient) -> None:
+    response = await reader.put(f"/books/{UUID(int=1)}/finished", json=FINISHED)
+
+    assert problem(response) == (422, "book_unknown")
+
+
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        ({"photo": "not base64 !!", "mediaType": "image/jpeg"}, "page_photo_malformed"),
+        ({"photo": ENCODED, "mediaType": "image/gif"}, "page_photo_malformed"),
+        ({"photo": "", "mediaType": "image/jpeg"}, "page_photo_malformed"),
+    ],
+)
+async def test_a_photo_that_cannot_be_read_as_one_is_refused(
+    reader: httpx.AsyncClient, body: dict[str, str], code: str
+) -> None:
+    _ = await stopped(reader)
+
+    assert problem(await reader.put(SCAN, json=body)) == (422, code)
+
+
+async def test_a_scan_body_over_the_cap_is_refused_before_it_is_parsed(
+    reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    _ = await stopped(reader)
+    large = base64.b64encode(PHOTO + bytes(PHOTO_MAX_BYTES * 2)).decode()
+
+    response = await reader.put(SCAN, json={"photo": large, "mediaType": "image/jpeg"})
+
+    assert problem(response) == (422, "page_photo_too_large")
+    assert page_reader.read_in == []
+
+
+async def test_a_refusal_of_a_scan_has_its_status(
+    reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    assert problem(await reader.put(SCAN, json=BODY)) == (404, "reading_session_unknown")
+    _ = await started(reader)
+    assert problem(await reader.put(SCAN, json=BODY)) == (409, "reading_session_not_stopped")
+    stop = {"stoppedAt": "2026-03-14T16:20:00Z"}
+    _ = await reader.put(f"{SESSION}/stop", json=stop)
+    assert problem(await reader.put(SCAN, json=BODY)) == (503, "page_reading_unavailable")
+    page_reader.answer = ReadPages(pages=[], model="model-p")
+    assert problem(await reader.put(SCAN, json=BODY)) == (422, "page_not_recognised")
+
+
+@pytest.mark.requirement("SES-004")
+async def test_another_account_scans_nothing_of_the_session(
+    reader: httpx.AsyncClient, wiring: Wiring, page_reader: ScriptedPageReader
+) -> None:
+    _ = await stopped(reader)
+    _ = await wiring.accounts.create("Anna", "reader", "open sesame")
+    _ = await reader.post("/sign-in", json={"name": "Anna", "password": "open sesame"})
+
+    response = await reader.put(SCAN, json=BODY)
+
+    assert problem(response) == (404, "reading_session_unknown")
+    assert page_reader.read_in == []
+
+
+@pytest.mark.requirement("PRIV-003")
+@pytest.mark.requirement("PRIV-005")
+async def test_no_log_line_holds_the_photo_or_the_text_of_a_page(
+    reader: httpx.AsyncClient,
+    page_reader: ScriptedPageReader,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    _ = await stopped(reader)
+    page_reader.answer = READ
+
+    assert (await reader.put(SCAN, json=BODY)).status_code == httpx.codes.OK
+
+    lines = [JsonLines().format(record) for record in caplog.records]
+    assert lines
+    assert not any(SENTENCE in line or ENCODED in line for line in lines)

@@ -164,7 +164,9 @@ export const StartReadingSessionResponse = v.pipe(v.object({
 }), v.description('The summary of a completed reading session.'))),
   assessment: v.exactOptional(v.pipe(v.object({
   score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the summary reflects what the reader read.'))
-}), v.description('The judgement of a summary. Present once the assessment worker has answered.')))
+}), v.description('The judgement of a summary. Present once the assessment worker has answered.'))),
+  wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words on the pages of this reading session. Present once a page is read.'))),
+  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.')))
 }), v.description('A timed period in which a reader reads one book. It ends with a summary.'))
 
 
@@ -183,7 +185,9 @@ export const GetReadingSessionResponse = v.pipe(v.object({
 }), v.description('The summary of a completed reading session.'))),
   assessment: v.exactOptional(v.pipe(v.object({
   score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the summary reflects what the reader read.'))
-}), v.description('The judgement of a summary. Present once the assessment worker has answered.')))
+}), v.description('The judgement of a summary. Present once the assessment worker has answered.'))),
+  wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words on the pages of this reading session. Present once a page is read.'))),
+  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.')))
 }), v.description('A timed period in which a reader reads one book. It ends with a summary.'))
 
 
@@ -203,8 +207,22 @@ export const StopReadingResponse = v.pipe(v.object({
 }), v.description('The summary of a completed reading session.'))),
   assessment: v.exactOptional(v.pipe(v.object({
   score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the summary reflects what the reader read.'))
-}), v.description('The judgement of a summary. Present once the assessment worker has answered.')))
+}), v.description('The judgement of a summary. Present once the assessment worker has answered.'))),
+  wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words on the pages of this reading session. Present once a page is read.'))),
+  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.')))
 }), v.description('A timed period in which a reader reads one book. It ends with a summary.'))
+
+
+/**
+ * The photo is a JPEG, a PNG or a WebP of at most 2 MiB, in base64. The core server sends it to a model, stores the text and the number of each page that the model reads, and stores nothing of the photo. The browser app chooses the identifier, so a repeat returns the recorded pages.
+ * @summary Read the pages on a photo of a stopped reading session
+ */
+export const ScanPagesResponse = v.pipe(v.object({
+  pages: v.pipe(v.array(v.pipe(v.object({
+  number: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number that the page prints, where it shows one.'))),
+  words: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(10000), v.description('The words on the page.'))
+}), v.description('One page that was read on a photo.'))), v.maxLength(2), v.description('The pages, the left one first.'))
+}), v.description('The pages that were read on a photo.'))
 
 
 /**
@@ -223,5 +241,7 @@ export const SubmitSummaryResponse = v.pipe(v.object({
 }), v.description('The summary of a completed reading session.'))),
   assessment: v.exactOptional(v.pipe(v.object({
   score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the summary reflects what the reader read.'))
-}), v.description('The judgement of a summary. Present once the assessment worker has answered.')))
+}), v.description('The judgement of a summary. Present once the assessment worker has answered.'))),
+  wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words on the pages of this reading session. Present once a page is read.'))),
+  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.')))
 }), v.description('A timed period in which a reader reads one book. It ends with a summary.'))

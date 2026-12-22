@@ -9,6 +9,7 @@ import {
   press,
   pressWithFocus,
   said,
+  stopReading,
   type Device,
   type OpenApp,
 } from "../test/app";
@@ -38,8 +39,7 @@ async function deviceAfterThreeRejections(): Promise<Device & OpenApp> {
   press("Start reading The Fox and the Crow");
   await heading("You are reading");
   made.clock.advance(20 * minutes);
-  press("Stop reading");
-  await heading("What did you read?");
+  await stopReading();
   enter("Say in your own words what happened.", "A fox outwits a crow.");
   press("Hand in");
   await heading("Well done!");

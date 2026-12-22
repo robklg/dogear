@@ -1,7 +1,5 @@
 """The books of the household."""
 
-import base64
-import re
 from dataclasses import dataclass
 from typing import override
 from uuid import UUID
@@ -11,6 +9,7 @@ from fastapi.responses import Response
 from dogear_api import models
 from dogear_api.server import HTTPResult
 from dogear_api.server.services import BooksService
+from dogear_api.services.photos import decoded
 from dogear_api.services.problems import refused
 from dogear_application.books import BookUseCases
 from dogear_application.ports import Candidate
@@ -18,11 +17,6 @@ from dogear_domain.accounts import Account
 from dogear_domain.books import Book, Cover, Recognition
 from dogear_domain.identifiers import BookId
 from dogear_domain.rejection import Rejected
-
-# Standard base64 with its padding: the decoder then never raises.
-BASE64 = re.compile(r"[A-Za-z0-9+/]*={0,2}")
-BASE64_BLOCK = 4
-PHOTO_MEDIA_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
 
 # The cover of a book never changes, and it is the property of one household.
 COVER_HEADERS = {
@@ -161,11 +155,9 @@ class Books(BooksService[Account]):
         | HTTPResult[models.Recognition | models.Problem | models.Fault]
         | Response
     ):
-        if body.mediaType not in PHOTO_MEDIA_TYPES:
+        content = decoded(body.photo, body.mediaType)
+        if content is None:
             return refused("book_photo_malformed")
-        if len(body.photo) % BASE64_BLOCK or not BASE64.fullmatch(body.photo):
-            return refused("book_photo_malformed")
-        content = base64.b64decode(body.photo, validate=True)
         recognised = await self.use_cases.recognise_photo(content)
         if isinstance(recognised, Rejected):
             return refused(recognised.code)

@@ -4,6 +4,7 @@ import { useLayoutEffect } from "preact/hooks";
 import type { Book, Logic } from "../logic";
 import { fill, messages } from "../messages";
 import { changeScreen } from "../motion";
+import { FinishBook } from "./FinishBook";
 import { Button } from "./ui/Button";
 import { Cover } from "./ui/Cover";
 import { Icon } from "./ui/Icon";
@@ -112,6 +113,7 @@ function Books({ logic }: { readonly logic: Logic }): JSX.Element {
     <ScreenFrame title={text.booksTitle} primary={primary}>
       <Status message={logic.books.notice.value} />
       {book === null ? <Placeholder /> : <CurrentBook logic={logic} book={book} />}
+      {book === null ? null : <FinishBook key={book.id} logic={logic} bookId={book.id} />}
       <OtherBooks logic={logic} />
     </ScreenFrame>
   );

@@ -19,6 +19,25 @@ If an account asks for a reading session of another account, then the core
 server shall answer as for a reading session that does not exist.
 Rationale: an identifier of a reading session gives no access to it.
 
+### SCAN-001 What a photo of pages shows is stored
+When a reader sends a photo of pages of a stopped reading session, the core
+server shall store the number, the text and the word count of each page that
+is read on it, with the model that read it.
+Rationale: statistics count the words, and the app follows the book by its
+text.
+
+### SCAN-004 A repeated photo
+When a photo is repeated with the identifier of a recorded scan, the core
+server shall answer with the recorded pages and read nothing.
+Rationale: the answer to a photo can be lost, and a second reading costs money
+and can differ.
+
+### SCAN-005 A finished book keeps no text
+When a reader finishes a book, the core server shall remove the text of every
+page that the reader scanned of it, and keep the word counts.
+Rationale: the text is needed to follow the book, and a finished book is not
+followed. The instance collects no copies of books.
+
 ### ASM-002 Every summary gets its assessment
 When a summary is stored, the core server shall make its assessment pending
 in the same unit of work.

@@ -12,3 +12,9 @@ stopped as the time between the moment of its start and the moment of its
 stop.
 Rationale: every derived value that counts time read gets it from one
 calculation, and the time zone of a device does not change it.
+
+### SCAN-002 A page is counted once
+The core server shall count the words of a page number once for each reader
+and book since the reader last finished the book.
+Rationale: a page that is photographed twice, or that ends one reading session
+and starts the next, is read once.

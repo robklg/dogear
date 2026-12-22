@@ -27,6 +27,7 @@ import {
   getListBooksResponseMock,
   getRecogniseBookPhotoResponseMock,
   getRecogniseTextResponseMock,
+  getScanPagesResponseMock,
   getSearchBooksResponseMock,
   getSetBookLanguagesResponseMock,
   getSignInResponseMock,
@@ -39,6 +40,7 @@ import type {
   Account,
   AccountList,
   Book,
+  BookFinished,
   BookLanguages,
   BookList,
   BookPhoto,
@@ -49,14 +51,16 @@ import type {
   Health,
   NewBook,
   NewSummary,
+  PagePhoto,
   ReadingSession,
   ReadingStart,
   ReadingStop,
   RecognisedResponse,
-  RecognitionText
+  RecognitionText,
+  Scan
 } from './client.schemas';
 
-export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getSubmitSummaryResponseMock } from './client.faker';
+export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getScanPagesResponseMock, getSubmitSummaryResponseMock } from './client.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -263,6 +267,28 @@ export const getStopReadingMockHandler = (overrideResponse?: ReadingSession | ((
   }, options)
 }
 
+export const getScanPagesMockHandler = (overrideResponse?: Scan | ((info: Parameters<HttpResponseResolver<{ readingSessionId: string; scanId: string }, PagePhoto>>[0]) => Promise<Scan> | Scan), options?: RequestHandlerOptions) => {
+  return http.put<{ readingSessionId: string; scanId: string }, PagePhoto>('*/reading-sessions/:readingSessionId/scans/:scanId', async (info: Parameters<HttpResponseResolver<{ readingSessionId: string; scanId: string }, PagePhoto>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getScanPagesResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getFinishBookMockHandler = (overrideResponse?: void | ((info: Parameters<HttpResponseResolver<{ bookId: string }, BookFinished>>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.put<{ bookId: string }, BookFinished>('*/books/:bookId/finished', async (info: Parameters<HttpResponseResolver<{ bookId: string }, BookFinished>>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
+      })
+  }, options)
+}
+
 export const getSubmitSummaryMockHandler = (overrideResponse?: ReadingSession | ((info: Parameters<HttpResponseResolver<{ readingSessionId: string }, NewSummary>>[0]) => Promise<ReadingSession> | ReadingSession), options?: RequestHandlerOptions) => {
   return http.put<{ readingSessionId: string }, NewSummary>('*/reading-sessions/:readingSessionId/summary', async (info: Parameters<HttpResponseResolver<{ readingSessionId: string }, NewSummary>>[0]) => {
 
@@ -292,4 +318,6 @@ export const getDogearMock = () => [
   getStartReadingSessionMockHandler(),
   getGetReadingSessionMockHandler(),
   getStopReadingMockHandler(),
+  getScanPagesMockHandler(),
+  getFinishBookMockHandler(),
   getSubmitSummaryMockHandler()]

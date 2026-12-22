@@ -37,8 +37,14 @@ _Avoid_: user, login
 **Reading session**: A timed period in which a reader reads one book. It ends with a summary.
 _Avoid_: sitting, reading block
 
-**Passage**: The text a reader read during one reading session. The app uses it for an assessment and does not store it.
+**Passage**: The text a reader read during one reading session, as the pages of its scans. It is stored until the reader finishes the book.
 _Avoid_: excerpt, fragment, book text
+
+**Page**: One page of a book, with its number where it prints one.
+
+**Scan**: One photo of one or two pages, as the number, the text and the word count of each page that was read on it. The photo is not stored.
+
+**Finished book**: The fact that a reader read a book to the end.
 
 **Summary**: What a reader writes in their own words after a reading session.
 _Avoid_: recap, synopsis

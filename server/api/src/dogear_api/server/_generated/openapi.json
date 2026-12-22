@@ -863,6 +863,140 @@
     }
    }
   },
+  "/reading-sessions/{readingSessionId}/scans/{scanId}": {
+   "parameters": [
+    {
+     "$ref": "#/components/parameters/ReadingSessionId"
+    },
+    {
+     "$ref": "#/components/parameters/ScanId"
+    }
+   ],
+   "put": {
+    "operationId": "scanPages",
+    "summary": "Read the pages on a photo of a stopped reading session",
+    "description": "The photo is a JPEG, a PNG or a WebP of at most 2 MiB, in base64. The core server sends it to a model, stores the text and the number of each page that the model reads, and stores nothing of the photo. The browser app chooses the identifier, so a repeat returns the recorded pages.",
+    "tags": [
+     "reading"
+    ],
+    "requestBody": {
+     "description": "The photo of one or two pages.",
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PagePhoto"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The pages are stored.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Scan"
+        },
+        "example": {
+         "pages": [
+          {
+           "number": 12,
+           "words": 214
+          },
+          {
+           "number": 13,
+           "words": 198
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/NotSignedIn"
+     },
+     "404": {
+      "$ref": "#/components/responses/ReadingSessionUnknown"
+     },
+     "409": {
+      "description": "The reading session is not stopped, or the identifier belongs to another.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        },
+        "example": {
+         "code": "reading_session_not_stopped"
+        }
+       }
+      }
+     },
+     "422": {
+      "$ref": "#/components/responses/Refused"
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
+     },
+     "503": {
+      "description": "No model reads pages now.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        },
+        "example": {
+         "code": "page_reading_unavailable"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/books/{bookId}/finished": {
+   "parameters": [
+    {
+     "$ref": "#/components/parameters/BookId"
+    }
+   ],
+   "put": {
+    "operationId": "finishBook",
+    "summary": "Record that the account that is signed in read a book to the end",
+    "description": "The core server removes the text of every page that the account scanned of the book, and keeps the word counts. A repeat changes nothing.",
+    "tags": [
+     "reading"
+    ],
+    "requestBody": {
+     "description": "The moment the reader finished the book.",
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BookFinished"
+       },
+       "example": {
+        "finishedAt": "2026-03-14T16:30:00Z"
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "The finished book is recorded."
+     },
+     "401": {
+      "$ref": "#/components/responses/NotSignedIn"
+     },
+     "422": {
+      "$ref": "#/components/responses/Refused"
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
+     }
+    }
+   }
+  },
   "/reading-sessions/{readingSessionId}/summary": {
    "parameters": [
     {
@@ -962,6 +1096,17 @@
      "format": "uuid"
     },
     "example": "018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d"
+   },
+   "ScanId": {
+    "name": "scanId",
+    "in": "path",
+    "required": true,
+    "description": "The identifier of a photo of pages. The browser app chooses it.",
+    "schema": {
+     "type": "string",
+     "format": "uuid"
+    },
+    "example": "018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2b"
    },
    "ReadingSessionId": {
     "name": "readingSessionId",
@@ -1223,7 +1368,14 @@
        "reading_session_stopped_before_start",
        "summary_blank",
        "summary_too_long",
-       "summary_written_before_stop"
+       "summary_written_before_stop",
+       "reading_session_not_stopped",
+       "scan_conflict",
+       "scans_too_many",
+       "page_photo_too_large",
+       "page_photo_malformed",
+       "page_not_recognised",
+       "page_reading_unavailable"
       ],
       "example": "book_title_blank"
      }
@@ -1792,6 +1944,109 @@
      },
      "assessment": {
       "$ref": "#/components/schemas/Assessment"
+     },
+     "wordsRead": {
+      "type": "integer",
+      "format": "int32",
+      "minimum": 0,
+      "maximum": 1000000,
+      "description": "The words on the pages of this reading session. Present once a page is read.",
+      "example": 412
+     },
+     "lastPage": {
+      "type": "integer",
+      "format": "int32",
+      "minimum": 1,
+      "maximum": 100000,
+      "description": "The highest page number read in this reading session, where a page prints one.",
+      "example": 13
+     }
+    }
+   },
+   "PagePhoto": {
+    "type": "object",
+    "description": "A photo of one or two pages of a book.",
+    "additionalProperties": false,
+    "required": [
+     "photo",
+     "mediaType"
+    ],
+    "properties": {
+     "photo": {
+      "type": "string",
+      "description": "The bytes of the photo in base64. The core server holds the bound.",
+      "example": "/9j/4AAQSkZJRg=="
+     },
+     "mediaType": {
+      "type": "string",
+      "description": "The format of the photo, one of image/jpeg, image/png and image/webp. The core server holds the bound.",
+      "example": "image/jpeg"
+     }
+    }
+   },
+   "Scan": {
+    "type": "object",
+    "description": "The pages that were read on a photo.",
+    "additionalProperties": false,
+    "required": [
+     "pages"
+    ],
+    "properties": {
+     "pages": {
+      "type": "array",
+      "description": "The pages, the left one first.",
+      "maxItems": 2,
+      "items": {
+       "$ref": "#/components/schemas/ScannedPage"
+      },
+      "example": [
+       {
+        "number": 12,
+        "words": 214
+       }
+      ]
+     }
+    }
+   },
+   "ScannedPage": {
+    "type": "object",
+    "description": "One page that was read on a photo.",
+    "additionalProperties": false,
+    "required": [
+     "words"
+    ],
+    "properties": {
+     "number": {
+      "type": "integer",
+      "format": "int32",
+      "minimum": 1,
+      "maximum": 100000,
+      "description": "The number that the page prints, where it shows one.",
+      "example": 12
+     },
+     "words": {
+      "type": "integer",
+      "format": "int32",
+      "minimum": 0,
+      "maximum": 10000,
+      "description": "The words on the page.",
+      "example": 214
+     }
+    }
+   },
+   "BookFinished": {
+    "type": "object",
+    "description": "The moment a reader finished a book, as the device of the reader recorded it.",
+    "additionalProperties": false,
+    "required": [
+     "finishedAt"
+    ],
+    "properties": {
+     "finishedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "The moment the reader finished the book.",
+      "example": "2026-03-14T16:30:00Z"
      }
     }
    },

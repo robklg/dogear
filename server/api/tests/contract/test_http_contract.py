@@ -32,13 +32,14 @@ from dogear_adapters.fakes import (
     PlainHasher,
     ScriptedAssessor,
     ScriptedCatalogue,
+    ScriptedPageReader,
     ScriptedRecogniser,
 )
 from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
 from dogear_adapters.system import SecretTokens, SystemClock, TimeOrderedIdentifiers
 from dogear_api.composition import Wiring, build_app
 from dogear_application.accounts import SignedIn
-from dogear_application.ports import Candidate
+from dogear_application.ports import Candidate, ReadPages
 from dogear_domain.accounts import Account
 from dogear_domain.books import Author, Book, BookTitle, Recognition, new_cover
 from dogear_domain.identifiers import ReadingSessionId
@@ -93,7 +94,14 @@ PREPARED: dict[str, tuple[State | None, State, State, State]] = {
         "awaiting_summary",
         "awaiting_summary",
     ),
+    "PUT /reading-sessions/{readingSessionId}/scans/{scanId}": (
+        None,
+        "reading",
+        "awaiting_summary",
+        "awaiting_summary",
+    ),
 }
+FINISHED_BOOK = "PUT /books/{bookId}/finished"
 # The cover of the household's book, and the cover of the catalogue, are found by
 # an identifier of the last kind and an odd one.
 COVER_OF_A_BOOK = "GET /books/{bookId}/cover"
@@ -158,6 +166,11 @@ class Household:
         ):
             case.path_parameters["bookId"] = str(self.book.id)
         if (
+            label_of(case) == FINISHED_BOOK
+            and kind_of(case.path_parameters.get("bookId")) != NOTHING
+        ):
+            case.path_parameters["bookId"] = str(self.book.id)
+        if (
             label_of(case) == "PUT /accounts/{accountId}/book-languages"
             and kind_of(case.path_parameters.get("accountId")) != NOTHING
         ):
@@ -215,6 +228,9 @@ def wiring(database_url: str) -> Wiring:
         database=PostgresDatabase(create_engine(database_url, pooled=False)),
         assessor=ScriptedAssessor(),
         recogniser=ScriptedRecogniser(answer=OWLS),
+        page_reader=ScriptedPageReader(
+            answer=ReadPages(pages=[(1, "The fox waits.")], model="fixed")
+        ),
         catalogue=ScriptedCatalogue(candidates=[FOX], covers={COVER_ID: cover}),
         hasher=PlainHasher(),
         tokens=SecretTokens(),

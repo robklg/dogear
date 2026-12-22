@@ -25,7 +25,7 @@ from dogear_adapters.postgres.migrate import DATABASE_URL_VARIABLE
 from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
 from dogear_adapters.recent_covers import RecentCovers
 from dogear_adapters.system import SecretTokens, SystemClock, TimeOrderedIdentifiers
-from dogear_adapters.worker_client import HttpRecogniser, HttpSummaryAssessor
+from dogear_adapters.worker_client import HttpPageReader, HttpRecogniser, HttpSummaryAssessor
 from dogear_api import server
 from dogear_api.background import BackgroundWork, assess_pending_summaries
 from dogear_api.photo_upload import PhotoUpload
@@ -43,6 +43,7 @@ from dogear_application.ports import (
     Clock,
     Database,
     Identifiers,
+    PageReader,
     PasswordHasher,
     Recogniser,
     SummaryAssessor,
@@ -57,6 +58,8 @@ WORKER_URL_VARIABLE = "DOGEAR_WORKER_URL"
 # The time the worker has to read a photo or a search text, from the person's tap to the answer.
 PHOTO_TIME_LIMIT = timedelta(seconds=20)
 TEXT_TIME_LIMIT = timedelta(seconds=8)
+# The time the worker has to read the pages on a photo.
+PAGE_TIME_LIMIT = timedelta(seconds=50)
 # Names the book catalogue: `open_library`, or `none` for an instance that sends no search anywhere.
 BOOK_CATALOGUE_VARIABLE = "DOGEAR_BOOK_CATALOGUE"
 # Names the catalogue that answers where the book catalogue finds nothing:
@@ -85,6 +88,7 @@ class Wiring:
     database: Database
     assessor: SummaryAssessor
     recogniser: Recogniser
+    page_reader: PageReader
     catalogue: Catalogue
     hasher: PasswordHasher
     tokens: Tokens
@@ -114,7 +118,10 @@ class Wiring:
     @property
     def reading(self) -> ReadingUseCases:
         return ReadingUseCases(
-            database=self.database, identifiers=self.identifiers, clock=self.clock
+            database=self.database,
+            identifiers=self.identifiers,
+            clock=self.clock,
+            page_reader=self.page_reader,
         )
 
     @property
@@ -262,6 +269,7 @@ def production() -> Production:
         recogniser=HttpRecogniser(
             worker, photo_time_limit=PHOTO_TIME_LIMIT, text_time_limit=TEXT_TIME_LIMIT
         ),
+        page_reader=HttpPageReader(worker, time_limit=PAGE_TIME_LIMIT),
         catalogue=catalogue,
         hasher=Argon2Hasher(),
         tokens=SecretTokens(),

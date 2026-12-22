@@ -9,6 +9,7 @@ import {
   liveRegion,
   press,
   said,
+  stopReading,
   type Device,
   type OpenApp,
 } from "../test/app";
@@ -61,8 +62,7 @@ test("SCREEN-008 the reading screen is dark, has no app bar and asks nothing but
   expect(screen.getByRole("timer", { name: "Reading time" })).toBeDefined();
   expect(within(main).getAllByRole("button").map((button) => button.textContent)).toEqual(["Stop reading"]);
 
-  press("Stop reading");
-  await heading("What did you read?");
+  await stopReading();
 
   expect(screen.getByRole("banner")).toBeDefined();
   expect(screen.getByRole("main").hasAttribute("data-theme")).toBe(false);
@@ -71,7 +71,7 @@ test("SCREEN-008 the reading screen is dark, has no app bar and asks nothing but
 test("a reader who stops reading is asked for a summary", async () => {
   await deviceOfReader();
 
-  press("Stop reading");
+  await stopReading();
 
   expect(await heading("What did you read?")).toBeDefined();
 });
@@ -83,8 +83,7 @@ test("SCREEN-002 an outage of the core server does not keep a reader from readin
   press("Start reading The Fox and the Crow");
   await heading("You are reading");
   clock.advance(20 * minutes);
-  press("Stop reading");
-  await heading("What did you read?");
+  await stopReading();
   enter(summaryLabel, "A fox outwits a crow.");
   press("Hand in");
   await heading("Well done!");
@@ -104,7 +103,7 @@ test("SCREEN-002 a reload during an outage shows the running reading session", a
 
   await heading("You are reading");
   expect(readingTime()).toBe("20:00");
-  press("Stop reading");
+  await stopReading();
   expect(await heading("What did you read?")).toBeDefined();
 });
 

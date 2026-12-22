@@ -36,6 +36,8 @@ import {
   startReadingSession,
   stopReading,
   submitSummary,
+  scanPages,
+  finishBook,
 } from ".";
 import { knownLanguage } from "../mock/language";
 
@@ -100,6 +102,19 @@ const requests = [
     async () => submitSummary(readingSessionId, summary),
   ],
   ["getReadingSession", "get", "*/reading-sessions/:id", async () => getReadingSession(readingSessionId)],
+  [
+    "scanPages",
+    "put",
+    "*/reading-sessions/:id/scans/:scanId",
+    async () =>
+      scanPages(readingSessionId, readingSessionId, { bytes: new Uint8Array([255, 216, 255]), mediaType: "image/jpeg" }),
+  ],
+  [
+    "finishBook",
+    "put",
+    "*/books/:id/finished",
+    async () => finishBook(book.id, { finishedAt: "2026-03-14T16:30:00Z" }),
+  ],
 ] as const;
 
 const signedInRequests = requests.filter(([name]) => name !== "signIn" && name !== "signOut");
@@ -640,8 +655,10 @@ describe("a request that the core server does not answer in time", () => {
   }
   const neverAnswers = async (): Promise<never> => new Promise(() => undefined);
 
-  // The core server may take ten seconds to ask the catalogue, 20 to have a photo read and 8 to have a text read.
+  // The core server may take ten seconds to ask the catalogue, 20 to have a photo read, 8 to have a text read
+  // and 50 to have the pages on a photo read.
   const timeouts: Readonly<Record<string, number>> = {
+    scanPages: 55_000,
     searchBooks: 15_000,
     addBook: 15_000,
     recognisePhoto: 25_000,

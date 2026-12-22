@@ -12,17 +12,21 @@ from pydantic import ValidationError
 from dogear_application.ports import (
     AssessorRejection,
     Judgement,
+    PageReader,
+    PageReaderRejection,
+    ReadPages,
     Recogniser,
     RecogniserRejection,
     SummaryAssessor,
 )
 from dogear_domain.books import (
-    Photo,
     Recognition,
     RecognitionRejection,
     SearchText,
     new_recognition,
 )
+from dogear_domain.language import Language
+from dogear_domain.photo import Photo
 from dogear_domain.reading import SummaryText
 from dogear_domain.rejection import Rejected
 from dogear_logs import request_id
@@ -33,6 +37,11 @@ from dogear_worker_contract.book_recognition import (
     PhotoRecognitionRequest,
     RecognitionResponse,
     TextRecognitionRequest,
+)
+from dogear_worker_contract.page_reading import (
+    PAGE_READING_PATH,
+    PageReadingRequest,
+    PageReadingResponse,
 )
 from dogear_worker_contract.problem import Problem, ProblemCode
 from dogear_worker_contract.summary_assessment import (
@@ -118,6 +127,66 @@ class HttpSummaryAssessor(SummaryAssessor):
         except ValidationError as error:
             return unavailable("answer_outside_contract", error)
         return Judgement(score=answer.score, model=answer.model_id, rubric=answer.rubric_version)
+
+
+def page_reader_unavailable(
+    reason: LiteralString,
+    error: BaseException,
+    status: int | None = None,
+    problem: ProblemCode | None = None,
+) -> Rejected[PageReaderRejection]:
+    """An outage of the page reader: the reader sends the photo again."""
+    logger.warning(
+        "page_reader_gave_no_answer", reason=reason, status=status, problem=problem, cause=error
+    )
+    return Rejected("page_reading_unavailable")
+
+
+def page_reader_refused(error: httpx.HTTPStatusError) -> Rejected[PageReaderRejection]:
+    status = error.response.status_code
+    problem = problem_of(error.response)
+    if BAD_REQUEST <= status < INTERNAL_SERVER_ERROR:
+        # The core server sent a request outside the worker contract: a defect.
+        logger.error("page_reader_refused_request", status=status, problem=problem, cause=error)
+        return Rejected("page_reading_unavailable")
+    return page_reader_unavailable("status", error, status, problem)
+
+
+@dataclass(frozen=True, slots=True)
+class HttpPageReader(PageReader):
+    """Reads pages through the worker. A log line holds codes, never a photo or a text."""
+
+    client: httpx.AsyncClient
+    time_limit: timedelta
+
+    @override
+    async def read(
+        self, photo: Photo, language: Language
+    ) -> ReadPages | Rejected[PageReaderRejection]:
+        request = PageReadingRequest(
+            photo=base64.b64encode(photo.content).decode("ascii"),
+            media_type=photo.media_type,
+            language=language,
+        )
+        try:
+            async with asyncio.timeout(self.time_limit.total_seconds()):
+                response = await self.client.post(
+                    PAGE_READING_PATH,
+                    content=request.model_dump_json(),
+                    headers={"content-type": "application/json", **request_id.header()},
+                )
+            answer = PageReadingResponse.model_validate_json(response.raise_for_status().content)
+        except (TimeoutError, httpx.TimeoutException) as error:
+            return page_reader_unavailable("timeout", error)
+        except httpx.HTTPStatusError as error:
+            return page_reader_refused(error)
+        except httpx.HTTPError as error:
+            return page_reader_unavailable("unreachable", error)
+        except ValidationError as error:
+            return page_reader_unavailable("answer_outside_contract", error)
+        return ReadPages(
+            pages=[(page.number, page.text) for page in answer.pages], model=answer.model_id
+        )
 
 
 def recogniser_unavailable(

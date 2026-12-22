@@ -289,6 +289,6 @@ test("a submitted reading session with a pending write is not asked for yet", ()
 });
 
 test("a reading session without a submitted summary has no assessment to ask for", () => {
-  expect(submissionToAssess({ kind: "awaitingSummary", ...stopped, draft: "" }, [])).toBeNull();
+  expect(submissionToAssess({ kind: "awaitingSummary", ...stopped, draft: "", scanned: true }, [])).toBeNull();
   expect(submissionToAssess({ kind: "none" }, [])).toBeNull();
 });

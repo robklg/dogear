@@ -20,6 +20,9 @@ test("FLOW-001 a reader signs in, adds a book, completes a reading session with 
   await expect(page.getByRole("timer", { name: "Reading time" })).toBeVisible();
   await button(page, "Stop reading").click();
 
+  await expectScreen(page, "Show your pages");
+  await button(page, "Skip").click();
+
   await expectScreen(page, "What did you read?");
   await field(page, "Say in your own words what happened.").fill(
     "A fox flatters a crow until it sings, and the crow drops its cheese.",

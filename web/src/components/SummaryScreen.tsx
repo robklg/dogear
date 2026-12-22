@@ -3,6 +3,7 @@ import type { JSX } from "preact";
 import type { Logic } from "../logic";
 import { messages } from "../messages";
 import { ReadFor, SessionBook } from "./SessionBook";
+import { Button } from "./ui/Button";
 import { TextArea } from "./ui/Field";
 import { ScreenFrame } from "./ui/ScreenFrame";
 
@@ -24,6 +25,14 @@ export function SummaryScreen({ logic }: { readonly logic: Logic }): JSX.Element
         value={logic.view.draft.value}
         onChange={logic.reading.changeDraft}
       />
+      <Button
+        variant="text"
+        press={() => {
+          logic.reading.markScanned(false);
+        }}
+      >
+        {text.scanPagesAction}
+      </Button>
     </ScreenFrame>
   );
 }

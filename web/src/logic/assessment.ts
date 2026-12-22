@@ -21,8 +21,12 @@ export interface Assessment {
   readonly notice: ReadonlySignal<MessageKey | null>;
   /** The score for the placeholder of the notice. Empty until the assessment arrived. */
   readonly score: ReadonlySignal<string>;
+  /** The reading session as the core server last answered it, or null. */
+  readonly recorded: ReadonlySignal<RecordedReadingSession | null>;
   /** Ask now for an assessment that waits for a retry: when the network returns. */
   readonly wake: () => Promise<void>;
+  /** Ask again: the reading session on the core server gained a page. */
+  readonly refresh: () => Promise<void>;
 }
 
 export interface AssessmentPorts {
@@ -57,7 +61,8 @@ export function submissionToAssess(
   outbox: readonly PendingWrite[],
 ): string | null {
   const isAnswered =
-    session.kind === "submitted" && !outbox.some((write) => write.readingSessionId === session.id);
+    session.kind === "submitted" &&
+    !outbox.some((write) => write.kind !== "finish" && write.readingSessionId === session.id);
   return isAnswered ? session.id : null;
 }
 
@@ -93,6 +98,8 @@ export function createAssessment(ports: AssessmentPorts): Assessment {
     state,
     notice: computed(() => notices[state.value.kind]),
     score: computed(() => (state.value.kind === "arrived" ? String(state.value.score) : "")),
+    recorded: read.value,
     wake: read.wake,
+    refresh: read.refresh,
   };
 }

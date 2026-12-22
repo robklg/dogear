@@ -13,6 +13,7 @@ from ..services import ReadingService
 from collections.abc import Sequence
 from dogear_api import models
 from fastapi import APIRouter, Body, Depends, Path, Security, params
+from fastapi.responses import Response
 from typing import Annotated, Final, Generic, TypedDict
 from uuid import UUID
 
@@ -209,6 +210,133 @@ def _add_stop_reading(
     )
 
 
+def _add_scan_pages(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    scan_pages_handler = checked(
+        reading.scan_pages,
+        "The reading.scan_pages method of PUT /reading-sessions/{readingSessionId}/scans/{scanId}",
+        ("principal", "readingSessionId", "scanId", "body"),
+        asynchronous=True,
+    )
+
+    scan_pages_authorize = wiring.authorizer()
+
+    async def scan_pages_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            scan_pages_authorize,
+            "APIKey",
+        )
+
+    async def scan_pages(
+        *,
+        principal: Annotated[PrincipalT, Depends(scan_pages_principal)],
+        readingSessionId: Annotated[
+            UUID,
+            Path(
+                alias="readingSessionId",
+                description="The identifier of a reading session. The browser app chooses it.",
+            ),
+        ],
+        scanId: Annotated[
+            UUID,
+            Path(
+                alias="scanId",
+                description="The identifier of a photo of pages. The browser app chooses it.",
+            ),
+        ],
+        body: Annotated[models.PagePhoto, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await scan_pages_handler(
+                principal=principal,
+                readingSessionId=readingSessionId,
+                scanId=scanId,
+                body=body,
+            ),
+            contract.ScanPages.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/reading-sessions/{readingSessionId}/scans/{scanId}",
+        scan_pages,
+        methods=["PUT"],
+        status_code=200,
+        response_model=models.Scan,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="scanPages",
+        tags=["reading"],
+        summary="Read the pages on a photo of a stopped reading session",
+        description="The photo is a JPEG, a PNG or a WebP of at most 2 MiB, in base64. The core server sends it to a model, stores the text and the number of each page that the model reads, and stores nothing of the photo. The browser app chooses the identifier, so a repeat returns the recorded pages.",
+        response_description="The pages are stored.",
+        dependencies=wiring.dependencies.get("scan_pages"),
+    )
+
+
+def _add_finish_book(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    finish_book_handler = checked(
+        reading.finish_book,
+        "The reading.finish_book method of PUT /books/{bookId}/finished",
+        ("principal", "bookId", "body"),
+        asynchronous=True,
+    )
+
+    finish_book_authorize = wiring.authorizer()
+
+    async def finish_book_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            finish_book_authorize,
+            "APIKey",
+        )
+
+    async def finish_book(
+        *,
+        principal: Annotated[PrincipalT, Depends(finish_book_principal)],
+        bookId: Annotated[UUID, Path(alias="bookId", description="The identifier of a book.")],
+        body: Annotated[models.BookFinished, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await finish_book_handler(
+                principal=principal,
+                bookId=bookId,
+                body=body,
+            ),
+            contract.FinishBook.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/books/{bookId}/finished",
+        finish_book,
+        methods=["PUT"],
+        status_code=204,
+        response_model=None,
+        response_class=Response,
+        operation_id="finishBook",
+        tags=["reading"],
+        summary="Record that the account that is signed in read a book to the end",
+        description="The core server removes the text of every page that the account scanned of the book, and keeps the word counts. A repeat changes nothing.",
+        response_description="The finished book is recorded.",
+        dependencies=wiring.dependencies.get("finish_book"),
+    )
+
+
 def _add_submit_summary(
     router: APIRouter,
     wiring: Wiring[Services[PrincipalT], PrincipalT],
@@ -277,6 +405,8 @@ TEMPLATED_ROUTES: Final = (
     ("start_reading_session", _add_start_reading_session),
     ("get_reading_session", _add_get_reading_session),
     ("stop_reading", _add_stop_reading),
+    ("scan_pages", _add_scan_pages),
+    ("finish_book", _add_finish_book),
     ("submit_summary", _add_submit_summary),
 )
 

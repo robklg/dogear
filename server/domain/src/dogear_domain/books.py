@@ -2,10 +2,11 @@
 
 import re
 from dataclasses import dataclass
-from typing import Literal, NewType
+from typing import Literal, NewType, assert_never
 
 from dogear_domain.identifiers import BookId
 from dogear_domain.language import Language, LanguageRejection, parse_language
+from dogear_domain.photo import JPEG_SIGNATURE, Photo, parse_photo
 from dogear_domain.rejection import Rejected
 
 TITLE_MAX_LENGTH = 200
@@ -14,9 +15,6 @@ SEARCH_MAX_LENGTH = 200
 PAGE_COUNT_MAX = 100_000
 SEARCH_PAGES = 10
 COVER_MAX_BYTES = 1024 * 1024
-JPEG_SIGNATURE = b"\xff\xd8\xff"
-PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-PHOTO_MAX_BYTES = 2 * 1024 * 1024
 ISBN_10_LENGTH = 10
 ISBN_13_LENGTH = 13
 YEAR_MIN = 1000
@@ -67,7 +65,6 @@ type SearchRejection = (
     | LanguageRejection
 )
 type CoverFormatRejection = Literal["cover_unusable"]
-type PhotoMediaType = Literal["image/jpeg", "image/png", "image/webp"]
 type PhotoRejection = Literal["book_photo_too_large", "book_photo_malformed"]
 type RecognitionRejection = Literal["book_not_recognised"]
 
@@ -154,32 +151,18 @@ def new_cover(data: bytes) -> Cover | Rejected[CoverFormatRejection]:
     return Cover(data)
 
 
-@dataclass(frozen=True, slots=True)
-class Photo:
-    """A photo of a book cover, as one of the formats that the LLM reads."""
-
-    content: bytes
-    media_type: PhotoMediaType
-
-
-def media_type_of(content: bytes) -> PhotoMediaType | None:
-    if content.startswith(JPEG_SIGNATURE):
-        return "image/jpeg"
-    if content.startswith(PNG_SIGNATURE):
-        return "image/png"
-    if content[:4] == b"RIFF" and content[8:12] == b"WEBP":
-        return "image/webp"
-    return None
-
-
 def new_photo(content: bytes) -> Photo | Rejected[PhotoRejection]:
-    """A photo is a JPEG, a PNG or a WebP of at most 2 MiB. The size is checked first."""
-    if len(content) > PHOTO_MAX_BYTES:
-        return Rejected("book_photo_too_large")
-    media_type = media_type_of(content)
-    if media_type is None:
-        return Rejected("book_photo_malformed")
-    return Photo(content=content, media_type=media_type)
+    """A photo of a cover, within the bounds of a photo."""
+    photo = parse_photo(content)
+    if not isinstance(photo, Rejected):
+        return photo
+    match photo.code:
+        case "too_large":
+            return Rejected("book_photo_too_large")
+        case "malformed":
+            return Rejected("book_photo_malformed")
+        case _:
+            assert_never(photo.code)
 
 
 @dataclass(frozen=True, slots=True)

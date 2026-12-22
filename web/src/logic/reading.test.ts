@@ -29,7 +29,7 @@ test("DEVICE-004 an answer that arrives after another account took over leaves i
       answers.push(resolve);
     });
   const reading = createReading({
-    writes: { startReadingSession: send, stopReading: send, submitSummary: send },
+    writes: { startReadingSession: send, stopReading: send, submitSummary: send, finishBook: send },
     storage: fakeStorage(),
     clock: fakeClock(),
     scheduler: fakeScheduler(),
@@ -66,7 +66,7 @@ test("the answer to a write that another tab has settled is ignored", async () =
         answers.push(resolve);
       });
     const reading = createReading({
-      writes: { startReadingSession: send, stopReading: send, submitSummary: send },
+      writes: { startReadingSession: send, stopReading: send, submitSummary: send, finishBook: send },
       storage,
       clock: fakeClock(),
       scheduler: fakeScheduler(),
@@ -102,7 +102,7 @@ test("a write of one account that is answered 'not signed in' does not end the s
     });
   let ended = 0;
   const reading = createReading({
-    writes: { startReadingSession: send, stopReading: send, submitSummary: send },
+    writes: { startReadingSession: send, stopReading: send, submitSummary: send, finishBook: send },
     storage: fakeStorage(),
     clock: fakeClock(),
     scheduler: fakeScheduler(),
@@ -134,7 +134,7 @@ test("a late answer 'not signed in' does not end a new sign-in of the same accou
     });
   let ended = 0;
   const reading = createReading({
-    writes: { startReadingSession: send, stopReading: send, submitSummary: send },
+    writes: { startReadingSession: send, stopReading: send, submitSummary: send, finishBook: send },
     storage: fakeStorage(),
     clock: fakeClock(),
     scheduler: fakeScheduler(),
@@ -168,7 +168,7 @@ test("a check that confirms the same sign-in again leaves a write under way as i
     });
   let ended = 0;
   const reading = createReading({
-    writes: { startReadingSession: send, stopReading: send, submitSummary: send },
+    writes: { startReadingSession: send, stopReading: send, submitSummary: send, finishBook: send },
     storage: fakeStorage(),
     clock: fakeClock(),
     scheduler: fakeScheduler(),

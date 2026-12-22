@@ -1,0 +1,125 @@
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+import pytest
+
+from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId, SummaryId
+from dogear_domain.reading import (
+    PAGE_TEXT_MAX_LENGTH,
+    SCAN_LIMIT,
+    AwaitingSummary,
+    Completed,
+    Page,
+    PageText,
+    Reading,
+    Summary,
+    SummaryText,
+    count_words,
+    may_scan,
+    new_scan,
+)
+from dogear_domain.rejection import Rejected
+
+START = datetime(2026, 3, 14, 16, 0, tzinfo=UTC)
+STOP = START + timedelta(minutes=20)
+SCANNED = STOP + timedelta(minutes=1)
+SESSION = ReadingSessionId(UUID(int=1))
+READER = AccountId(UUID(int=2))
+BOOK = BookId(UUID(int=3))
+SCAN = ScanId(UUID(int=4))
+
+READING = Reading(id=SESSION, reader=READER, book=BOOK, started_at=START)
+AWAITING_SUMMARY = AwaitingSummary(
+    id=SESSION, reader=READER, book=BOOK, started_at=START, stopped_at=STOP
+)
+COMPLETED = Completed(
+    id=SESSION,
+    reader=READER,
+    book=BOOK,
+    started_at=START,
+    stopped_at=STOP,
+    summary=Summary(id=SummaryId(UUID(int=5)), text=SummaryText("A fox."), written_at=SCANNED),
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "words"),
+    [
+        ("A fox outwits a crow.", 5),
+        ("  A fox\n\noutwits   a crow  ", 5),
+        ("The crow - a vain bird - sang …", 6),
+        ("“Sing!” said the fox.", 4),
+        ("Chapter 12", 2),
+        ("The fox was hun-\ngry.", 4),
+        ("Twenty-one crows", 2),
+        ("... — !", 0),
+        ("", 0),
+    ],
+)
+def test_words_are_the_runs_of_text_that_hold_a_letter_or_a_digit(text: str, words: int) -> None:
+    assert count_words(text) == words
+
+
+@pytest.mark.requirement("SCAN-003")
+@pytest.mark.parametrize("session", [AWAITING_SUMMARY, COMPLETED])
+def test_a_stopped_reading_session_takes_a_photo(session: AwaitingSummary | Completed) -> None:
+    assert may_scan(session, scans_so_far=0) == session
+
+
+@pytest.mark.requirement("SCAN-003")
+def test_a_reading_session_that_runs_takes_no_photo() -> None:
+    assert may_scan(READING, scans_so_far=0) == Rejected("reading_session_not_stopped")
+
+
+@pytest.mark.requirement("SCAN-003")
+def test_a_reading_session_takes_no_more_than_sixty_photos() -> None:
+    assert SCAN_LIMIT == 60
+    assert may_scan(AWAITING_SUMMARY, scans_so_far=59) == AWAITING_SUMMARY
+    assert may_scan(AWAITING_SUMMARY, scans_so_far=60) == Rejected("scans_too_many")
+
+
+def test_a_scan_holds_each_page_with_its_words_and_the_model_that_read_it() -> None:
+    scan = new_scan(
+        SCAN, AWAITING_SUMMARY, [(12, " A fox. "), (None, "The end")], "a-model", SCANNED
+    )
+
+    assert not isinstance(scan, Rejected)
+    assert (scan.id, scan.session, scan.stopped_at, scan.scanned_at, scan.model) == (
+        SCAN,
+        SESSION,
+        STOP,
+        SCANNED,
+        "a-model",
+    )
+    assert [(page.number, page.words, page.text) for page in scan.pages] == [
+        (12, 2, "A fox."),
+        (None, 2, "The end"),
+    ]
+
+
+def test_pages_of_the_same_text_have_the_same_digest() -> None:
+    scan = new_scan(SCAN, AWAITING_SUMMARY, [(None, "A fox."), (None, " A fox. ")], "m", SCANNED)
+
+    assert not isinstance(scan, Rejected)
+    first, second = scan.pages
+    assert first.digest == second.digest
+    assert first == Page(number=None, words=2, digest=first.digest, text=PageText("A fox."))
+
+
+@pytest.mark.parametrize("number", [0, -1, 100_001])
+def test_a_number_that_no_page_can_have_is_left_out(number: int) -> None:
+    scan = new_scan(SCAN, AWAITING_SUMMARY, [(number, "A fox.")], "m", SCANNED)
+
+    assert not isinstance(scan, Rejected)
+    assert scan.pages[0].number is None
+
+
+@pytest.mark.parametrize(
+    "pages",
+    [[], [(1, "   ")], [(1, "— …")], [(1, "a " * PAGE_TEXT_MAX_LENGTH)]],
+    ids=["no page", "blank", "no word", "too long"],
+)
+def test_a_photo_without_a_readable_page_is_refused(pages: list[tuple[int, str]]) -> None:
+    scan = new_scan(SCAN, AWAITING_SUMMARY, pages, "m", SCANNED)
+
+    assert scan == Rejected("page_not_recognised")

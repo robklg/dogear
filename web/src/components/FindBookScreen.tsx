@@ -204,7 +204,7 @@ function CameraScreen({ camera }: { readonly camera: Camera }): JSX.Element {
       title={text.findBookTitle}
       primary={{ label: text.takePhotoAction, act: camera.take, waiting: !camera.ready }}
     >
-      <Viewfinder camera={camera} />
+      <Viewfinder camera={camera} label={text.coverCameraLabel} />
     </ScreenFrame>
   );
 }
@@ -232,7 +232,7 @@ function SearchScreen({ logic, camera }: { readonly logic: Logic; readonly camer
         onChange={search.changeText}
       />
       <LanguageFlags search={search} />
-      <CoverCamera search={search} camera={camera} />
+      <CoverCamera camera={camera} />
       <Status message={search.recognising.value ? "recognisingStatus" : null} />
       <Alert message={search.recognitionFailure.value} />
       <Alert message={search.failure.value} />
@@ -254,7 +254,7 @@ function SearchScreen({ logic, camera }: { readonly logic: Logic; readonly camer
 }
 
 export function FindBookScreen({ logic }: { readonly logic: Logic }): JSX.Element {
-  const camera = useCamera(logic.books.search);
+  const camera = useCamera((photo) => void logic.books.search.searchPhoto(photo));
   return camera.shown === "starting" || camera.shown === "viewfinder" ? (
     <CameraScreen camera={camera} />
   ) : (

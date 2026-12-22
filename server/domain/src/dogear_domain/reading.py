@@ -7,16 +7,33 @@ and leaves its input unchanged.
 The device of the reader records each moment and sends it, repeatedly when
 an answer is lost. A transition therefore takes the moment as ``at``, refuses
 a moment that is out of order, and returns the recorded state for a repeat.
+
+A reader who has stopped photographs the pages they read. A scan is one
+photo: the pages that a model read on it, never the photo.
 """
 
+import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from hashlib import sha256
 from typing import Literal, NewType, assert_never
 
-from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
+from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId, SummaryId
 from dogear_domain.rejection import Rejected
 
 SUMMARY_MAX_LENGTH = 4000
+SCAN_LIMIT = 60
+PAGE_TEXT_MAX_LENGTH = 10_000
+PAGE_NUMBER_MAX = 100_000
+# A word that a line break divides: "hun-\ngry".
+HYPHENATION = re.compile(r"(?<=\w)-\n\s*(?=\w)")
+
+PageText = NewType("PageText", str)
+# Tells apart two pages without a number, also after their text is removed.
+PageDigest = NewType("PageDigest", str)
+type ScanRejection = Literal["reading_session_not_stopped", "scans_too_many"]
+type PageRejection = Literal["page_not_recognised"]
 
 SummaryText = NewType("SummaryText", str)
 type StopRejection = Literal["reading_session_not_reading", "reading_session_stopped_before_start"]
@@ -62,6 +79,90 @@ class Completed:
 
 
 type ReadingSession = Reading | AwaitingSummary | Completed
+
+
+@dataclass(frozen=True, slots=True)
+class Page:
+    """One page as a model read it. The text is gone once the reader has finished the book."""
+
+    number: int | None
+    words: int
+    digest: PageDigest
+    text: PageText | None
+
+
+@dataclass(frozen=True, slots=True)
+class Scan:
+    """What was read on one photo of a reading session, and by which model."""
+
+    id: ScanId
+    session: ReadingSessionId
+    # The stop of the reading session, which places the scan before or after a finished book.
+    stopped_at: datetime
+    scanned_at: datetime
+    model: str
+    pages: Sequence[Page]
+
+
+@dataclass(frozen=True, slots=True)
+class FinishedBook:
+    """A reader read a book to the end."""
+
+    reader: AccountId
+    book: BookId
+    finished_at: datetime
+
+
+def count_words(text: str) -> int:
+    """The runs between spaces that hold a letter or a digit. A divided word counts once."""
+    joined = HYPHENATION.sub("", text)
+    return sum(1 for run in joined.split() if any(letter.isalnum() for letter in run))
+
+
+def may_scan(
+    session: ReadingSession, scans_so_far: int
+) -> AwaitingSummary | Completed | Rejected[ScanRejection]:
+    match session:
+        case Reading():
+            return Rejected("reading_session_not_stopped")
+        case AwaitingSummary() | Completed():
+            if scans_so_far >= SCAN_LIMIT:
+                return Rejected("scans_too_many")
+            return session
+        case _:
+            assert_never(session)
+
+
+def new_page(number: int | None, text: str) -> Page | None:
+    """The page, or None when the text holds no word or is longer than a page can be."""
+    stripped = text.strip()
+    words = count_words(stripped)
+    if not words or len(stripped) > PAGE_TEXT_MAX_LENGTH:
+        return None
+    printed = number if number is not None and 0 < number <= PAGE_NUMBER_MAX else None
+    digest = PageDigest(sha256(" ".join(stripped.split()).encode()).hexdigest())
+    return Page(number=printed, words=words, digest=digest, text=PageText(stripped))
+
+
+def new_scan(
+    scan_id: ScanId,
+    session: AwaitingSummary | Completed,
+    read: Sequence[tuple[int | None, str]],
+    model: str,
+    at: datetime,
+) -> Scan | Rejected[PageRejection]:
+    """The scan of the pages that a model read, as numbers and texts."""
+    pages = tuple(page for number, text in read if (page := new_page(number, text)) is not None)
+    if not pages:
+        return Rejected("page_not_recognised")
+    return Scan(
+        id=scan_id,
+        session=session.id,
+        stopped_at=session.stopped_at,
+        scanned_at=at,
+        model=model,
+        pages=pages,
+    )
 
 
 def parse_summary_text(text: str) -> SummaryText | Rejected[SummaryTextRejection]:

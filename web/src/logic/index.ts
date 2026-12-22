@@ -8,6 +8,9 @@ import { createFaultNotices, type FaultNotices } from "./faults";
 import { createHousehold, type Household } from "./household";
 import type { LanguageCode } from "./languages";
 import { createNavigation, type Navigation } from "./navigation";
+import { createProgress, type Progress } from "./progress";
+import { createScanning, type Scanning } from "./scanning";
+import { bookIdOf } from "./screen";
 import type { Api, BrowserHistory, Clock, Covers, KeyValueStorage, PhotoScaler, Scheduler, UuidSource } from "./ports";
 import { createReading, recordKey, type Owner, type Reading } from "./reading";
 import { ACCOUNT_KEY, createSignIn, type SignIn } from "./sign-in";
@@ -56,6 +59,8 @@ export type {
   UuidSource,
 } from "./ports";
 export type { Reading } from "./reading";
+export type { Progress } from "./progress";
+export type { PagePhoto, Scanning } from "./scanning";
 export type { Navigation, Route } from "./navigation";
 export type { Screen } from "./screen";
 export type { SignIn, SignInState } from "./sign-in";
@@ -94,6 +99,10 @@ export interface Logic {
   readonly household: Household;
   /** The assessment of the submitted reading session on the device. */
   readonly assessment: Assessment;
+  /** The photos of the pages of the reading session. */
+  readonly scanning: Scanning;
+  /** What the reader read, and the finished book. */
+  readonly progress: Progress;
   /** What to tell the person about the faults of this page. */
   readonly faults: FaultNotices;
   readonly view: View;
@@ -177,14 +186,35 @@ export function createLogic(ports: LogicPorts): Logic {
       books.choose(session.bookId);
     }
   });
+  const scanning = createScanning({
+    api,
+    photos: ports.photos,
+    session: reading.session,
+    pendingWrites: reading.pendingWrites,
+    flush: reading.flush,
+    newId,
+    sender: computed(() => (owner.value?.maySend === true ? owner.value.accountId : null)),
+    onNotSignedIn: signIn.expire,
+  });
   const assessment = createAssessment({
     reads: api,
     scheduler,
-    readingSessionId: computed(() =>
-      submissionToAssess(reading.session.value, reading.pendingWrites.value),
-    ),
+    readingSessionId: computed(() => submissionToAssess(reading.session.value, reading.pendingWrites.value)),
     maySend: computed(() => owner.value?.maySend === true),
     onNotSignedIn: signIn.expire,
+  });
+  // A photo that is answered late adds words to a reading session that was asked for before.
+  let wasSending = false;
+  scanning.sending.subscribe((sending) => {
+    if (wasSending && !sending) {
+      void assessment.refresh();
+    }
+    wasSending = sending;
+  });
+  const progress = createProgress({
+    recorded: assessment.recorded,
+    pageCount: computed(() => books.pageCountOf(bookIdOf(reading.session.value))),
+    finishBook: reading.finishBook,
   });
 
   const bookLanguages = createBookLanguagesEditor({
@@ -215,6 +245,9 @@ export function createLogic(ports: LogicPorts): Logic {
     if (screen !== "findBook") {
       books.search.clearMessages();
     }
+    if (screen !== "books" && screen !== "submitted") {
+      progress.clear();
+    }
     if (screen !== "signIn") {
       signInForm.clear();
     }
@@ -225,6 +258,7 @@ export function createLogic(ports: LogicPorts): Logic {
 
   async function wake(): Promise<void> {
     await signIn.check();
+    scanning.wake();
     await Promise.all([reading.flush(), books.wake(), assessment.wake()]);
   }
 
@@ -237,6 +271,8 @@ export function createLogic(ports: LogicPorts): Logic {
     bookLanguages,
     household,
     assessment,
+    scanning,
+    progress,
     faults: createFaultNotices(ports.reload),
     view,
     navigation,

@@ -11,8 +11,9 @@ from pydantic import ValidationError
 from dogear_adapters.worker_client import HttpRecogniser, HttpSummaryAssessor
 from dogear_application.ports import Judgement
 from dogear_domain import reading
-from dogear_domain.books import Author, BookTitle, Photo, Recognition, SearchText
+from dogear_domain.books import Author, BookTitle, Recognition, SearchText
 from dogear_domain.language import Language
+from dogear_domain.photo import Photo
 from dogear_domain.reading import SummaryText
 from dogear_domain.rejection import Rejected
 from dogear_logs import request_id

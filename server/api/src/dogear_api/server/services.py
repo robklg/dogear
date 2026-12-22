@@ -239,6 +239,31 @@ class ReadingService(Protocol[PrincipalT_contra]):
         """
 
     @abstractmethod
+    async def scan_pages(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        readingSessionId: UUID,
+        scanId: UUID,
+        body: models.PagePhoto,
+    ) -> models.Scan | HTTPResult[models.Scan | models.Problem | models.Fault] | Response:
+        """
+        Handle PUT /reading-sessions/{readingSessionId}/scans/{scanId}.
+        """
+
+    @abstractmethod
+    async def finish_book(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        bookId: UUID,
+        body: models.BookFinished,
+    ) -> None | HTTPResult[models.Problem | models.Fault] | Response:
+        """
+        Handle PUT /books/{bookId}/finished.
+        """
+
+    @abstractmethod
     async def submit_summary(
         self,
         *,

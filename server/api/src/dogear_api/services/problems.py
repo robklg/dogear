@@ -41,6 +41,13 @@ type ProblemCode = Literal[
     "summary_blank",
     "summary_too_long",
     "summary_written_before_stop",
+    "reading_session_not_stopped",
+    "scan_conflict",
+    "scans_too_many",
+    "page_photo_too_large",
+    "page_photo_malformed",
+    "page_not_recognised",
+    "page_reading_unavailable",
 ]
 
 UNAUTHORIZED = 401
@@ -63,6 +70,9 @@ STATUS: Mapping[ProblemCode, int] = {
     "reading_session_conflict": CONFLICT,
     "reading_session_not_reading": CONFLICT,
     "reading_session_not_awaiting_summary": CONFLICT,
+    "reading_session_not_stopped": CONFLICT,
+    "scan_conflict": CONFLICT,
+    "page_reading_unavailable": SERVICE_UNAVAILABLE,
 }
 
 

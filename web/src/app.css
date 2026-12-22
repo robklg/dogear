@@ -451,6 +451,42 @@ button.chip[aria-pressed="true"] {
   gap: var(--space-2);
 }
 
+/* The camera for the pages stays open above the list of its photos. */
+.page-camera {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.page-camera .viewfinder {
+  flex: none;
+  height: 50dvh;
+}
+
+.page-photos {
+  padding: 0;
+  list-style: none;
+}
+
+.page-photo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.finish-book {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.finish-book > p {
+  width: 100%;
+  margin: 0;
+}
+
 /* The open camera takes the screen: the picture fills the space above the primary action. */
 main:has(> .viewfinder) > h1 {
   position: absolute;

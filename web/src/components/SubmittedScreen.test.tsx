@@ -8,6 +8,7 @@ import {
   liveRegion,
   press,
   said,
+  stopReading,
   type Device,
   type OpenApp,
 } from "../test/app";
@@ -21,8 +22,7 @@ async function readAndSummarize(clock: Device["clock"]): Promise<void> {
   press("Start reading The Fox and the Crow");
   await heading("You are reading");
   clock.advance(20 * minutes);
-  press("Stop reading");
-  await heading("What did you read?");
+  await stopReading();
   enter(summaryLabel, "A fox outwits a crow.");
   press("Hand in");
   await heading("Well done!");

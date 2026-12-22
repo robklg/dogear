@@ -19,6 +19,8 @@ export interface View {
   readonly bookTitle: ReadonlySignal<string>;
   /** Where the browser finds the cover of the book of the reading session, or null when the book has none. */
   readonly bookCover: ReadonlySignal<string | null>;
+  /** The book of the reading session, or null. */
+  readonly bookId: ReadonlySignal<string | null>;
   /** The elapsed reading time, as a reader reads it. */
   readonly elapsed: ReadonlySignal<string>;
   /** How long the reader read, as a message and its values: in words, rounded down to whole minutes. */
@@ -76,6 +78,7 @@ export function createView({ signIn, reading, books, navigation }: ViewPorts): V
     checkingNotice: computed(() => (signIn.unanswered.value ? "serverUnreachable" : "serverChecking")),
     bookTitle: computed(() => books.titleOf(bookIdOf(session.value)) ?? ""),
     bookCover: computed(() => books.coverOf(bookIdOf(session.value))),
+    bookId: computed(() => bookIdOf(session.value)),
     elapsed: computed(() => formatElapsed(reading.elapsedMilliseconds.value)),
     readFor: computed(() => {
       const time = readingTimeInWords(reading.elapsedMilliseconds.value, locale.value);

@@ -7,6 +7,7 @@ import {
   heading,
   press,
   said,
+  stopReading,
   submitIsHandled,
   valueOf,
   type Device,
@@ -22,8 +23,7 @@ async function deviceAfterReading(): Promise<Device & OpenApp> {
   press("Start reading The Fox and the Crow");
   await heading("You are reading");
   made.clock.advance(20 * minutes);
-  press("Stop reading");
-  await heading("What did you read?");
+  await stopReading();
   return made;
 }
 
@@ -46,8 +46,7 @@ test("the summary screen says less than a minute for a reading time under a minu
   press("Start reading The Fox and the Crow");
   await heading("You are reading");
   clock.advance(30_000);
-  press("Stop reading");
-  await heading("What did you read?");
+  await stopReading();
 
   expect(screen.getByRole("main").textContent).toContain("You read for less than a minute.");
 });

@@ -38,8 +38,24 @@ shall refuse to start.
 Rationale: an instance reaches Anthropic only where its configuration asks
 for it.
 
+### SCAN-006 Pages that break the format are asked again
+If the output of the page reader breaks the format of pages, then the
+assessment worker shall ask once more, naming the broken rules, within its
+time limit, and then answer that it is unavailable.
+Rationale: a model can break a format, and a bound keeps the wait and the
+cost of one photo predictable.
+
+### SCAN-007 The page reader is chosen explicitly
+If its configuration names no known page reader, then the assessment worker
+shall refuse to start.
+Rationale: a photo of a page leaves the instance only where the configuration
+says so.
+
 ## Decisions
 
+- A page reader is a class in `providers/` that implements the `PageReader`
+  port. `app.py` chooses one by the name in `DOGEAR_PAGE_READER`: `fixed` or
+  `none`.
 - An LLM provider is a class in `providers/` that implements the port in
   `ports.py`. `app.py` chooses one by the name in `DOGEAR_LLM_PROVIDER`.
 - A recogniser is a class in `providers/` that implements the `Recogniser`

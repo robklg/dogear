@@ -2,12 +2,9 @@ import type { JSX } from "preact";
 import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { startCamera, stopCamera, takeFrame } from "../camera";
-import type { Logic } from "../logic";
 import { messages } from "../messages";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
-
-type Search = Logic["books"]["search"];
 
 /**
  * What the camera shows: nothing, the camera starting, the viewfinder, or the
@@ -15,12 +12,14 @@ type Search = Logic["books"]["search"];
  */
 export type Shown = "closed" | "starting" | "viewfinder" | "choosing";
 
-function ChoosePhoto({
-  search,
-  done,
+/** The choice of a photo of the device, where the camera cannot be used. */
+export function ChoosePhoto({
+  unavailable,
+  use,
 }: {
-  readonly search: Search;
-  readonly done: () => void;
+  /** What to say about the camera. */
+  readonly unavailable: string;
+  readonly use: (photo: Blob) => void;
 }): JSX.Element {
   const text = messages.value;
   const id = useId();
@@ -28,7 +27,7 @@ function ChoosePhoto({
   return (
     <div class="field">
       <p id={hint} class="hint">
-        {text.cameraUnavailableHint}
+        {unavailable}
       </p>
       <label for={id}>{text.choosePhotoLabel}</label>
       <input
@@ -39,8 +38,9 @@ function ChoosePhoto({
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           if (file !== undefined) {
-            done();
-            void search.searchPhoto(file);
+            use(file);
+            // So that the same file can be chosen again.
+            event.currentTarget.value = "";
           }
         }}
       />
@@ -52,7 +52,14 @@ function ChoosePhoto({
  * The live picture of the camera, which fills the space that it is given. A
  * tap on the picture takes the photo, and a button on it closes the camera.
  */
-export function Viewfinder({ camera }: { readonly camera: Camera }): JSX.Element {
+export function Viewfinder({
+  camera,
+  label,
+}: {
+  readonly camera: Camera;
+  /** The accessible name of the picture. */
+  readonly label: string;
+}): JSX.Element {
   const text = messages.value;
   const { stream, frame } = camera;
   // A layout effect runs at once, so the picture does not wait for the page to run its effects.
@@ -66,7 +73,7 @@ export function Viewfinder({ camera }: { readonly camera: Camera }): JSX.Element
       {stream === null ? null : (
         <video
           ref={frame}
-          autoPlay playsInline muted aria-label={text.coverCameraLabel} onClick={camera.take}
+          autoPlay playsInline muted aria-label={label} onClick={camera.take}
           onLoadedData={camera.framed}
         />
       )}
@@ -87,16 +94,18 @@ export interface Camera {
   readonly frame: { current: HTMLVideoElement | null };
   readonly open: () => void;
   readonly close: () => void;
-  /** Take the photo of the picture, stop the camera and search with the photo. */
+  /** Take the photo of the picture and hand it on. */
   readonly take: () => void;
-  readonly chosen: () => void;
+  /** A photo was chosen instead. */
+  readonly chosen: (photo: Blob) => void;
 }
 
 /**
  * The state of the camera. The camera is on only while the viewfinder shows:
- * a photo, a close and a leave of the screen stop it.
+ * a close and a leave of the screen stop it, and so does a photo unless the
+ * camera stays open for the next one.
  */
-export function useCamera(search: Search): Camera {
+export function useCamera(use: (photo: Blob) => void, stayOpen = false): Camera {
   const [shown, show] = useState<Shown>("closed");
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [ready, setReady] = useState(false);
@@ -144,15 +153,18 @@ export function useCamera(search: Search): Camera {
       return;
     }
     const photo = takeFrame(frame.current);
-    stopCamera(stream);
-    setStream(null);
-    setReady(false);
-    show("closed");
+    if (!stayOpen) {
+      close();
+    }
     void photo.then((blob) => {
       if (blob === null) {
+        // A camera that stayed open for the next photo is stopped here.
+        if (stayOpen) {
+          close();
+        }
         show("choosing");
       } else {
-        void search.searchPhoto(blob);
+        use(blob);
       }
     });
   }
@@ -168,8 +180,11 @@ export function useCamera(search: Search): Camera {
     open,
     close,
     take,
-    chosen: () => {
-      show("closed");
+    chosen: (photo) => {
+      if (!stayOpen) {
+        show("closed");
+      }
+      use(photo);
     },
   };
 }
@@ -179,14 +194,14 @@ export function useCamera(search: Search): Camera {
  * where there is no camera, or the person refuses it, the choice of a photo of
  * the device. The viewfinder itself is `Viewfinder`.
  */
-export function CoverCamera({ search, camera }: { readonly search: Search; readonly camera: Camera }): JSX.Element {
+export function CoverCamera({ camera }: { readonly camera: Camera }): JSX.Element {
   const text = messages.value;
   if (camera.shown === "closed") {
     return <Button press={camera.open}>{text.coverPhotoAction}</Button>;
   }
   return (
     <div class="camera">
-      <ChoosePhoto search={search} done={camera.chosen} />
+      <ChoosePhoto unavailable={text.cameraUnavailableHint} use={camera.chosen} />
       <Button press={camera.close}>{text.closeCameraAction}</Button>
     </div>
   );

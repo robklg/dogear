@@ -36,6 +36,13 @@ export const problemCodes = [
   "summary_blank",
   "summary_too_long",
   "summary_written_before_stop",
+  "reading_session_not_stopped",
+  "scan_conflict",
+  "scans_too_many",
+  "page_photo_too_large",
+  "page_photo_malformed",
+  "page_not_recognised",
+  "page_reading_unavailable",
 ] as const;
 
 export type ProblemCode = (typeof problemCodes)[number];
@@ -102,6 +109,23 @@ export interface ReadingSessionWrites {
     readingSessionId: string,
     summary: { readonly text: string; readonly writtenAt: string },
   ) => Promise<Answer<unknown>>;
+  finishBook: (bookId: string, finished: { readonly finishedAt: string }) => Promise<Answer<unknown>>;
+}
+
+/** One page that was read on a photo. */
+export interface ScannedPage {
+  /** The number that the page prints, where it shows one. */
+  readonly number?: number;
+  readonly words: number;
+}
+
+export interface ScannedPages {
+  readonly pages: readonly ScannedPage[];
+}
+
+export interface ScanApi {
+  /** A repeat with the same identifier answers with the recorded pages. */
+  scanPages: (readingSessionId: string, scanId: string, photo: Photo) => Promise<Answer<ScannedPages>>;
 }
 
 export interface Book {
@@ -209,6 +233,9 @@ export interface RecordedReadingSession {
   readonly state: "reading" | "awaiting_summary" | "completed";
   /** Present once the assessment worker has answered. */
   readonly assessment?: { readonly score: number };
+  /** Present once a page is read. */
+  readonly wordsRead?: number;
+  readonly lastPage?: number;
 }
 
 export interface ReadingSessionReads {
@@ -216,7 +243,7 @@ export interface ReadingSessionReads {
 }
 
 /** Every operation of the core server that the logic uses. */
-export type Api = AccountApi & ReadingSessionWrites & BookApi & ReadingSessionReads;
+export type Api = AccountApi & ReadingSessionWrites & BookApi & ReadingSessionReads & ScanApi;
 
 export type Operation = keyof Api;
 

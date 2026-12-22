@@ -15,7 +15,8 @@ const stopped = { ...started, stoppedAt: "2026-03-14T16:20:00.000Z" };
 
 const none: DeviceReadingSession = { kind: "none" };
 const reading: DeviceReadingSession = { kind: "reading", ...started };
-const awaitingSummary: DeviceReadingSession = { kind: "awaitingSummary", ...stopped, draft: "A fox" };
+const awaitingSummary: DeviceReadingSession = { kind: "awaitingSummary", ...stopped, draft: "A fox", scanned: true };
+const stoppedNow: DeviceReadingSession = { ...awaitingSummary, scanned: false };
 const submitted: DeviceReadingSession = { kind: "submitted", ...stopped, summary: "A fox outwits a crow.", left: false };
 const left: DeviceReadingSession = { ...submitted, left: true };
 
@@ -30,7 +31,8 @@ test.each([
   ["the sign-in form whatever the device holds", signedOut, reading, "signIn"],
   ["the books when the reader has no reading session", signedIn, none, "books"],
   ["the reading while the reader reads", signedIn, reading, "reading"],
-  ["the summary after the reader stopped", signedIn, awaitingSummary, "summary"],
+  ["the photos of the pages after the reader stopped", signedIn, stoppedNow, "scan"],
+  ["the summary after the photos of the pages", signedIn, awaitingSummary, "summary"],
   ["the submitted summary after the reader submitted it", signedIn, submitted, "submitted"],
   ["the running reading session before the sign-in is confirmed", unconfirmed, reading, "reading"],
   ["the summary draft before the sign-in is confirmed", unconfirmed, awaitingSummary, "summary"],

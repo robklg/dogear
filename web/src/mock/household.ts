@@ -7,11 +7,13 @@ import { http, HttpResponse, type JsonBodyType, type PathParams, type RequestHan
 
 import type {
   BookLanguages,
+  BookFinished,
   BookPhoto,
   BookSearch,
   Credentials,
   NewBook,
   NewSummary,
+  PagePhoto,
   ProblemCode,
   ReadingStart,
   ReadingStop,
@@ -34,6 +36,10 @@ interface CoverPath {
 
 interface ReadingSessionPath {
   readonly readingSessionId: string;
+}
+
+interface ScanPath extends ReadingSessionPath {
+  readonly scanId: string;
 }
 
 /** Where the household keeps its state: the session storage of the tab. */
@@ -104,6 +110,9 @@ const STATUS: Partial<Readonly<Record<ProblemCode, number>>> = {
   reading_session_conflict: 409,
   reading_session_not_reading: 409,
   reading_session_not_awaiting_summary: 409,
+  reading_session_not_stopped: 409,
+  scan_conflict: 409,
+  page_reading_unavailable: 503,
 };
 
 function respondWithCover(outcome: Outcome<Uint8Array>): Response {
@@ -188,6 +197,17 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
       async ({ params, request }) =>
         respond(server.submitSummary(server.signedIn(), params.readingSessionId, await request.json())),
     ),
+    http.put<ScanPath, PagePhoto>(
+      "*/reading-sessions/:readingSessionId/scans/:scanId",
+      async ({ params, request }) =>
+        respond(
+          server.scanPages(server.signedIn(), params.readingSessionId, params.scanId, await request.json()),
+        ),
+    ),
+    http.put<BookPath, BookFinished>("*/books/:bookId/finished", async ({ params, request }) => {
+      const finished = server.finishBook(server.signedIn(), params.bookId, await request.json());
+      return finished.kind === "confirmed" ? new HttpResponse(null, { status: 204 }) : respond(finished);
+    }),
     // The assessment worker answers after each request for a reading session:
     // the first request after the summary finds no assessment, the next does.
     http.get<ReadingSessionPath>("*/reading-sessions/:readingSessionId", ({ params }) => {
