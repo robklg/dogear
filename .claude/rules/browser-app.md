@@ -22,8 +22,9 @@ function and a new mock handler each get a test of their own.
    that a write on the device changes is asked for once no write of its
    reading session is pending: `web/src/logic/assessment.ts`.
 3. Add one function for an operation to `web/src/api/index.ts`. It returns
-   an `Answer`, and `shaped` checks the data with the generated validator. The
-   logic names it in a port, branches on the `kind` and catches nothing.
+   an `Answer`, and `shaped` checks the data with the generated validator.
+   The logic names the function in a port, branches on the `kind` of the
+   answer and catches nothing.
 4. A component renders signals of the logic and passes events to it:
    `web/src/components/BooksScreen.tsx`. It holds no state, no bound, no
    decision and no format. A value as a person reads it is a signal of the
@@ -33,7 +34,7 @@ function and a new mock handler each get a test of their own.
    code of the core server joins `problemCodes` in `web/src/logic/ports.ts`
    and gets its key in `web/src/logic/message-keys.ts`.
 6. A screen test opens the app with the helpers of `web/src/test/app.tsx`
-   and finds an element by its role and its label:
+   and finds an element by its role and its label, as a person does:
    `web/src/components/BooksScreen.test.tsx`. Its title starts with the ID
    of the requirement it carries.
 7. Both stand-ins answer the new operation from `web/src/mock/core-server.ts`

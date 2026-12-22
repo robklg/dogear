@@ -33,3 +33,5 @@ reader finds each thing where it expects it. Copy the file a pattern names.
   no lock, cache or counter in process memory. A read takes no row lock:
   `get` of a reading session holds the row for a transition, so a read gets
   a port method of its own. One that returns many rows is one query.
+- A failing check is answered by restructuring the code, never by `noqa`,
+  `type: ignore`, `cast` or `Any`.
