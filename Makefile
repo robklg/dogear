@@ -26,7 +26,7 @@ export DOGEAR_BOOK_CATALOGUE ?= open_library
 
 .PHONY: help setup hooks doctor generate format check check-fast lint types test-unit \
 	test-contract test-flows contract-diff migration-diff review-flags privacy-check build \
-	deploy-lint publish release run run-server run-worker run-web account db-up db-migrate db-reset db-down clean
+	deploy-lint publish release run lan-cert run-lan run-server run-worker run-web account db-up db-migrate db-reset db-down clean
 
 # CI names a directory in REPORT. A test level then keeps there what its test
 # runner prints, with the name and the outcome of each test: the behaviour
@@ -229,13 +229,32 @@ release: ## Write this commit into a checkout of the deploy repository: make rel
 run: db-migrate ## Start PostgreSQL, the core server, the assessment worker and the browser app
 	@$(MAKE) -j 3 run-server run-worker run-web MOCK_API=false
 
+# A phone opens the camera only over HTTPS. mkcert signs the certificate with a
+# root certificate that the person installs on the phone.
+lan-cert: ## Write a certificate for the development app on the home network, with mkcert
+	@command -v mkcert > /dev/null || { echo "mkcert is missing: brew install mkcert, then mkcert -install"; exit 1; }
+	@command -v scutil > /dev/null || { echo "scutil is missing: this target needs macOS"; exit 1; }
+	@mkdir -p .lan-tls; \
+	address=$$(ipconfig getifaddr en0 2> /dev/null); \
+	mkcert -cert-file .lan-tls/cert.pem -key-file .lan-tls/key.pem "$$(scutil --get LocalHostName).local" $$address localhost
+
+# The browser app listens on all interfaces, over HTTPS; web/vite.config.ts reads the certificate from DOGEAR_LAN_TLS_DIR.
+run-lan: db-migrate ## Start the whole app for a phone on the home network, over HTTPS (needs make lan-cert)
+	@test -f .lan-tls/cert.pem || { echo "run make lan-cert first"; exit 1; }
+	@echo "Open https://$$(scutil --get LocalHostName).local:5173 on the phone"
+	@DOGEAR_LAN_TLS_DIR="$(CURDIR)/.lan-tls" $(MAKE) -j 3 run-server run-worker run-web MOCK_API=false
+
 # A local instance is served without TLS, so its sign-in cookie is not marked Secure.
 run-server:
 	DOGEAR_INSECURE_COOKIE=1 $(UV) python -m dogear_api.serve --reload --port 8000
 
-# A local worker calls no model: the fixed provider gives every summary the same score, and the fixed recogniser reads one invented book.
+# A local worker calls no model by default: the fixed provider gives every
+# summary the same score, and the fixed recogniser reads one invented book.
+# With RECOGNISER=anthropic it reads photos with the real model, and takes
+# ANTHROPIC_API_KEY from the shell; it refuses to start without it.
+RECOGNISER ?= fixed
 run-worker:
-	DOGEAR_LLM_PROVIDER=fixed DOGEAR_RECOGNISER=fixed $(UV) python -m dogear_worker.serve --reload --port 8001
+	DOGEAR_LLM_PROVIDER=fixed DOGEAR_RECOGNISER=$(RECOGNISER) $(UV) python -m dogear_worker.serve --reload --port 8001
 
 account: db-migrate ## Create an account: make account NAME=bookworm ROLE=reader
 	@$(UV) python -m dogear_api.cli create-account "$(NAME)" "$(ROLE)"

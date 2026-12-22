@@ -21,6 +21,10 @@ tests and flow tests need the container runtime. `make build` builds the
 container images of the core server, the assessment worker and the browser
 app.
 
+To try the app on a phone on the same network, install mkcert and run
+`mkcert -install`. Install the root certificate in `mkcert -CAROOT` on the
+phone and trust it. Then run `make lan-cert` and `make run-lan`.
+
 There is no public sign-up. `make account NAME=bookworm ROLE=reader` creates
 an account and asks for its password.
 

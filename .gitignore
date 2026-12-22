@@ -15,6 +15,9 @@ test-results/
 # Command-line tools that `make setup` downloads
 .tools/
 
+# The certificate and key of the development app on the home network
+.lan-tls/
+
 # Operating system and editors
 .DS_Store
 .idea/
