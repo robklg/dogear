@@ -252,6 +252,11 @@ blockquote:empty {
   gap: var(--space-3);
 }
 
+.session-book .cover {
+  width: 4rem;
+  height: 6rem;
+}
+
 /* The reading screen: the book and the time, centred, and nothing else. */
 main:has(> .timer) {
   text-align: center;
@@ -275,6 +280,11 @@ main:has(> .timer) .cover {
 
   width: 6rem;
   height: 9rem;
+  padding: var(--space-2);
+}
+
+main:has(> .timer) .cover-title {
+  font-size: var(--text-small);
 }
 
 main:has(> .timer) .actions {
@@ -560,14 +570,20 @@ div.notice:has(> button) {
 /* --- Covers -------------------------------------------------------------- */
 
 /* A cover has a fixed size, so the page does not move while the picture loads.
-   Its border and background show in both themes, also while it is empty. */
+   Its border and background show in both themes, also while it is empty. The
+   title of a plain cover lies under the picture: a book without a picture, or
+   one that does not load, shows its title on paper. */
 .cover {
   --fold: var(--space-3);
 
   position: relative;
+  display: flex;
   flex: none;
+  align-items: flex-end;
   width: 3rem;
   height: 4.5rem;
+  padding: var(--space-1);
+  overflow: hidden;
   border: var(--border) solid var(--line);
   background: var(--soft);
   clip-path: polygon(0 0, calc(100% - var(--fold)) 0, 100% var(--fold), 100% 100%, 0 100%);
@@ -584,13 +600,110 @@ div.notice:has(> button) {
   content: "";
 }
 
+.cover-title {
+  min-width: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
 .cover img {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.cover:has(> [hidden]) {
+/* A picture that does not load is hidden; the plain cover under it shows. */
+.cover img[hidden] {
   display: none;
+}
+
+/* Without a title, it leaves nothing behind. */
+.cover:has(> [hidden]):not(:has(> .cover-title)) {
+  display: none;
+}
+
+.cover[data-size="large"] {
+  --fold: var(--space-5);
+
+  width: 9.5rem;
+  height: 14.25rem;
+  padding: var(--space-3);
+}
+
+.cover[data-size="large"] .cover-title {
+  font-size: var(--text-small);
+}
+
+.cover[data-size="tile"] {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+}
+
+/* --- The books ----------------------------------------------------------- */
+
+/* The book that the screen offers, then the other books as covers. */
+.current-book {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+
+.current-book h2 {
+  padding-top: 0;
+}
+
+.shelf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.shelf h2 {
+  padding-top: 0;
+  color: var(--quiet);
+  font-size: var(--text-small);
+  font-weight: 500;
+}
+
+h2.invitation {
+  padding-top: var(--space-6);
+  font-size: var(--text-title);
+  line-height: 1.3;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+button.tile {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+/* The last place of the grid adds a book. */
+a.tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 2 / 3;
+  border: var(--border) dashed var(--line);
+  border-radius: var(--radius);
+  color: inherit;
+  text-decoration: none;
 }

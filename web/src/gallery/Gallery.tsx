@@ -16,6 +16,9 @@ import { ScreenFrame } from "../components/ui/ScreenFrame";
 import "./gallery.css";
 
 const nothing = (): void => undefined;
+// An address that serves no picture, so the plain cover shows.
+const brokenPicture = "/gallery/no-such-picture";
+
 const picture = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 3"><path fill="#2f5d62" d="M0 0h2v3H0z"/></svg>',
 )}`;
@@ -132,6 +135,41 @@ function Components(): JSX.Element {
           </span>
           <Button>Start reading</Button>
         </div>
+        <div class="session-book">
+          <Cover url={picture} title="The Fox and the Crow" />
+          <Cover url={null} title="The Fox and the Crow" />
+          <Cover url={brokenPicture} title="The Fox and the Crow" />
+        </div>
+        <div class="current-book" aria-hidden="true">
+          <Cover url={null} size="large" />
+        </div>
+        <div class="current-book">
+          <Cover url={picture} title="The Fox and the Crow" size="large" />
+          <Cover url={null} title="The Fox and the Crow" size="large" />
+          <Cover url={brokenPicture} title="The Fox and the Crow" size="large" />
+        </div>
+        <ul class="grid">
+          <li>
+            <Button variant="tile" name="Choose The Fox and the Crow" press={nothing}>
+              <Cover url={null} title="The Fox and the Crow" size="tile" />
+            </Button>
+          </li>
+          <li>
+            <Button variant="tile" name="Choose The Lighthouse Cat" press={nothing}>
+              <Cover url={picture} title="The Lighthouse Cat" size="tile" />
+            </Button>
+          </li>
+          <li>
+            <Button variant="tile" name="Choose The Owl and the Pussycat" press={nothing}>
+              <Cover url={brokenPicture} title="The Owl and the Pussycat" size="tile" />
+            </Button>
+          </li>
+          <li>
+            <Link variant="tile" name="Add a book" href="/books/find" open={nothing}>
+              <Icon name="add" />
+            </Link>
+          </li>
+        </ul>
       </Samples>
       <Samples of="Mark">
         <p class="app-name">

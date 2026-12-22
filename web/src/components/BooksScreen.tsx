@@ -1,6 +1,7 @@
-import type { JSX } from "preact";
+import { createRef, type JSX } from "preact";
+import { useLayoutEffect } from "preact/hooks";
 
-import type { Logic } from "../logic";
+import type { Book, Logic } from "../logic";
 import { fill, messages } from "../messages";
 import { Button } from "./ui/Button";
 import { Cover } from "./ui/Cover";
@@ -9,40 +10,130 @@ import { Link } from "./ui/Link";
 import { Status } from "./ui/Notice";
 import { ScreenFrame } from "./ui/ScreenFrame";
 
-export function BooksScreen({ logic }: { readonly logic: Logic }): JSX.Element {
+// The book that the screen offers. A reader who chooses another cover hears which book it is,
+// so the focus moves to its title once the title shows the book.
+const offered = createRef<HTMLHeadingElement>();
+const chosen: { id: string | null } = { id: null };
+
+interface BookProps {
+  readonly logic: Logic;
+  readonly book: Book;
+}
+
+function CurrentBook({ logic, book }: BookProps): JSX.Element {
+  useLayoutEffect(() => {
+    const wanted = chosen.id === book.id;
+    chosen.id = null;
+    if (wanted) {
+      offered.current?.focus();
+    }
+  }, [book.id]);
+  return (
+    <section class="current-book">
+      <Cover url={logic.books.coverOf(book.id)} title={book.title} size="large" />
+      <h2 ref={offered} tabIndex={-1}>
+        {book.title}
+      </h2>
+      {book.author === undefined ? null : <p class="author">{book.author}</p>}
+    </section>
+  );
+}
+
+function Tile({ logic, book }: BookProps): JSX.Element {
+  return (
+    <li>
+      <Button
+        variant="tile"
+        name={fill(messages.value.chooseBook, { title: book.title })}
+        press={() => {
+          chosen.id = book.id;
+          logic.books.choose(book.id);
+        }}
+      >
+        <Cover url={logic.books.coverOf(book.id)} title={book.title} size="tile" />
+      </Button>
+    </li>
+  );
+}
+
+function OtherBooks({ logic }: { readonly logic: Logic }): JSX.Element {
+  const { navigation, books } = logic;
+  const others = books.others.value;
+  return (
+    <section class="shelf">
+      {others.length === 0 ? null : <h2>{messages.value.otherBooksTitle}</h2>}
+      <ul class="grid">
+        {others.map((book) => (
+          <Tile key={book.id} logic={logic} book={book} />
+        ))}
+        <li>
+          <Link
+            variant="tile"
+            name={messages.value.addBookLink}
+            href={navigation.pathOf("findBook")}
+            open={() => {
+              navigation.open("findBook");
+            }}
+          >
+            <Icon name="add" />
+          </Link>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+/** The place of the large book until the books are there: an empty cover, which says nothing. */
+function Placeholder(): JSX.Element {
+  return (
+    <div class="current-book" aria-hidden="true">
+      <Cover url={null} size="large" />
+    </div>
+  );
+}
+
+function Books({ logic }: { readonly logic: Logic }): JSX.Element {
+  const text = messages.value;
+  const book = logic.books.current.value;
+  const primary =
+    book === null
+      ? undefined
+      : {
+          label: text.startReading,
+          name: fill(text.startReadingBook, { title: book.title }),
+          act: () => {
+            logic.reading.start(book.id);
+          },
+        };
+  return (
+    <ScreenFrame title={text.booksTitle} primary={primary}>
+      <Status message={logic.books.notice.value} />
+      {book === null ? <Placeholder /> : <CurrentBook logic={logic} book={book} />}
+      <OtherBooks logic={logic} />
+    </ScreenFrame>
+  );
+}
+
+/** The household has no books: the screen invites the reader to add the first. */
+function FirstBook({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
   const { navigation } = logic;
   return (
-    <ScreenFrame title={text.booksTitle}>
-      <Status message={logic.books.notice.value} />
-      <ul>
-        {logic.books.list.value.map((book) => {
-          const coverUrl = logic.books.coverOf(book.id);
-          return (
-            <li key={book.id} class="book">
-              {coverUrl === null ? null : <Cover url={coverUrl} />}
-              <span class="about">{book.title}</span>
-              <Button
-                name={fill(text.startReadingBook, { title: book.title })}
-                press={() => {
-                  logic.reading.start(book.id);
-                }}
-              >
-                {text.startReading}
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
-      <Link
-        href={navigation.pathOf("findBook")}
-        open={() => {
+    <ScreenFrame
+      title={text.booksTitle}
+      primary={{
+        label: text.addFirstBookAction,
+        act: () => {
           navigation.open("findBook");
-        }}
-      >
-        <Icon name="add" />
-        {text.addBookLink}
-      </Link>
+        },
+      }}
+    >
+      <h2 class="invitation">{text.booksEmptyQuestion}</h2>
+      <p class="hint">{text.booksNone}</p>
     </ScreenFrame>
   );
+}
+
+export function BooksScreen({ logic }: { readonly logic: Logic }): JSX.Element {
+  return logic.books.empty.value ? <FirstBook logic={logic} /> : <Books logic={logic} />;
 }

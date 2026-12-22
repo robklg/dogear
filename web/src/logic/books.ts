@@ -3,7 +3,8 @@ import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import type { MessageKey } from "../messages";
 import { bookLanguages, failureMessage, rejectionMessage } from "./message-keys";
 import { createBookSearch, type BookSearch } from "./book-search";
-import type { Book, BookApi, Candidate, Covers, NewBook, Scheduler } from "./ports";
+import { createCurrentBook } from "./current-book";
+import type { Book, BookApi, Candidate, Covers, KeyValueStorage, NewBook, Scheduler } from "./ports";
 import { createRead, type ReadState } from "./read";
 
 // The functions are properties, so a component can pass one on as a handler.
@@ -55,8 +56,16 @@ export interface BookForm {
 export interface Books {
   /** The books of the household, in the order in which they were added. */
   readonly list: ReadonlySignal<readonly Book[]>;
-  /** What to say where the list has no books to show, or null. */
+  /** What to say where the list has no books to show and the household is not known to have none, or null. */
   readonly notice: ReadonlySignal<MessageKey | null>;
+  /** Whether the core server answered that the household has no books. */
+  readonly empty: ReadonlySignal<boolean>;
+  /** The book that the books screen offers to start, or null while the list has no books. */
+  readonly current: ReadonlySignal<Book | null>;
+  /** The books of the list but the current book, in the order in which they were added. */
+  readonly others: ReadonlySignal<readonly Book[]>;
+  /** Make a book of the list the current book. The device keeps the choice. */
+  readonly choose: (bookId: string) => void;
   readonly form: BookForm;
   readonly search: BookSearch;
   /** That the last book was added, or null. The books screen tells it, until the reader leaves the books. */
@@ -74,6 +83,8 @@ export interface Books {
 export interface BooksPorts {
   readonly api: BookApi;
   readonly covers: Covers;
+  /** Keeps the current book of each account. */
+  readonly storage: KeyValueStorage;
   readonly scheduler: Scheduler;
   /** The account whose sign-in the core server confirmed, or null. */
   readonly accountId: ReadonlySignal<string | null>;
@@ -90,7 +101,7 @@ export interface BooksPorts {
 const listNotice: Readonly<Record<ReadState["kind"], MessageKey | null>> = {
   idle: "booksLoading",
   loading: "booksLoading",
-  loaded: "booksNone",
+  loaded: null,
   refused: "booksUnreachable",
   unreachable: "booksUnreachable",
 };
@@ -151,6 +162,7 @@ function choicesOf({ pageCount, otherPageCounts }: Candidate): readonly number[]
 export function createBooks({
   api,
   covers,
+  storage,
   scheduler,
   accountId,
   formLanguage,
@@ -186,6 +198,7 @@ export function createBooks({
     onNotSignedIn,
   });
   const list = computed(() => read.value.value ?? []);
+  const currentBook = createCurrentBook({ storage, accountId: owner, list });
 
   function clearMessages(): void {
     failure.value = null;
@@ -247,6 +260,7 @@ export function createBooks({
       // A list that was asked for before the book may lack it.
       read.update((books) => [...(books ?? []).filter((other) => other.id !== addedBook.id), addedBook]);
       added.value = "bookAdded";
+      currentBook.choose(addedBook.id);
       if (unchanged) {
         emptyForm();
       }
@@ -304,6 +318,10 @@ export function createBooks({
   return {
     list,
     notice: computed(() => (list.value.length > 0 ? null : listNotice[read.state.value.kind])),
+    empty: computed(() => list.value.length === 0 && read.state.value.kind === "loaded"),
+    current: currentBook.current,
+    others: currentBook.others,
+    choose: currentBook.choose,
     form: {
       title,
       language,

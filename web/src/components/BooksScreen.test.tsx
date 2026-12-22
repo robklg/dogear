@@ -1,36 +1,106 @@
 import { fireEvent, screen, waitFor } from "@testing-library/preact";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { bookworm, device, deviceOfBookworm, enter, follow, fox, heading, openCheckBook, press, said, valueOf } from "../test/app";
 import { fakeBookId } from "../test/fakes";
-
-function books(): (string | null)[] {
-  return screen.queryAllByRole("listitem").map((item) => item.textContent);
-}
 
 /** The addresses of the pictures in the part of the page that has this name. */
 function covers(region: HTMLElement = document.body): (string | null)[] {
   return Array.from(region.querySelectorAll("img")).map((image) => image.getAttribute("src"));
 }
 
-test("the books of the household are listed, each with a button to start reading", async () => {
-  const hare = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "en", hasCover: false };
+const hare = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "en", hasCover: false };
+const owl = { id: fakeBookId(3), title: "The Owl and the Pussycat", language: "en", hasCover: false };
 
-  await deviceOfBookworm([fox, hare]);
+/** The titles that plain covers show, in the order of the page. */
+function plainTitles(region: HTMLElement = document.body): (string | null)[] {
+  return Array.from(region.querySelectorAll(".cover-title")).map((title) => title.textContent);
+}
 
-  expect(books()).toEqual(["The Fox and the CrowStart reading", "The Tortoise and the HareStart reading"]);
-  expect(screen.getByRole("button", { name: "Start reading The Fox and the Crow" })).toBeDefined();
-  expect(screen.getByRole("button", { name: "Start reading The Tortoise and the Hare" })).toBeDefined();
+test("SCREEN-010 the book added last is large with the one action to start it, and the others are covers to choose", async () => {
+  await deviceOfBookworm([fox, hare, owl]);
+
+  expect(screen.getAllByRole("button", { name: /^Start reading/ }).map((button) => button.getAttribute("aria-label"))).toEqual([
+    "Start reading The Owl and the Pussycat",
+  ]);
+  expect(screen.getByRole("heading", { level: 2, name: "The Owl and the Pussycat" })).toBeDefined();
+  expect(screen.getByRole("heading", { level: 2, name: "Other books" })).toBeDefined();
+  expect(screen.getAllByRole("button", { name: /^Choose/ }).map((button) => button.getAttribute("aria-label"))).toEqual([
+    "Choose The Fox and the Crow",
+    "Choose The Tortoise and the Hare",
+  ]);
+  expect(screen.getByRole("link", { name: "Add a book" }).getAttribute("href")).toBe("/books/find");
   expect(said().statuses).toEqual([]);
 });
 
-test("a household without books is told to add one", async () => {
+test("SCREEN-010 a cover that a reader chooses becomes the large book, and starts nothing", async () => {
+  await deviceOfBookworm([fox, hare, owl]);
+
+  press("Choose The Fox and the Crow");
+
+  expect(await screen.findByRole("button", { name: "Start reading The Fox and the Crow" })).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Start reading The Owl and the Pussycat" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Choose The Fox and the Crow" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Choose The Owl and the Pussycat" })).toBeDefined();
+  expect(screen.getByRole("heading", { level: 1, name: "Books" })).toBeDefined();
+  expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "The Fox and the Crow" }));
+});
+
+test("SCREEN-010 the focus reaches the title of the new large book once the title shows it", async () => {
+  await deviceOfBookworm([fox, hare, owl]);
+  // What the focused element says at the moment it takes the focus.
+  const saidWhenFocused: (string | null)[] = [];
+  const focus = vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement) {
+    saidWhenFocused.push(this.textContent);
+  });
+
+  press("Choose The Fox and the Crow");
+  await screen.findByRole("button", { name: "Start reading The Fox and the Crow" });
+
+  focus.mockRestore();
+  expect(saidWhenFocused).toEqual(["The Fox and the Crow"]);
+});
+
+test("SCREEN-010 the book that a reader chose is large after a reload", async () => {
+  const { open, close } = await deviceOfBookworm([fox, hare, owl]);
+  press("Choose The Fox and the Crow");
+  await screen.findByRole("button", { name: "Start reading The Fox and the Crow" });
+
+  close();
+  await open();
+
+  expect(await screen.findByRole("button", { name: "Start reading The Fox and the Crow" })).toBeDefined();
+});
+
+test("SCREEN-010 a reader starts to read the large book", async () => {
+  const { logic } = await deviceOfBookworm([fox, hare]);
+
+  press("Start reading The Tortoise and the Hare");
+
+  expect(await heading("You are reading")).toBeDefined();
+  expect(logic.reading.session.value).toMatchObject({ kind: "reading", bookId: hare.id });
+});
+
+test("a household with one book has no other books, and still a link to add one", async () => {
+  await deviceOfBookworm([fox]);
+
+  expect(screen.getByRole("button", { name: "Start reading The Fox and the Crow" })).toBeDefined();
+  expect(screen.queryByRole("heading", { level: 2, name: "Other books" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Choose/ })).toBeNull();
+  expect(screen.getByRole("link", { name: "Add a book" })).toBeDefined();
+});
+
+test("a household without books is invited to add the first one", async () => {
   await deviceOfBookworm([]);
 
-  await waitFor(() => {
-    expect(said().statuses).toEqual(["There are no books yet. Add the book you are reading."]);
-  });
-  expect(books()).toEqual([]);
+  expect(await screen.findByRole("heading", { level: 2, name: "Which book are you reading?" })).toBeDefined();
+  expect(screen.getByRole("main").textContent).toContain("There are no books yet. Add the book you are reading.");
+  expect(screen.queryByRole("button", { name: /^Start reading/ })).toBeNull();
+  expect(said().statuses).toEqual([]);
+
+  press("Add your book");
+
+  expect(await heading("Find your book")).toBeDefined();
 });
 
 test("books that the core server does not give are told, and listed when it gives them", async () => {
@@ -46,43 +116,43 @@ test("books that the core server does not give are told, and listed when it give
   await waitFor(() => {
     expect(said().statuses).toEqual(["The app cannot get the books right now. It keeps trying."]);
   });
+  // A reader can still add a book. An empty cover keeps the place of the large book, and says nothing.
+  expect(screen.getByRole("link", { name: "Add a book" })).toBeDefined();
+  expect(screen.queryByRole("button", { name: /^Start reading/ })).toBeNull();
+  expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+  expect(document.querySelector(".current-book")?.getAttribute("aria-hidden")).toBe("true");
 
   server.comeUp();
   scheduler.runNext();
 
   expect(await screen.findByRole("button", { name: "Start reading The Fox and the Crow" })).toBeDefined();
+  expect(screen.getByRole("link", { name: "Add a book" })).toBeDefined();
   expect(said().statuses).toEqual([]);
 });
 
-test("a reader starts to read a book of the list", async () => {
-  await deviceOfBookworm();
+test("SCREEN-007 a book shows its picture where it has one, and a plain cover with its title where it has none", async () => {
+  const withCover = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "en", hasCover: true };
 
-  press("Start reading The Fox and the Crow");
+  await deviceOfBookworm([fox, withCover]);
 
-  expect(await heading("You are reading")).toBeDefined();
-});
-
-test("SCREEN-007 the list shows the cover of a book that has one, and the title alone of a book that has none", async () => {
-  const hare = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "en", hasCover: true };
-
-  await deviceOfBookworm([fox, hare]);
-
-  const [foxItem, hareItem] = screen.getAllByRole("listitem");
-  expect(covers(foxItem)).toEqual([]);
-  expect(covers(hareItem)).toEqual([`/api/books/${hare.id}/cover`]);
-  const image = hareItem?.querySelector("img");
-  // The title is visible next to the cover, so the cover is decorative.
+  // The large book is the one added last; the grid holds the other.
+  expect(covers()).toEqual([`/api/books/${withCover.id}/cover`]);
+  expect(plainTitles()).toEqual(["The Tortoise and the Hare", "The Fox and the Crow"]);
+  const image = document.querySelector("img");
+  // The title is beside the cover as text, so the picture is decorative.
   expect(image?.getAttribute("alt")).toBe("");
+  expect(document.querySelector(".cover-title")?.getAttribute("aria-hidden")).toBe("true");
 });
 
-test("a cover that does not load leaves no broken picture", async () => {
-  const hare = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "en", hasCover: true };
-  await deviceOfBookworm([fox, hare]);
-  const image = screen.getAllByRole("listitem")[1]?.querySelector("img");
+test("SCREEN-007 a cover that does not load leaves the plain cover", async () => {
+  const withCover = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "en", hasCover: true };
+  await deviceOfBookworm([fox, withCover]);
+  const image = document.querySelector("img");
 
   fireEvent.error(image as Element);
 
   expect(image?.hidden).toBe(true);
+  expect(plainTitles()).toContain("The Tortoise and the Hare");
 });
 
 test("the books have a link to find a book, and no form of their own", async () => {

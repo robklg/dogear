@@ -27,6 +27,12 @@ async function deviceAfterReading(): Promise<Device & OpenApp> {
   return made;
 }
 
+test("SCREEN-007 the summary screen shows a plain cover with the title of a book that has no cover", async () => {
+  await deviceAfterReading();
+
+  expect(screen.getByRole("main").querySelector(".cover-title")?.textContent).toBe("The Fox and the Crow");
+});
+
 test("the summary screen names the book and tells the reading time in words", async () => {
   await deviceAfterReading();
 

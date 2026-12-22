@@ -5,8 +5,8 @@ interface LinkProps {
   readonly href: string;
   /** Show the screen of the link in this tab. */
   readonly open: () => void;
-  /** An outline, plain text, or the initial of the account in a circle. */
-  readonly variant?: "quiet" | "text" | "account";
+  /** An outline, plain text, the initial of the account in a circle, or the place of a cover in the grid. */
+  readonly variant?: "quiet" | "text" | "account" | "tile";
   /** The accessible name, where what the link shows is not enough. */
   readonly name?: string;
   /** The link leads to the screen that the person is on. */

@@ -1,7 +1,7 @@
 import { signal, type Signal } from "@preact/signals";
 import { expect, test } from "vitest";
 
-import { fakeBookId, fakeCoreServer, fakeCovers, fakeScheduler, settled, type FakeCoreServer, type FakeScheduler } from "../test/fakes";
+import { fakeBookId, fakeCoreServer, fakeCovers, fakeScheduler, fakeStorage, settled, type FakeCoreServer, type FakeScheduler } from "../test/fakes";
 import { createBooks, type Books } from "./books";
 import type { Account, Answer, BookApi, Candidate } from "./ports";
 
@@ -24,6 +24,7 @@ function device(api?: (server: FakeCoreServer) => BookApi): Device {
   let expired = 0;
   const books = createBooks({
     api: api?.(server) ?? server,
+    storage: fakeStorage(),
     scheduler,
     accountId,
     covers: fakeCovers,

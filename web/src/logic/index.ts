@@ -124,6 +124,7 @@ export function createLogic(ports: LogicPorts): Logic {
   const books = createBooks({
     api,
     covers: ports.covers,
+    storage,
     scheduler,
     formLanguage: ports.bookLanguage,
     accountId: computed(() => {
@@ -140,6 +141,12 @@ export function createLogic(ports: LogicPorts): Logic {
         navigation.home();
       }
     },
+  });
+  // The book that a reader starts is the one that the books screen offers next.
+  reading.session.subscribe((session) => {
+    if (session.kind === "reading") {
+      books.choose(session.bookId);
+    }
   });
   const assessment = createAssessment({
     reads: api,

@@ -124,6 +124,12 @@ class Lint(unittest.TestCase):
         self.write("server/CLAUDE.md", "# Server\n\n" + "A line.\n" * 60)
         self.assert_one_finding("server/CLAUDE.md:61: 62 lines; the budget is 60")
 
+    def test_file_with_an_exception_holds_its_larger_budget_and_no_more(self) -> None:
+        self.write("web/src/components/CLAUDE.md", "# Screens\n\n" + "A line.\n" * 63)
+        self.assertEqual(self.findings(), [])
+        self.write("web/src/components/CLAUDE.md", "# Screens\n\n" + "A line.\n" * 64)
+        self.assert_one_finding("web/src/components/CLAUDE.md:66: 66 lines; the budget is 65")
+
     def test_heading_inside_a_code_block_is_not_a_section(self) -> None:
         self.write("CLAUDE.md", ROOT_CONTEXT + "\n## Decisions\n\n```\n## Status\n```\n")
         self.assertEqual(self.findings(), [])

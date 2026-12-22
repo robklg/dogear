@@ -1234,4 +1234,20 @@ describe("what the browser app reads from the core server", () => {
     expect(logic.signIn.state.value).toEqual({ kind: "signedOut" });
     expect(logic.assessment.state.value).toEqual({ kind: "none" });
   });
+
+  test("a book that a reader starts is the current book, also after a restart", async () => {
+    const { logic, open } = await deviceOfBookworm();
+    await settled();
+    logic.books.form.changeTitle("The Owl and the Pussycat");
+    await logic.books.form.submit();
+    expect(logic.books.current.value?.title).toBe("The Owl and the Pussycat");
+
+    logic.reading.start(bookId);
+    expect(logic.books.current.value).toEqual(fox);
+
+    const restarted = open().logic;
+    await restarted.wake();
+    await settled();
+    expect(restarted.books.current.value).toEqual(fox);
+  });
 });

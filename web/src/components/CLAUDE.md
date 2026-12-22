@@ -34,8 +34,8 @@ catalogue knows, keep what the person typed for the rest, and let every value be
 Rationale: only the reader can see how an edition differs from their book.
 
 ### SCREEN-007 A book shows its cover
-Where a book has a cover, the browser app shall show it next to the title in the list of books
-and while the reader reads. A book without one shall show its title alone.
+Where a book of the household is shown, the browser app shall show its cover, or a plain cover with
+its title where it has none or the picture does not load.
 Rationale: a child recognises a book by its cover sooner than by its title.
 
 ### SCREEN-008 The reading screen asks nothing
@@ -46,6 +46,11 @@ Rationale: a reader puts the phone down, and nothing calls them back to it.
 ### SCREEN-009 Back keeps what was typed
 When a person returns to a screen with Back, the browser app shall show the values typed on it.
 Rationale: a reader who goes back to check something does not type it again.
+
+### SCREEN-010 The books screen offers the current book
+While the household has books, the books screen shall show the current book large with the action
+to start reading it, and the other books as covers that each make their book the current book.
+Rationale: a reader starts reading with one tap, most often in the book they read last.
 
 ## Decisions
 

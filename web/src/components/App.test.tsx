@@ -5,7 +5,7 @@ import * as api from "../api";
 import { createLogic } from "../logic";
 import { locale } from "../messages";
 import { mockHouseholdHandlers } from "../mock/household";
-import { device, enter, follow, heading, openCheckBook, press, said, signInAsBookworm } from "../test/app";
+import { device, enter, follow, heading, press, said, signInAsBookworm } from "../test/app";
 import { fakeClock, fakeHistory, fakeScheduler, fakeStorage, fakeUuidSource } from "../test/fakes";
 import { mockApi } from "../test/setup";
 import { App } from "./App";
@@ -124,10 +124,11 @@ test("a reader goes through the first flow against the mock API", async () => {
   signInAsBookworm();
 
   await heading("Books");
-  await waitFor(() => {
-    expect(said().statuses).toEqual(["There are no books yet. Add the book you are reading."]);
-  });
-  await openCheckBook();
+  await screen.findByRole("heading", { level: 2, name: "Which book are you reading?" });
+  press("Add your book");
+  await heading("Find your book");
+  follow("Type it in yourself");
+  await heading("Check your book");
   enter("Title", "The Fox and the Crow");
   enter("Number of pages (you can skip this)", "48");
   press("Add book");

@@ -79,8 +79,12 @@ export async function signIn(page: Page): Promise<void> {
   await button(page, "Sign in").click();
 }
 
+/**
+ * Adds a book. The flows share a household, so the books screen may be empty and invite the first book, or may offer the
+ * books that an earlier flow added and a link to add another.
+ */
 export async function addBook(page: Page, title: string, pageCount: string): Promise<void> {
-  await link(page, "Add a book").click();
+  await button(page, "Add your book").or(link(page, "Add a book")).click();
   await expectScreen(page, "Find your book");
   await link(page, "Type it in yourself").click();
   await expectScreen(page, "Check your book");

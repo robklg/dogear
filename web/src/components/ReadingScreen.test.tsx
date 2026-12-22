@@ -29,6 +29,13 @@ function readingTime(): string | null {
   return screen.getByRole("timer", { name: "Reading time" }).textContent;
 }
 
+test("SCREEN-007 the reading screen shows a plain cover with the title of a book that has no cover", async () => {
+  await deviceOfReader();
+
+  expect(screen.getByRole("main").querySelector(".cover-title")?.textContent).toBe("The Fox and the Crow");
+  expect(screen.getByRole("main").querySelector("img")).toBeNull();
+});
+
 test("the reading screen names the book and shows the elapsed reading time", async () => {
   const { clock, logic } = await deviceOfReader();
   expect(screen.getByRole("main").textContent).toContain("The Fox and the Crow");

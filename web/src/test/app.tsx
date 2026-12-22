@@ -88,8 +88,14 @@ export async function deviceOfBookworm(householdBooks?: readonly Book[]): Promis
   made.server.holdSignIn(bookworm);
   const app = await made.open();
   await heading("Books");
-  for (const book of made.server.books) {
-    await screen.findByRole("button", { name: `Start reading ${book.title}` });
+  // The book added last is large; each other book is a cover to choose.
+  const books = made.server.books;
+  const current = books.at(-1);
+  if (current !== undefined) {
+    await screen.findByRole("button", { name: `Start reading ${current.title}` });
+  }
+  for (const book of books.slice(0, -1)) {
+    await screen.findByRole("button", { name: `Choose ${book.title}` });
   }
   return { ...made, ...app };
 }

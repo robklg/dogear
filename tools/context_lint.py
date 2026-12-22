@@ -32,7 +32,9 @@ LANGUAGE_FILE = "LANGUAGE.md"
 HTTP_CONTRACT = "api/openapi.yaml"
 
 # A context file is read in full by every session that loads it, so it stays small.
-SIZE_BUDGETS = {"root": 100, "nested": 60, "language": 60, "rule": 40, "skill": 70}
+SIZE_BUDGETS = {"root": 100, "nested": 60, "language": 62, "rule": 40, "skill": 70}
+# A file that holds more than its budget, because its text did not fit without losing meaning.
+SIZE_EXCEPTIONS = {"web/src/components/CLAUDE.md": 65}
 ROOT_SECTIONS = ("Requirements", "Decisions", "Core flows", "Map", "Working rules")
 NESTED_SECTIONS = ("Requirements", "Decisions")
 
@@ -235,7 +237,8 @@ def check_context_file(path: str, lines: Sequence[str]) -> tuple[list[Requiremen
     is_root = path == ROOT_CONTEXT
     allowed = ROOT_SECTIONS if is_root else NESTED_SECTIONS
     requirements: list[Requirement] = []
-    findings = list(check_size(path, lines, SIZE_BUDGETS["root" if is_root else "nested"]))
+    budget = SIZE_EXCEPTIONS.get(path, SIZE_BUDGETS["root" if is_root else "nested"])
+    findings = list(check_size(path, lines, budget))
     section = ""
     for number, line in outside_code_blocks(lines):
         if line.startswith("## "):

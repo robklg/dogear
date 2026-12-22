@@ -234,12 +234,13 @@ test("SCREEN-006 a book is added with the cover of its candidate, and the list s
 
   await heading("Books");
   await waitFor(() => {
-    expect(screen.getAllByRole("button", { name: "Start reading The Fox and the Crow" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Start reading The Fox and the Crow" })).toHaveLength(1);
   });
+  expect(screen.getByRole("button", { name: "Choose The Fox and the Crow" })).toBeDefined();
   expect(server.books[1]).toMatchObject({ author: "Aesop", pageCount: 48, hasCover: true });
-  expect(screen.getAllByRole("listitem").flatMap((item) => covers(item))).toEqual([
-    `/api/books/${fakeBookId(2)}/cover`,
-  ]);
+  // The book that was added last is the large one, and its picture is the only one on the screen.
+  expect(covers()).toEqual([`/api/books/${fakeBookId(2)}/cover`]);
+  expect(document.querySelector(".current-book img")?.getAttribute("src")).toBe(`/api/books/${fakeBookId(2)}/cover`);
   await openFindBook();
   expect(valueOf(searchLabel)).toBe("");
   press("Back");

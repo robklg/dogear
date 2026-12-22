@@ -3,8 +3,8 @@ import type { ComponentChildren, JSX } from "preact";
 interface ButtonProps {
   /** What the button says. */
   readonly children: ComponentChildren;
-  /** An outline, unless the button is the primary action of the screen or reads as text. */
-  readonly variant?: "primary" | "quiet" | "text";
+  /** An outline, unless the button is the primary action of the screen, reads as text or is a cover. */
+  readonly variant?: "primary" | "quiet" | "text" | "tile";
   /** What a press does. A button that sends its form leaves it to the form. */
   readonly press?: (() => void) | undefined;
   /** The button sends the form around it. */
@@ -12,7 +12,7 @@ interface ButtonProps {
   /** An answer is awaited, so the button is not available. It stays in the page and keeps the focus. */
   readonly waiting?: boolean | undefined;
   /** The accessible name, where what the button says is not enough without its surroundings. */
-  readonly name?: string;
+  readonly name?: string | undefined;
   /** The id of the element that describes the button. */
   readonly describedBy?: string;
 }

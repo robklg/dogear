@@ -16,6 +16,8 @@ export function focusScreenHeading(): void {
 /** The one thing that a person most likely came to the screen to do. */
 interface PrimaryAction {
   readonly label: string;
+  /** The accessible name, where the label is not enough without the screen around it. */
+  readonly name?: string;
   readonly act: () => void;
   /** An answer is awaited, so the action is not available. */
   readonly waiting?: boolean;
@@ -39,6 +41,7 @@ function Action({ action }: { readonly action: PrimaryAction }): JSX.Element {
     <div class="actions">
       <Button
         variant="primary"
+        name={action.name}
         sendsForm={action.sendsFields}
         press={action.sendsFields === true ? undefined : action.act}
         waiting={action.waiting}

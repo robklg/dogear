@@ -6,9 +6,11 @@ import {
   fakeCoreServer,
   fakeCovers,
   fakeScheduler,
+  fakeStorage,
   settled,
   type FakeCoreServer,
   type FakeScheduler,
+  type FakeStorage,
 } from "../test/fakes";
 import { createBooks, type BookForm, type Books } from "./books";
 import type { Account, Answer, Book, BookApi, Candidate } from "./ports";
@@ -24,6 +26,7 @@ const fox: Book = { id: fakeBookId(1), title: "The Fox and the Crow", language: 
 interface Device {
   readonly server: FakeCoreServer;
   readonly scheduler: FakeScheduler;
+  readonly storage: FakeStorage;
   readonly accountId: Signal<string | null>;
   readonly books: Books;
   /** How often the core server answered a request with "not signed in". */
@@ -33,10 +36,12 @@ interface Device {
 function device(householdBooks: readonly Book[] = [fox], api?: (server: FakeCoreServer) => BookApi): Device {
   const server = fakeCoreServer([bookworm, storyteller], householdBooks);
   const scheduler = fakeScheduler();
+  const storage = fakeStorage();
   const accountId = signal<string | null>(null);
   let expired = 0;
   const books = createBooks({
     api: api?.(server) ?? server,
+    storage,
     scheduler,
     accountId,
     covers: fakeCovers,
@@ -47,7 +52,7 @@ function device(householdBooks: readonly Book[] = [fox], api?: (server: FakeCore
     onCandidateChosen: () => undefined,
     onBookAdded: () => undefined,
   });
-  return { server, scheduler, accountId, books, expired: () => expired };
+  return { server, scheduler, storage, accountId, books, expired: () => expired };
 }
 
 /** A core server whose answers arrive when the test says so, in the order of the requests. */
@@ -107,10 +112,59 @@ test("the books of the household are asked for when an account is signed in", as
   expect(books.notice.value).toBeNull();
 });
 
-test("a household without books is told to add one", async () => {
+test("a household without books is empty, and says nothing else", async () => {
   const { books } = await deviceOfBookworm([]);
 
-  expect(books.notice.value).toBe("booksNone");
+  expect(books.empty.value).toBe(true);
+  expect(books.notice.value).toBeNull();
+  expect(books.current.value).toBeNull();
+});
+
+test("while the books are not known the household is not empty", async () => {
+  const { server, accountId, books } = device();
+  server.holdSignIn(bookworm);
+  server.goDown();
+
+  accountId.value = bookworm.id;
+  expect(books.empty.value).toBe(false);
+  await settled();
+
+  expect(books.empty.value).toBe(false);
+  expect(books.notice.value).toBe("booksUnreachable");
+});
+
+test("SCREEN-010 the current book is the book added last, and a chosen book replaces it", async () => {
+  const hare: Book = { id: fakeBookId(2), title: "The Hare and the Tortoise", language: "en", hasCover: false };
+  const { books } = await deviceOfBookworm([fox, hare]);
+
+  expect(books.current.value).toEqual(hare);
+  expect(books.others.value).toEqual([fox]);
+
+  books.choose(fox.id);
+
+  expect(books.current.value).toEqual(fox);
+  expect(books.others.value).toEqual([hare]);
+});
+
+test("an added book is the current book, also when the reader had chosen another", async () => {
+  const { books } = await deviceOfBookworm();
+  books.choose(fox.id);
+  fill(books.form, "The Owl and the Pussycat", "en", "32");
+
+  await books.form.submit();
+
+  expect(books.current.value?.title).toBe("The Owl and the Pussycat");
+  expect(books.others.value).toEqual([fox]);
+});
+
+test("a book that was not added is not the current book", async () => {
+  const { server, books } = await deviceOfBookworm();
+  server.goDown();
+  fill(books.form, "The Owl and the Pussycat", "en", "32");
+
+  await books.form.submit();
+
+  expect(books.current.value).toEqual(fox);
 });
 
 test("the books are asked for again until the core server answers", async () => {
@@ -223,6 +277,7 @@ test("the title of a book is known by its identifier once the books are there", 
 test("the form starts in the language that it is given", () => {
   const books = createBooks({
     api: fakeCoreServer([bookworm]),
+    storage: fakeStorage(),
     scheduler: fakeScheduler(),
     accountId: signal(null),
     covers: fakeCovers,
