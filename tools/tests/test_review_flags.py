@@ -15,10 +15,12 @@ from tools import review_flags
 from tools.agent_guard import protected_patterns
 from tools.review_flags import (
     Change,
+    Contexts,
     Flags,
     Look,
     Pair,
     changes_of,
+    contexts_of,
     contrast,
     contrast_flags,
     dependency_changes,
@@ -442,6 +444,47 @@ class LookAndUx(unittest.TestCase):
 
     def test_a_removed_stylesheet_has_no_contrast(self) -> None:
         self.assertEqual(look(STYLESHEET, TOKENS, ""), [])
+
+
+def contexts(path: str, text: str, kind: str = "changed") -> list[str]:
+    """Return the lines of the report on the context files for a change of one file."""
+    found = contexts_of([Change(path, kind)], lambda _path: text)
+    return [] if found is None else list(found.lines)
+
+
+class ContextFiles(unittest.TestCase):
+    def test_a_changed_context_file_over_a_thousand_words_is_flagged_with_its_count(self) -> None:
+        self.assertEqual(
+            contexts("web/CLAUDE.md", "word " * 1001),
+            [
+                (
+                    "- `web/CLAUDE.md`: 1001 words; a session reads all of it;"
+                    " consider moving requirements to the directory of the code they govern"
+                )
+            ],
+        )
+
+    def test_a_context_file_of_a_thousand_words_or_fewer_is_not_flagged(self) -> None:
+        self.assertEqual(contexts("web/CLAUDE.md", "word\n" * 1000), [])
+        self.assertEqual(contexts("LANGUAGE.md", "word " * 1001)[0][:19], "- `LANGUAGE.md`: 10")
+
+    def test_other_files_and_removed_files_have_no_flag(self) -> None:
+        self.assertEqual(contexts("web/src/app.css", "word " * 2000), [])
+        self.assertEqual(contexts("web/CLAUDE.md", "", "removed"), [])
+
+    def test_a_large_context_file_that_did_not_change_is_not_listed(self) -> None:
+        found = contexts_of([Change("web/CLAUDE.md", "changed")], lambda _path: "word ")
+        self.assertEqual(list(found.lines) if found else ["no section"], [])
+        self.assertIsNone(
+            contexts_of([Change("Makefile", "changed")], lambda _path: "word " * 5000)
+        )
+
+    def test_a_change_without_a_context_file_has_no_section(self) -> None:
+        self.assertIsNone(contexts_of([Change("Makefile", "changed")], lambda _path: ""))
+
+    def test_the_section_says_none_when_no_file_is_over(self) -> None:
+        flags = Flags("0123456789", [], [], [], contexts=Contexts(lines=()))
+        self.assertTrue(render(flags).endswith("### Context files\n\nNone.\n"))
 
 
 class Report(unittest.TestCase):

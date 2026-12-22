@@ -31,10 +31,13 @@ ROOT_CONTEXT = "CLAUDE.md"
 LANGUAGE_FILE = "LANGUAGE.md"
 HTTP_CONTRACT = "api/openapi.yaml"
 
-# A context file is read in full by every session that loads it, so it stays small.
-SIZE_BUDGETS = {"root": 100, "nested": 60, "language": 62, "rule": 40, "skill": 70}
-# A file that holds more than its budget, because its text did not fit without losing meaning.
-SIZE_EXCEPTIONS = {"web/src/components/CLAUDE.md": 65}
+# A context file is read in full by every session that loads it, so it stays small. Its size is
+# counted in words, which a line break does not change. A requirement and a term have a bound of
+# their own: a file may hold as many as its code needs, and the prose around them has the budget.
+WORD_BUDGETS = {"root": 600, "nested": 300, "language": 120, "rule": 400, "skill": 650}
+STATEMENT_WORDS = 60
+RATIONALE_WORDS = 40
+TERM_WORDS = 50
 ROOT_SECTIONS = ("Requirements", "Decisions", "Core flows", "Map", "Working rules")
 NESTED_SECTIONS = ("Requirements", "Decisions")
 
@@ -227,18 +230,54 @@ def outside_code_blocks(lines: Sequence[str]) -> Iterator[tuple[int, str]]:
 # --- Context files ------------------------------------------------------------
 
 
-def check_size(path: str, lines: Sequence[str], budget: int) -> Iterator[Finding]:
-    if len(lines) > budget:
-        message = f"{len(lines)} lines; the budget is {budget}. Keep what a session acts on"
-        yield Finding(path, budget + 1, message)
+def prose_lines(lines: Sequence[str], *, terms: bool = False) -> Iterator[tuple[int, str]]:
+    """The lines outside the requirements and, where `terms` is set, outside the terms.
+
+    A requirement is a heading with an ID under the Requirements section, and the lines up to the
+    next heading. A heading in a code block is an example, and counts as prose.
+    """
+    in_requirement = False
+    in_term = False
+    in_code_block = False
+    section = ""
+    for number, line in enumerate(lines, start=1):
+        if line.lstrip().startswith("```"):
+            in_code_block = not in_code_block
+        elif not in_code_block:
+            if line.startswith("## "):
+                section = line[3:].strip()
+            if section == "Requirements" and REQUIREMENT_HEADING.match(line):
+                in_requirement = True
+            elif line.startswith("#"):
+                in_requirement = False
+        in_term = terms and (
+            LANGUAGE_ENTRY.match(line) is not None or (in_term and bool(line.strip()))
+        )
+        if not in_requirement and not in_term:
+            yield number, line
+
+
+def check_size(
+    path: str, lines: Sequence[str], budget: int, *, outside: str = "requirements"
+) -> Iterator[Finding]:
+    """Check the words outside the requirements, or outside the terms, against the budget."""
+    count = 0
+    for number, line in prose_lines(lines, terms=outside == "the terms"):
+        count += len(line.split())
+        if count > budget:
+            message = (
+                f"{count} words outside {outside}; the budget is {budget}."
+                " Keep what a session acts on"
+            )
+            yield Finding(path, number, message)
+            return
 
 
 def check_context_file(path: str, lines: Sequence[str]) -> tuple[list[Requirement], list[Finding]]:
     is_root = path == ROOT_CONTEXT
     allowed = ROOT_SECTIONS if is_root else NESTED_SECTIONS
     requirements: list[Requirement] = []
-    budget = SIZE_EXCEPTIONS.get(path, SIZE_BUDGETS["root" if is_root else "nested"])
-    findings = list(check_size(path, lines, budget))
+    findings = list(check_size(path, lines, WORD_BUDGETS["root" if is_root else "nested"]))
     section = ""
     for number, line in outside_code_blocks(lines):
         if line.startswith("## "):
@@ -292,6 +331,15 @@ def check_statement(requirement: Requirement, lines: Sequence[str]) -> Iterator[
         yield Finding(requirement.path, requirement.line, message)
         return
     statement = " ".join(line for line in body[:rationale_at] if line)
+    rationale = " ".join(line for line in body[rationale_at:] if line)
+    for kind, text, bound, remedy in (
+        ("statement", statement, STATEMENT_WORDS, "Split it into requirements."),
+        ("rationale", rationale, RATIONALE_WORDS, "Shorten it."),
+    ):
+        count = len(text.split())
+        if count > bound:
+            message = f"{name}: {kind} of {count} words; at most {bound}. {remedy}"
+            yield Finding(requirement.path, requirement.line, message)
     if not any(pattern.match(statement) for pattern in EARS_PATTERNS):
         message = (
             f"{name} is not an EARS statement; write it as"
@@ -397,7 +445,7 @@ def check_rule(
 ) -> Iterator[Finding]:
     """Check a rule of the directory `scope`. The paths in its text start at the root."""
     in_scope = [file[len(scope) :] for file in files if file.startswith(scope)]
-    yield from check_size(path, lines, SIZE_BUDGETS["rule"])
+    yield from check_size(path, lines, WORD_BUDGETS["rule"])
     yield from check_rule_scope(path, lines, in_scope)
     yield from check_named_paths(path, lines, files)
 
@@ -458,7 +506,7 @@ def check_skill(
     path: str, name: str, lines: Sequence[str], files: Sequence[str]
 ) -> Iterator[Finding]:
     """Check the skill of the directory `name`. The paths in its text start at the root."""
-    yield from check_size(path, lines, SIZE_BUDGETS["skill"])
+    yield from check_size(path, lines, WORD_BUDGETS["skill"])
     yield from check_skill_frontmatter(path, name, lines)
     yield from check_named_paths(path, lines, files)
 
@@ -667,9 +715,28 @@ def check_binding(
 # --- Domain vocabulary --------------------------------------------------------
 
 
+def check_term_sizes(lines: Sequence[str]) -> Iterator[Finding]:
+    """A term is its line and the lines that follow it up to a blank line."""
+    start = 0
+    name = ""
+    count = 0
+    for number, line in enumerate([*lines, ""], start=1):
+        entry = LANGUAGE_ENTRY.match(line)
+        if entry is not None:
+            start, name, count = number, entry.group(1), 0
+        if not line.strip():
+            if name and count > TERM_WORDS:
+                message = f"{name}: term of {count} words; at most {TERM_WORDS}. Shorten it."
+                yield Finding(LANGUAGE_FILE, start, message)
+            name = ""
+        elif name:
+            count += len(line.split())
+
+
 def check_language(lines: Sequence[str]) -> tuple[list[AvoidedTerm], list[Finding]]:
     avoided: list[AvoidedTerm] = []
-    findings = list(check_size(LANGUAGE_FILE, lines, SIZE_BUDGETS["language"]))
+    findings = list(check_size(LANGUAGE_FILE, lines, WORD_BUDGETS["language"], outside="the terms"))
+    findings.extend(check_term_sizes(lines))
     term = ""
     for number, line in enumerate(lines, start=1):
         entry = LANGUAGE_ENTRY.match(line)

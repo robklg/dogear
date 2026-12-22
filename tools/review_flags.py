@@ -3,7 +3,7 @@
 
 Goal: the maintainer sees at once which parts of a pull request carry the
 guarantees of the project. The report compares the working copy with the
-revision at which it left a base, and flags four things:
+revision at which it left a base, and flags five things:
 
 * a change of a protected path. The protected paths are the paths of
   ``.claude/protected-paths.json`` as the base holds it, so a change cannot
@@ -14,7 +14,9 @@ revision at which it left a base, and flags four things:
   test;
 * a stylesheet or a component of the browser app that leaves a convention of
   its look: ``.claude/rules/screens.md`` states them. The report has this
-  section when such a file changed.
+  section when such a file changed;
+* a context file of more than ``CONTEXT_WORDS`` words, which a session reads
+  in full. The report has this section when such a file changed.
 
 The report is Markdown on standard output: ``make review-flags`` shows it,
 and CI makes it the summary of a job. It informs and fails no check, so the
@@ -157,6 +159,13 @@ class Look:
 
 
 @dataclass(frozen=True)
+class Contexts:
+    """The context files that changed and hold more than a session should read, one line each."""
+
+    lines: Sequence[str]
+
+
+@dataclass(frozen=True)
 class Flags:
     base: str
     protected: Sequence[Change]
@@ -164,6 +173,8 @@ class Flags:
     weakenings: Sequence[Weakening]
     # None when no file of the look changed.
     look: Look | None = None
+    # None when no context file changed.
+    contexts: Contexts | None = None
 
 
 @dataclass(frozen=True)
@@ -380,6 +391,33 @@ def look_of(
     return Look(lines=tuple(lines))
 
 
+# --- Context files -------------------------------------------------------------
+
+# A session reads a context file in full. Above this size a file is a candidate for a split.
+CONTEXT_WORDS = 1000
+CONTEXT_NAMES = ("CLAUDE.md", "LANGUAGE.md")
+
+
+def is_context(path: str) -> bool:
+    return PurePosixPath(path).name in CONTEXT_NAMES
+
+
+def contexts_of(changes: Sequence[Change], now: Callable[[str], str]) -> Contexts | None:
+    """Flag the changed context files that are large. Return None when none changed."""
+    paths = [change.path for change in changes if is_context(change.path)]
+    if not paths:
+        return None
+    lines: list[str] = []
+    for path in paths:
+        words = len(now(path).split())
+        if words > CONTEXT_WORDS:
+            lines.append(
+                f"- {code(path)}: {words} words; a session reads all of it;"
+                " consider moving requirements to the directory of the code they govern"
+            )
+    return Contexts(lines=tuple(lines))
+
+
 # --- Report -------------------------------------------------------------------
 
 
@@ -437,6 +475,8 @@ def render(flags: Flags) -> str:
     ]
     if flags.look is not None:
         lines.extend(section("Look and UX of the browser app", flags.look.lines))
+    if flags.contexts is not None:
+        lines.extend(section("Context files", flags.contexts.lines))
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
@@ -497,6 +537,7 @@ def flags_against(base: str) -> Flags:
             lambda path: text_at(root, start, moved.get(path, path)),
             lambda path: text_now(root, path),
         ),
+        contexts=contexts_of(changes, lambda path: text_now(root, path)),
     )
 
 

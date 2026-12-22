@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.context_lint import lint
+from tools.context_lint import lint, prose_lines
 
 ROOT_CONTEXT = """# Example
 
@@ -69,6 +69,13 @@ Goal: an idea becomes a finished change.
 
 1. Write a test that carries the ID, as `server/tests/test_session.py` shows.
 """
+
+
+def padded(text: str, words: int) -> str:
+    """The text with filler words added, so that it holds exactly `words` words."""
+    return text + "word " * (words - len(text.split())) + "\n"
+
+
 FLOW_TEST = 'test("FLOW-001 a reader reads", () => {});\n'
 
 
@@ -120,15 +127,101 @@ class Lint(unittest.TestCase):
         self.write("server/CLAUDE.md", "# Server\n\nServes.\n\n## Working rules\n\n- Rule.\n")
         self.assert_one_finding('server/CLAUDE.md:5: section "Working rules" is not allowed')
 
-    def test_file_over_its_size_budget_is_rejected(self) -> None:
-        self.write("server/CLAUDE.md", "# Server\n\n" + "A line.\n" * 60)
-        self.assert_one_finding("server/CLAUDE.md:61: 62 lines; the budget is 60")
-
-    def test_file_with_an_exception_holds_its_larger_budget_and_no_more(self) -> None:
-        self.write("web/src/components/CLAUDE.md", "# Screens\n\n" + "A line.\n" * 63)
+    def test_file_over_its_prose_budget_is_rejected_at_the_line_that_passes_it(self) -> None:
+        self.write("server/CLAUDE.md", "# Server\n\n" + "word " * 298 + "\n")
         self.assertEqual(self.findings(), [])
-        self.write("web/src/components/CLAUDE.md", "# Screens\n\n" + "A line.\n" * 64)
-        self.assert_one_finding("web/src/components/CLAUDE.md:66: 66 lines; the budget is 65")
+        self.write("server/CLAUDE.md", "# Server\n\n" + "word " * 299 + "\n")
+        self.assert_one_finding(
+            "server/CLAUDE.md:3: 301 words outside requirements; the budget is 300"
+        )
+
+    def test_prose_budget_counts_words_whatever_the_line_breaks(self) -> None:
+        one_line = "# Server\n\n" + "word " * 298 + "\n"
+        one_per_line = "# Server\n\n" + "word\n" * 298
+        self.write("server/CLAUDE.md", one_line)
+        self.assertEqual(self.findings(), [])
+        self.write("server/CLAUDE.md", one_per_line)
+        self.assertEqual(self.findings(), [])
+        self.write("server/CLAUDE.md", one_per_line + "word\n")
+        self.assert_one_finding("server/CLAUDE.md:301: 301 words outside requirements")
+
+    def test_requirements_do_not_count_against_the_prose_budget(self) -> None:
+        requirement = (
+            "### SES-001 Summary after a session\n"
+            "When a reading session ends, the app shall ask the reader for a summary.\n"
+            "Rationale: recalling trains comprehension.\n"
+        )
+        self.write(
+            "server/CLAUDE.md",
+            "# Server\n\n" + "word " * 296 + "\n\n## Requirements\n\n" + requirement * 30,
+        )
+        self.assertEqual([finding for finding in self.findings() if "words outside" in finding], [])
+
+    def test_root_file_holds_more_prose_than_a_nested_file(self) -> None:
+        self.write("CLAUDE.md", ROOT_CONTEXT + "\n## Decisions\n\n" + "word " * 580 + "\n")
+        self.assertEqual(self.findings(), [])
+        self.write("CLAUDE.md", ROOT_CONTEXT + "\n## Decisions\n\n" + "word " * 600 + "\n")
+        self.assert_one_finding("CLAUDE.md:")
+        self.assertIn("the budget is 600", self.findings()[0])
+
+    def test_root_file_budget_is_exact(self) -> None:
+        base = sum(len(line.split()) for _, line in prose_lines(ROOT_CONTEXT.splitlines())) + 2
+        self.write("CLAUDE.md", ROOT_CONTEXT + "\n## Decisions\n\n" + "word " * (600 - base) + "\n")
+        self.assertEqual(self.findings(), [])
+        self.write("CLAUDE.md", ROOT_CONTEXT + "\n## Decisions\n\n" + "word " * (601 - base) + "\n")
+        self.assertIn("601 words outside requirements; the budget is 600", self.findings()[0])
+
+    def test_a_requirement_heading_in_a_code_block_or_outside_requirements_hides_no_words(
+        self,
+    ) -> None:
+        example = "```\n### SES-009 Example\n```\n"
+        self.write("server/CLAUDE.md", "# Server\n\n" + example + "word " * 300 + "\n")
+        self.assertIn("words outside requirements", self.findings()[0])
+        self.write(RULE_FILE, RULE + "### SES-009 A heading\n" + "word " * 400 + "\n")
+        self.assertIn("words outside requirements", self.findings()[0])
+
+    def test_statement_over_its_bound_is_rejected_at_its_heading(self) -> None:
+        sentence = "When a reading session ends, the app shall ask the reader"
+        within = f"{sentence} {'word ' * 49}".strip()
+        self.assertEqual(len(within.split()), 60)
+        original = "When a reading session ends, the app shall ask the reader for a summary."
+        self.write("CLAUDE.md", ROOT_CONTEXT.replace(original, within))
+        self.assertEqual(self.findings(), [])
+        self.write("CLAUDE.md", ROOT_CONTEXT.replace(original, within + " word"))
+        self.assert_one_finding(
+            "CLAUDE.md:9: SES-001: statement of 61 words; at most 60. Split it into requirements."
+        )
+
+    def test_rationale_over_its_bound_is_rejected_at_its_heading(self) -> None:
+        within = "Rationale: " + "word " * 39
+        self.write(
+            "CLAUDE.md",
+            ROOT_CONTEXT.replace("Rationale: recalling trains comprehension.", within.strip()),
+        )
+        self.assertEqual(self.findings(), [])
+        self.write(
+            "CLAUDE.md",
+            ROOT_CONTEXT.replace("Rationale: recalling trains comprehension.", within + "word"),
+        )
+        self.assert_one_finding(
+            "CLAUDE.md:9: SES-001: rationale of 41 words; at most 40. Shorten it."
+        )
+
+    def test_term_over_its_bound_is_rejected_at_its_line(self) -> None:
+        self.write("LANGUAGE.md", LANGUAGE + "\n**Passage**: " + "word " * 49 + "\n")
+        self.assertEqual(self.findings(), [])
+        self.write("LANGUAGE.md", LANGUAGE + "\n**Passage**: " + "word " * 50 + "\n")
+        self.assert_one_finding("LANGUAGE.md:9: Passage: term of 51 words; at most 50")
+
+    def test_language_prose_over_its_budget_is_rejected(self) -> None:
+        self.write(
+            "LANGUAGE.md", "# Language\n\n" + "word " * 118 + "\n\n" + LANGUAGE.split("\n\n", 1)[1]
+        )
+        self.assertEqual(self.findings(), [])
+        self.write(
+            "LANGUAGE.md", "# Language\n\n" + "word " * 119 + "\n\n" + LANGUAGE.split("\n\n", 1)[1]
+        )
+        self.assert_one_finding("LANGUAGE.md:3: 121 words outside the terms; the budget is 120")
 
     def test_heading_inside_a_code_block_is_not_a_section(self) -> None:
         self.write("CLAUDE.md", ROOT_CONTEXT + "\n## Decisions\n\n```\n## Status\n```\n")
@@ -449,9 +542,12 @@ class Lint(unittest.TestCase):
         self.write(RULE_FILE, RULE)
         self.assertEqual(self.findings(), [])
 
-    def test_rule_over_its_size_budget_is_rejected(self) -> None:
-        self.write(RULE_FILE, RULE + "- A line.\n" * 31)
-        self.assert_one_finding(f"{RULE_FILE}:41: 41 lines; the budget is 40")
+    def test_rule_over_its_word_budget_is_rejected(self) -> None:
+        self.write(RULE_FILE, padded(RULE, 400))
+        self.assertEqual(self.findings(), [])
+        self.write(RULE_FILE, padded(RULE, 401))
+        self.assert_one_finding(f"{RULE_FILE}:")
+        self.assertIn("the budget is 400", self.findings()[0])
 
     def test_history_wording_is_rejected_in_a_rule(self) -> None:
         self.write(RULE_FILE, RULE + "- A port was previously an abstract class.\n")
@@ -541,12 +637,13 @@ class Lint(unittest.TestCase):
     def test_rule_of_a_directory_is_checked_as_the_rules_of_the_root(self) -> None:
         path = "server/.claude/rules/python.md"
         rule = RULE.replace("server/**/*.py", "tests/*.py")
-        self.write(path, rule + "- A port was previously an abstract class.\n" + "- A line.\n" * 30)
+        self.write(path, padded(rule + "- A port was previously an abstract class.\n", 401))
         self.write("server/.claude/rules/python.txt", rule)
         found = self.findings()
         self.assertEqual(len(found), 3, found)
         self.assertIn(f'{path}:11: "previously" describes history', found[0])
-        self.assertIn(f"{path}:41: 41 lines; the budget is 40", found[1])
+        self.assertIn(f"{path}:12: ", found[1])
+        self.assertIn("the budget is 400", found[1])
         self.assertIn("server/.claude/rules/python.txt:1: Claude Code loads a rule", found[2])
 
     def test_rule_that_names_a_file_that_does_not_exist_is_rejected(self) -> None:
@@ -583,9 +680,11 @@ class Lint(unittest.TestCase):
         self.write(SKILL_FILE, SKILL)
         self.assertEqual(self.findings(), [])
 
-    def test_skill_over_its_size_budget_is_rejected(self) -> None:
-        self.write(SKILL_FILE, SKILL + "- A line.\n" * 61)
-        self.assert_one_finding(f"{SKILL_FILE}:71: 71 lines; the budget is 70")
+    def test_skill_over_its_word_budget_is_rejected(self) -> None:
+        self.write(SKILL_FILE, padded(SKILL, 650))
+        self.assertEqual(self.findings(), [])
+        self.write(SKILL_FILE, padded(SKILL, 651))
+        self.assertIn("the budget is 650", self.findings()[0])
 
     def test_history_wording_is_rejected_in_a_skill(self) -> None:
         self.write(SKILL_FILE, SKILL + "2. The requirement was previously a comment.\n")
