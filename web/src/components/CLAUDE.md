@@ -83,9 +83,10 @@ how they say so.
 - A form holds no bounds of a book, a search or a summary. It shows the
   rejection of the core server. Reason: the core server holds each bound
   once (BOOK-001, SUM-001).
-- After a restart the app shows the screen of the submitted reading session
-  again, until the next reading session starts. Reason: the assessment
-  arrives after the summary, and a reader finds the summary next to it.
+- The device stores that the reader left the screen of the submitted reading
+  session. A reload, a restart and another tab show the screen that the
+  reader chose. Reason: Done means the reader is finished with the reading
+  session, and a reload shows the page the reader was on.
 - A chosen screen has a path in `src/logic/navigation.ts`; a reading session
   and a sign-out override it. Reason: Back and a reload work as on any page,
   and never leave a reading session.

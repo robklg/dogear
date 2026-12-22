@@ -7,6 +7,7 @@ import {
   dismiss,
   elapsedMilliseconds,
   emptyRecord,
+  leaveSubmitted,
   parseStoredRecord,
   settle,
   startReading,
@@ -49,6 +50,8 @@ export interface Reading {
   readonly stop: () => void;
   readonly changeDraft: (text: string) => void;
   readonly submit: () => void;
+  /** The reader is done with the submitted reading session. It sends nothing. */
+  readonly leaveSubmitted: () => void;
   readonly dismissRejection: (rejection: Rejection) => void;
   /** Read the clock, so that the elapsed reading time follows it. */
   readonly tick: () => void;
@@ -236,6 +239,9 @@ export function createReading(ports: ReadingPorts): Reading {
     },
     submit: () => {
       act((current) => submitSummary(current, now.peek()));
+    },
+    leaveSubmitted: () => {
+      update(leaveSubmitted);
     },
     dismissRejection: (rejection) => {
       update((current) => dismiss(current, rejection));

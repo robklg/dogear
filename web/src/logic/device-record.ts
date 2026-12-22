@@ -19,7 +19,7 @@ export type DeviceReadingSession =
   | { readonly kind: "none" }
   | ({ readonly kind: "reading" } & Started)
   | ({ readonly kind: "awaitingSummary"; readonly draft: string } & Stopped)
-  | ({ readonly kind: "submitted"; readonly summary: string } & Stopped);
+  | ({ readonly kind: "submitted"; readonly summary: string; readonly left: boolean } & Stopped);
 
 /** A fact that the device recorded and the core server has not confirmed. */
 export type PendingWrite =
@@ -156,12 +156,24 @@ export function submitSummary(record: DeviceRecord, now: number): DeviceRecord {
   };
   return {
     ...record,
-    readingSession: { ...stopped, kind: "submitted", summary: draft },
+    readingSession: { ...stopped, kind: "submitted", summary: draft, left: false },
     outbox: [...record.outbox, write],
     rejections: record.rejections.filter(
       ({ write: rejected }) => rejected.kind !== "summary" || rejected.readingSessionId !== session.id,
     ),
   };
+}
+
+/**
+ * The reader is done with the submitted reading session and left its screen.
+ * The device records it, so a reload does not show the screen again.
+ */
+export function leaveSubmitted(record: DeviceRecord): DeviceRecord {
+  const session = record.readingSession;
+  if (session.kind !== "submitted" || session.left) {
+    return record;
+  }
+  return { ...record, readingSession: { ...session, left: true } };
 }
 
 function afterRejection(
@@ -277,7 +289,11 @@ const readingSessionParsers: ParserOfEachKind<DeviceReadingSession> = {
   submitted: (value) => {
     const stopped = stoppedOf(value);
     const { summary } = value;
-    return stopped !== null && isString(summary) ? { kind: "submitted", ...stopped, summary } : null;
+    // A record from before the mark was kept holds none: the reader has not left.
+    const left = "left" in value ? value["left"] : false;
+    return stopped !== null && isString(summary) && typeof left === "boolean"
+      ? { kind: "submitted", ...stopped, summary, left }
+      : null;
   },
 };
 

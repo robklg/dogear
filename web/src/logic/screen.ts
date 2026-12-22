@@ -5,10 +5,7 @@ import type { SignInState } from "./sign-in";
 /** The screens of the browser app. It shows one at a time. */
 export type Screen = "checkingSignIn" | "signIn" | "reading" | "summary" | "submitted" | Route;
 
-function sessionScreen(
-  session: DeviceReadingSession,
-  leftReadingSessionId: string | null,
-): "reading" | "summary" | "submitted" | null {
+function sessionScreen(session: DeviceReadingSession): "reading" | "summary" | "submitted" | null {
   switch (session.kind) {
     case "none":
       return null;
@@ -17,7 +14,7 @@ function sessionScreen(
     case "awaitingSummary":
       return "summary";
     case "submitted":
-      return session.id === leftReadingSessionId ? null : "submitted";
+      return session.left ? null : "submitted";
   }
 }
 
@@ -36,15 +33,13 @@ function isAccountOfPage(
 /**
  * The screen for the sign-in and the reading session on the device. A reading
  * session that the device holds is shown before the core server has confirmed
- * the sign-in, so an outage does not hide it. `leftReadingSessionId` names the
- * submitted reading session whose screen the reader left. `confirmedAccountId`
- * names the account whose sign-in the core server confirmed last in this page.
+ * the sign-in, so an outage does not hide it. A submitted reading session
+ * whose screen the reader left shows no screen. `confirmedAccountId` names the account whose sign-in the core server confirmed last in this page.
  * Without a reading session, `route` is the screen that the reader chose.
  */
 export function screenFor(
   signIn: SignInState,
   session: DeviceReadingSession,
-  leftReadingSessionId: string | null,
   confirmedAccountId: string | null,
   route: Route,
 ): Screen {
@@ -52,7 +47,7 @@ export function screenFor(
     return "signIn";
   }
   const withoutReadingSession = isAccountOfPage(signIn, confirmedAccountId) ? route : "checkingSignIn";
-  return sessionScreen(session, leftReadingSessionId) ?? withoutReadingSession;
+  return sessionScreen(session) ?? withoutReadingSession;
 }
 
 /** Whether the device holds a submitted summary that the core server has not rejected. */

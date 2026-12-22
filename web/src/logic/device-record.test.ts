@@ -6,6 +6,7 @@ import {
   dismiss,
   elapsedMilliseconds,
   emptyRecord,
+  leaveSubmitted,
   parseRecord,
   parseStoredRecord,
   rejectionKey,
@@ -84,8 +85,25 @@ describe("the states of a reading session on the device", () => {
       startedAt,
       stoppedAt,
       summary: "A fox outwits a crow.",
+      left: false,
     });
     expect(submitted.outbox).toEqual([startWrite, stopWrite, summaryWrite]);
+  });
+
+  test("leaving the submitted reading session is recorded and queues nothing", () => {
+    const left = leaveSubmitted(submitted);
+
+    expect(left.readingSession).toEqual({ ...submitted.readingSession, left: true });
+    expect(left.outbox).toEqual(submitted.outbox);
+  });
+
+  test.each([
+    ["none", none],
+    ["reading", reading],
+    ["awaiting summary", awaitingSummary],
+    ["a reading session that was left", leaveSubmitted(submitted)],
+  ])("leaving changes nothing for %s", (_name, record) => {
+    expect(leaveSubmitted(record)).toBe(record);
   });
 
   test("a stop before the start is recorded at the start", () => {
@@ -322,6 +340,27 @@ describe("a record read from storage", () => {
     const stored: unknown = JSON.parse(JSON.stringify(record));
 
     expect(parseRecord(stored, accountId)).toEqual(record);
+  });
+
+  test("is a submitted reading session that was not left when the stored one has no mark", () => {
+    const stored: unknown = JSON.parse(JSON.stringify(submitted));
+    Reflect.deleteProperty((stored as { readingSession: object }).readingSession, "left");
+
+    expect(parseRecord(stored, accountId)).toEqual(submitted);
+  });
+
+  test("keeps the mark of a submitted reading session that was left", () => {
+    const left = leaveSubmitted(submitted);
+    const stored: unknown = JSON.parse(JSON.stringify(left));
+
+    expect(parseRecord(stored, accountId)).toEqual(left);
+  });
+
+  test.each(["yes", null])("is absent when the mark of a submitted reading session is %j", (mark) => {
+    const stored: unknown = JSON.parse(JSON.stringify(submitted));
+    (stored as { readingSession: { left: unknown } }).readingSession.left = mark;
+
+    expect(parseRecord(stored, accountId)).toBeNull();
   });
 
   test("is absent when another account made it", () => {

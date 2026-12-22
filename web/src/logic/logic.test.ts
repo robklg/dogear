@@ -869,6 +869,54 @@ describe("what the screens show", () => {
     expect(logic.view.screen.value).toBe("submitted");
   });
 
+  test("the reader who left the submitted reading session sees the books after a restart", async () => {
+    const { clock, logic, open } = await deviceOfBookworm();
+    readAndSummarize(logic, clock, "A fox outwits a crow.");
+    await logic.reading.flush();
+    logic.view.showBooks();
+
+    const restarted = open().logic;
+    await restarted.wake();
+
+    expect(restarted.view.screen.value).toBe("books");
+  });
+
+  test("a restart before the reader leaves the submitted reading session shows it again", async () => {
+    const { clock, logic, open } = await deviceOfBookworm();
+    readAndSummarize(logic, clock, "A fox outwits a crow.");
+    await logic.reading.flush();
+
+    const restarted = open().logic;
+    await restarted.wake();
+
+    expect(restarted.view.screen.value).toBe("submitted");
+  });
+
+  test("another tab shows the books after the reader left the submitted reading session", async () => {
+    const { clock, logic, open } = await deviceOfBookworm();
+    readAndSummarize(logic, clock, "A fox outwits a crow.");
+    await logic.reading.flush();
+    const other = open().logic;
+    await other.wake();
+    expect(other.view.screen.value).toBe("submitted");
+
+    logic.view.showBooks();
+    other.reading.reload();
+
+    expect(other.view.screen.value).toBe("books");
+  });
+
+  test("a summary that the core server rejects shows the summary again after the reader left", async () => {
+    const { server, clock, logic } = await deviceOfBookworm();
+    server.rejectNext("summary", "summary_too_long");
+    readAndSummarize(logic, clock, "A fox outwits a crow.");
+    logic.view.showBooks();
+    await logic.reading.flush();
+
+    expect(logic.view.screen.value).toBe("summary");
+    expect(logic.view.draft.value).toBe("A fox outwits a crow.");
+  });
+
   test("leaving a screen other than the submitted summary changes nothing", async () => {
     const { logic } = await deviceOfBookworm();
     logic.reading.start(bookId);

@@ -35,16 +35,13 @@ export interface View {
 
 export interface ViewPorts {
   readonly signIn: Pick<SignIn, "state" | "unanswered">;
-  readonly reading: Pick<Reading, "session" | "elapsedMilliseconds" | "waitingWrites" | "rejections">;
+  readonly reading: Pick<Reading, "session" | "elapsedMilliseconds" | "waitingWrites" | "rejections" | "leaveSubmitted">;
   readonly books: Pick<Books, "titleOf" | "coverOf">;
   readonly navigation: Pick<Navigation, "route" | "home">;
 }
 
 export function createView({ signIn, reading, books, navigation }: ViewPorts): View {
   const { session } = reading;
-  // The submitted reading session whose screen the reader left. Not stored:
-  // after a restart the app shows the reading session with its assessment again.
-  const leftReadingSessionId = signal<string | null>(null);
   // The account whose sign-in the core server confirmed last in this page.
   const confirmedAccountId = signal<string | null>(null);
   signIn.state.subscribe((state) => {
@@ -60,7 +57,6 @@ export function createView({ signIn, reading, books, navigation }: ViewPorts): V
       screenFor(
         signIn.state.value,
         session.value,
-        leftReadingSessionId.value,
         confirmedAccountId.value,
         navigation.route.value,
       ),
@@ -79,10 +75,7 @@ export function createView({ signIn, reading, books, navigation }: ViewPorts): V
     summarySaved: computed(() => summaryIsSaved(session.value, reading.rejections.value)),
     unsentNotice: computed(() => (reading.waitingWrites.value.length > 0 ? "unsentNotice" : null)),
     showBooks: () => {
-      const shown = session.peek();
-      if (shown.kind === "submitted") {
-        leftReadingSessionId.value = shown.id;
-      }
+      reading.leaveSubmitted();
       // The reader leaves a screen of the history too, wherever it stands.
       navigation.home();
     },

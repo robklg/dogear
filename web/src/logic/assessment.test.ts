@@ -271,7 +271,7 @@ const stopped = {
   startedAt: "2026-03-14T16:00:00.000Z",
   stoppedAt: "2026-03-14T16:20:00.000Z",
 };
-const submitted: DeviceReadingSession = { kind: "submitted", ...stopped, summary: "A fox outwits a crow." };
+const submitted: DeviceReadingSession = { kind: "submitted", ...stopped, summary: "A fox outwits a crow.", left: false };
 const summaryOf = (readingSessionId: string): PendingWrite => ({
   kind: "summary",
   readingSessionId,
