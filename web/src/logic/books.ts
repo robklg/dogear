@@ -317,6 +317,8 @@ export function createBooks({
   const search = createBookSearch({
     api,
     covers,
+    storage,
+    languages: accountLanguages,
     accountId,
     owner,
     signIns: () => signIns,

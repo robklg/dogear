@@ -15,6 +15,7 @@ import type {
   ReadingSessionWrites,
   RejectionCode,
   Scheduler,
+  SearchRequest,
   UuidSource,
 } from "../logic/ports";
 import {
@@ -136,6 +137,8 @@ export interface FakeCoreServer extends AccountApi, ReadingSessionWrites, BookAp
   readonly books: readonly Book[];
   /** The texts of the searches that reached the core server, in the order of their arrival. */
   readonly searches: readonly string[];
+  /** The searches that reached the core server, as they were asked. */
+  readonly searchRequests: readonly SearchRequest[];
   goDown: () => void;
   comeUp: () => void;
   /** Keep every answer back until `resume`, as a slow network does. */
@@ -188,6 +191,7 @@ export function fakeCoreServer(
   );
   const received: ReceivedWrite[] = [];
   const searches: string[] = [];
+  const searchRequests: SearchRequest[] = [];
   const rejections = new Map<WriteKind, RejectionCode>();
   let bookRejection: RejectionCode | null = null;
   let bookLanguagesRejection: RejectionCode | null = null;
@@ -240,6 +244,7 @@ export function fakeCoreServer(
   return {
     received,
     searches,
+    searchRequests,
     get books() {
       return household.books;
     },
@@ -256,10 +261,11 @@ export function fakeCoreServer(
           (account) => core.addBook(account, newBook),
         ),
       ),
-    searchBooks: async (text) =>
+    searchBooks: async (search) =>
       answer((sender) => {
-        searches.push(text);
-        return core.searchBooks(sender, { text });
+        searches.push(search.text);
+        searchRequests.push(search);
+        return core.searchBooks(sender, search);
       }),
     getReadingSession: async (readingSessionId) =>
       answer((sender) => {

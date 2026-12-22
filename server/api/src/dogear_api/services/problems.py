@@ -20,6 +20,8 @@ type ProblemCode = Literal[
     "book_cover_unknown",
     "book_search_blank",
     "book_search_too_long",
+    "book_search_page_out_of_range",
+    "book_search_author_too_long",
     "book_catalogue_unavailable",
     "language_malformed",
     "book_languages_empty",

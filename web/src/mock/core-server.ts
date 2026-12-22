@@ -17,7 +17,7 @@ import type {
   ReadingStop,
 } from "../api/generated/client.schemas";
 import { languageCodeOf, type LanguageCode } from "../logic/languages";
-import type { Account, Book, Candidate } from "../logic/ports";
+import type { Account, Book, CandidatePage } from "../logic/ports";
 import { candidatesFor, knowsCover } from "./catalogue";
 import { coverBytes } from "./cover";
 
@@ -46,6 +46,7 @@ export const EMPTY_HOUSEHOLD: Household = { signedIn: null, accounts: [], books:
 export const BOOK_TITLE_MAX_LENGTH = 200;
 export const AUTHOR_MAX_LENGTH = 200;
 export const SEARCH_MAX_LENGTH = 200;
+export const SEARCH_PAGES = 10;
 export const BOOK_PAGE_COUNT_MAX = 100_000;
 export const BOOK_LANGUAGES_MAX = 10;
 export const SUMMARY_MAX_LENGTH = 4000;
@@ -129,7 +130,7 @@ export interface CoreServer {
   readonly setBookLanguages: (sender: Account | null, accountId: string, body: BookLanguages) => Outcome<Account>;
   readonly listBooks: (sender: Account | null) => Outcome<readonly Book[]>;
   readonly addBook: (sender: Account | null, book: NewBook) => Outcome<Book>;
-  readonly searchBooks: (sender: Account | null, search: BookSearch) => Outcome<readonly Candidate[]>;
+  readonly searchBooks: (sender: Account | null, search: BookSearch) => Outcome<CandidatePage>;
   /** The JPEG of the cover of a book of the household. */
   readonly getBookCover: (sender: Account | null, bookId: string) => Outcome<Uint8Array>;
   /** The JPEG of the cover of a candidate. */
@@ -351,7 +352,8 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         change((household) => ({ ...household, books: [...household.books, book] }));
         return confirmed(book);
       }),
-    searchBooks: (sender, { text }) =>
+    // The order of the refusals is that of new_search in server/domain.
+    searchBooks: (sender, { text, language, author, page = 1 }) =>
       asSignedIn(sender, () => {
         const search = text.trim();
         if (search === "") {
@@ -360,9 +362,22 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         if (lengthOf(search) > SEARCH_MAX_LENGTH) {
           return refused("book_search_too_long");
         }
-        return search.toLowerCase() === OUTAGE_SEARCH
-          ? refused("book_catalogue_unavailable")
-          : confirmed(candidatesFor(search));
+        if (!Number.isInteger(page) || page < 1 || page > SEARCH_PAGES) {
+          return refused("book_search_page_out_of_range");
+        }
+        const named = (author ?? "").trim();
+        if (lengthOf(named) > AUTHOR_MAX_LENGTH) {
+          return refused("book_search_author_too_long");
+        }
+        const code = language === undefined ? null : languageCodeOf(language);
+        if (language !== undefined && code === null) {
+          return refused("language_malformed");
+        }
+        if (search.toLowerCase() === OUTAGE_SEARCH) {
+          return refused("book_catalogue_unavailable");
+        }
+        const found = candidatesFor(search, { language: code, author: named === "" ? null : named, page });
+        return confirmed({ ...found, more: found.more && page < SEARCH_PAGES });
       }),
     getBookCover: (sender, bookId) =>
       asSignedIn(sender, () =>

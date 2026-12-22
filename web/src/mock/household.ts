@@ -158,7 +158,7 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
     ),
     http.post<PathParams, BookSearch>("*/book-searches", async ({ request }) => {
       const found = server.searchBooks(server.signedIn(), await request.json());
-      return respond(found.kind === "confirmed" ? { ...found, data: { candidates: found.data } } : found);
+      return respond(found.kind === "confirmed" ? { ...found, data: found.data } : found);
     }),
     http.get<BookPath>("*/books/:bookId/cover", ({ params }) =>
       respondWithCover(server.getBookCover(server.signedIn(), params.bookId)),

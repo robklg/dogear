@@ -11,6 +11,7 @@ TITLE_MAX_LENGTH = 200
 AUTHOR_MAX_LENGTH = 200
 SEARCH_MAX_LENGTH = 200
 PAGE_COUNT_MAX = 100_000
+SEARCH_PAGES = 10
 COVER_MAX_BYTES = 1024 * 1024
 JPEG_SIGNATURE = b"\xff\xd8\xff"
 
@@ -28,7 +29,15 @@ type BookRejection = (
     ]
     | LanguageRejection
 )
-type SearchRejection = Literal["book_search_blank", "book_search_too_long"]
+type SearchRejection = (
+    Literal[
+        "book_search_blank",
+        "book_search_too_long",
+        "book_search_page_out_of_range",
+        "book_search_author_too_long",
+    ]
+    | LanguageRejection
+)
 type CoverFormatRejection = Literal["cover_unusable"]
 
 
@@ -78,6 +87,33 @@ def new_search_text(text: str) -> SearchText | Rejected[SearchRejection]:
     if len(stripped) > SEARCH_MAX_LENGTH:
         return Rejected("book_search_too_long")
     return SearchText(stripped)
+
+
+@dataclass(frozen=True, slots=True)
+class Search:
+    """What a catalogue is asked: a text, optionally a language and an author, and a page."""
+
+    text: SearchText
+    language: Language | None
+    author: str | None
+    page: int
+
+
+def new_search(
+    text: str, language: str | None, author: str | None, page: int
+) -> Search | Rejected[SearchRejection]:
+    searched = new_search_text(text)
+    if isinstance(searched, Rejected):
+        return searched
+    if not 1 <= page <= SEARCH_PAGES:
+        return Rejected("book_search_page_out_of_range")
+    named = (author or "").strip()
+    if len(named) > AUTHOR_MAX_LENGTH:
+        return Rejected("book_search_author_too_long")
+    parsed = None if language is None else parse_language(language)
+    if isinstance(parsed, Rejected):
+        return parsed
+    return Search(text=searched, language=parsed, author=named or None, page=page)
 
 
 def new_cover(data: bytes) -> Cover | Rejected[CoverFormatRejection]:

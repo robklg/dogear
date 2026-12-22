@@ -148,11 +148,11 @@ test("SCREEN-013 the language of a candidate outside the list is offered for tha
   const { form } = logic.books;
   const spanish = knownLanguage("es");
 
-  form.fillFrom({ title: "El zorro", language: spanish, otherPageCounts: [] });
+  form.fillFrom({ title: "El zorro", language: spanish, authors: [], otherPageCounts: [] });
   expect(form.language.value).toBe(spanish);
   expect(form.languages.value).toEqual([english, spanish]);
 
-  form.fillFrom({ title: "The Fox", language: english, otherPageCounts: [] });
+  form.fillFrom({ title: "The Fox", language: english, authors: [], otherPageCounts: [] });
   expect(form.language.value).toBe(english);
   expect(form.languages.value).toEqual([english]);
 });

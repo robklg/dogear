@@ -40,11 +40,23 @@ again later and holds up no other assessment, and no second instance makes
 the same attempt meanwhile.
 
 ### BOOK-003 A book is found in the catalogue
-When a reader or a parent searches with a title or an ISBN, the core server
-shall answer with at most five candidates of the catalogue, each with the
-title and, where the catalogue knows them, the author, the language, the page
-counts and the cover.
-Rationale: nobody has to copy the properties of a book by hand.
+When a reader or a parent searches with a title, an author, both, or an ISBN,
+the core server shall answer with at most five candidates of the catalogue per
+page, up to ten pages, each with the title and, where known, the authors, the
+language, the page counts and the cover, and say whether a next page exists.
+Rationale: nobody has to copy the properties of a book by hand, and a book that
+is not among the first candidates can still be found.
+
+### BOOK-008 A search in one language
+Where a search names a language, the core server shall answer only with
+candidates in that language.
+Rationale: a reader reads a book in one language, and its title, page count and
+cover differ per language.
+
+### BOOK-009 A search for one author
+Where a search names an author, the core server shall answer only with books of
+that author that the catalogue finds.
+Rationale: a common title gives many books, and the author tells them apart.
 
 ### BOOK-005 A book keeps the cover of its candidate
 When a book is added with the cover of a candidate, the core server shall

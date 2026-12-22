@@ -16,7 +16,7 @@ from uuid import UUID
 
 from dogear_domain.accounts import Account, AccountName
 from dogear_domain.assessment import Assessment
-from dogear_domain.books import Book, Cover, SearchText
+from dogear_domain.books import Book, Cover, Search
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
 from dogear_domain.language import Language
 from dogear_domain.reading import AwaitingSummary, Completed, Reading, ReadingSession, SummaryText
@@ -113,18 +113,27 @@ class Candidate:
 
     title: str
     author: str | None = None
+    authors: tuple[str, ...] = ()
     language: Language | None = None
     page_count: int | None = None
     other_page_counts: tuple[int, ...] = ()
     cover_id: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class CandidatePage:
+    """One page of candidates, and whether the catalogue holds a next page."""
+
+    candidates: Sequence[Candidate]
+    more: bool
+
+
 @runtime_checkable
 class Catalogue(Protocol):
     """A source that recognises a book from what a person typed."""
 
-    async def search(self, text: SearchText) -> Sequence[Candidate] | Rejected[CatalogueRejection]:
-        """Return the candidates, the best match first. An outage is a rejection."""
+    async def search(self, search: Search) -> CandidatePage | Rejected[CatalogueRejection]:
+        """Return the page of candidates, the best match first. An outage is a rejection."""
         ...
 
     async def cover(self, cover_id: str) -> Cover | Rejected[CoverRejection]:

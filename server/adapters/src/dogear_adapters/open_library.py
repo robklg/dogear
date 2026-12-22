@@ -13,18 +13,25 @@ from datetime import timedelta
 from typing import LiteralString, override
 
 import httpx
-from pydantic import BaseModel, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
-from dogear_application.ports import Candidate, Catalogue, CatalogueRejection, CoverRejection
+from dogear_application.ports import (
+    Candidate,
+    CandidatePage,
+    Catalogue,
+    CatalogueRejection,
+    CoverRejection,
+)
 from dogear_domain.books import (
     AUTHOR_MAX_LENGTH,
     COVER_MAX_BYTES,
     PAGE_COUNT_MAX,
     Cover,
+    Search,
     SearchText,
     new_cover,
 )
-from dogear_domain.language import Language, iso_639_1_of
+from dogear_domain.language import Language, bibliographic_code_of, iso_639_1_of
 from dogear_domain.rejection import Rejected
 from dogear_logs.events import get_logger
 
@@ -80,8 +87,17 @@ class Work(BaseModel):
     editions: Editions | None = None
 
 
-class Search(BaseModel):
+class Found(BaseModel):
+    """The catalogue gives its total as ``numFound`` and as ``num_found``."""
+
     docs: list[Work]
+    num_found_camel: int | None = Field(default=None, alias="numFound")
+    num_found: int | None = None
+
+    @property
+    def total(self) -> int:
+        found = self.num_found_camel if self.num_found_camel is not None else self.num_found
+        return found or 0
 
 
 class NamedLanguage(BaseModel):
@@ -180,6 +196,28 @@ def query_of(text: SearchText) -> str | None:
     return words if len(words) >= QUERY_MIN_LENGTH else f"title:{words}"
 
 
+def params_of(search: Search) -> dict[str, str] | None:
+    """The parameters of a request, or none when the text holds no word.
+
+    The catalogue learns the text, the language, the author and the page, and nothing else.
+    """
+    query = query_of(search.text)
+    if query is None:
+        return None
+    params = {
+        "q": query,
+        "page": str(search.page),
+        "limit": str(MOST_CANDIDATES),
+        "fields": SEARCH_FIELDS,
+    }
+    if search.language is not None:
+        params["q"] = f"{query} language:{bibliographic_code_of(search.language)}"
+        params["lang"] = search.language
+    if search.author is not None:
+        params["author"] = search.author
+    return params
+
+
 def matching_edition(work: Work) -> Edition | None:
     return work.editions.docs[0] if work.editions and work.editions.docs else None
 
@@ -222,10 +260,12 @@ def candidate_of(work: Work, printings: dict[str, Printing]) -> Candidate:
     printing = None if olid is None else printings.get(olid)
     page_count = None if printing is None else printing.page_count
     language = language_of(edition.language if edition else None)
+    names = tuple(name for name in work.author_name or [] if len(name) <= AUTHOR_MAX_LENGTH)
     author = ", ".join(work.author_name) if work.author_name else None
     return Candidate(
         title=(edition.title if edition and edition.title else work.title).strip(),
         author=author if author and len(author) <= AUTHOR_MAX_LENGTH else None,
+        authors=names,
         language=language,
         page_count=page_count,
         other_page_counts=other_page_counts(work, language, page_count, printings),
@@ -269,27 +309,31 @@ class OpenLibraryCatalogue(Catalogue):
         return asyncio.get_running_loop().time() + self.time_limit.total_seconds()
 
     @override
-    async def search(self, text: SearchText) -> Sequence[Candidate] | Rejected[CatalogueRejection]:
-        query = query_of(text)
-        if query is None:
-            return []
+    async def search(self, search: Search) -> CandidatePage | Rejected[CatalogueRejection]:
+        params = params_of(search)
+        if params is None:
+            return CandidatePage([], more=False)
         deadline = self.deadline()
-        works = await answer_of(self.works(query), deadline)
-        if isinstance(works, Rejected):
-            return works
+        found = await answer_of(self.works(params), deadline)
+        if isinstance(found, Rejected):
+            return found
+        works, total = found
         olids = [olid for work in works for olid in olids_of(work)]
         # A person types a page count that is missing, so its outage hides no book.
         printings = await answer_of(self.printings(olids), deadline) if olids else {}
         known = {} if isinstance(printings, Rejected) else printings
-        return [candidate_of(work, known) for work in works]
+        return CandidatePage(
+            [candidate_of(work, known) for work in works],
+            more=total > search.page * MOST_CANDIDATES,
+        )
 
-    async def works(self, query: str) -> list[Work]:
-        params = {"q": query, "limit": str(MOST_CANDIDATES), "fields": SEARCH_FIELDS}
+    async def works(self, params: dict[str, str]) -> tuple[list[Work], int]:
         response = await self.client.get(SEARCH_URL, params=params)
         if not response.is_success:
             raise RefusedError(response.status_code)
-        found = Search.model_validate_json(response.content).docs
-        return [work for work in found if work.title.strip()][:MOST_CANDIDATES]
+        found = Found.model_validate_json(response.content)
+        works = [work for work in found.docs if work.title.strip()][:MOST_CANDIDATES]
+        return works, found.total
 
     async def printings(self, olids: list[str]) -> dict[str, Printing]:
         """One request asks for all editions of all works."""

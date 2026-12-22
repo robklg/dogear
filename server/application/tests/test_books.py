@@ -1,4 +1,3 @@
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import override
 from uuid import UUID
@@ -7,8 +6,14 @@ import pytest
 
 from dogear_adapters.fakes import MemoryDatabase, ScriptedCatalogue
 from dogear_application.books import BookUseCases
-from dogear_application.ports import Candidate, Catalogue, CatalogueRejection, CoverRejection
-from dogear_domain.books import Book, Cover, SearchText
+from dogear_application.ports import (
+    Candidate,
+    CandidatePage,
+    Catalogue,
+    CatalogueRejection,
+    CoverRejection,
+)
+from dogear_domain.books import Book, Cover, Search, SearchText
 from dogear_domain.identifiers import BookId
 from dogear_domain.language import Language
 from dogear_domain.rejection import Rejected
@@ -68,8 +73,8 @@ async def test_a_search_gives_the_candidates_of_the_catalogue(
 
     found = await books.search("  The Fox and the Crow ")
 
-    assert found == [FOX]
-    assert catalogue.searched == [SearchText("The Fox and the Crow")]
+    assert found == CandidatePage([FOX], more=False)
+    assert catalogue.searched == [Search(SearchText("The Fox and the Crow"), None, None, 1)]
 
 
 @pytest.mark.requirement("BOOK-003")
@@ -93,7 +98,74 @@ async def test_a_search_gives_at_most_five_candidates(
     found = await books.search("fox")
 
     assert not isinstance(found, Rejected)
-    assert len(found) == 5
+    assert len(found.candidates) == 5
+
+
+@pytest.mark.requirement("BOOK-003")
+async def test_a_search_says_whether_the_catalogue_holds_a_next_page(
+    books: BookUseCases, catalogue: ScriptedCatalogue
+) -> None:
+    catalogue.candidates = [FOX]
+    catalogue.more = True
+
+    assert await books.search("fox") == CandidatePage([FOX], more=True)
+
+
+@pytest.mark.requirement("BOOK-003")
+async def test_the_last_page_has_no_next_page_even_when_the_catalogue_has_more(
+    books: BookUseCases, catalogue: ScriptedCatalogue
+) -> None:
+    catalogue.candidates = [FOX]
+    catalogue.more = True
+
+    assert await books.search("fox", page=10) == CandidatePage([FOX], more=False)
+    assert catalogue.searched[-1].page == 10
+
+
+@pytest.mark.requirement("BOOK-008")
+async def test_a_named_language_drops_a_candidate_in_another_or_no_language(
+    books: BookUseCases, catalogue: ScriptedCatalogue
+) -> None:
+    dutch = Candidate(title="De vos en de raaf", language=Language("nl"))
+    catalogue.candidates = [FOX, Candidate(title="Reynard"), dutch]
+
+    assert await books.search("vos", language="nl") == CandidatePage([dutch], more=False)
+    assert catalogue.searched[-1].language == Language("nl")
+
+
+@pytest.mark.requirement("BOOK-009")
+async def test_a_named_author_reaches_the_catalogue(
+    books: BookUseCases, catalogue: ScriptedCatalogue
+) -> None:
+    catalogue.candidates = [FOX]
+
+    _ = await books.search("fox", author=" Aesop ")
+
+    assert catalogue.searched[-1].author == "Aesop"
+
+
+@pytest.mark.requirement("BOOK-003")
+async def test_a_page_out_of_range_does_not_reach_the_catalogue(
+    books: BookUseCases, catalogue: ScriptedCatalogue
+) -> None:
+    assert await books.search("fox", page=0) == Rejected("book_search_page_out_of_range")
+    assert catalogue.searched == []
+
+
+@pytest.mark.requirement("BOOK-009")
+async def test_an_author_that_is_too_long_does_not_reach_the_catalogue(
+    books: BookUseCases, catalogue: ScriptedCatalogue
+) -> None:
+    assert await books.search("fox", author="a" * 201) == Rejected("book_search_author_too_long")
+    assert catalogue.searched == []
+
+
+@pytest.mark.requirement("BOOK-008")
+async def test_a_language_that_is_no_code_of_iso_639_1_does_not_reach_the_catalogue(
+    books: BookUseCases, catalogue: ScriptedCatalogue
+) -> None:
+    assert await books.search("fox", language="dut") == Rejected("language_malformed")
+    assert catalogue.searched == []
 
 
 @pytest.mark.requirement("BOOK-004")
@@ -173,8 +245,8 @@ class WatchingCatalogue(Catalogue):
     open_when_asked: list[int] = field(default_factory=list)
 
     @override
-    async def search(self, text: SearchText) -> Sequence[Candidate] | Rejected[CatalogueRejection]:
-        return []
+    async def search(self, search: Search) -> CandidatePage | Rejected[CatalogueRejection]:
+        return CandidatePage([], more=False)
 
     @override
     async def cover(self, cover_id: str) -> Cover | Rejected[CoverRejection]:

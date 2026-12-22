@@ -18,6 +18,7 @@ from dogear_application.ports import (
     AssessorRejection,
     Books,
     Candidate,
+    CandidatePage,
     Catalogue,
     CatalogueRejection,
     Clock,
@@ -38,7 +39,7 @@ from dogear_application.ports import (
 )
 from dogear_domain.accounts import Account, AccountName
 from dogear_domain.assessment import Assessment
-from dogear_domain.books import Book, Cover, SearchText
+from dogear_domain.books import Book, Cover, Search
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
 from dogear_domain.language import Language
 from dogear_domain.reading import AwaitingSummary, Completed, Reading, ReadingSession, SummaryText
@@ -110,13 +111,16 @@ class ScriptedCatalogue(Catalogue):
 
     candidates: Sequence[Candidate] | Rejected[CatalogueRejection] = ()
     covers: dict[str, Cover | Rejected[CoverRejection]] = field(default_factory=dict)
-    searched: list[SearchText] = field(default_factory=list)
+    more: bool = False
+    searched: list[Search] = field(default_factory=list)
     asked_covers: list[str] = field(default_factory=list)
 
     @override
-    async def search(self, text: SearchText) -> Sequence[Candidate] | Rejected[CatalogueRejection]:
-        self.searched.append(text)
-        return self.candidates
+    async def search(self, search: Search) -> CandidatePage | Rejected[CatalogueRejection]:
+        self.searched.append(search)
+        if isinstance(self.candidates, Rejected):
+            return self.candidates
+        return CandidatePage(self.candidates, self.more)
 
     @override
     async def cover(self, cover_id: str) -> Cover | Rejected[CoverRejection]:

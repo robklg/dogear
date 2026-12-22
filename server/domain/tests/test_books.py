@@ -6,14 +6,17 @@ from dogear_domain.books import (
     AUTHOR_MAX_LENGTH,
     COVER_MAX_BYTES,
     SEARCH_MAX_LENGTH,
+    SEARCH_PAGES,
     Author,
     Book,
     BookTitle,
     Cover,
     PageCount,
+    Search,
     SearchText,
     new_book,
     new_cover,
+    new_search,
     new_search_text,
 )
 from dogear_domain.identifiers import BookId
@@ -182,3 +185,48 @@ def test_a_jpeg_of_at_most_one_mebibyte_is_a_cover() -> None:
 )
 def test_anything_else_is_no_cover(data: bytes) -> None:
     assert new_cover(data) == Rejected("cover_unusable")
+
+
+@pytest.mark.requirement("BOOK-003")
+@pytest.mark.parametrize("page", [1, SEARCH_PAGES])
+def test_a_search_may_ask_the_first_and_the_last_page(page: int) -> None:
+    assert new_search("fox", None, None, page) == Search(SearchText("fox"), None, None, page)
+
+
+@pytest.mark.requirement("BOOK-003")
+@pytest.mark.parametrize("page", [0, SEARCH_PAGES + 1, -1])
+def test_a_page_outside_the_pages_is_refused(page: int) -> None:
+    assert new_search("fox", None, None, page) == Rejected("book_search_page_out_of_range")
+
+
+@pytest.mark.requirement("BOOK-009")
+def test_an_author_may_have_the_bound_length_and_not_more() -> None:
+    assert not isinstance(new_search("fox", None, "a" * AUTHOR_MAX_LENGTH, 1), Rejected)
+    assert new_search("fox", None, "a" * (AUTHOR_MAX_LENGTH + 1), 1) == Rejected(
+        "book_search_author_too_long"
+    )
+
+
+@pytest.mark.requirement("BOOK-009")
+@pytest.mark.parametrize(
+    ("author", "named"), [("  ", None), (" Tolkien ", "Tolkien"), (None, None)]
+)
+def test_an_author_is_stripped_and_a_blank_one_is_none(
+    author: str | None, named: str | None
+) -> None:
+    found = new_search("fox", None, author, 1)
+
+    assert isinstance(found, Search)
+    assert found.author == named
+
+
+@pytest.mark.requirement("BOOK-008")
+def test_a_language_of_a_search_is_parsed() -> None:
+    assert new_search("fox", "NL", None, 1) == Search(SearchText("fox"), Language("nl"), None, 1)
+    assert new_search("fox", "dut", None, 1) == Rejected("language_malformed")
+
+
+@pytest.mark.requirement("BOOK-003")
+def test_the_text_of_a_search_keeps_its_bounds() -> None:
+    assert new_search("  ", None, None, 1) == Rejected("book_search_blank")
+    assert new_search("a" * 201, None, None, 1) == Rejected("book_search_too_long")

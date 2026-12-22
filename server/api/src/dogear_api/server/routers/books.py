@@ -235,7 +235,7 @@ def _add_search_books(
         tags=["books"],
         summary="Search the book catalogue for candidates",
         description="The core server asks the catalogue and stores nothing. The search text travels in the body, because a proxy writes a URL to its log.",
-        response_description="The candidates, the best match first. The list is empty without a match.",
+        response_description="A page of at most five candidates, the best match first. The list is empty without a match.",
         dependencies=wiring.dependencies.get("search_books"),
     )
 

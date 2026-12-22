@@ -1,19 +1,161 @@
 import type { JSX } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 
-import type { Logic } from "../logic";
-import { fill, messages } from "../messages";
+import { languageCodeOf, languageName, type CandidateChoice, type Logic } from "../logic";
+import { fill, locale, messages } from "../messages";
 import { Button } from "./ui/Button";
 import { Cover } from "./ui/Cover";
-import { TextField } from "./ui/Field";
+import { Chip } from "./ui/Chip";
+import { SelectField, TextField } from "./ui/Field";
 import { Link } from "./ui/Link";
 import { Alert } from "./ui/Notice";
 import { ScreenFrame } from "./ui/ScreenFrame";
+
+/** Tells of each notification whether the element came into view with it, from out of view. */
+function enteringView(): (entries: readonly { readonly isIntersecting: boolean }[]) => boolean {
+  let visible = false;
+  return (entries) => {
+    const now = entries.at(-1)?.isIntersecting ?? visible;
+    const entered = now && !visible;
+    visible = now;
+    return entered;
+  };
+}
+
+/**
+ * Presses the button of the next page by itself when it scrolls into view,
+ * and only then: a page that failed waits for a press. A browser without the
+ * observer leaves it to the reader.
+ */
+function useWhenVisible(act: () => void, enabled: boolean): { readonly ref: { current: HTMLButtonElement | null } } {
+  const ref = useRef<HTMLButtonElement | null>(null);
+  const latest = useRef({ act, enabled });
+  latest.current = { act, enabled };
+  useEffect(() => {
+    const button = ref.current;
+    if (button === null || typeof IntersectionObserver === "undefined") {
+      return undefined;
+    }
+    const entering = enteringView();
+    const observer = new IntersectionObserver((entries) => {
+      if (entering(entries) && latest.current.enabled) {
+        latest.current.act();
+      }
+    });
+    observer.observe(button);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+  return { ref };
+}
+
+function MoreBooks({ logic }: { readonly logic: Logic }): JSX.Element {
+  const text = messages.value;
+  const { search } = logic.books;
+  const { ref } = useWhenVisible(() => void search.loadMore(), search.moreFailure.value === null);
+  const loading = search.loadingMore.value;
+  return (
+    <div>
+      <Alert message={search.moreFailure.value} />
+      <button
+        ref={ref}
+        type="button"
+        class="quiet"
+        aria-disabled={loading}
+        onClick={() => void search.loadMore()}
+      >
+        {loading ? text.loadingMoreBooks : text.moreBooks}
+      </button>
+    </div>
+  );
+}
+
+type Search = Logic["books"]["search"];
+
+function LanguagePicker({ search }: { readonly search: Search }): JSX.Element {
+  const text = messages.value;
+  return (
+    <SelectField
+      label={text.searchLanguageLabel}
+      value={search.language.value ?? ""}
+      options={[
+        { value: "", label: text.anyLanguage },
+        ...search.languageOptions.value.map((code) => ({ value: code, label: languageName(code, locale.value) })),
+      ]}
+      onChange={(value) => {
+        search.chooseLanguage(languageCodeOf(value));
+      }}
+    />
+  );
+}
+
+function AuthorChips({ search }: { readonly search: Search }): JSX.Element | null {
+  const chips = search.authorChips.value;
+  return chips.length === 0 ? null : (
+    <div class="chips" role="group" aria-label={messages.value.authorChipsLabel}>
+      {chips.map((chip) => (
+        <Chip
+          key={chip.name}
+          label={chip.name}
+          pressed={chip.pressed}
+          press={() => {
+            search.chooseAuthor(chip.name);
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function About({ candidate }: { readonly candidate: CandidateChoice }): JSX.Element {
+  return (
+    <span class="about">
+      <span>{candidate.title}</span>
+      {candidate.author === null ? null : <span class="author">{candidate.author}</span>}
+      {candidate.language === null ? null : <span class="author">{languageName(candidate.language, locale.value)}</span>}
+    </span>
+  );
+}
+
+function CandidateItem({ search, index }: { readonly search: Search; readonly index: number }): JSX.Element | null {
+  const text = messages.value;
+  const candidate = search.candidates.value[index];
+  if (candidate === undefined) {
+    return null;
+  }
+  return (
+    <li class="book">
+      {candidate.coverUrl === null ? null : <Cover url={candidate.coverUrl} />}
+      <About candidate={candidate} />
+      <Button
+        name={fill(text[candidate.choice], { title: candidate.title, author: candidate.author ?? "" })}
+        press={() => {
+          search.choose(index);
+        }}
+      >
+        {text.chooseCandidate}
+      </Button>
+    </li>
+  );
+}
+
+function Candidates({ search }: { readonly search: Search }): JSX.Element | null {
+  const candidates = search.candidates.value;
+  return candidates.length === 0 ? null : (
+    <ul aria-label={messages.value.candidatesLabel}>
+      {candidates.map((_, index) => (
+        // Pages are only appended, so a place identifies a candidate.
+        <CandidateItem key={index} search={search} index={index} />
+      ))}
+    </ul>
+  );
+}
 
 export function FindBookScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
   const { navigation, books } = logic;
   const { search } = books;
-  const candidates = search.candidates.value;
   return (
     <ScreenFrame
       title={text.findBookTitle}
@@ -32,29 +174,11 @@ export function FindBookScreen({ logic }: { readonly logic: Logic }): JSX.Elemen
         value={search.text.value}
         onChange={search.changeText}
       />
+      <LanguagePicker search={search} />
       <Alert message={search.failure.value} />
-      {candidates.length === 0 ? null : (
-        <ul aria-label={text.candidatesLabel}>
-          {candidates.map((candidate, index) => (
-            // The list is replaced as a whole, so a place identifies a candidate.
-            <li key={index} class="book">
-              {candidate.coverUrl === null ? null : <Cover url={candidate.coverUrl} />}
-              <span class="about">
-                <span>{candidate.title}</span>
-                {candidate.author === null ? null : <span class="author">{candidate.author}</span>}
-              </span>
-              <Button
-                name={fill(text[candidate.choice], { title: candidate.title, author: candidate.author ?? "" })}
-                press={() => {
-                  search.choose(index);
-                }}
-              >
-                {text.chooseCandidate}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <AuthorChips search={search} />
+      <Candidates search={search} />
+      {search.more.value ? <MoreBooks logic={logic} /> : null}
       <Link
         variant="text"
         href={navigation.pathOf("checkBook")}

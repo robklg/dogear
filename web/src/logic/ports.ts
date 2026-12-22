@@ -15,6 +15,8 @@ export const problemCodes = [
   "book_cover_unknown",
   "book_search_blank",
   "book_search_too_long",
+  "book_search_page_out_of_range",
+  "book_search_author_too_long",
   "book_catalogue_unavailable",
   "language_malformed",
   "book_languages_empty",
@@ -117,11 +119,28 @@ export interface NewBook {
   readonly coverId?: string;
 }
 
+/** What a search asks. The core server holds the bounds of the page and the author. */
+export interface SearchRequest {
+  readonly text: string;
+  readonly language?: LanguageCode;
+  readonly author?: string;
+  /** From 1, five candidates to a page. */
+  readonly page: number;
+}
+
+/** One page of candidates, and whether a next page exists. */
+export interface CandidatePage {
+  readonly candidates: readonly Candidate[];
+  readonly more: boolean;
+}
+
 /** A book of the catalogue that matches a search. */
 export interface Candidate {
   readonly title: string;
   readonly author?: string;
   readonly language?: LanguageCode;
+  /** The authors one by one; empty when the catalogue knows none. */
+  readonly authors: readonly string[];
   /** The page count of the edition that matches. */
   readonly pageCount?: number;
   /** Page counts of other editions. */
@@ -143,7 +162,7 @@ export interface BookApi {
   /** Not idempotent: a repeat adds the book a second time. */
   addBook: (book: NewBook) => Promise<Answer<Book>>;
   /** Not repeated by the logic. The candidates come best match first. */
-  searchBooks: (text: string) => Promise<Answer<readonly Candidate[]>>;
+  searchBooks: (search: SearchRequest) => Promise<Answer<CandidatePage>>;
 }
 
 /** What the logic reads of a reading session that the core server recorded. */

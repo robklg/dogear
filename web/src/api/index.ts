@@ -4,7 +4,15 @@ import * as v from "valibot";
 
 import { errorName, faultOf, reportFault } from "../logic/faults";
 import { isLanguageCode, type LanguageCode } from "../logic/languages";
-import { isRejectionCode, type Account, type Answer, type Book, type Candidate, type Operation } from "../logic/ports";
+import {
+  isRejectionCode,
+  type Account,
+  type Answer,
+  type Book,
+  type CandidatePage,
+  type Operation,
+  type SearchRequest,
+} from "../logic/ports";
 import { isRecord } from "../logic/shape";
 import * as client from "./generated/client";
 import type {
@@ -193,15 +201,26 @@ export async function addBook(book: NewBook): Promise<Answer<Book>> {
   );
 }
 
-/** The candidates of the catalogue for a title or an ISBN, the best match first. */
-export async function searchBooks(text: string): Promise<Answer<readonly Candidate[]>> {
+/** One page of the candidates of the catalogue for a title, an author or an ISBN, the best match first. */
+export async function searchBooks({ text, language, author, page }: SearchRequest): Promise<Answer<CandidatePage>> {
   const answer = await answerTo(
     "searchBooks",
-    async () => client.searchBooks({ text }, inTime(CATALOGUE_TIMEOUT_MILLISECONDS)),
+    async () =>
+      client.searchBooks(
+        {
+          text,
+          ...(language === undefined ? {} : { language }),
+          ...(author === undefined ? {} : { author }),
+          page,
+        },
+        inTime(CATALOGUE_TIMEOUT_MILLISECONDS),
+      ),
     200,
-    shaped(v.object({ candidates: candidatesSchema })),
+    shaped(v.object({ candidates: candidatesSchema, more: contract.SearchBooksResponse.pipe[0].entries.more })),
   );
-  return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.candidates } : answer;
+  return answer.kind === "confirmed"
+    ? { kind: "confirmed", data: { candidates: answer.data.candidates, more: answer.data.more } }
+    : answer;
 }
 
 /** The address of the cover of a book of the household. */

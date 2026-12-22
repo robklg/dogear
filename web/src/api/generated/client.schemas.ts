@@ -43,6 +43,8 @@ export const ProblemCode = {
   book_cover_unknown: 'book_cover_unknown',
   book_search_blank: 'book_search_blank',
   book_search_too_long: 'book_search_too_long',
+  book_search_page_out_of_range: 'book_search_page_out_of_range',
+  book_search_author_too_long: 'book_search_author_too_long',
   book_catalogue_unavailable: 'book_catalogue_unavailable',
   language_malformed: 'language_malformed',
   book_languages_empty: 'book_languages_empty',
@@ -197,6 +199,12 @@ export interface Book {
 export interface BookSearch {
   /** A title, with or without its author, or an ISBN. The core server holds its bounds. */
   text: string;
+  /** Only books in this language, as a code of ISO 639-1. The core server holds the bound. */
+  language?: string;
+  /** Only books of this author. The core server holds the bound. */
+  author?: string;
+  /** The page of candidates to return, five to a page. The core server holds the bound. */
+  page?: number;
 }
 
 /**
@@ -207,6 +215,8 @@ export interface Candidate {
   title: string;
   /** Who wrote the book. The names of several authors are separated by commas. */
   author?: string;
+  /** The names of the authors, one to an item. The list is empty when the catalogue knows none. */
+  authors: string[];
   /** The language of the book as a code of ISO 639-1. The core server holds the bound. */
   language?: string;
   /** The number of pages of the edition that matches the search. */
@@ -221,9 +231,11 @@ export interface Candidate {
 }
 
 /**
- * The candidates of a search.
+ * One page of the candidates of a search.
  */
 export interface CandidateList {
+  /** Whether the catalogue has a next page. */
+  more: boolean;
   /**
      * The candidates, the best match first.
      * @maxItems 5

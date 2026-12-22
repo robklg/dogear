@@ -35,6 +35,8 @@ class Problem(ContractModel):
             "book_cover_unknown",
             "book_search_blank",
             "book_search_too_long",
+            "book_search_page_out_of_range",
+            "book_search_author_too_long",
             "book_catalogue_unavailable",
             "language_malformed",
             "book_languages_empty",
@@ -235,6 +237,27 @@ class BookSearch(ContractModel):
             examples=["The Fox and the Crow"],
         ),
     ]
+    language: Annotated[
+        str | None,
+        Field(
+            description="Only books in this language, as a code of ISO 639-1. The core server holds the bound.",
+            examples=["nl"],
+        ),
+    ] = None
+    author: Annotated[
+        str | None,
+        Field(
+            description="Only books of this author. The core server holds the bound.",
+            examples=["Aesop"],
+        ),
+    ] = None
+    page: Annotated[
+        int | None,
+        Field(
+            description="The page of candidates to return, five to a page. The core server holds the bound.",
+            examples=[2],
+        ),
+    ] = 1
 
 
 class Candidate(ContractModel):
@@ -251,6 +274,13 @@ class Candidate(ContractModel):
             examples=["Aesop"],
         ),
     ] = None
+    authors: Annotated[
+        list[str],
+        Field(
+            description="The names of the authors, one to an item. The list is empty when the catalogue knows none.",
+            examples=[["Aesop"]],
+        ),
+    ]
     language: Annotated[
         str | None,
         Field(
@@ -423,11 +453,14 @@ class CandidateList(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
+    more: Annotated[
+        bool, Field(description="Whether the catalogue has a next page.", examples=[True])
+    ]
     candidates: Annotated[
         list[Candidate],
         Field(
             description="The candidates, the best match first.",
-            examples=[[{"title": "The Fox and the Crow", "otherPageCounts": []}]],
+            examples=[[{"title": "The Fox and the Crow", "authors": [], "otherPageCounts": []}]],
             max_length=5,
         ),
     ]

@@ -14,6 +14,8 @@ export const rejectionMessage: Readonly<Record<RejectionCode, MessageKey>> = {
   book_cover_unknown: "rejectionBookCoverUnknown",
   book_search_blank: "rejectionBookSearchBlank",
   book_search_too_long: "rejectionBookSearchTooLong",
+  book_search_page_out_of_range: "rejectionBookSearchPage",
+  book_search_author_too_long: "rejectionBookSearchAuthorTooLong",
   book_catalogue_unavailable: "rejectionBookCatalogueUnavailable",
   language_malformed: "rejectionLanguage",
   book_languages_empty: "rejectionBookLanguagesEmpty",

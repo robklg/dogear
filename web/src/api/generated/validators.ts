@@ -106,15 +106,17 @@ export const AddBookResponse = v.pipe(v.object({
  * @summary Search the book catalogue for candidates
  */
 export const SearchBooksResponse = v.pipe(v.object({
+  more: v.pipe(v.boolean(), v.description('Whether the catalogue has a next page.')),
   candidates: v.pipe(v.array(v.pipe(v.object({
   title: v.pipe(v.string(), v.description('The title of the book.')),
   author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
+  authors: v.pipe(v.array(v.string()), v.description('The names of the authors, one to an item. The list is empty when the catalogue knows none.')),
   language: v.exactOptional(v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.'))),
   pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the edition that matches the search.'))),
   otherPageCounts: v.pipe(v.array(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647))), v.description('Page counts of other editions, without that of the edition that matches.')),
   coverId: v.exactOptional(v.pipe(v.string(), v.regex(new RegExp('^[0-9]{1,12}$')), v.description('The identifier that the catalogue gives the cover.')))
 }), v.description('A book that the catalogue knows and that matches a search. A property that the catalogue does not know is left out.'))), v.maxLength(5), v.description('The candidates, the best match first.'))
-}), v.description('The candidates of a search.'))
+}), v.description('One page of the candidates of a search.'))
 
 
 /**

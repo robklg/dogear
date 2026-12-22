@@ -69,3 +69,11 @@ def parse_book_languages(
     if len(set(languages)) != len(languages):
         return Rejected("book_languages_repeated")
     return tuple(languages)
+
+
+def bibliographic_code_of(language: Language) -> str:
+    """The ISO 639-2/B code of a language, which a catalogue filters by."""
+    entry = entry_of(pycountry.languages, alpha_2=language)
+    if entry is None:
+        raise ValueError("a language that is not of ISO 639-1")
+    return str(entry.bibliographic if "bibliographic" in dir(entry) else entry.alpha_3)

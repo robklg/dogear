@@ -13,13 +13,14 @@ from dogear_api.composition import (
     production,
 )
 from dogear_application.ports import Candidate, CoverRejection
-from dogear_domain.books import Cover
+from dogear_domain.books import Cover, Search, SearchText
 from dogear_domain.language import Language
 from dogear_domain.rejection import Rejected
 
 FOX = Candidate(
     title="The Fox and the Crow",
     author="Aesop",
+    authors=("Aesop",),
     language=Language("en"),
     page_count=48,
     other_page_counts=(52,),
@@ -48,15 +49,17 @@ async def test_a_search_answers_with_the_candidates(
             {
                 "title": "The Fox and the Crow",
                 "author": "Aesop",
+                "authors": ["Aesop"],
                 "language": "en",
                 "pageCount": 48,
                 "otherPageCounts": [52],
                 "coverId": "8461797",
             },
-            {"title": "De vos en de raaf", "otherPageCounts": []},
-        ]
+            {"title": "De vos en de raaf", "authors": [], "otherPageCounts": []},
+        ],
+        "more": False,
     }
-    assert catalogue.searched == ["fox"]
+    assert catalogue.searched == [Search(SearchText("fox"), None, None, 1)]
 
 
 @pytest.mark.requirement("BOOK-003")
@@ -65,7 +68,7 @@ async def test_a_search_without_a_match_answers_with_no_candidates(
 ) -> None:
     response = await reader.post("/book-searches", json={"text": "fox"})
 
-    assert (response.status_code, response.json()) == (200, {"candidates": []})
+    assert (response.status_code, response.json()) == (200, {"candidates": [], "more": False})
 
 
 @pytest.mark.requirement("BOOK-003")
@@ -78,6 +81,41 @@ async def test_a_search_that_is_refused_names_the_reason_as_a_code(
     response = await reader.post("/book-searches", json={"text": text})
 
     assert (response.status_code, problem(response)) == (422, code)
+
+
+@pytest.mark.requirement("BOOK-003")
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        ({"page": 0}, "book_search_page_out_of_range"),
+        ({"page": 11}, "book_search_page_out_of_range"),
+        ({"author": "a" * 201}, "book_search_author_too_long"),
+        ({"language": "dut"}, "language_malformed"),
+        ({"page": None}, "request_malformed"),
+    ],
+)
+async def test_a_search_with_a_wrong_filter_is_refused_with_a_code(
+    reader: httpx.AsyncClient, body: dict[str, object], code: str
+) -> None:
+    response = await reader.post("/book-searches", json={"text": "fox", **body})
+
+    assert (response.status_code, problem(response)) == (422, code)
+
+
+@pytest.mark.requirement("BOOK-008")
+async def test_a_search_passes_its_language_author_and_page_on(
+    reader: httpx.AsyncClient, catalogue: ScriptedCatalogue
+) -> None:
+    catalogue.candidates = [FOX]
+    catalogue.more = True
+
+    response = await reader.post(
+        "/book-searches", json={"text": "fox", "language": "en", "author": "Aesop", "page": 2}
+    )
+
+    assert response.status_code == httpx.codes.OK
+    assert response.json()["more"] is True
+    assert catalogue.searched == [Search(SearchText("fox"), Language("en"), "Aesop", 2)]
 
 
 @pytest.mark.requirement("BOOK-004")

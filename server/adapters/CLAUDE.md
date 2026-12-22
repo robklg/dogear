@@ -29,9 +29,9 @@ Rationale: a person who knows that the search does not work adds the book by
 hand.
 
 ### PRIV-004 The catalogue learns the search and nothing else
-The core server shall send to the catalogue only the text of a search and
-identifiers that the catalogue gave, and shall give the browser no address of
-the catalogue.
+The core server shall send to the catalogue only the text, the language, the
+author and the page of a search, and identifiers that the catalogue gave, and
+shall give the browser no address of the catalogue.
 Rationale: the readers are children, and the catalogue is a service outside
 the instance.
 

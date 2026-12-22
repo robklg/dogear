@@ -47,6 +47,7 @@ const book = { id: bookId, title: "The Fox and the Crow", language: "en", pageCo
 const candidate = {
   title: "The Fox and the Crow",
   author: "Aesop",
+  authors: ["Aesop"],
   language: "en",
   pageCount: 48,
   otherPageCounts: [52],
@@ -73,7 +74,7 @@ const requests = [
   ],
   ["listBooks", "get", "*/books", async () => listBooks()],
   ["addBook", "post", "*/books", async () => addBook({ title: book.title, language: book.language })],
-  ["searchBooks", "post", "*/book-searches", async () => searchBooks("The Fox and the Crow")],
+  ["searchBooks", "post", "*/book-searches", async () => searchBooks({ text: "The Fox and the Crow", page: 1 })],
   [
     "startReadingSession",
     "put",
@@ -166,12 +167,38 @@ describe("a confirmed request", () => {
     mockApi.use(
       getSearchBooksMockHandler(async ({ request }) => {
         sent = await request.json();
-        return { candidates: [candidate] };
+        return { candidates: [candidate], more: false };
       }),
     );
 
-    expect(await searchBooks("The Fox and the Crow")).toEqual({ kind: "confirmed", data: [candidate] });
-    expect(sent).toEqual({ text: "The Fox and the Crow" });
+    expect(await searchBooks({ text: "The Fox and the Crow", page: 1 })).toEqual({ kind: "confirmed", data: { candidates: [candidate], more: false } });
+    expect(sent).toEqual({ text: "The Fox and the Crow", page: 1 });
+  });
+
+  test("searchBooks sends the language, the author and the page, and gives whether a next page exists", async () => {
+    let sent: unknown;
+    mockApi.use(
+      getSearchBooksMockHandler(async ({ request }) => {
+        sent = await request.json();
+        return { candidates: [candidate], more: true };
+      }),
+    );
+
+    expect(await searchBooks({ text: "fox", language: knownLanguage("nl"), author: "Aesop", page: 2 })).toEqual({
+      kind: "confirmed",
+      data: { candidates: [candidate], more: true },
+    });
+    expect(sent).toEqual({ text: "fox", language: "nl", author: "Aesop", page: 2 });
+  });
+
+  test.each([
+    ["has no `more`", { candidates: [candidate] }],
+    ["has an author that is no string", { candidates: [{ ...candidate, authors: [1] }], more: false }],
+  ])("searchBooks is a fault when the answer %s", async (_name, data) => {
+    mockApi.use(http.post("*/book-searches", () => HttpResponse.json(data)));
+
+    expect(await searchBooks({ text: "fox", page: 1 })).toEqual({ kind: "unreachable" });
+    expect(takeFaults()).toEqual([{ kind: "outsideContract", operation: "searchBooks", status: 200 }]);
   });
 
   test("addBook sends the author and the cover of a candidate", async () => {
@@ -277,7 +304,7 @@ describe("a rejected request", () => {
       ),
     );
 
-    expect(await searchBooks("The Fox and the Crow")).toEqual({
+    expect(await searchBooks({ text: "The Fox and the Crow", page: 1 })).toEqual({
       kind: "rejected",
       code: "book_catalogue_unavailable",
     });
@@ -286,7 +313,7 @@ describe("a rejected request", () => {
   test("searchBooks gives the code of a blank search", async () => {
     mockApi.use(http.post("*/book-searches", () => HttpResponse.json({ code: "book_search_blank" }, { status: 422 })));
 
-    expect(await searchBooks(" ")).toEqual({ kind: "rejected", code: "book_search_blank" });
+    expect(await searchBooks({ text: " ", page: 1 })).toEqual({ kind: "rejected", code: "book_search_blank" });
   });
 
   test("stopReading gives the code of a conflict", async () => {
@@ -341,8 +368,8 @@ describe("a language that is no code of ISO 639-1", () => {
       "searchBooks",
       "post",
       "*/book-searches",
-      async () => searchBooks("The Fox and the Crow"),
-      { candidates: [{ ...candidate, language: xx }] },
+      async () => searchBooks({ text: "The Fox and the Crow", page: 1 }),
+      { candidates: [{ ...candidate, language: xx }], more: false },
     ],
   ] as const)("a response of %s that holds it is a fault", async (operation, method, path, send, data) => {
     mockApi.use(http[method](path, () => HttpResponse.json(data, { status: method === "post" && path === "*/books" ? 201 : 200 })));
@@ -456,7 +483,7 @@ describe("a request that the core server does not answer within the contract", (
       http.post("*/books", () => HttpResponse.json({ code: "book_catalogue_unavailable" }, { status: 500 })),
     );
 
-    expect(await searchBooks("x")).toEqual({ kind: "unreachable" });
+    expect(await searchBooks({ text: "x", page: 1 })).toEqual({ kind: "unreachable" });
     expect(await addBook({ title: "x", language: knownLanguage("en") })).toEqual({ kind: "unreachable" });
   });
 

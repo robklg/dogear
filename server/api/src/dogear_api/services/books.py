@@ -42,6 +42,7 @@ def book_model(book: Book) -> models.Book:
 def candidate_model(candidate: Candidate) -> models.Candidate:
     fields: dict[str, object] = {
         "title": candidate.title,
+        "authors": list(candidate.authors),
         "otherPageCounts": list(candidate.other_page_counts),
     }
     if candidate.author is not None:
@@ -103,10 +104,17 @@ class Books(BooksService[Account]):
         | HTTPResult[models.CandidateList | models.Problem | models.Fault]
         | Response
     ):
-        found = await self.use_cases.search(body.text)
+        nulls = {name for name in body.model_fields_set if getattr(body, name) is None}
+        if nulls:
+            return refused("request_malformed")
+        found = await self.use_cases.search(
+            body.text, body.language, body.author, 1 if body.page is None else body.page
+        )
         if isinstance(found, Rejected):
             return refused(found.code)
-        return models.CandidateList(candidates=[candidate_model(each) for each in found])
+        return models.CandidateList(
+            candidates=[candidate_model(each) for each in found.candidates], more=found.more
+        )
 
     @override
     async def get_catalogue_cover(

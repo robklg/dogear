@@ -2,8 +2,8 @@ import pytest
 
 from dogear_adapters.fakes import ScriptedCatalogue
 from dogear_adapters.recent_covers import MOST_COVERS, RecentCovers
-from dogear_application.ports import Candidate
-from dogear_domain.books import Cover, SearchText
+from dogear_application.ports import Candidate, CandidatePage
+from dogear_domain.books import Cover, Search, SearchText
 from dogear_domain.rejection import Rejected
 
 FOX = Cover(b"\xff\xd8\xff fox")
@@ -57,7 +57,8 @@ async def test_a_search_always_goes_to_the_catalogue() -> None:
     catalogue = ScriptedCatalogue(candidates=[fox])
     recent = RecentCovers(catalogue)
 
-    assert await recent.search(SearchText("fox")) == [fox]
-    assert await recent.search(SearchText("fox")) == [fox]
+    search = Search(SearchText("fox"), None, None, 1)
+    assert await recent.search(search) == CandidatePage([fox], more=False)
+    assert await recent.search(search) == CandidatePage([fox], more=False)
 
-    assert catalogue.searched == ["fox", "fox"]
+    assert catalogue.searched == [search, search]

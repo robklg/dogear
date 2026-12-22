@@ -96,6 +96,22 @@ household screen that lists every account of the household with its book
 languages and lets them be changed.
 Rationale: a parent sets up the languages of a reader who cannot do it yet.
 
+### SCREEN-016 The find-book screen picks the language of the search
+The find-book screen shall offer a language picker with "Any language" and the
+book languages of the account, start at the choice the device kept, and search
+again when the choice changes.
+Rationale: a reader reads a book in one language.
+
+### SCREEN-017 Authors narrow the search
+The find-book screen shall offer the authors of the candidates as chips, and a
+chosen chip shall search again for that author only.
+Rationale: a common title gives many books, and the author tells them apart.
+
+### SCREEN-018 The next page loads at the end of the list
+When the list of candidates is scrolled to its end and a next page exists, the
+find-book screen shall load the next page and add it to the list.
+Rationale: a book that is not among the first candidates can still be found.
+
 ## Decisions
 
 - A live region stays in the page while it is empty. `App` renders the

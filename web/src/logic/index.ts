@@ -17,7 +17,7 @@ import { createView, type View } from "./view";
 
 export type { Assessment, AssessmentState } from "./assessment";
 export type { BookForm, Books } from "./books";
-export type { BookSearch, CandidateChoice } from "./book-search";
+export type { AuthorChip, BookSearch, CandidateChoice } from "./book-search";
 export { rejectionKey } from "./device-record";
 export { faultOf, faults, reportFault, takeFaults } from "./faults";
 export type { Fault, FaultNotices } from "./faults";
@@ -36,6 +36,7 @@ export type {
   Book,
   BookApi,
   Candidate,
+  CandidatePage,
   Clock,
   Covers,
   Credentials,

@@ -69,7 +69,7 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.getAccount()).toEqual(notSignedIn);
   expect(await api.listBooks()).toEqual(notSignedIn);
   expect(await api.addBook({ title: "The Fox and the Crow", language: knownLanguage("en") })).toEqual(notSignedIn);
-  expect(await api.searchBooks("fox")).toEqual(notSignedIn);
+  expect(await api.searchBooks({ text: "fox", page: 1 })).toEqual(notSignedIn);
   expect((await fetch(api.bookCoverUrl(first))).status).toBe(401);
   expect((await fetch(api.catalogueCoverUrl("8461797"))).status).toBe(401);
   expect(await api.startReadingSession(first, { bookId: first, startedAt })).toEqual(notSignedIn);
@@ -225,8 +225,8 @@ function isJpeg(bytes: Uint8Array): boolean {
 test("the cover of a candidate and the cover of a book that was added with it are JPEG pictures", async () => {
   loadPage();
   await signIn("Bookworm");
-  const answer = await api.searchBooks("fox");
-  const coverId = (answer.kind === "confirmed" ? answer.data[0]?.coverId : undefined) ?? "";
+  const answer = await api.searchBooks({ text: "fox", page: 1 });
+  const coverId = (answer.kind === "confirmed" ? answer.data.candidates[0]?.coverId : undefined) ?? "";
   const added = await api.addBook({ title: "The Fox and the Crow", language: knownLanguage("en"), coverId });
   const bookId = added.kind === "confirmed" ? added.data.id : added.kind;
 
@@ -254,7 +254,7 @@ test("a search for the outage word is answered with the status 503 that the brow
   loadPage();
   await signIn("Bookworm");
 
-  expect(await api.searchBooks("outage")).toEqual(rejected("book_catalogue_unavailable"));
+  expect(await api.searchBooks({ text: "outage", page: 1 })).toEqual(rejected("book_catalogue_unavailable"));
 });
 
 test("a stored household of an earlier session, whose books have no cover property, still lists them", async () => {

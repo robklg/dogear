@@ -45,6 +45,7 @@ export function mockApiHandlers(): RequestHandler[] {
     })),
     getAddBookMockHandler(() => getAddBookResponseMock({ language: LANGUAGE, pageCount: 48 })),
     getSearchBooksMockHandler(() => ({
+      more: false,
       candidates: getSearchBooksResponseMock().candidates.map((candidate) => ({
         ...candidate,
         language: LANGUAGE,

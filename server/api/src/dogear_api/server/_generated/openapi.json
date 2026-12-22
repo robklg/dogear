@@ -510,24 +510,30 @@
         "$ref": "#/components/schemas/BookSearch"
        },
        "example": {
-        "text": "The Fox and the Crow"
+        "text": "The Fox and the Crow",
+        "language": "en",
+        "page": 1
        }
       }
      }
     },
     "responses": {
      "200": {
-      "description": "The candidates, the best match first. The list is empty without a match.",
+      "description": "A page of at most five candidates, the best match first. The list is empty without a match.",
       "content": {
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/CandidateList"
         },
         "example": {
+         "more": true,
          "candidates": [
           {
            "title": "The Fox and the Crow",
            "author": "Aesop",
+           "authors": [
+            "Aesop"
+           ],
            "language": "en",
            "pageCount": 48,
            "otherPageCounts": [
@@ -1092,6 +1098,8 @@
        "book_cover_unknown",
        "book_search_blank",
        "book_search_too_long",
+       "book_search_page_out_of_range",
+       "book_search_author_too_long",
        "book_catalogue_unavailable",
        "language_malformed",
        "book_languages_empty",
@@ -1361,17 +1369,40 @@
       "type": "string",
       "description": "A title, with or without its author, or an ISBN. The core server holds its bounds.",
       "example": "The Fox and the Crow"
+     },
+     "language": {
+      "type": "string",
+      "description": "Only books in this language, as a code of ISO 639-1. The core server holds the bound.",
+      "example": "nl"
+     },
+     "author": {
+      "type": "string",
+      "description": "Only books of this author. The core server holds the bound.",
+      "example": "Aesop"
+     },
+     "page": {
+      "type": "integer",
+      "format": "int32",
+      "default": 1,
+      "description": "The page of candidates to return, five to a page. The core server holds the bound.",
+      "example": 2
      }
     }
    },
    "CandidateList": {
     "type": "object",
-    "description": "The candidates of a search.",
+    "description": "One page of the candidates of a search.",
     "additionalProperties": false,
     "required": [
-     "candidates"
+     "candidates",
+     "more"
     ],
     "properties": {
+     "more": {
+      "type": "boolean",
+      "description": "Whether the catalogue has a next page.",
+      "example": true
+     },
      "candidates": {
       "type": "array",
       "maxItems": 5,
@@ -1379,6 +1410,7 @@
       "example": [
        {
         "title": "The Fox and the Crow",
+        "authors": [],
         "otherPageCounts": []
        }
       ],
@@ -1394,6 +1426,7 @@
     "additionalProperties": false,
     "required": [
      "title",
+     "authors",
      "otherPageCounts"
     ],
     "properties": {
@@ -1406,6 +1439,16 @@
       "type": "string",
       "description": "Who wrote the book. The names of several authors are separated by commas.",
       "example": "Aesop"
+     },
+     "authors": {
+      "type": "array",
+      "description": "The names of the authors, one to an item. The list is empty when the catalogue knows none.",
+      "example": [
+       "Aesop"
+      ],
+      "items": {
+       "type": "string"
+      }
      },
      "language": {
       "type": "string",

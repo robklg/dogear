@@ -1,8 +1,12 @@
+import string
+from itertools import product
+
 import pytest
 
 from dogear_domain.language import (
     BOOK_LANGUAGES_MAX,
     Language,
+    bibliographic_code_of,
     iso_639_1_of,
     parse_book_languages,
     parse_language,
@@ -81,3 +85,23 @@ def test_the_most_book_languages_are_accepted() -> None:
 )
 def test_book_languages_outside_the_bounds_are_refused(codes: list[str], rejection: str) -> None:
     assert parse_book_languages(codes) == Rejected(rejection)
+
+
+@pytest.mark.requirement("BOOK-008")
+@pytest.mark.parametrize(
+    ("code", "bibliographic"),
+    [("nl", "dut"), ("fr", "fre"), ("de", "ger"), ("en", "eng"), ("fy", "fry")],
+)
+def test_a_language_has_a_bibliographic_code_of_iso_639_2(code: str, bibliographic: str) -> None:
+    assert bibliographic_code_of(Language(code)) == bibliographic
+
+
+@pytest.mark.requirement("BOOK-008")
+@pytest.mark.parametrize(
+    "code", ["".join(pair) for pair in product(string.ascii_lowercase, repeat=2)]
+)
+def test_the_bibliographic_code_leads_back_to_its_language(code: str) -> None:
+    language = parse_language(code)
+    if isinstance(language, Rejected):
+        return
+    assert iso_639_1_of(bibliographic_code_of(language)) == language

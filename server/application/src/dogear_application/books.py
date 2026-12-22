@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from dogear_application.ports import (
-    Candidate,
+    CandidatePage,
     Catalogue,
     CatalogueRejection,
     Clock,
@@ -13,12 +13,13 @@ from dogear_application.ports import (
     Identifiers,
 )
 from dogear_domain.books import (
+    SEARCH_PAGES,
     Book,
     BookRejection,
     Cover,
     SearchRejection,
     new_book,
-    new_search_text,
+    new_search,
 )
 from dogear_domain.identifiers import BookId
 from dogear_domain.rejection import Rejected
@@ -34,15 +35,23 @@ class BookUseCases:
     catalogue: Catalogue
 
     async def search(
-        self, text: str
-    ) -> Sequence[Candidate] | Rejected[SearchRejection | CatalogueRejection]:
-        searched = new_search_text(text)
+        self, text: str, language: str | None = None, author: str | None = None, page: int = 1
+    ) -> CandidatePage | Rejected[SearchRejection | CatalogueRejection]:
+        searched = new_search(text, language, author, page)
         if isinstance(searched, Rejected):
             return searched
         found = await self.catalogue.search(searched)
         if isinstance(found, Rejected):
             return found
-        return found[:MOST_CANDIDATES]
+        candidates = [
+            candidate
+            for candidate in found.candidates
+            if searched.language is None or candidate.language == searched.language
+        ]
+        return CandidatePage(
+            candidates=candidates[:MOST_CANDIDATES],
+            more=found.more and searched.page < SEARCH_PAGES,
+        )
 
     async def catalogue_cover(self, cover_id: str) -> Cover | Rejected[CoverRejection]:
         return await self.catalogue.cover(cover_id)

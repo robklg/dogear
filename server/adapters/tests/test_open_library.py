@@ -11,8 +11,8 @@ import httpx
 import pytest
 
 from dogear_adapters.open_library import TIME_LIMIT, OpenLibraryCatalogue, new_client
-from dogear_application.ports import Candidate
-from dogear_domain.books import COVER_MAX_BYTES, Cover, SearchText
+from dogear_application.ports import Candidate, CandidatePage, CatalogueRejection
+from dogear_domain.books import COVER_MAX_BYTES, Cover, Search, SearchText
 from dogear_domain.language import Language
 from dogear_domain.rejection import Rejected
 from dogear_logs.setup import CONFIGURATION
@@ -43,6 +43,7 @@ DETAILS = {
 FOX_WITHOUT_PAGE_COUNTS = Candidate(
     title="The Fox and the Crow (picture book)",
     author="Aesop",
+    authors=("Aesop",),
     language=Language("en"),
     cover_id="22",
 )
@@ -63,6 +64,13 @@ def catalogue(
     return OpenLibraryCatalogue(client, time_limit=limit), requests
 
 
+async def candidates(
+    found: OpenLibraryCatalogue, text: str
+) -> Sequence[Candidate] | Rejected[CatalogueRejection]:
+    page = await found.search(Search(SearchText(text), None, None, 1))
+    return page if isinstance(page, Rejected) else page.candidates
+
+
 def search_answer(*docs: object, details: object = DETAILS) -> HANDLED:
     def answer(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/search.json":
@@ -77,10 +85,11 @@ def search_answer(*docs: object, details: object = DETAILS) -> HANDLED:
 async def test_a_candidate_has_what_the_catalogue_knows_of_the_matching_edition() -> None:
     found, requests = catalogue(search_answer(FOX_DOC))
 
-    assert await found.search(SearchText("fox crow")) == [
+    assert await candidates(found, "fox crow") == [
         Candidate(
             title="The Fox and the Crow (picture book)",
             author="Aesop",
+            authors=("Aesop",),
             language=Language("en"),
             page_count=48,
             other_page_counts=(52,),
@@ -99,10 +108,11 @@ async def test_a_work_without_a_matching_edition_gives_the_properties_of_the_wor
     work: dict[str, object] = {**FOX_DOC, "editions": {"docs": []}, "edition_key": []}
     found, requests = catalogue(search_answer(work))
 
-    assert await found.search(SearchText("fox")) == [
+    assert await candidates(found, "fox") == [
         Candidate(
             title="The Fox and the Crow",
             author="Aesop",
+            authors=("Aesop",),
             language=None,
             page_count=None,
             other_page_counts=(),
@@ -116,7 +126,7 @@ async def test_a_work_without_a_matching_edition_gives_the_properties_of_the_wor
 async def test_a_work_that_names_only_a_title_is_a_candidate() -> None:
     found, _ = catalogue(search_answer({"key": "/works/OL2W", "title": "De vos en de raaf"}))
 
-    assert await found.search(SearchText("vos")) == [Candidate(title="De vos en de raaf")]
+    assert await candidates(found, "vos") == [Candidate(title="De vos en de raaf")]
 
 
 @pytest.mark.requirement("BOOK-003")
@@ -124,7 +134,9 @@ async def test_several_authors_are_joined_by_commas() -> None:
     work = {"key": "/works/OL2W", "title": "A Book", "author_name": ["Ann", "Bob"]}
     found, _ = catalogue(search_answer(work))
 
-    assert await found.search(SearchText("book")) == [Candidate(title="A Book", author="Ann, Bob")]
+    assert await candidates(found, "book") == [
+        Candidate(title="A Book", author="Ann, Bob", authors=("Ann", "Bob"))
+    ]
 
 
 async def other_page_counts(details: dict[str, object], matching: object) -> Sequence[int]:
@@ -133,7 +145,7 @@ async def other_page_counts(details: dict[str, object], matching: object) -> Seq
     edition = {"key": "/books/OL7M", "language": matching}
     work = {**FOX_DOC, "edition_key": keys, "editions": {"docs": [edition]}}
     found, _ = catalogue(search_answer(work, details=details))
-    answer = await found.search(SearchText("fox"))
+    answer = await candidates(found, "fox")
     assert not isinstance(answer, Rejected)
     return answer[0].other_page_counts
 
@@ -195,7 +207,7 @@ async def test_a_work_with_many_editions_is_asked_for_a_few_of_them() -> None:
     keys = [f"OL{number}M" for number in range(100, 400)]
     found, requests = catalogue(search_answer({**FOX_DOC, "edition_key": keys}))
 
-    _ = await found.search(SearchText("fox"))
+    _ = await candidates(found, "fox")
 
     asked = requests[1].url.params["bibkeys"].split(",")
     assert asked[0] == "OLID:OL7M"
@@ -206,7 +218,7 @@ async def test_a_work_with_many_editions_is_asked_for_a_few_of_them() -> None:
 async def test_an_edition_without_a_page_count_gives_none() -> None:
     found, _ = catalogue(search_answer(FOX_DOC, details={"OLID:OL7M": {"details": {}}}))
 
-    answer = await found.search(SearchText("fox"))
+    answer = await candidates(found, "fox")
 
     assert not isinstance(answer, Rejected)
     assert answer[0].page_count is None
@@ -238,7 +250,7 @@ async def test_the_language_of_an_edition_is_an_iso_639_1_code(
         search_answer({"key": "/works/OL1W", "title": "T", "editions": {"docs": [edition]}})
     )
 
-    answer = await found.search(SearchText("t"))
+    answer = await candidates(found, "t")
 
     assert not isinstance(answer, Rejected)
     assert answer[0].language == expected
@@ -249,7 +261,7 @@ async def test_no_cover_is_a_candidate_without_a_cover() -> None:
     work = {"key": "/works/OL2W", "title": "A Book", "cover_i": -1}
     found, _ = catalogue(search_answer(work))
 
-    assert await found.search(SearchText("book")) == [Candidate(title="A Book")]
+    assert await candidates(found, "book") == [Candidate(title="A Book")]
 
 
 @pytest.mark.requirement("BOOK-003")
@@ -266,7 +278,7 @@ async def test_no_cover_is_a_candidate_without_a_cover() -> None:
 async def test_an_isbn_is_searched_as_an_isbn(text: str, query: str) -> None:
     found, requests = catalogue(search_answer())
 
-    assert await found.search(SearchText(text)) == []
+    assert await candidates(found, text) == []
     assert requests[0].url.params["q"] == query
 
 
@@ -291,7 +303,7 @@ async def test_an_isbn_is_searched_as_an_isbn(text: str, query: str) -> None:
 async def test_a_title_is_searched_as_words_and_never_as_a_command(text: str, query: str) -> None:
     found, requests = catalogue(search_answer())
 
-    assert await found.search(SearchText(text)) == []
+    assert await candidates(found, text) == []
     assert requests[0].url.params["q"] == query
 
 
@@ -299,7 +311,7 @@ async def test_a_title_is_searched_as_words_and_never_as_a_command(text: str, qu
 async def test_a_search_without_a_word_finds_nothing_and_asks_nothing() -> None:
     found, requests = catalogue(search_answer())
 
-    assert await found.search(SearchText("?!")) == []
+    assert await candidates(found, "?!") == []
     assert requests == []
 
 
@@ -308,7 +320,7 @@ async def test_at_most_five_candidates_are_given() -> None:
     docs = [{"key": f"/works/OL{number}W", "title": f"Book {number}"} for number in range(8)]
     found, _ = catalogue(search_answer(*docs))
 
-    answer = await found.search(SearchText("book"))
+    answer = await candidates(found, "book")
 
     assert not isinstance(answer, Rejected)
     assert len(answer) == 5
@@ -323,7 +335,7 @@ async def test_a_request_holds_nothing_that_names_the_project_or_a_person() -> N
 
     found, requests = catalogue(answer)
 
-    _ = await found.search(SearchText("fox"))
+    _ = await candidates(found, "fox")
     _ = await found.cover("22")
 
     for request in requests:
@@ -348,7 +360,7 @@ async def test_a_request_holds_nothing_that_names_the_project_or_a_person() -> N
 async def test_an_answer_that_cannot_be_read_is_an_outage(response: httpx.Response) -> None:
     found, _ = catalogue(lambda _: response)
 
-    assert await found.search(SearchText("fox")) == Rejected("book_catalogue_unavailable")
+    assert await candidates(found, "fox") == Rejected("book_catalogue_unavailable")
 
 
 @pytest.mark.requirement("BOOK-004")
@@ -358,7 +370,7 @@ async def test_a_failure_to_connect_is_an_outage() -> None:
 
     found, _ = catalogue(refuse)
 
-    assert await found.search(SearchText("fox")) == Rejected("book_catalogue_unavailable")
+    assert await candidates(found, "fox") == Rejected("book_catalogue_unavailable")
 
 
 @pytest.mark.requirement("BOOK-003")
@@ -378,7 +390,7 @@ async def test_books_that_are_found_are_given_when_their_page_counts_are_not(
 
     found, _ = catalogue(answer)
 
-    assert await found.search(SearchText("fox")) == [FOX_WITHOUT_PAGE_COUNTS]
+    assert await candidates(found, "fox") == [FOX_WITHOUT_PAGE_COUNTS]
 
 
 @pytest.mark.requirement("BOOK-003")
@@ -392,7 +404,7 @@ async def test_page_counts_that_take_too_long_are_left_out() -> None:
 
     found = OpenLibraryCatalogue(new_client(SlowDetails()), time_limit=timedelta(milliseconds=200))
 
-    assert await found.search(SearchText("fox")) == [FOX_WITHOUT_PAGE_COUNTS]
+    assert await candidates(found, "fox") == [FOX_WITHOUT_PAGE_COUNTS]
 
 
 @pytest.mark.requirement("BOOK-004")
@@ -412,7 +424,7 @@ async def test_the_whole_search_has_one_time_limit() -> None:
 
     found = OpenLibraryCatalogue(new_client(Slow()), time_limit=timedelta(milliseconds=50))
 
-    assert await found.search(SearchText("fox")) == Rejected("book_catalogue_unavailable")
+    assert await candidates(found, "fox") == Rejected("book_catalogue_unavailable")
     assert requests == 1
 
 
@@ -570,7 +582,7 @@ async def test_no_log_line_holds_the_search_text(
     with lines_as_the_server_writes_them():
         # The standard library lets httpx write the address of each request.
         logging.getLogger("httpx").setLevel(logging.INFO)
-        _ = await found.search(SearchText(TEXT))
+        _ = await candidates(found, TEXT)
 
     written = capsys.readouterr().out
     # The only lines that name the text are those of a library at level info
@@ -580,3 +592,72 @@ async def test_no_log_line_holds_the_search_text(
             assert form not in line
     if outcome != "answer":
         assert "book_catalogue_gave_no_answer" in written
+
+
+def asked(requests: list[httpx.Request]) -> httpx.QueryParams:
+    return requests[0].url.params
+
+
+@pytest.mark.requirement("PRIV-004")
+async def test_a_search_by_text_sends_the_text_the_page_and_the_limit_only() -> None:
+    found, requests = catalogue(search_answer())
+
+    _ = await found.search(Search(SearchText("fox"), None, None, 1))
+
+    params = asked(requests)
+    assert params["q"] == "fox"
+    assert params["page"] == "1"
+    assert params["limit"] == "5"
+    assert set(params) == {"q", "page", "limit", "fields"}
+
+
+@pytest.mark.requirement("BOOK-008")
+async def test_a_language_is_sent_as_a_filter_and_as_the_language_of_the_edition() -> None:
+    found, requests = catalogue(search_answer())
+
+    _ = await found.search(Search(SearchText("vos"), Language("nl"), None, 1))
+
+    assert asked(requests)["q"] == "vos language:dut"
+    assert asked(requests)["lang"] == "nl"
+
+
+@pytest.mark.requirement("BOOK-009")
+async def test_an_author_is_sent_apart_from_the_text() -> None:
+    found, requests = catalogue(search_answer())
+
+    _ = await found.search(Search(SearchText("fox"), None, "Aesop", 1))
+
+    assert asked(requests)["author"] == "Aesop"
+    assert asked(requests)["q"] == "fox"
+
+
+@pytest.mark.requirement("BOOK-003")
+async def test_the_page_is_sent() -> None:
+    found, requests = catalogue(search_answer())
+
+    _ = await found.search(Search(SearchText("fox"), None, None, 3))
+
+    assert asked(requests)["page"] == "3"
+
+
+@pytest.mark.requirement("BOOK-003")
+@pytest.mark.parametrize(("total", "more"), [(12, True), (10, False), (11, True), (0, False)])
+@pytest.mark.parametrize("field", ["numFound", "num_found"])
+async def test_a_next_page_exists_when_the_catalogue_holds_more_than_the_pages_so_far(
+    field: str, total: int, *, more: bool
+) -> None:
+    found, _ = catalogue(lambda _: httpx.Response(200, json={field: total, "docs": []}))
+
+    assert await found.search(Search(SearchText("fox"), None, None, 2)) == CandidatePage(
+        [], more=more
+    )
+
+
+@pytest.mark.requirement("BOOK-004")
+@pytest.mark.parametrize("page", [1, 2, 10])
+async def test_an_outage_on_any_page_is_told(page: int) -> None:
+    found, _ = catalogue(lambda _: httpx.Response(503))
+
+    assert await found.search(Search(SearchText("fox"), None, None, page)) == Rejected(
+        "book_catalogue_unavailable"
+    )

@@ -13,7 +13,7 @@ import {
   type FakeStorage,
 } from "../test/fakes";
 import { createBooks, type BookForm, type Books } from "./books";
-import type { Account, Answer, Book, BookApi, Candidate } from "./ports";
+import type { Account, Answer, Book, BookApi, Candidate, CandidatePage } from "./ports";
 import { knownLanguage } from "../mock/language";
 
 const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [] };
@@ -76,7 +76,7 @@ function slowApi(): BookApi & {
       new Promise((resolve) => {
         additions.push(resolve);
       }),
-    searchBooks: async () => Promise.resolve({ kind: "confirmed", data: [] }),
+    searchBooks: async () => Promise.resolve({ kind: "confirmed", data: { candidates: [], more: false } }),
   };
 }
 
@@ -340,7 +340,7 @@ test("after a book that the core server did not answer, the list is asked for ag
   // The core server adds the book, and its answer is lost.
   const { server, scheduler, books } = await deviceOfBookworm([fox], (core) => ({
     listBooks: async () => core.listBooks(),
-    searchBooks: async (text) => core.searchBooks(text),
+    searchBooks: async (search) => core.searchBooks(search),
     addBook: async (book) => {
       await core.addBook(book);
       core.goDown();
@@ -542,6 +542,7 @@ test("a form whose messages are cleared keeps its values", async () => {
 const foxOfAesop: Candidate = {
   title: "The Fox and the Crow",
   author: "Aesop",
+  authors: ["Aesop"],
   language: knownLanguage("en"),
   pageCount: 48,
   otherPageCounts: [52],
@@ -550,6 +551,7 @@ const foxOfAesop: Candidate = {
 const foxOfLaFontaine: Candidate = {
   title: "The Fox and the Crow",
   author: "Jean de La Fontaine",
+  authors: ["Jean de La Fontaine"],
   language: knownLanguage("fr"),
   otherPageCounts: [],
 };
@@ -572,7 +574,7 @@ test("SCREEN-006 what the catalogue does not know stays as the reader had it", a
   fill(form, "A fox", "de", "99");
   form.changeAuthor("Someone");
 
-  form.fillFrom({ title: "The Fox and the Crow", otherPageCounts: [] });
+  form.fillFrom({ title: "The Fox and the Crow", authors: [], otherPageCounts: [] });
 
   expect(values(form)).toEqual(["The Fox and the Crow", "de", "99"]);
   expect(form.author.value).toBe("Someone");
@@ -629,7 +631,7 @@ test("SCREEN-006 a new candidate brings back what the reader typed, not what the
   form.fillFrom(foxOfAesop);
   form.choosePageCount(52);
 
-  form.fillFrom({ title: "The Tortoise and the Hare", otherPageCounts: [] });
+  form.fillFrom({ title: "The Tortoise and the Hare", authors: [], otherPageCounts: [] });
 
   expect(values(form)).toEqual(["The Tortoise and the Hare", "de", "99"]);
   expect(form.author.value).toBe("Someone");
@@ -642,7 +644,7 @@ test("SCREEN-006 after a book is added, a candidate brings back nothing that was
   form.changeAuthor("Someone");
   await form.submit();
 
-  form.fillFrom({ title: "The Tortoise and the Hare", otherPageCounts: [] });
+  form.fillFrom({ title: "The Tortoise and the Hare", authors: [], otherPageCounts: [] });
 
   expect(values(form)).toEqual(["The Tortoise and the Hare", "en", ""]);
   expect(form.author.value).toBe("");
@@ -652,13 +654,13 @@ test("the page counts of all editions are offered once, the smallest first, only
   const { books } = await deviceOfBookworm();
   const { form } = books;
 
-  form.fillFrom({ title: "x", pageCount: 60, otherPageCounts: [] });
+  form.fillFrom({ title: "x", authors: [], pageCount: 60, otherPageCounts: [] });
   expect(form.pageCountChoices.value).toEqual([]);
 
-  form.fillFrom({ title: "x", pageCount: 60, otherPageCounts: [52, 60, 48] });
+  form.fillFrom({ title: "x", authors: [], pageCount: 60, otherPageCounts: [52, 60, 48] });
   expect(form.pageCountChoices.value).toEqual([48, 52, 60]);
 
-  form.fillFrom({ title: "x", otherPageCounts: [52, 48] });
+  form.fillFrom({ title: "x", authors: [], otherPageCounts: [52, 48] });
   expect(form.pageCountChoices.value).toEqual([48, 52]);
   expect(form.pageCount.value).toBe("");
 });
@@ -750,7 +752,7 @@ test("SCREEN-006 what a reader chooses while a book is being added stays when th
   const submitted = form.submit();
 
   search.changeText("crow");
-  form.fillFrom({ title: "The Fox and the Crow", otherPageCounts: [48, 52], coverId: "8461797" });
+  form.fillFrom({ title: "The Fox and the Crow", authors: [], otherPageCounts: [48, 52], coverId: "8461797" });
   server.resume();
   await submitted;
 
@@ -771,14 +773,14 @@ test("SCREEN-006 what a reader typed for a book that was not added comes back af
   server.goDown();
   await form.submit();
 
-  form.fillFrom({ title: "The Fox and the Crow", otherPageCounts: [] });
+  form.fillFrom({ title: "The Fox and the Crow", authors: [], otherPageCounts: [] });
 
   expect(values(form)).toEqual(["The Fox and the Crow", "de", "99"]);
 });
 
 test("a search that is under way when a book is added gives its candidates", async () => {
   const api = slowApi();
-  const answers: ((answer: Answer<readonly Candidate[]>) => void)[] = [];
+  const answers: ((answer: Answer<CandidatePage>) => void)[] = [];
   const { accountId, books } = device([], () => ({
     ...api,
     searchBooks: async () =>
@@ -794,7 +796,7 @@ test("a search that is under way when a book is added gives its candidates", asy
 
   api.additions[0]?.({ kind: "confirmed", data: fox });
   await submitted;
-  answers[0]?.({ kind: "confirmed", data: [foxOfAesop] });
+  answers[0]?.({ kind: "confirmed", data: { candidates: [foxOfAesop], more: false } });
   await searched;
 
   expect(values(books.form)).toEqual(["", "en", ""]);

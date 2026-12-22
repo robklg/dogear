@@ -428,6 +428,22 @@ button.primary {
   font-weight: 600;
 }
 
+button.chip {
+  border-radius: 999px;
+}
+
+button.chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 button.text {
   padding-inline: 0;
   border-color: transparent;

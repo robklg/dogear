@@ -5,12 +5,11 @@ catalogue can take seconds for a cover, so the second answer comes from here.
 """
 
 from collections import OrderedDict
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import override
 
-from dogear_application.ports import Candidate, Catalogue, CatalogueRejection, CoverRejection
-from dogear_domain.books import Cover, SearchText
+from dogear_application.ports import CandidatePage, Catalogue, CatalogueRejection, CoverRejection
+from dogear_domain.books import Cover, Search
 from dogear_domain.rejection import Rejected
 
 # A cover is at most 1 MiB, so the covers take at most 32 MiB.
@@ -26,8 +25,8 @@ class RecentCovers(Catalogue):
     covers: OrderedDict[str, Cover] = field(default_factory=OrderedDict)
 
     @override
-    async def search(self, text: SearchText) -> Sequence[Candidate] | Rejected[CatalogueRejection]:
-        return await self.catalogue.search(text)
+    async def search(self, search: Search) -> CandidatePage | Rejected[CatalogueRejection]:
+        return await self.catalogue.search(search)
 
     @override
     async def cover(self, cover_id: str) -> Cover | Rejected[CoverRejection]:
