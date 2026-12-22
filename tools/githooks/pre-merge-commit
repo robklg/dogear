@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Refuses a merge commit, so that the history stays linear. Git runs this
+# before it commits a merge that has no conflicts, and pre-commit calls it for
+# a merge that is committed after conflicts.
+cat >&2 <<'MESSAGE'
+Merge commit refused: the history of this repository is linear.
+  1. git merge --abort
+  2. git switch <branch> && git rebase main
+  3. Run `make check` on the rebased branch.
+  4. git switch main && git merge --ff-only <branch>
+MESSAGE
+exit 1

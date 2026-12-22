@@ -1,5 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Rejects a commit whose staged changes hold personal information. Git runs
-# this from the top of the working tree.
+# Rejects the commit of a merge, which after conflicts runs this hook, and a
+# commit whose staged changes hold personal information. Git runs this from the
+# top of the working tree.
+if git rev-parse --quiet --verify MERGE_HEAD > /dev/null; then
+    exec "$(dirname "$0")/pre-merge-commit"
+fi
 exec python3 -m tools.privacy_check staged
