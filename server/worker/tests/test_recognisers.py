@@ -12,6 +12,7 @@ def test_the_fixed_recogniser_reads_the_invented_book_from_a_photo_and_from_a_te
         Read(
             title="A Tale of Three Owls",
             author="Ada Quill",
+            translator=None,
             isbn=None,
             language="en",
             model_id="fixed",

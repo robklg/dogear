@@ -12,6 +12,7 @@ from dogear_worker.ports import ProviderUnavailable, Read, Recogniser
 FIXED_READ = Read(
     title="A Tale of Three Owls",
     author="Ada Quill",
+    translator=None,
     isbn=None,
     language="en",
     model_id="fixed",

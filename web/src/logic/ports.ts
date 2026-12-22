@@ -143,6 +143,8 @@ export interface Candidate {
   readonly title: string;
   readonly author?: string;
   readonly language?: LanguageCode;
+  /** Who translated the edition, when the catalogue names a translator. */
+  readonly translator?: string;
   /** The authors one by one; empty when the catalogue knows none. */
   readonly authors: readonly string[];
   /** The page count of the edition that matches. */
@@ -164,6 +166,7 @@ export interface Covers {
 export interface Recognition {
   readonly title?: string;
   readonly author?: string;
+  readonly translator?: string;
   /** The ISBN-10 or ISBN-13 without hyphens. */
   readonly isbn?: string;
   readonly language?: LanguageCode;
@@ -180,7 +183,7 @@ export interface Photo {
 
 /** Makes a photo of the device small enough to send. */
 export interface PhotoScaler {
-  /** The photo at most 1,024 px on its long edge, as a JPEG; null when the image cannot be read. */
+  /** The photo at most 2,048 px on its long edge, as a JPEG; null when the image cannot be read. */
   readonly scale: (image: Blob) => Promise<Photo | null>;
 }
 

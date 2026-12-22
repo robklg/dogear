@@ -143,6 +143,7 @@ test("a search shows the candidates with their covers, and a name that tells two
   expect(books.search.candidates.value).toEqual([
     {
       title: "The Fox and the Crow",
+      translator: null,
       author: "Aesop",
       language: knownLanguage("en"),
       coverUrl: fakeCovers.ofCandidate("8461797"),
@@ -150,6 +151,7 @@ test("a search shows the candidates with their covers, and a name that tells two
     },
     {
       title: "The Fox and the Crow",
+      translator: null,
       author: "Jean de La Fontaine",
       language: knownLanguage("fr"),
       coverUrl: null,
@@ -183,6 +185,7 @@ test("a candidate without an author has a name of its title alone", async () => 
   expect(books.search.candidates.value).toEqual([
     {
       title: "The Tortoise and the Hare",
+      translator: null,
       author: null,
       language: null,
       coverUrl: null,
@@ -1406,4 +1409,47 @@ test("SCREEN-020 a split that a newer search overtook is ignored", async () => {
   ]);
   expect(books.search.text.value).toBe("fox");
   expect(books.search.recognising.value).toBe(false);
+});
+
+test("SCREEN-021 a photo that finds no book keeps what was read, and typing the book fills the form with it", async () => {
+  const { books } = await deviceOfBookworm(
+    reading(recognised({ title: "Nobody Wrote This", author: "Zed Nobody", isbn: "9780306406157", language: english })),
+    { languages: [english, dutch] },
+  );
+  await books.search.searchPhoto(cover);
+  expect(books.search.unfound.value).toEqual({
+    title: "Nobody Wrote This",
+    author: "Zed Nobody",
+    isbn: "9780306406157",
+    language: english,
+  });
+
+  books.search.typeUnfound();
+
+  expect(books.form.title.value).toBe("Nobody Wrote This");
+  expect(books.form.author.value).toBe("Zed Nobody");
+  expect(books.form.language.value).toBe(english);
+});
+
+test("SCREEN-021 a search that finds a book, and a typed search that is not split, offer no typed form", async () => {
+  const found = await deviceOfBookworm();
+  await found.books.search.searchPhoto(cover);
+  expect(found.books.search.unfound.value).toBeNull();
+
+  const typed = await deviceOfBookworm();
+  typed.books.search.changeText("a book that nobody wrote");
+  await typed.books.search.find();
+  expect(typed.books.search.failure.value).toBe("bookNotFound");
+  expect(typed.books.search.unfound.value).toBeNull();
+});
+
+test("SCREEN-021 a typed search that is split and finds nothing offers the typed form with the split", async () => {
+  const { books } = await deviceOfBookworm();
+  books.search.changeText("Nobody Wrote This by Zed Nobody");
+
+  await books.search.find();
+
+  expect(books.search.unfound.value).toEqual({ title: "Nobody Wrote This", author: "Zed Nobody" });
+  books.search.typeUnfound();
+  expect(books.form.title.value).toBe("Nobody Wrote This");
 });

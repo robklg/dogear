@@ -23,6 +23,9 @@ export DOGEAR_DATABASE_URL ?= postgresql+psycopg://dogear:dogear@localhost:5432/
 export DOGEAR_WORKER_URL ?= http://localhost:8001
 # The catalogue that a local core server asks for books: open_library, or none.
 export DOGEAR_BOOK_CATALOGUE ?= open_library
+# The catalogue that answers where that one finds nothing: google_books (it needs
+# GOOGLE_BOOKS_API_KEY in the shell), or none.
+export DOGEAR_FALLBACK_CATALOGUE ?= none
 
 .PHONY: help setup hooks doctor generate format check check-fast lint types test-unit \
 	test-contract test-flows contract-diff migration-diff review-flags privacy-check build \

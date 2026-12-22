@@ -661,3 +661,34 @@ async def test_an_outage_on_any_page_is_told(page: int) -> None:
     assert await found.search(Search(SearchText("fox"), None, None, page)) == Rejected(
         "book_catalogue_unavailable"
     )
+
+
+def details_with(contributions: list[str] | None) -> dict[str, object]:
+    first: dict[str, object] = {"title": "x", "number_of_pages": 48, "languages": ENGLISH}
+    if contributions is not None:
+        first["contributions"] = contributions
+    return {"OLID:OL7M": {"details": first}, "OLID:OL8M": DETAILS["OLID:OL8M"]}
+
+
+@pytest.mark.requirement("BOOK-003")
+@pytest.mark.parametrize(
+    ("contributions", "translator"),
+    [
+        (["Vosmaer, Carel, 1826-1888, tr."], "Carel Vosmaer"),
+        (["Doe, Jane, ed.", "Vosmaer, Carel, 1826-1888, tr."], "Carel Vosmaer"),
+        (["Carel Vosmaer, tr."], "Carel Vosmaer"),
+        (["Doe, Jane, ed."], None),
+        ([], None),
+        (None, None),
+    ],
+)
+async def test_the_translator_is_the_edition_contribution_that_ends_in_tr(
+    contributions: list[str] | None, translator: str | None
+) -> None:
+    found, _ = catalogue(search_answer(FOX_DOC, details=details_with(contributions)))
+
+    page = await candidates(found, "fox crow")
+
+    assert not isinstance(page, Rejected)
+    (candidate,) = page
+    assert candidate.translator == translator

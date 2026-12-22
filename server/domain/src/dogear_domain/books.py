@@ -166,6 +166,7 @@ class Recognition:
     author: Author | None
     isbn: str | None
     language: Language | None
+    translator: Author | None = None
 
 
 def valid_isbn(isbn: str) -> str | None:
@@ -185,10 +186,15 @@ def valid_isbn(isbn: str) -> str | None:
 
 
 def new_recognition(
-    title: str | None, author: str | None, isbn: str | None, language: str | None
+    title: str | None,
+    author: str | None,
+    isbn: str | None,
+    language: str | None,
+    translator: str | None = None,
 ) -> Recognition | Rejected[RecognitionRejection]:
     named = (title or "").strip()
     written = (author or "").strip()
+    translated = (translator or "").strip()
     parsed = None if language is None else parse_language(language)
     kept_isbn = None if isbn is None else valid_isbn(isbn)
     kept_title = BookTitle(named) if named and len(named) <= TITLE_MAX_LENGTH else None
@@ -199,4 +205,7 @@ def new_recognition(
         author=Author(written) if written and len(written) <= AUTHOR_MAX_LENGTH else None,
         isbn=kept_isbn,
         language=None if parsed is None or isinstance(parsed, Rejected) else parsed,
+        translator=(
+            Author(translated) if translated and len(translated) <= AUTHOR_MAX_LENGTH else None
+        ),
     )

@@ -28,6 +28,12 @@ If the configuration names no known catalogue, then the core server shall
 refuse to start.
 Rationale: searches leave the instance only where the configuration says so.
 
+### BOOK-014 The fallback catalogue is chosen explicitly
+If the configuration names no known fallback catalogue, or names `google_books`
+without a key, then the core server shall refuse to start.
+Rationale: as BOOK-006, and a key that is missing would make every fallback
+search fail.
+
 ### ASM-009 A fault in background work stops no other work
 If a fault occurs in background work, then the core server shall write one
 log line at level error and go on with the work after a wait that grows

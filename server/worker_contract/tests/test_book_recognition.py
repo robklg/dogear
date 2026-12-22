@@ -14,7 +14,12 @@ from dogear_worker_contract.problem import Problem
 
 PHOTO = PhotoRecognitionRequest(photo="aGVsbG8=", media_type="image/jpeg")
 RESPONSE = RecognitionResponse(
-    title="A Tale of Three Owls", author="Ada Quill", isbn=None, language="en", model_id="m"
+    title="A Tale of Three Owls",
+    author="Ada Quill",
+    translator=None,
+    isbn=None,
+    language="en",
+    model_id="m",
 )
 
 
@@ -34,6 +39,7 @@ def test_the_recognition_messages_carry_nothing_about_the_reader() -> None:
     assert set(RecognitionResponse.model_fields) == {
         "title",
         "author",
+        "translator",
         "isbn",
         "language",
         "model_id",

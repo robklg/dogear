@@ -330,6 +330,16 @@ export function createBooks({
       fillFrom(candidate);
       onCandidateChosen();
     },
+    fillRecognition: ({ title, author, language }) => {
+      fillFrom({
+        title: title ?? "",
+        authors: [],
+        otherPageCounts: [],
+        ...(author === undefined ? {} : { author }),
+        ...(language === undefined ? {} : { language }),
+      });
+      onCandidateChosen();
+    },
     onNotSignedIn,
   });
 

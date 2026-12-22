@@ -8,7 +8,14 @@ from dogear_worker.ports import ProviderUnavailable, Read, Recogniser
 from dogear_worker.recognition import recognise_photo, recognise_text
 from dogear_worker_contract.book_recognition import RecognitionResponse
 
-READ = Read(title="Owls", author="Quill", isbn="0306406152", language="en", model_id="model-a")
+READ = Read(
+    title="Owls",
+    author="Quill",
+    translator="Eve Reed",
+    isbn="0306406152",
+    language="en",
+    model_id="model-a",
+)
 
 
 @dataclass(slots=True)
@@ -33,7 +40,12 @@ async def test_a_read_photo_becomes_a_recognition() -> None:
     answer = await recognise_photo(recogniser, b"bytes", "image/png")
 
     assert answer == RecognitionResponse(
-        title="Owls", author="Quill", isbn="0306406152", language="en", model_id="model-a"
+        title="Owls",
+        author="Quill",
+        translator="Eve Reed",
+        isbn="0306406152",
+        language="en",
+        model_id="model-a",
     )
     assert recogniser.received == [("image/png", b"bytes")]
 
@@ -58,7 +70,7 @@ async def test_a_read_outside_the_contract_is_unavailable_and_logged_without_con
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     recogniser = RecordingRecogniser(
-        Read(title="Owls", author=None, isbn=None, language=None, model_id="")
+        Read(title="Owls", author=None, translator=None, isbn=None, language=None, model_id="")
     )
 
     with caplog.at_level("WARNING"):

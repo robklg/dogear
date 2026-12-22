@@ -97,9 +97,10 @@ languages and lets them be changed.
 Rationale: a parent sets up the languages of a reader who cannot do it yet.
 
 ### SCREEN-016 The find-book screen picks the language of the search
-The find-book screen shall offer a language picker with "Any language" and the
-book languages of the account, start at the choice the device kept, and search
-again when the choice changes.
+The find-book screen shall offer chips under the search field: "Any language"
+and one flag, named by its language, for each book language of the account.
+It shall start at the choice the device kept and search again when a chip is
+chosen.
 Rationale: a reader reads a book in one language.
 
 ### SCREEN-017 Authors narrow the search
@@ -113,15 +114,24 @@ find-book screen shall load the next page and add it to the list.
 Rationale: a book that is not among the first candidates can still be found.
 
 ### SCREEN-019 A photo fills the search
-The find-book screen shall offer a viewfinder of the camera, and a photo that
-a reader takes shall fill the search and run it. Where the camera is missing or
-refused, the screen shall offer the choice of a photo of the device.
-Rationale: nobody has to type a title off a cover.
+While the camera is open, the find-book screen shall show only its picture
+above the primary action "Take photo", and a tap on the picture or on the
+primary action shall take a photo that fills the search and runs it. Where the
+camera is missing or refused, the screen shall offer the choice of a photo of
+the device.
+Rationale: nobody has to type a title off a cover, and the way to take the
+photo is in sight.
 
 ### SCREEN-020 A search that finds nothing is split
 When a typed search finds nothing, the find-book screen shall search once more
 with the title and the author that the core server reads in the text.
 Rationale: a text that mixes a title and an author still finds the book.
+
+### SCREEN-021 A search that finds nothing offers the typed form
+When a photo, or a typed text that was split, finds no candidate, the
+find-book screen shall offer to type the book, with the title, the author and
+the language that were read.
+Rationale: nobody types again what the app already read.
 
 ## Decisions
 

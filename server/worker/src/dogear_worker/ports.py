@@ -33,6 +33,7 @@ class Read:
 
     title: str | None
     author: str | None
+    translator: str | None
     isbn: str | None
     language: str | None
     model_id: str
@@ -41,7 +42,7 @@ class Read:
 @runtime_checkable
 class Recogniser(Protocol):
     async def read_photo(self, content: bytes, media_type: str) -> Read | ProviderUnavailable:
-        """Have a model read the title, the author, the ISBN and the language off a photo."""
+        """Have a model read the title, author, translator, ISBN and language off a photo."""
         ...
 
     async def read_text(self, text: str) -> Read | ProviderUnavailable:

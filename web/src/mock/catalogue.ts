@@ -25,6 +25,14 @@ export const CATALOGUE: readonly Candidate[] = [
     otherPageCounts: [],
     coverId: "2514003",
   },
+  {
+    title: "De Ilias",
+    author: "Homerus",
+    authors: ["Homerus"],
+    translator: "Carel Vosmaer",
+    language: knownLanguage("nl"),
+    otherPageCounts: [],
+  },
   // Twelve more, to page through: "tale" finds them, seven in English and five in Dutch.
   ...Array.from({ length: 12 }, (_, nth): Candidate => {
     const dutch = nth >= 7;

@@ -3,10 +3,12 @@
 The shape of the app on Kubernetes, the same for every instance, rendered
 with kustomize. An instance supplies the namespace, the image registry and
 tags, its limits and network policies towards its proxy, the ConfigMap
-`dogear-settings` (`DOGEAR_BOOK_CATALOGUE`, `DOGEAR_LLM_PROVIDER`,
-`DOGEAR_RECOGNISER`, and optionally `DOGEAR_RECOGNISER_MODEL`), the Secret
+`dogear-settings` (`DOGEAR_BOOK_CATALOGUE`, `DOGEAR_FALLBACK_CATALOGUE`,
+`DOGEAR_LLM_PROVIDER`, `DOGEAR_RECOGNISER`, and optionally `DOGEAR_PHOTO_MODEL`
+and `DOGEAR_TEXT_MODEL`), the Secret
 `database-app` (`host`, `port`, `dbname`, `username`, `password`) and, where
-the recogniser is `anthropic`, the Secret `anthropic` (`api-key`).
+the recogniser is `anthropic`, the Secret `anthropic` (`api-key`) and, where
+the fallback catalogue is `google_books`, the Secret `google-books` (`api-key`).
 `make deploy-lint` checks the rendered manifests.
 
 ## Requirements

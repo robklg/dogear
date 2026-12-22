@@ -5,6 +5,7 @@ import { startCamera, stopCamera, takeFrame } from "../camera";
 import type { Logic } from "../logic";
 import { messages } from "../messages";
 import { Button } from "./ui/Button";
+import { Icon } from "./ui/Icon";
 
 type Search = Logic["books"]["search"];
 
@@ -12,7 +13,7 @@ type Search = Logic["books"]["search"];
  * What the camera shows: nothing, the camera starting, the viewfinder, or the
  * choice of a photo where the camera cannot be used.
  */
-type Shown = "closed" | "starting" | "viewfinder" | "choosing";
+export type Shown = "closed" | "starting" | "viewfinder" | "choosing";
 
 function ChoosePhoto({
   search,
@@ -47,50 +48,47 @@ function ChoosePhoto({
   );
 }
 
-/** The live picture of the camera, and the way to take a photo of it. */
-function Viewfinder({
-  stream,
-  take,
-}: {
-  readonly stream: MediaStream;
-  readonly take: (frame: HTMLVideoElement) => void;
-}): JSX.Element {
+/**
+ * The live picture of the camera, which fills the space that it is given. A
+ * tap on the picture takes the photo, and a button on it closes the camera.
+ */
+export function Viewfinder({ camera }: { readonly camera: Camera }): JSX.Element {
   const text = messages.value;
-  const video = useRef<HTMLVideoElement | null>(null);
+  const { stream, frame } = camera;
   // A layout effect runs at once, so the picture does not wait for the page to run its effects.
   useLayoutEffect(() => {
-    if (video.current !== null) {
-      video.current.srcObject = stream;
+    if (frame.current !== null) {
+      frame.current.srcObject = stream;
     }
-  }, [stream]);
+  }, [stream, frame]);
   return (
-    <>
-      <video
-        ref={video}
-        autoPlay
-        playsInline
-        muted
-        aria-label={text.coverCameraLabel}
-      />
-      <Button
-        press={() => {
-          if (video.current !== null) {
-            take(video.current);
-          }
-        }}
-      >
-        {text.takePhotoAction}
-      </Button>
-    </>
+    <div class="viewfinder">
+      {stream === null ? null : (
+        <video
+          ref={frame}
+          autoPlay playsInline muted aria-label={text.coverCameraLabel} onClick={camera.take}
+          onLoadedData={camera.framed}
+        />
+      )}
+      <button type="button" class="close-camera" aria-label={text.closeCameraIcon} onClick={camera.close}>
+        <Icon name="close" />
+      </button>
+    </div>
   );
 }
 
-interface Camera {
+export interface Camera {
   readonly shown: Shown;
   readonly stream: MediaStream | null;
+  /** Whether the picture has shown its first frame, so that a photo has a size. */
+  readonly ready: boolean;
+  readonly framed: () => void;
+  /** The picture of the camera, once it shows. */
+  readonly frame: { current: HTMLVideoElement | null };
   readonly open: () => void;
   readonly close: () => void;
-  readonly take: (frame: HTMLVideoElement) => void;
+  /** Take the photo of the picture, stop the camera and search with the photo. */
+  readonly take: () => void;
   readonly chosen: () => void;
 }
 
@@ -98,12 +96,14 @@ interface Camera {
  * The state of the camera. The camera is on only while the viewfinder shows:
  * a photo, a close and a leave of the screen stop it.
  */
-function useCamera(search: Search): Camera {
+export function useCamera(search: Search): Camera {
   const [shown, show] = useState<Shown>("closed");
   const [stream, setStream] = useState<MediaStream | null>(null);
+  const [ready, setReady] = useState(false);
   // Counts the openings and closings, so that a camera that starts late for a reader who closed the viewfinder is stopped.
   const opening = useRef(0);
   const held = useRef<MediaStream | null>(null);
+  const frame = useRef<HTMLVideoElement | null>(null);
   held.current = stream;
   // A layout effect runs at once, so the camera does not stay on while the page waits to run its effects.
   useLayoutEffect(
@@ -117,6 +117,7 @@ function useCamera(search: Search): Camera {
   function open(): void {
     opening.current += 1;
     const mine = opening.current;
+    setReady(false);
     show("starting");
     void startCamera().then((started) => {
       if (mine !== opening.current) {
@@ -134,13 +135,18 @@ function useCamera(search: Search): Camera {
     opening.current += 1;
     stopCamera(stream);
     setStream(null);
+    setReady(false);
     show("closed");
   }
 
-  function take(frame: HTMLVideoElement): void {
-    const photo = takeFrame(frame);
+  function take(): void {
+    if (frame.current === null || frame.current.videoWidth === 0) {
+      return;
+    }
+    const photo = takeFrame(frame.current);
     stopCamera(stream);
     setStream(null);
+    setReady(false);
     show("closed");
     void photo.then((blob) => {
       if (blob === null) {
@@ -154,6 +160,11 @@ function useCamera(search: Search): Camera {
   return {
     shown,
     stream,
+    ready,
+    framed: () => {
+      setReady(true);
+    },
+    frame,
     open,
     close,
     take,
@@ -164,26 +175,19 @@ function useCamera(search: Search): Camera {
 }
 
 /**
- * The camera of the device for the photo of a cover. Where there is no
- * camera, or the person refuses it, a reader chooses a photo of the device.
+ * The way to the camera of the device for the photo of a cover: a button, and
+ * where there is no camera, or the person refuses it, the choice of a photo of
+ * the device. The viewfinder itself is `Viewfinder`.
  */
-export function CoverCamera({
-  search,
-}: {
-  readonly search: Search;
-}): JSX.Element {
+export function CoverCamera({ search, camera }: { readonly search: Search; readonly camera: Camera }): JSX.Element {
   const text = messages.value;
-  const { shown, stream, open, close, take, chosen } = useCamera(search);
-  if (shown === "closed") {
-    return <Button press={open}>{text.coverPhotoAction}</Button>;
+  if (camera.shown === "closed") {
+    return <Button press={camera.open}>{text.coverPhotoAction}</Button>;
   }
   return (
     <div class="camera">
-      {stream === null ? null : <Viewfinder stream={stream} take={take} />}
-      {shown === "choosing" ? (
-        <ChoosePhoto search={search} done={chosen} />
-      ) : null}
-      <Button press={close}>{text.closeCameraAction}</Button>
+      <ChoosePhoto search={search} done={camera.chosen} />
+      <Button press={camera.close}>{text.closeCameraAction}</Button>
     </div>
   );
 }

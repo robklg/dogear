@@ -58,6 +58,8 @@ def candidate_model(candidate: Candidate) -> models.Candidate:
         fields["language"] = candidate.language
     if candidate.page_count is not None:
         fields["pageCount"] = candidate.page_count
+    if candidate.translator is not None:
+        fields["translator"] = candidate.translator
     if candidate.cover_id is not None:
         fields["coverId"] = candidate.cover_id
     return models.Candidate.model_validate(fields)
@@ -69,6 +71,8 @@ def recognition_model(recognition: Recognition) -> models.Recognition:
         fields["title"] = recognition.title
     if recognition.author is not None:
         fields["author"] = recognition.author
+    if recognition.translator is not None:
+        fields["translator"] = recognition.translator
     if recognition.isbn is not None:
         fields["isbn"] = recognition.isbn
     if recognition.language is not None:

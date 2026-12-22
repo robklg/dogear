@@ -41,8 +41,8 @@ the same attempt meanwhile.
 
 ### BOOK-003 A book is found in the catalogue
 When a reader or a parent searches with a title, an author, both, or an ISBN,
-the core server shall answer with at most five candidates of the catalogue per
-page, up to ten pages, each with the title and, where known, the authors, the
+the core server shall answer with at most five candidates per
+page, up to ten pages, each with the title and, where known, the authors, the translator, the
 language, the page counts and the cover, and say whether a next page exists.
 Rationale: nobody has to copy the properties of a book by hand, and a book that
 is not among the first candidates can still be found.
@@ -60,8 +60,8 @@ Rationale: a common title gives many books, and the author tells them apart.
 
 ### BOOK-010 A book is read from a photo
 When a reader or a parent sends a photo of a book, the core server shall
-answer with the title, the author, the ISBN and the language that the LLM
-reads in it, where it reads them.
+answer with the title, the author, the translator, the ISBN and the language
+that the LLM reads in it, where it reads them.
 Rationale: nobody has to type a title or an ISBN off a cover.
 
 ### BOOK-011 A book is read from a search text
@@ -73,6 +73,11 @@ Rationale: a text that mixes a title and an author still finds the book.
 If the LLM names no title and no ISBN, then the core server shall answer with
 the code `book_not_recognised`.
 Rationale: an empty recognition starts no search.
+
+### BOOK-013 A search the catalogue cannot answer goes to the fallback
+When the catalogue finds nothing for a page of a search, the core server shall
+answer that page from the fallback catalogue, where the instance has one.
+Rationale: one catalogue does not hold every book.
 
 ### BOOK-005 A book keeps the cover of its candidate
 When a book is added with the cover of a candidate, the core server shall

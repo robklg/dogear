@@ -190,4 +190,6 @@ class HttpRecogniser(Recogniser):
             return recogniser_unavailable("unreachable", error)
         except ValidationError as error:
             return recogniser_unavailable("answer_outside_contract", error)
-        return new_recognition(answer.title, answer.author, answer.isbn, answer.language)
+        return new_recognition(
+            answer.title, answer.author, answer.isbn, answer.language, answer.translator
+        )

@@ -13,7 +13,8 @@ from pydantic import BaseModel, ConfigDict
 from dogear_logs.lines import JsonLines
 from dogear_worker.ports import ProviderUnavailable, Read
 from dogear_worker.providers.anthropic_recogniser import (
-    DEFAULT_MODEL,
+    DEFAULT_PHOTO_MODEL,
+    DEFAULT_TEXT_MODEL,
     PHOTO_TIMEOUT_SECONDS,
     TEXT_TIMEOUT_SECONDS,
     AnthropicRecogniser,
@@ -26,6 +27,7 @@ ANSWER_TITLE = "A Tale of Three Owls"
 ANSWER = {
     "title": ANSWER_TITLE,
     "author": "Ada Quill",
+    "translator": "Eve Reed",
     "isbn": "9780306406157",
     "language": "en",
 }
@@ -47,9 +49,15 @@ def message(text: str, stop_reason: str = "end_turn") -> httpx2.Response:
     return httpx2.Response(200, json=body)
 
 
-def recogniser_on(handler: Handler, model: str = DEFAULT_MODEL) -> AnthropicRecogniser:
+def recogniser_on(
+    handler: Handler,
+    photo_model: str = DEFAULT_PHOTO_MODEL,
+    text_model: str = DEFAULT_TEXT_MODEL,
+) -> AnthropicRecogniser:
     client = DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler))
-    return AnthropicRecogniser(api_key="test-key", model=model, http_client=client)
+    return AnthropicRecogniser(
+        api_key="test-key", photo_model=photo_model, text_model=text_model, http_client=client
+    )
 
 
 class Source(BaseModel):
@@ -75,6 +83,7 @@ class Format(BaseModel):
 
 class OutputConfig(BaseModel):
     format: Format
+    effort: str | None = None
 
 
 class Thinking(BaseModel):
@@ -112,10 +121,12 @@ class Captured:
         return set(self.sent.model_extra or {})
 
 
-async def test_a_photo_is_sent_as_an_image_block_to_the_configured_model() -> None:
+async def test_a_photo_is_sent_as_an_image_block_to_the_photo_model() -> None:
     captured = Captured(message(json.dumps(ANSWER)))
 
-    _ = await recogniser_on(captured, model="model-a").read_photo(PHOTO, "image/png")
+    _ = await recogniser_on(captured, photo_model="model-a", text_model="model-b").read_photo(
+        PHOTO, "image/png"
+    )
 
     sent = captured.sent
     assert sent.model == "model-a"
@@ -129,14 +140,14 @@ async def test_a_photo_is_sent_as_an_image_block_to_the_configured_model() -> No
     assert instructions.type == "text"
 
 
-async def test_a_text_is_sent_with_instructions_to_the_configured_model() -> None:
+async def test_a_text_is_sent_with_instructions_to_the_text_model() -> None:
     captured = Captured(message(json.dumps(ANSWER)))
 
-    _ = await recogniser_on(captured).read_text(TEXT)
+    _ = await recogniser_on(captured, photo_model="model-a", text_model="model-b").read_text(TEXT)
 
     (turn,) = captured.sent.messages
     (block,) = turn.content
-    assert captured.sent.model == DEFAULT_MODEL
+    assert captured.sent.model == "model-b"
     assert block.type == "text"
     assert block.text is not None
     assert TEXT in block.text
@@ -152,6 +163,62 @@ async def test_a_request_carries_no_identity() -> None:
     assert "x-request-id" not in captured.requests[0].headers
 
 
+def test_the_default_models_are_sonnet_for_photos_and_haiku_for_text() -> None:
+    assert DEFAULT_PHOTO_MODEL == "claude-sonnet-5-5"
+    assert DEFAULT_TEXT_MODEL == "claude-haiku-5-5"
+
+
+async def test_sonnet_5_5_is_not_sent_thinking_disabled_and_haiku_5_5_is() -> None:
+    photo = Captured(message(json.dumps(ANSWER)))
+    text = Captured(message(json.dumps(ANSWER)))
+
+    _ = await recogniser_on(photo).read_photo(PHOTO, "image/jpeg")
+    _ = await recogniser_on(text).read_text(TEXT)
+
+    assert photo.sent.model == "claude-sonnet-5-5"
+    assert photo.sent.thinking.type == "between_tools"
+    assert photo.sent.output_config.effort == "low"
+    assert text.sent.model == "claude-haiku-5-5"
+    assert text.sent.thinking.type == "disabled"
+
+
+@pytest.mark.parametrize(
+    ("model", "thinking"),
+    [
+        ("claude-sonnet-5-5", "between_tools"),
+        ("claude-sonnet-5-5-20261101", "between_tools"),
+        ("claude-haiku-5-5", "disabled"),
+        ("claude-haiku-5-5-20261101", "disabled"),
+        ("claude-haiku-4-5", "disabled"),
+        ("another-model", "disabled"),
+    ],
+)
+async def test_thinking_follows_the_family_of_the_model_name(model: str, thinking: str) -> None:
+    captured = Captured(message(json.dumps(ANSWER)))
+
+    _ = await recogniser_on(captured, photo_model=model).read_photo(PHOTO, "image/jpeg")
+
+    assert captured.sent.thinking.type == thinking
+
+
+def test_the_worker_gives_up_on_a_photo_before_the_core_server_does() -> None:
+    # The core server gives up at 20 s and the browser at 25 s; the worker is the first.
+    assert PHOTO_TIMEOUT_SECONDS == 18.0
+
+
+async def test_the_photo_instructions_ask_for_the_isbn_digits_the_author_and_the_translator() -> (
+    None
+):
+    captured = Captured(message(json.dumps(ANSWER)))
+
+    _ = await recogniser_on(captured).read_photo(PHOTO, "image/jpeg")
+
+    (turn,) = captured.sent.messages
+    text = turn.content[-1].text or ""
+    for part in ("978", "979", "printed", "translator", "vertaald door", "übersetzt von"):
+        assert part in text
+
+
 async def test_a_parsed_answer_becomes_a_read_that_names_the_model() -> None:
     answer = await recogniser_on(Captured(message(json.dumps(ANSWER)))).read_photo(
         PHOTO, "image/jpeg"
@@ -160,6 +227,7 @@ async def test_a_parsed_answer_becomes_a_read_that_names_the_model() -> None:
     assert answer == Read(
         title=ANSWER_TITLE,
         author="Ada Quill",
+        translator="Eve Reed",
         isbn="9780306406157",
         language="en",
         model_id="model-served",
@@ -167,19 +235,19 @@ async def test_a_parsed_answer_becomes_a_read_that_names_the_model() -> None:
 
 
 async def test_a_part_that_the_model_leaves_out_is_missing_in_the_read() -> None:
-    nothing = {"title": None, "author": None, "isbn": None, "language": None}
+    nothing = {"title": None, "author": None, "translator": None, "isbn": None, "language": None}
 
     answer = await recogniser_on(Captured(message(json.dumps(nothing)))).read_text(TEXT)
 
     assert answer == Read(
-        title=None, author=None, isbn=None, language=None, model_id="model-served"
+        title=None, author=None, translator=None, isbn=None, language=None, model_id="model-served"
     )
 
 
 @pytest.mark.parametrize(
     ("path", "limit"), [("photo", PHOTO_TIMEOUT_SECONDS), ("text", TEXT_TIMEOUT_SECONDS)]
 )
-async def test_a_photo_gets_fifteen_seconds_and_a_text_five(path: str, limit: float) -> None:
+async def test_a_photo_gets_eighteen_seconds_and_a_text_five(path: str, limit: float) -> None:
     captured = Captured(message(json.dumps(ANSWER)))
     recogniser = recogniser_on(captured)
 
@@ -247,6 +315,7 @@ async def test_no_log_line_holds_the_photo_the_text_or_the_answer(
         assert TEXT not in line
         assert ANSWER_TITLE not in line
         assert "Ada Quill" not in line
+        assert "Eve Reed" not in line
 
 
 FAULTS: list[tuple[str, Handler, str]] = [

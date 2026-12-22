@@ -174,7 +174,7 @@ export interface NewBook {
   pageCount?: number;
   /**
      * The cover of the candidate that the book was chosen from. The core server stores the cover with the book.
-     * @pattern ^[0-9]{1,12}$
+     * @pattern ^([0-9]{1,12}|gb-[A-Za-z0-9_-]{1,32})$
      */
   coverId?: string;
 }
@@ -237,6 +237,8 @@ export interface Recognition {
   title?: string;
   /** Who wrote the book. */
   author?: string;
+  /** Who translated the book, as the cover or the catalogue names them. */
+  translator?: string;
   /** The ISBN-10 or ISBN-13 without hyphens, with a valid check digit. */
   isbn?: string;
   /** The language of the book as a code of ISO 639-1. */
@@ -253,6 +255,8 @@ export interface Candidate {
   author?: string;
   /** The names of the authors, one to an item. The list is empty when the catalogue knows none. */
   authors: string[];
+  /** Who translated the book, when the catalogue names a translator. */
+  translator?: string;
   /** The language of the book as a code of ISO 639-1. The core server holds the bound. */
   language?: string;
   /** The number of pages of the edition that matches the search. */
@@ -261,7 +265,7 @@ export interface Candidate {
   otherPageCounts: number[];
   /**
      * The identifier that the catalogue gives the cover.
-     * @pattern ^[0-9]{1,12}$
+     * @pattern ^([0-9]{1,12}|gb-[A-Za-z0-9_-]{1,32})$
      */
   coverId?: string;
 }

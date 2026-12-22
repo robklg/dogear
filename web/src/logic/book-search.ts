@@ -41,6 +41,8 @@ function authorsOf(candidates: readonly Candidate[]): readonly string[] {
 export interface CandidateChoice {
   readonly title: string;
   readonly author: string | null;
+  /** Who translated the edition, or null when the catalogue names none. */
+  readonly translator: string | null;
   /** The language of the edition, or null when the catalogue has none. */
   readonly language: LanguageCode | null;
   /** Where the browser finds the cover, or null when the catalogue has none. */
@@ -92,6 +94,10 @@ export interface BookSearch {
    * the ISBN, or else the title with the author. The photo is sent once.
    */
   readonly searchPhoto: (image: Blob) => Promise<void>;
+  /** What a photo or a split text showed when no candidate matched it, or null. */
+  readonly unfound: ReadonlySignal<Recognition | null>;
+  /** Open the form to type the book, filled with `unfound`. */
+  readonly typeUnfound: () => void;
   /** Give the nth candidate to the form. */
   readonly choose: (index: number) => void;
   /** Forget what the last search said. */
@@ -119,6 +125,8 @@ export interface BookSearchPorts {
   readonly signIns: () => number;
   /** Fill the form to add a book with a candidate. */
   readonly fill: (candidate: Candidate) => void;
+  /** Fill the form to type a book with what an LLM read of it. */
+  readonly fillRecognition: (recognition: Recognition) => void;
   readonly onNotSignedIn: () => void;
 }
 
@@ -132,6 +140,7 @@ export function createBookSearch({
   owner,
   signIns,
   fill,
+  fillRecognition,
   onNotSignedIn,
 }: BookSearchPorts): BookSearch {
   const text = signal("");
@@ -139,6 +148,7 @@ export function createBookSearch({
   const recognising = signal(false);
   const recognitionFailure = signal<MessageKey | null>(null);
   const found = signal<readonly Candidate[]>([]);
+  const unfound = signal<Recognition | null>(null);
   const failure = signal<MessageKey | null>(null);
   const author = signal<string | null>(null);
   const more = signal(false);
@@ -170,6 +180,7 @@ export function createBookSearch({
     searching.value = false;
     recognising.value = false;
     found.value = [];
+    unfound.value = null;
     author.value = null;
     more.value = false;
     loadingMore.value = false;
@@ -205,6 +216,7 @@ export function createBookSearch({
     clearMessages();
     recognising.value = false;
     found.value = [];
+    unfound.value = null;
     more.value = false;
     loadingMore.value = false;
     author.value = withAuthor;
@@ -248,8 +260,16 @@ export function createBookSearch({
     return title === undefined ? null : { text: title, author: named ?? null };
   }
 
-  /** Search with what an LLM read, and show the field as it was searched. */
+  /** Search with what an LLM read, and show the field as it was searched. Keeps the recognition when nothing matches it. */
   async function searchRecognition(recognition: Recognition): Promise<"empty" | "other"> {
+    const outcome = await searchWith(recognition);
+    if (outcome === "empty") {
+      unfound.value = recognition;
+    }
+    return outcome;
+  }
+
+  async function searchWith(recognition: Recognition): Promise<"empty" | "other"> {
     const query = queryOf(recognition);
     if (query === null) {
       recognitionFailure.value = rejectionMessage.book_not_recognised;
@@ -396,6 +416,7 @@ export function createBookSearch({
       found.value.map((candidate) => ({
         title: candidate.title,
         author: candidate.author ?? null,
+        translator: candidate.translator ?? null,
         language: candidate.language ?? null,
         coverUrl: candidate.coverId === undefined ? null : covers.ofCandidate(candidate.coverId),
         choice: candidate.author === undefined ? "chooseCandidateTitle" : "chooseCandidateTitleAuthor",
@@ -436,6 +457,14 @@ export function createBookSearch({
     },
     find,
     searchPhoto,
+    unfound,
+    typeUnfound: () => {
+      const read = unfound.peek();
+      if (read !== null) {
+        clearMessages();
+        fillRecognition(read);
+      }
+    },
     choose: (index) => {
       const candidate = found.peek()[index];
       if (candidate !== undefined) {

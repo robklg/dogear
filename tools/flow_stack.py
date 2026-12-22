@@ -44,6 +44,7 @@ from dogear_adapters.postgres.migrate import DATABASE_URL_VARIABLE
 from dogear_adapters.postgres.temporary import temporary_database
 from dogear_api.composition import (
     BOOK_CATALOGUE_VARIABLE,
+    FALLBACK_CATALOGUE_VARIABLE,
     INSECURE_COOKIE_VARIABLE,
     WORKER_URL_VARIABLE,
 )
@@ -156,13 +157,14 @@ def on_database(
 ) -> dict[str, str]:
     """The environment of a process that reads and writes the database of the run.
 
-    The catalogue is none: a flow test needs no internet, and no search leaves the run.
+    The catalogues are none: a flow test needs no internet, and no search leaves the run.
     """
     return {
         **environment,
         DATABASE_URL_VARIABLE: database_url,
         WORKER_URL_VARIABLE: address(settings.worker_port),
         BOOK_CATALOGUE_VARIABLE: "none",
+        FALLBACK_CATALOGUE_VARIABLE: "none",
     }
 
 

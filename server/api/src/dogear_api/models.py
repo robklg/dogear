@@ -188,7 +188,7 @@ class NewBook(ContractModel):
         Field(
             description="The cover of the candidate that the book was chosen from. The core server stores the cover with the book.",
             examples=["8461797"],
-            pattern="^[0-9]{1,12}$",
+            pattern="^([0-9]{1,12}|gb-[A-Za-z0-9_-]{1,32})$",
         ),
     ] = None
 
@@ -307,6 +307,13 @@ class Recognition(ContractModel):
     author: Annotated[str | None, Field(description="Who wrote the book.", examples=["Aesop"])] = (
         None
     )
+    translator: Annotated[
+        str | None,
+        Field(
+            description="Who translated the book, as the cover or the catalogue names them.",
+            examples=["Carel Vosmaer"],
+        ),
+    ] = None
     isbn: Annotated[
         str | None,
         Field(
@@ -341,6 +348,13 @@ class Candidate(ContractModel):
             examples=[["Aesop"]],
         ),
     ]
+    translator: Annotated[
+        str | None,
+        Field(
+            description="Who translated the book, when the catalogue names a translator.",
+            examples=["Carel Vosmaer"],
+        ),
+    ] = None
     language: Annotated[
         str | None,
         Field(
@@ -366,7 +380,7 @@ class Candidate(ContractModel):
         Field(
             description="The identifier that the catalogue gives the cover.",
             examples=["8461797"],
-            pattern="^[0-9]{1,12}$",
+            pattern="^([0-9]{1,12}|gb-[A-Za-z0-9_-]{1,32})$",
         ),
     ] = None
 
@@ -485,7 +499,7 @@ type ReadingSessionIdParameter = UUID
 type BookIdParameter = UUID
 
 
-type CoverIdParameter = Annotated[str, Field(pattern="^[0-9]{1,12}$")]
+type CoverIdParameter = Annotated[str, Field(pattern="^([0-9]{1,12}|gb-[A-Za-z0-9_-]{1,32})$")]
 
 
 class CoverResponse(RootModel[bytes]):

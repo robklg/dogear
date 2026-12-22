@@ -7,12 +7,16 @@ import httpx
 import pytest
 
 from dogear_adapters.fakes import ScriptedCatalogue, ScriptedRecogniser
+from dogear_adapters.fallback_catalogue import FallbackCatalogue
+from dogear_adapters.google_books import GoogleBooksCatalogue
 from dogear_adapters.no_catalogue import NoCatalogue
 from dogear_adapters.open_library import OpenLibraryCatalogue
 from dogear_adapters.recent_covers import RecentCovers
 from dogear_api import models
 from dogear_api.composition import (
     BOOK_CATALOGUE_VARIABLE,
+    FALLBACK_CATALOGUE_VARIABLE,
+    GOOGLE_BOOKS_KEY_VARIABLE,
     ConfigurationError,
     catalogue_from,
     production,
@@ -255,9 +259,22 @@ async def test_a_refused_author_or_cover_names_the_reason_as_a_code(
     assert (response.status_code, problem(response)) == (422, code)
 
 
+OPEN_LIBRARY = {BOOK_CATALOGUE_VARIABLE: "open_library", FALLBACK_CATALOGUE_VARIABLE: "none"}
+WITH_GOOGLE_BOOKS = {
+    BOOK_CATALOGUE_VARIABLE: "open_library",
+    FALLBACK_CATALOGUE_VARIABLE: "google_books",
+    GOOGLE_BOOKS_KEY_VARIABLE: "the-key",
+}
+
+
 @pytest.mark.requirement("BOOK-006")
 @pytest.mark.parametrize(
-    "environment", [{}, {BOOK_CATALOGUE_VARIABLE: ""}, {BOOK_CATALOGUE_VARIABLE: "unheard-of"}]
+    "environment",
+    [
+        {FALLBACK_CATALOGUE_VARIABLE: "none"},
+        {BOOK_CATALOGUE_VARIABLE: "", FALLBACK_CATALOGUE_VARIABLE: "none"},
+        {BOOK_CATALOGUE_VARIABLE: "unheard-of", FALLBACK_CATALOGUE_VARIABLE: "none"},
+    ],
 )
 def test_a_core_server_without_a_known_catalogue_does_not_start(
     environment: dict[str, str],
@@ -268,27 +285,87 @@ def test_a_core_server_without_a_known_catalogue_does_not_start(
 
 @pytest.mark.requirement("BOOK-006")
 def test_the_catalogue_is_chosen_by_its_name() -> None:
-    chosen, client = catalogue_from({BOOK_CATALOGUE_VARIABLE: "open_library"})
+    chosen, client = catalogue_from(OPEN_LIBRARY)
     assert isinstance(chosen, RecentCovers)
     assert isinstance(chosen.catalogue, OpenLibraryCatalogue)
     assert client is not None
 
-    chosen, client = catalogue_from({BOOK_CATALOGUE_VARIABLE: "none"})
+    chosen, client = catalogue_from({**OPEN_LIBRARY, BOOK_CATALOGUE_VARIABLE: "none"})
     assert isinstance(chosen, NoCatalogue)
     assert client is None
 
 
+@pytest.mark.requirement("BOOK-014")
+def test_no_catalogue_means_no_client_even_with_a_fallback_catalogue_named() -> None:
+    chosen, client = catalogue_from(
+        {
+            BOOK_CATALOGUE_VARIABLE: "none",
+            FALLBACK_CATALOGUE_VARIABLE: "google_books",
+            GOOGLE_BOOKS_KEY_VARIABLE: "a-key",
+        }
+    )
+
+    assert isinstance(chosen, NoCatalogue)
+    assert client is None
+
+
+@pytest.mark.requirement("BOOK-014")
+@pytest.mark.parametrize(
+    "environment",
+    [
+        {BOOK_CATALOGUE_VARIABLE: "open_library"},
+        {BOOK_CATALOGUE_VARIABLE: "open_library", FALLBACK_CATALOGUE_VARIABLE: ""},
+        {BOOK_CATALOGUE_VARIABLE: "open_library", FALLBACK_CATALOGUE_VARIABLE: "unheard-of"},
+        {BOOK_CATALOGUE_VARIABLE: "none"},
+        {
+            BOOK_CATALOGUE_VARIABLE: "open_library",
+            FALLBACK_CATALOGUE_VARIABLE: "google_books",
+        },
+        {
+            BOOK_CATALOGUE_VARIABLE: "open_library",
+            FALLBACK_CATALOGUE_VARIABLE: "google_books",
+            GOOGLE_BOOKS_KEY_VARIABLE: "",
+        },
+    ],
+)
+def test_a_core_server_without_a_known_fallback_catalogue_does_not_start(
+    environment: dict[str, str],
+) -> None:
+    with pytest.raises(ConfigurationError, match=r"DOGEAR_FALLBACK_CATALOGUE|GOOGLE_BOOKS_API_KEY"):
+        _ = catalogue_from(environment)
+
+
+@pytest.mark.requirement("BOOK-014")
+def test_the_fallback_catalogue_is_chosen_by_its_name() -> None:
+    chosen, client = catalogue_from(WITH_GOOGLE_BOOKS)
+    assert isinstance(chosen, RecentCovers)
+    assert isinstance(chosen.catalogue, FallbackCatalogue)
+    assert isinstance(chosen.catalogue.primary, OpenLibraryCatalogue)
+    assert isinstance(chosen.catalogue.fallback, GoogleBooksCatalogue)
+    assert client is not None
+
+    chosen, _ = catalogue_from(OPEN_LIBRARY)
+    assert isinstance(chosen, RecentCovers)
+    assert isinstance(chosen.catalogue, OpenLibraryCatalogue)
+
+
 @pytest.mark.requirement("BOOK-006")
+@pytest.mark.requirement("BOOK-014")
 def test_the_core_server_process_reads_the_catalogue_from_its_environment(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("DOGEAR_DATABASE_URL", "postgresql+psycopg://dogear@localhost/dogear")
     monkeypatch.setenv("DOGEAR_WORKER_URL", "http://localhost:8001")
     monkeypatch.delenv(BOOK_CATALOGUE_VARIABLE, raising=False)
+    monkeypatch.delenv(FALLBACK_CATALOGUE_VARIABLE, raising=False)
     with pytest.raises(ConfigurationError):
         _ = production()
 
     monkeypatch.setenv(BOOK_CATALOGUE_VARIABLE, "none")
+    with pytest.raises(ConfigurationError):
+        _ = production()
+
+    monkeypatch.setenv(FALLBACK_CATALOGUE_VARIABLE, "none")
     assert production().wiring.catalogue is not None
 
 
@@ -297,6 +374,7 @@ OWLS = Recognition(
     author=Author("Ada Quill"),
     isbn=None,
     language=Language("en"),
+    translator=Author("Eve Reed"),
 )
 PHOTO = b"\xff\xd8\xff\xe0 a distinctive photo of a cover"
 
@@ -317,6 +395,7 @@ async def test_a_photo_answers_with_the_recognition_and_leaves_out_what_is_missi
     assert response.json() == {
         "title": "A Tale of Three Owls",
         "author": "Ada Quill",
+        "translator": "Eve Reed",
         "language": "en",
     }
     assert recogniser.photos == [Photo(content=PHOTO, media_type="image/jpeg")]
@@ -448,6 +527,7 @@ async def test_a_text_answers_with_the_recognition(
     assert response.json() == {
         "title": "A Tale of Three Owls",
         "author": "Ada Quill",
+        "translator": "Eve Reed",
         "language": "en",
     }
     assert recogniser.texts == [SearchText("owls by quill")]

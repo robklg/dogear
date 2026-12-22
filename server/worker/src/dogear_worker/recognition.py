@@ -16,6 +16,7 @@ def recognition_of(answer: Read | ProviderUnavailable) -> RecognitionResponse | 
         return RecognitionResponse(
             title=answer.title,
             author=answer.author,
+            translator=answer.translator,
             isbn=answer.isbn,
             language=answer.language,
             model_id=answer.model_id,

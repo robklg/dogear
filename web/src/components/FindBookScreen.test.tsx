@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { choose, deviceOfBookworm, enter, follow, heading, openFindBook, press, said, submitIsHandled, valueOf } from "../test/app";
+import { deviceOfBookworm, enter, follow, heading, openFindBook, press, said, submitIsHandled, valueOf } from "../test/app";
 
 const searchLabel = "Which book are you reading?";
 
@@ -120,21 +120,28 @@ test("a blank search is told with the message of the core server", async () => {
   });
 });
 
-test("SCREEN-016 the picker offers any language and the book languages by name, and a choice searches again", async () => {
+test("SCREEN-016 the language chips are any language and the flags of the book languages, named by language, and a tap searches again", async () => {
   const { server } = await deviceOfBookworm();
   await openFindBook();
   enter(searchLabel, "fox");
   press("Find book");
   await screen.findByRole("button", { name: "Choose The Fox and the Crow by Aesop" });
 
-  const options = screen.getAllByRole("option").map((option) => option.textContent);
-  choose("Language", "French");
+  const chips = within(screen.getByRole("group", { name: "Language" }));
+  expect(chips.getAllByRole("button").map((chip) => [chip.getAttribute("aria-label") ?? chip.textContent, chip.textContent])).toEqual([
+    ["Any language", "Any language"],
+    ["English", "🇺🇸"],
+    ["French", "🇫🇷"],
+    ["German", "🇩🇪"],
+  ]);
+  expect(chips.getByRole("button", { name: "French" }).getAttribute("title")).toBe("French");
+  press("French");
 
-  expect(options).toEqual(["Any language", "English", "French", "German"]);
   await waitFor(() => {
     expect(screen.queryByRole("button", { name: "Choose The Fox and the Crow by Aesop" })).toBeNull();
     expect(screen.getByRole("button", { name: "Choose The Fox and the Crow by Jean de La Fontaine" })).toBeDefined();
   });
+  expect(chips.getByRole("button", { name: "French" }).getAttribute("aria-pressed")).toBe("true");
   expect(server.searchRequests.at(-1)).toEqual({ text: "fox", language: "fr", page: 1 });
 });
 
@@ -298,7 +305,12 @@ interface Camera {
 
 const originalGetContext: unknown = Reflect.get(HTMLCanvasElement.prototype, "getContext");
 
+/** The width of the first frame that the stubbed video shows; 0 until the video has a frame. */
+let frameSize = 640;
+
 afterEach(() => {
+  Reflect.deleteProperty(HTMLVideoElement.prototype, "videoWidth");
+  Reflect.deleteProperty(HTMLVideoElement.prototype, "videoHeight");
   Reflect.deleteProperty(navigator, "mediaDevices");
   Reflect.set(HTMLCanvasElement.prototype, "getContext", originalGetContext);
   vi.restoreAllMocks();
@@ -322,6 +334,9 @@ function stubCamera(refusal?: string): Camera {
     });
   });
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: opened } });
+  frameSize = 640;
+  Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", { configurable: true, get: () => frameSize });
+  Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", { configurable: true, get: () => frameSize });
   Reflect.set(HTMLCanvasElement.prototype, "getContext", () => ({ drawImage: () => undefined }));
   vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) => {
     callback(new Blob(["a frame"], { type: "image/jpeg" }));
@@ -330,6 +345,11 @@ function stubCamera(refusal?: string): Camera {
 }
 
 const cameraLabel = "What the camera sees";
+
+/** The video shows its first frame. */
+async function firstFrame(): Promise<void> {
+  fireEvent.loadedData(await screen.findByLabelText(cameraLabel));
+}
 
 test("SCREEN-019 a reader opens the viewfinder, which shows what the camera sees, and closes it", async () => {
   const camera = stubCamera();
@@ -340,12 +360,118 @@ test("SCREEN-019 a reader opens the viewfinder, which shows what the camera sees
   press("Photo of the cover");
 
   expect(await screen.findByLabelText(cameraLabel)).toBeDefined();
-  expect(camera.opened).toHaveBeenCalledWith({ video: { facingMode: "environment" } });
+  expect(camera.opened).toHaveBeenCalledWith({
+    video: { facingMode: "environment", width: { ideal: 4096 }, height: { ideal: 4096 } },
+  });
   expect(screen.getByRole("button", { name: "Take photo" })).toBeDefined();
-  press("Close");
+  press("Close camera");
   expect(screen.queryByLabelText(cameraLabel)).toBeNull();
   expect(camera.stopped()).toBe(1);
   expect(screen.getByRole("button", { name: "Photo of the cover" })).toBeDefined();
+});
+
+test("SCREEN-019 the open camera shows only the picture, and the primary action takes the photo", async () => {
+  const camera = stubCamera();
+  const { server } = await deviceOfBookworm();
+  await openFindBook();
+  press("Photo of the cover");
+  await firstFrame();
+
+  expect(screen.queryByRole("button", { name: "Find book" })).toBeNull();
+  expect(screen.queryByLabelText(searchLabel)).toBeNull();
+  expect(screen.getByRole("button", { name: "Take photo" }).className).toBe("primary");
+  press("Take photo");
+
+  expect(await screen.findByRole("button", { name: "Choose A Tale of 2 Owls by Anna Tale" })).toBeDefined();
+  expect(server.recognisedPhotos).toHaveLength(1);
+  expect(camera.stopped()).toBe(1);
+});
+
+test("SCREEN-019 a tap on the picture takes the photo", async () => {
+  const camera = stubCamera();
+  const { server } = await deviceOfBookworm();
+  await openFindBook();
+  press("Photo of the cover");
+
+  await firstFrame();
+  fireEvent.click(screen.getByLabelText(cameraLabel));
+
+  expect(await screen.findByRole("button", { name: "Choose A Tale of 2 Owls by Anna Tale" })).toBeDefined();
+  expect(server.recognisedPhotos).toHaveLength(1);
+  expect(camera.stopped()).toBe(1);
+});
+
+test("SCREEN-019 a tap before the first frame takes no photo, and the primary action waits", async () => {
+  const camera = stubCamera();
+  const { server } = await deviceOfBookworm();
+  await openFindBook();
+  press("Photo of the cover");
+  frameSize = 0;
+  const video = await screen.findByLabelText(cameraLabel);
+
+  fireEvent.click(video);
+  press("Take photo");
+
+  expect(screen.getByRole("button", { name: "Take photo" }).getAttribute("aria-disabled")).toBe("true");
+  expect(screen.queryByLabelText(searchLabel)).toBeNull();
+  expect(screen.getByLabelText(cameraLabel)).toBe(video);
+  expect(server.recognisedPhotos).toHaveLength(0);
+  expect(camera.stopped()).toBe(0);
+  frameSize = 640;
+  fireEvent.loadedData(video);
+  press("Take photo");
+  expect(await screen.findByRole("button", { name: "Choose A Tale of 2 Owls by Anna Tale" })).toBeDefined();
+});
+
+test("SCREEN-019 closing the camera restores the search", async () => {
+  stubCamera();
+  await deviceOfBookworm();
+  await openFindBook();
+  press("Photo of the cover");
+  await screen.findByLabelText(cameraLabel);
+
+  press("Close camera");
+
+  expect(screen.getByRole("button", { name: "Find book" }).className).toBe("primary");
+  expect(screen.getByLabelText(searchLabel)).toBeDefined();
+});
+
+test("SCREEN-006 a candidate with a translator names it", async () => {
+  await deviceOfBookworm();
+  await openFindBook();
+  enter(searchLabel, "ilias");
+
+  press("Find book");
+
+  const candidates = await screen.findByRole("list", { name: "Books that the app found" });
+  expect(candidates.textContent).toContain("translated by Carel Vosmaer");
+});
+
+test("SCREEN-021 a text that is split and finds no book offers to type it, filled with the split", async () => {
+  await deviceOfBookworm();
+  await openFindBook();
+  enter(searchLabel, "Nobody Wrote This by Zed Nobody");
+
+  press("Find book");
+  await screen.findByRole("button", { name: "Type the book" });
+  press("Type the book");
+
+  expect(await heading("Check your book")).toBeDefined();
+  expect(valueOf("Title")).toBe("Nobody Wrote This");
+  expect(valueOf("Author (you can skip this)")).toBe("Zed Nobody");
+});
+
+test("SCREEN-021 a typed search that is not split offers no typed form", async () => {
+  await deviceOfBookworm();
+  await openFindBook();
+  enter(searchLabel, "a book that nobody wrote");
+
+  press("Find book");
+
+  await waitFor(() => {
+    expect(said().alerts).toHaveLength(1);
+  });
+  expect(screen.queryByRole("button", { name: "Type the book" })).toBeNull();
 });
 
 test("SCREEN-019 a photo that a reader takes fills the search and runs it, and the camera stops", async () => {
@@ -383,7 +509,7 @@ test("SCREEN-019 a reader who closes the camera before it has started leaves it 
   await openFindBook();
 
   press("Photo of the cover");
-  press("Close");
+  press("Close camera");
   await waitFor(() => {
     expect(camera.stopped()).toBe(1);
   });

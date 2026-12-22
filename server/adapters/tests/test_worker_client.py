@@ -207,6 +207,7 @@ SEARCH = SearchText("a distinctive tale by quill")
 READ = {
     "title": "A Tale of Three Owls",
     "author": "Ada Quill",
+    "translator": " Eve Reed ",
     "isbn": "0-306-40615-2",
     "language": "EN",
     "model_id": "model-a",
@@ -216,6 +217,7 @@ OWLS = Recognition(
     author=Author("Ada Quill"),
     isbn="0306406152",
     language=Language("en"),
+    translator=Author("Eve Reed"),
 )
 
 
@@ -274,6 +276,7 @@ async def test_an_answer_without_a_title_and_an_isbn_is_not_recognised() -> None
     empty = {
         "title": " ",
         "author": "Ada Quill",
+        "translator": None,
         "isbn": "0-306-40615-3",
         "language": None,
         "model_id": "m",

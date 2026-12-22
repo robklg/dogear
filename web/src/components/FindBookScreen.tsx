@@ -1,13 +1,14 @@
 import type { JSX } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 
-import { languageCodeOf, languageName, type CandidateChoice, type Logic } from "../logic";
+import { languageName, type CandidateChoice, type Logic } from "../logic";
 import { fill, locale, messages } from "../messages";
-import { CoverCamera } from "./CoverCamera";
+import { CoverCamera, useCamera, Viewfinder, type Camera } from "./CoverCamera";
+import { LanguageFlags } from "./LanguageFlags";
 import { Button } from "./ui/Button";
 import { Cover } from "./ui/Cover";
 import { Chip } from "./ui/Chip";
-import { SelectField, TextField } from "./ui/Field";
+import { TextField } from "./ui/Field";
 import { Link } from "./ui/Link";
 import { Alert, Status } from "./ui/Notice";
 import { ScreenFrame } from "./ui/ScreenFrame";
@@ -74,23 +75,6 @@ function MoreBooks({ logic }: { readonly logic: Logic }): JSX.Element {
 
 type Search = Logic["books"]["search"];
 
-function LanguagePicker({ search }: { readonly search: Search }): JSX.Element {
-  const text = messages.value;
-  return (
-    <SelectField
-      label={text.searchLanguageLabel}
-      value={search.language.value ?? ""}
-      options={[
-        { value: "", label: text.anyLanguage },
-        ...search.languageOptions.value.map((code) => ({ value: code, label: languageName(code, locale.value) })),
-      ]}
-      onChange={(value) => {
-        search.chooseLanguage(languageCodeOf(value));
-      }}
-    />
-  );
-}
-
 function AuthorChips({ search }: { readonly search: Search }): JSX.Element | null {
   const chips = search.authorChips.value;
   return chips.length === 0 ? null : (
@@ -114,6 +98,9 @@ function About({ candidate }: { readonly candidate: CandidateChoice }): JSX.Elem
     <span class="about">
       <span>{candidate.title}</span>
       {candidate.author === null ? null : <span class="author">{candidate.author}</span>}
+      {candidate.translator === null ? null : (
+        <span class="author">{fill(messages.value.translatedBy, { translator: candidate.translator })}</span>
+      )}
       {candidate.language === null ? null : <span class="author">{languageName(candidate.language, locale.value)}</span>}
     </span>
   );
@@ -153,7 +140,27 @@ function Candidates({ search }: { readonly search: Search }): JSX.Element | null
   );
 }
 
-export function FindBookScreen({ logic }: { readonly logic: Logic }): JSX.Element {
+/** Offers to type the book where a photo or a split text found no candidate, with what was read. */
+function TypeUnfound({ search }: { readonly search: Search }): JSX.Element | null {
+  return search.unfound.value === null || search.candidates.value.length > 0 ? null : (
+    <Button press={search.typeUnfound}>{messages.value.typeBookAction}</Button>
+  );
+}
+
+/** The open camera takes the screen, and the primary action takes the photo. */
+function CameraScreen({ camera }: { readonly camera: Camera }): JSX.Element {
+  const text = messages.value;
+  return (
+    <ScreenFrame
+      title={text.findBookTitle}
+      primary={{ label: text.takePhotoAction, act: camera.take, waiting: !camera.ready }}
+    >
+      <Viewfinder camera={camera} />
+    </ScreenFrame>
+  );
+}
+
+function SearchScreen({ logic, camera }: { readonly logic: Logic; readonly camera: Camera }): JSX.Element {
   const text = messages.value;
   const { navigation, books } = logic;
   const { search } = books;
@@ -175,11 +182,12 @@ export function FindBookScreen({ logic }: { readonly logic: Logic }): JSX.Elemen
         value={search.text.value}
         onChange={search.changeText}
       />
-      <CoverCamera search={search} />
+      <LanguageFlags search={search} />
+      <CoverCamera search={search} camera={camera} />
       <Status message={search.recognising.value ? "recognisingStatus" : null} />
       <Alert message={search.recognitionFailure.value} />
-      <LanguagePicker search={search} />
       <Alert message={search.failure.value} />
+      <TypeUnfound search={search} />
       <AuthorChips search={search} />
       <Candidates search={search} />
       {search.more.value ? <MoreBooks logic={logic} /> : null}
@@ -193,5 +201,14 @@ export function FindBookScreen({ logic }: { readonly logic: Logic }): JSX.Elemen
         {text.typeBookLink}
       </Link>
     </ScreenFrame>
+  );
+}
+
+export function FindBookScreen({ logic }: { readonly logic: Logic }): JSX.Element {
+  const camera = useCamera(logic.books.search);
+  return camera.shown === "starting" || camera.shown === "viewfinder" ? (
+    <CameraScreen camera={camera} />
+  ) : (
+    <SearchScreen logic={logic} camera={camera} />
   );
 }

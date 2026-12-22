@@ -30,6 +30,7 @@ class TextRecognitionRequest(Message):
 class RecognitionResponse(Message):
     title: str | None
     author: str | None
+    translator: str | None
     isbn: str | None
     language: str | None
     model_id: Annotated[str, Field(min_length=1)]

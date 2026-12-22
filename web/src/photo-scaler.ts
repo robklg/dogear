@@ -1,12 +1,12 @@
-// Makes the photo of a cover small enough to send: at most 1,024 px on the
+// Makes the photo of a cover small enough to send: at most 2,048 px on the
 // long edge, as a JPEG. The core server refuses a photo above 2 MiB, and a
 // cover is read as well at this size.
 import type { PhotoScaler } from "./logic";
 
-const LONG_EDGE = 1024;
-const QUALITY = 0.8;
+const LONG_EDGE = 2048;
+const QUALITY = 0.85;
 
-/** The size at which a photo is sent: the long edge is at most 1,024 px, and the photo is never enlarged. */
+/** The size at which a photo is sent: the long edge is at most 2,048 px, and the photo is never enlarged. */
 export function scaledSize(width: number, height: number): { readonly width: number; readonly height: number } {
   const factor = Math.min(1, LONG_EDGE / Math.max(width, height));
   return { width: Math.max(1, Math.round(width * factor)), height: Math.max(1, Math.round(height * factor)) };

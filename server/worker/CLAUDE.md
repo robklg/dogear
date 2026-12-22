@@ -45,7 +45,8 @@ for it.
 - A recogniser is a class in `providers/` that implements the `Recogniser`
   port in `ports.py`. `app.py` chooses one by the name in
   `DOGEAR_RECOGNISER`: `fixed`, `none` or `anthropic`. The `anthropic` recogniser
-  needs `ANTHROPIC_API_KEY` and takes its model from `DOGEAR_RECOGNISER_MODEL`.
+  needs `ANTHROPIC_API_KEY`. It reads photos with `DOGEAR_PHOTO_MODEL` and
+  search texts with `DOGEAR_TEXT_MODEL`.
   Reason: production can read books with a model while summaries keep the
   fixed score.
 - The fixed provider gives every summary the same score and calls no model.

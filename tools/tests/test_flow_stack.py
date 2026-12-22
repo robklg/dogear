@@ -95,6 +95,7 @@ class Configuration(unittest.TestCase):
             create_account(SETTINGS, environment, RUN_DATABASE),
         ):
             self.assertEqual(service.environment["DOGEAR_BOOK_CATALOGUE"], "none")
+            self.assertEqual(service.environment["DOGEAR_FALLBACK_CATALOGUE"], "none")
 
     def test_worker_and_browser_app_get_no_database(self) -> None:
         for service in (worker(SETTINGS, ENVIRONMENT), web_preview(SETTINGS, ENVIRONMENT)):

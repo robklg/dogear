@@ -1,6 +1,8 @@
 // The camera of the device. A missing camera and a refusal are outcomes, not faults.
 
 const FRAME_QUALITY = 0.9;
+// The largest picture that the camera gives; digits of an ISBN stay readable only in a large one.
+const MAX_SIDE = 4096;
 
 /** The camera of the device, or null where the browser has none or the page is not secure. */
 function cameraOf(): Pick<MediaDevices, "getUserMedia"> | null {
@@ -14,7 +16,9 @@ export async function startCamera(): Promise<MediaStream | null> {
   if (camera === null) {
     return null;
   }
-  const [outcome] = await Promise.allSettled([camera.getUserMedia({ video: { facingMode: "environment" } })]);
+  const [outcome] = await Promise.allSettled([camera.getUserMedia({
+      video: { facingMode: "environment", width: { ideal: MAX_SIDE }, height: { ideal: MAX_SIDE } },
+    })]);
   return outcome.status === "fulfilled" ? outcome.value : null;
 }
 

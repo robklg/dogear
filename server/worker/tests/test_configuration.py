@@ -4,14 +4,19 @@ from fastapi import FastAPI
 from dogear_worker.app import (
     ANTHROPIC_KEY_VARIABLE,
     LLM_PROVIDER_VARIABLE,
-    RECOGNISER_MODEL_VARIABLE,
+    PHOTO_MODEL_VARIABLE,
     RECOGNISER_VARIABLE,
+    TEXT_MODEL_VARIABLE,
     ConfigurationError,
     create_app,
     provider_from,
     recogniser_from,
 )
-from dogear_worker.providers.anthropic_recogniser import DEFAULT_MODEL, AnthropicRecogniser
+from dogear_worker.providers.anthropic_recogniser import (
+    DEFAULT_PHOTO_MODEL,
+    DEFAULT_TEXT_MODEL,
+    AnthropicRecogniser,
+)
 from dogear_worker.providers.fixed import FixedProvider
 from dogear_worker.providers.fixed_recogniser import FixedRecogniser
 from dogear_worker.providers.no_recogniser import NoRecogniser
@@ -84,15 +89,19 @@ def test_the_recogniser_is_chosen_by_its_name() -> None:
     )
 
 
-def test_the_anthropic_recogniser_takes_its_model_from_the_environment() -> None:
+def test_the_anthropic_recogniser_takes_its_models_from_the_environment() -> None:
     environment = {
         RECOGNISER_VARIABLE: "anthropic",
         ANTHROPIC_KEY_VARIABLE: "key",
-        RECOGNISER_MODEL_VARIABLE: "model-a",
+        PHOTO_MODEL_VARIABLE: "model-a",
+        TEXT_MODEL_VARIABLE: "model-b",
     }
 
     recogniser = recogniser_from(environment)
 
     assert isinstance(recogniser, AnthropicRecogniser)
-    assert recogniser.model == "model-a"
-    assert AnthropicRecogniser(api_key="key").model == DEFAULT_MODEL
+    assert recogniser.photo_model == "model-a"
+    assert recogniser.text_model == "model-b"
+    default = AnthropicRecogniser(api_key="key")
+    assert default.photo_model == DEFAULT_PHOTO_MODEL
+    assert default.text_model == DEFAULT_TEXT_MODEL

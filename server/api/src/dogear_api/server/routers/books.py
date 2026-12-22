@@ -380,8 +380,11 @@ def _add_get_catalogue_cover(
         principal: Annotated[PrincipalT, Depends(get_catalogue_cover_principal)],
         coverId: Annotated[
             str,
-            StringConstraints(pattern="^[0-9]{1,12}$"),
-            Path(alias="coverId", description="The identifier that the catalogue gives a cover."),
+            StringConstraints(pattern="^([0-9]{1,12}|gb-[A-Za-z0-9_-]{1,32})$"),
+            Path(
+                alias="coverId",
+                description="The identifier that the catalogue gives a cover. A cover of the fallback catalogue starts with gb-.",
+            ),
         ],
     ) -> object:
         return dispatch(

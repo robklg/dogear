@@ -58,7 +58,12 @@ async def test_the_fixed_recogniser_answers_a_photo_with_the_invented_book() -> 
 
     assert response.status_code == httpx.codes.OK
     assert RecognitionResponse.model_validate_json(response.content) == RecognitionResponse(
-        title="A Tale of Three Owls", author="Ada Quill", isbn=None, language="en", model_id="fixed"
+        title="A Tale of Three Owls",
+        author="Ada Quill",
+        translator=None,
+        isbn=None,
+        language="en",
+        model_id="fixed",
     )
 
 

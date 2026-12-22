@@ -13,7 +13,11 @@ from starlette.exceptions import HTTPException
 
 from dogear_logs.requests import RequestLog
 from dogear_worker.ports import LlmProvider, ProviderUnavailable, Recogniser
-from dogear_worker.providers.anthropic_recogniser import DEFAULT_MODEL, AnthropicRecogniser
+from dogear_worker.providers.anthropic_recogniser import (
+    DEFAULT_PHOTO_MODEL,
+    DEFAULT_TEXT_MODEL,
+    AnthropicRecogniser,
+)
 from dogear_worker.providers.fixed import FixedProvider
 from dogear_worker.providers.fixed_recogniser import FixedRecogniser
 from dogear_worker.providers.no_recogniser import NoRecogniser
@@ -36,7 +40,8 @@ from dogear_worker_contract.summary_assessment import (
 
 LLM_PROVIDER_VARIABLE = "DOGEAR_LLM_PROVIDER"
 RECOGNISER_VARIABLE = "DOGEAR_RECOGNISER"
-RECOGNISER_MODEL_VARIABLE = "DOGEAR_RECOGNISER_MODEL"
+PHOTO_MODEL_VARIABLE = "DOGEAR_PHOTO_MODEL"
+TEXT_MODEL_VARIABLE = "DOGEAR_TEXT_MODEL"
 ANTHROPIC_KEY_VARIABLE = "ANTHROPIC_API_KEY"
 SERVICE_UNAVAILABLE = 503
 NOT_FOUND = 404
@@ -167,8 +172,11 @@ def recogniser_from(environment: Mapping[str, str]) -> Recogniser:
                 raise ConfigurationError(
                     f"{RECOGNISER_VARIABLE} is anthropic, and {ANTHROPIC_KEY_VARIABLE} is empty"
                 )
-            model = environment.get(RECOGNISER_MODEL_VARIABLE) or DEFAULT_MODEL
-            return AnthropicRecogniser(api_key=key, model=model)
+            return AnthropicRecogniser(
+                api_key=key,
+                photo_model=environment.get(PHOTO_MODEL_VARIABLE) or DEFAULT_PHOTO_MODEL,
+                text_model=environment.get(TEXT_MODEL_VARIABLE) or DEFAULT_TEXT_MODEL,
+            )
         case _:
             raise ConfigurationError(f"{RECOGNISER_VARIABLE} names no known recogniser: {name!r}")
 

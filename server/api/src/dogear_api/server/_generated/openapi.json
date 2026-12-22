@@ -989,10 +989,10 @@
     "name": "coverId",
     "in": "path",
     "required": true,
-    "description": "The identifier that the catalogue gives a cover.",
+    "description": "The identifier that the catalogue gives a cover. A cover of the fallback catalogue starts with gb-.",
     "schema": {
      "type": "string",
-     "pattern": "^[0-9]{1,12}$"
+     "pattern": "^([0-9]{1,12}|gb-[A-Za-z0-9_-]{1,32})$"
     },
     "example": "8461797"
    }
@@ -1417,7 +1417,7 @@
      },
      "coverId": {
       "type": "string",
-      "pattern": "^[0-9]{1,12}$",
+      "pattern": "^([0-9]{1,12}|gb-[A-Za-z0-9_-]{1,32})$",
       "description": "The cover of the candidate that the book was chosen from. The core server stores the cover with the book.",
       "example": "8461797"
      }
@@ -1551,6 +1551,11 @@
       "description": "Who wrote the book.",
       "example": "Aesop"
      },
+     "translator": {
+      "type": "string",
+      "description": "Who translated the book, as the cover or the catalogue names them.",
+      "example": "Carel Vosmaer"
+     },
      "isbn": {
       "type": "string",
       "description": "The ISBN-10 or ISBN-13 without hyphens, with a valid check digit.",
@@ -1624,6 +1629,11 @@
        "type": "string"
       }
      },
+     "translator": {
+      "type": "string",
+      "description": "Who translated the book, when the catalogue names a translator.",
+      "example": "Carel Vosmaer"
+     },
      "language": {
       "type": "string",
       "description": "The language of the book as a code of ISO 639-1. The core server holds the bound.",
@@ -1648,7 +1658,7 @@
      },
      "coverId": {
       "type": "string",
-      "pattern": "^[0-9]{1,12}$",
+      "pattern": "^([0-9]{1,12}|gb-[A-Za-z0-9_-]{1,32})$",
       "description": "The identifier that the catalogue gives the cover.",
       "example": "8461797"
      }

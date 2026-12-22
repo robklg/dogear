@@ -340,3 +340,14 @@ def test_an_isbn_alone_is_a_recognition() -> None:
     assert new_recognition(None, None, "0-306-40615-2", None) == Recognition(
         title=None, author=None, isbn="0306406152", language=None
     )
+
+
+@pytest.mark.requirement("BOOK-010")
+def test_a_translator_is_stripped_and_dropped_when_blank_or_over_the_bound() -> None:
+    found = new_recognition("Owls", None, None, None, translator=" Carel Vosmaer ")
+    assert isinstance(found, Recognition)
+    assert found.translator == "Carel Vosmaer"
+    for dropped in ("  ", "t" * (AUTHOR_MAX_LENGTH + 1), None):
+        found = new_recognition("Owls", None, None, None, translator=dropped)
+        assert isinstance(found, Recognition)
+        assert found.translator is None

@@ -21,6 +21,7 @@ DEPLOY = "deploy"
 KUSTOMIZATION = "kustomization.yaml"
 WORKFLOW = ".github/workflows/checks.yml"
 SETTINGS = "dogear-settings"
+GOOGLE_BOOKS = "google-books"
 DATABASE_APP = "database-app"
 DATABASE_KEYS = {"host", "port", "dbname", "username", "password"}
 DATABASE_URL = "DOGEAR_DATABASE_URL"
@@ -279,14 +280,30 @@ def test_the_app_reads_the_settings_and_the_database_of_its_instance() -> None:
     for name in ("core-server", "worker"):
         sources = items(field(main_container(found.get(name)), "envFrom"))
         assert [field(source, "configMapRef", "name") for source in sources] == [SETTINGS]
-    for container in every_container(found.get("core-server")):
+    server = found.get("core-server")
+    main = main_container(server)
+    for container in every_container(server):
         secrets = [
             field(entry, "valueFrom", "secretKeyRef")
             for entry in env(container).values()
             if field(entry, "valueFrom", "secretKeyRef") is not None
         ]
-        assert {text(field(secret, "name")) for secret in secrets} == {DATABASE_APP}
-        assert {text(field(secret, "key")) for secret in secrets} == DATABASE_KEYS
+        # The key of the fallback catalogue is optional, and the database is not.
+        optional = [secret for secret in secrets if text(field(secret, "name")) == GOOGLE_BOOKS]
+        rest = [secret for secret in secrets if secret not in optional]
+        assert {text(field(secret, "name")) for secret in rest} == {DATABASE_APP}
+        assert {text(field(secret, "key")) for secret in rest} == DATABASE_KEYS
+        if container is not main:
+            assert optional == []
+            continue
+        assert [field(secret, "key") for secret in optional] in ([], ["api-key"])
+        assert all(field(secret, "optional") is True for secret in optional)
+        names = [
+            name
+            for name, entry in env(container).items()
+            if field(entry, "valueFrom", "secretKeyRef", "name") == GOOGLE_BOOKS
+        ]
+        assert names in ([], ["GOOGLE_BOOKS_API_KEY"])
 
 
 def test_each_image_is_one_that_make_build_tags() -> None:

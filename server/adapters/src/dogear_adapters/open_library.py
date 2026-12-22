@@ -65,6 +65,10 @@ COMMAND_SIGNS = re.compile(r"""[+&|!(){}\[\]^"~*?:\\/]|(?<!\w)-|-(?!\w)""")
 QUERY_MIN_LENGTH = 3
 EDITION_KEY = re.compile(r"/books/(OL\d+M)")
 OLID = re.compile(r"OL\d+M")
+# The years of birth and death after a name, as "1826-1888" or "1826-".
+# A name that the catalogue writes as "Family, Given" has two parts.
+FAMILY_AND_GIVEN = 2
+DATES = re.compile(r"[\d?\s.-]+")
 
 
 class Edition(BaseModel):
@@ -107,6 +111,7 @@ class NamedLanguage(BaseModel):
 class Details(BaseModel):
     number_of_pages: int | None = None
     languages: list[NamedLanguage] = []
+    contributions: list[str] = []
 
 
 class Described(BaseModel):
@@ -132,6 +137,7 @@ class Printing:
 
     language: Language | None
     page_count: int | None
+    translator: str | None = None
 
 
 def new_client(transport: httpx.AsyncBaseTransport | None = None) -> httpx.AsyncClient:
@@ -179,6 +185,24 @@ def cover_id_of(*numbers: int | None) -> str | None:
 
 def page_count_of(number: int | None) -> int | None:
     return number if number is not None and 1 <= number <= PAGE_COUNT_MAX else None
+
+
+def translator_of(contributions: Sequence[str]) -> str | None:
+    """The first contribution that ends in "tr.", as a plain name.
+
+    "Vosmaer, Carel, 1826-1888, tr." gives "Carel Vosmaer": the dates are left out and
+    a name that the catalogue gives as "Family, Given" is turned round.
+    """
+    for contribution in contributions:
+        if not contribution.strip().lower().endswith("tr."):
+            continue
+        parts = [part.strip() for part in contribution.strip()[:-3].split(",")]
+        names = [part for part in parts if part and not DATES.fullmatch(part)]
+        if not names:
+            continue
+        name = f"{names[1]} {names[0]}" if len(names) == FAMILY_AND_GIVEN else ", ".join(names)
+        return name if len(name) <= AUTHOR_MAX_LENGTH else None
+    return None
 
 
 def query_of(text: SearchText) -> str | None:
@@ -270,15 +294,16 @@ def candidate_of(work: Work, printings: dict[str, Printing]) -> Candidate:
         page_count=page_count,
         other_page_counts=other_page_counts(work, language, page_count, printings),
         cover_id=cover_id_of(edition.cover_i if edition else None, work.cover_i),
+        translator=None if printing is None else printing.translator,
     )
 
 
-def holds_covers(url: httpx.URL) -> bool:
+def holds_covers(url: httpx.URL, hosts: Sequence[str] = COVER_HOSTS) -> bool:
     """Whether a redirect to the address stays with the services that hold the covers."""
     return (
         url.scheme == "https"
         and url.port is None
-        and any(url.host == host or url.host.endswith(f".{host}") for host in COVER_HOSTS)
+        and any(url.host == host or url.host.endswith(f".{host}") for host in hosts)
     )
 
 
@@ -352,6 +377,7 @@ class OpenLibraryCatalogue(Catalogue):
                     [language.key.rpartition("/")[2] for language in details.languages]
                 ),
                 page_count=page_count_of(details.number_of_pages),
+                translator=translator_of(details.contributions),
             )
             for key, entry in described.items()
             if (details := entry.details) is not None

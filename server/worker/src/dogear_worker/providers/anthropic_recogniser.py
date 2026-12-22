@@ -9,7 +9,7 @@ import base64
 from typing import Literal, override
 
 from anthropic import AnthropicError, APIStatusError, AsyncAnthropic, DefaultAsyncHttpxClient
-from anthropic.types import ImageBlockParam, MessageParam, TextBlockParam
+from anthropic.types import ImageBlockParam, MessageParam, TextBlockParam, ThinkingConfigParam
 from pydantic import BaseModel
 
 from dogear_logs.events import get_logger, quiet
@@ -20,19 +20,25 @@ logger = get_logger(__name__)
 # ANTHROPIC_LOG=debug or a debug level of the root logger switches on.
 quiet("anthropic")
 
-DEFAULT_MODEL = "claude-haiku-5-5"
-PHOTO_TIMEOUT_SECONDS = 15.0
+DEFAULT_PHOTO_MODEL = "claude-sonnet-5-5"
+DEFAULT_TEXT_MODEL = "claude-haiku-5-5"
+# The worker gives up before the core server (20 s) and the browser (25 s).
+PHOTO_TIMEOUT_SECONDS = 18.0
 TEXT_TIMEOUT_SECONDS = 5.0
 MAX_TOKENS = 300
+SONNET_5_5_PREFIX = "claude-sonnet-5-5"
 BAD_REQUEST = 400
 TOO_MANY_REQUESTS = 429
 INTERNAL_SERVER_ERROR = 500
 
 PHOTO_INSTRUCTIONS = (
     "The image shows a book, usually its cover or its back cover. Read the title, the author, "
-    "the ISBN and the language of the book. Read the ISBN from a barcode or from a printed "
-    "number, as digits only. Give the language as a code of ISO 639-1. Leave a field null when "
-    "the image does not show it. Never invent a value."
+    "the translator, the ISBN and the language of the book. Read the ISBN from the digits "
+    "printed near the barcode, not from the bars. When a 13-digit ISBN starting with 978 or 979 "
+    "is printed, give that one. Give the digits only. Read the author as the cover prints it. "
+    "Read the translator from a phrase such as 'vertaald door', 'translated by' or "
+    "'übersetzt von'. Give the language of the book as a code of ISO 639-1. Leave a field null "
+    "when the image does not show it. Never invent a value."
 )
 TEXT_INSTRUCTIONS = (
     "The text below is what a person typed to search for a book. Split it into the title and "
@@ -47,6 +53,7 @@ class Recognition(BaseModel):
 
     title: str | None
     author: str | None
+    translator: str | None
     isbn: str | None
     language: str | None
 
@@ -55,10 +62,12 @@ class AnthropicRecogniser(Recogniser):
     def __init__(
         self,
         api_key: str,
-        model: str = DEFAULT_MODEL,
+        photo_model: str = DEFAULT_PHOTO_MODEL,
+        text_model: str = DEFAULT_TEXT_MODEL,
         http_client: DefaultAsyncHttpxClient | None = None,
     ) -> None:
-        self.model: str = model
+        self.photo_model: str = photo_model
+        self.text_model: str = text_model
         # The time limits are the budget of a request, so the SDK does not retry.
         self._client: AsyncAnthropic = AsyncAnthropic(
             api_key=api_key, http_client=http_client, max_retries=0
@@ -80,7 +89,7 @@ class AnthropicRecogniser(Recogniser):
         }
         instructions: TextBlockParam = {"type": "text", "text": PHOTO_INSTRUCTIONS}
         message: MessageParam = {"role": "user", "content": [image, instructions]}
-        return await self._read(message, PHOTO_TIMEOUT_SECONDS)
+        return await self._read(message, self.photo_model, PHOTO_TIMEOUT_SECONDS)
 
     @override
     async def read_text(self, text: str) -> Read | ProviderUnavailable:
@@ -88,14 +97,16 @@ class AnthropicRecogniser(Recogniser):
             "role": "user",
             "content": [{"type": "text", "text": f"{TEXT_INSTRUCTIONS}\n\n{text}"}],
         }
-        return await self._read(message, TEXT_TIMEOUT_SECONDS)
+        return await self._read(message, self.text_model, TEXT_TIMEOUT_SECONDS)
 
-    async def _read(self, message: MessageParam, seconds: float) -> Read | ProviderUnavailable:
+    async def _read(
+        self, message: MessageParam, model: str, seconds: float
+    ) -> Read | ProviderUnavailable:
         try:
             response = await self._client.messages.parse(
-                model=self.model,
+                model=model,
                 max_tokens=MAX_TOKENS,
-                thinking={"type": "disabled"},
+                thinking=_thinking_of(model),
                 output_config={"effort": "low"},
                 messages=[message],
                 output_format=Recognition,
@@ -114,10 +125,21 @@ class AnthropicRecogniser(Recogniser):
         return Read(
             title=recognition.title,
             author=recognition.author,
+            translator=recognition.translator,
             isbn=recognition.isbn,
             language=recognition.language,
             model_id=response.model,
         )
+
+
+def _thinking_of(model: str) -> ThinkingConfigParam:
+    """Sonnet 5.5 answers a request with thinking disabled with a 400; it takes between_tools.
+
+    The family is matched by prefix, so a dated name of the model is matched too.
+    """
+    if model.startswith(SONNET_5_5_PREFIX):
+        return {"type": "between_tools"}
+    return {"type": "disabled"}
 
 
 def _log_fault(error: BaseException) -> None:

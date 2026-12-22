@@ -2,16 +2,16 @@ import { expect, test } from "vitest";
 
 import { photoScaler, scaledSize, type Decoded } from "./photo-scaler";
 
-test("a photo that is larger than 1,024 px is scaled so that its long edge is 1,024 px", () => {
-  expect(scaledSize(4032, 3024)).toEqual({ width: 1024, height: 768 });
-  expect(scaledSize(3024, 4032)).toEqual({ width: 768, height: 1024 });
-  expect(scaledSize(2000, 2000)).toEqual({ width: 1024, height: 1024 });
+test("a photo that is larger than 2,048 px is scaled so that its long edge is 2,048 px", () => {
+  expect(scaledSize(4032, 3024)).toEqual({ width: 2048, height: 1536 });
+  expect(scaledSize(3024, 4032)).toEqual({ width: 1536, height: 2048 });
+  expect(scaledSize(3000, 3000)).toEqual({ width: 2048, height: 2048 });
 });
 
 test("a photo that is not larger is not enlarged, and an edge is at least one pixel", () => {
   expect(scaledSize(800, 600)).toEqual({ width: 800, height: 600 });
-  expect(scaledSize(1024, 1024)).toEqual({ width: 1024, height: 1024 });
-  expect(scaledSize(100_000, 10)).toEqual({ width: 1024, height: 1 });
+  expect(scaledSize(2048, 2048)).toEqual({ width: 2048, height: 2048 });
+  expect(scaledSize(100_000, 10)).toEqual({ width: 2048, height: 1 });
 });
 
 interface Painted {
@@ -34,7 +34,7 @@ function decoded(width: number, height: number, painted: Painted[], closed: stri
   };
 }
 
-test("an image is painted at 1,024 px as a JPEG of quality 0.8, and its bytes are given", async () => {
+test("an image is painted at 2,048 px as a JPEG of quality 0.85, and its bytes are given", async () => {
   const painted: Painted[] = [];
   const closed: string[] = [];
   const scaler = photoScaler(async () => Promise.resolve(decoded(4000, 3000, painted, closed)));
@@ -42,7 +42,7 @@ test("an image is painted at 1,024 px as a JPEG of quality 0.8, and its bytes ar
   const photo = await scaler.scale(new Blob(["x"], { type: "image/heic" }));
 
   expect(photo).toEqual({ bytes: new Uint8Array([1, 2, 3]), mediaType: "image/jpeg" });
-  expect(painted).toEqual([{ width: 1024, height: 768, quality: 0.8 }]);
+  expect(painted).toEqual([{ width: 2048, height: 1536, quality: 0.85 }]);
   expect(closed).toEqual(["closed"]);
 });
 

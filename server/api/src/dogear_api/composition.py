@@ -16,6 +16,8 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.exceptions import HTTPException
 
+from dogear_adapters.fallback_catalogue import FallbackCatalogue
+from dogear_adapters.google_books import GoogleBooksCatalogue
 from dogear_adapters.no_catalogue import NoCatalogue
 from dogear_adapters.open_library import OpenLibraryCatalogue, new_client
 from dogear_adapters.passwords import Argon2Hasher
@@ -57,6 +59,10 @@ PHOTO_TIME_LIMIT = timedelta(seconds=20)
 TEXT_TIME_LIMIT = timedelta(seconds=8)
 # Names the book catalogue: `open_library`, or `none` for an instance that sends no search anywhere.
 BOOK_CATALOGUE_VARIABLE = "DOGEAR_BOOK_CATALOGUE"
+# Names the catalogue that answers where the book catalogue finds nothing:
+# `google_books`, or `none`. Google Books needs the key of the instance.
+FALLBACK_CATALOGUE_VARIABLE = "DOGEAR_FALLBACK_CATALOGUE"
+GOOGLE_BOOKS_KEY_VARIABLE = "GOOGLE_BOOKS_API_KEY"
 # Set for a local instance that is served without TLS.
 INSECURE_COOKIE_VARIABLE = "DOGEAR_INSECURE_COOKIE"
 BAD_REQUEST = 400
@@ -201,15 +207,40 @@ class Production:
         await self.engine.dispose()
 
 
+def fallback_from(
+    environment: Mapping[str, str],
+) -> Callable[[httpx.AsyncClient], Catalogue] | None:
+    """How to make the catalogue for a search that the book catalogue leaves empty, or none."""
+    name = environment.get(FALLBACK_CATALOGUE_VARIABLE, "")
+    match name:
+        case "google_books":
+            key = environment.get(GOOGLE_BOOKS_KEY_VARIABLE, "")
+            if not key:
+                raise ConfigurationError(
+                    f"{FALLBACK_CATALOGUE_VARIABLE} is google_books, "
+                    f"and {GOOGLE_BOOKS_KEY_VARIABLE} is empty"
+                )
+            return lambda client: GoogleBooksCatalogue(client, key=key)
+        case "none":
+            return None
+        case _:
+            raise ConfigurationError(
+                f"{FALLBACK_CATALOGUE_VARIABLE} names no known fallback catalogue: {name!r}"
+            )
+
+
 def catalogue_from(
     environment: Mapping[str, str],
 ) -> tuple[Catalogue, httpx.AsyncClient | None]:
     """A core server sends a search out of the instance only where its configuration asks for it."""
+    fallback = fallback_from(environment)
     name = environment.get(BOOK_CATALOGUE_VARIABLE, "")
     match name:
         case "open_library":
             client = new_client()
-            return RecentCovers(OpenLibraryCatalogue(client)), client
+            primary = OpenLibraryCatalogue(client)
+            chosen = primary if fallback is None else FallbackCatalogue(primary, fallback(client))
+            return RecentCovers(chosen), client
         case "none":
             return NoCatalogue(), None
         case _:
