@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/preact";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { bookworm, device, deviceOfBookworm, enter, follow, fox, heading, openCheckBook, press, said, valueOf } from "../test/app";
 import { fakeBookId } from "../test/fakes";
@@ -16,6 +16,11 @@ const owl = { id: fakeBookId(3), title: "The Owl and the Pussycat", language: "e
 function plainTitles(region: HTMLElement = document.body): (string | null)[] {
   return Array.from(region.querySelectorAll(".cover-title")).map((title) => title.textContent);
 }
+
+// A test that gives the document a view transition takes it away again.
+afterEach(() => {
+  Reflect.deleteProperty(document, "startViewTransition");
+});
 
 test("SCREEN-010 the book added last is large with the one action to start it, and the others are covers to choose", async () => {
   await deviceOfBookworm([fox, hare, owl]);
@@ -182,4 +187,32 @@ test("a reader adds a book, sees it in the list and is told, and finds the form 
   await openCheckBook();
   expect(valueOf("Title")).toBe("");
   expect(said().statuses).toEqual([]);
+});
+
+test("SCREEN-011 'Start reading' opens the reading screen inside a view transition where the browser has one", async () => {
+  const startViewTransition = vi.fn((update: () => Promise<void>) => {
+    void update();
+    return {};
+  });
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  Object.defineProperty(document, "startViewTransition", { configurable: true, value: startViewTransition });
+  await deviceOfBookworm();
+
+  press("Start reading The Fox and the Crow");
+
+  expect(await heading("You are reading")).toBe(document.activeElement);
+  expect(document.querySelector(".session-book .cover-title")?.textContent).toBe("The Fox and the Crow");
+  expect(startViewTransition).toHaveBeenCalledTimes(1);
+});
+
+test("SCREEN-011 'Start reading' opens the reading screen at once for a device that asks for reduced motion", async () => {
+  const startViewTransition = vi.fn();
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  Object.defineProperty(document, "startViewTransition", { configurable: true, value: startViewTransition });
+  await deviceOfBookworm();
+
+  press("Start reading The Fox and the Crow");
+
+  expect(await heading("You are reading")).toBe(document.activeElement);
+  expect(startViewTransition).not.toHaveBeenCalled();
 });

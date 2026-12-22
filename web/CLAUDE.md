@@ -47,6 +47,12 @@ HTTP status, the name of the error and the places in the code.
 Rationale: the message of an error and the data of an answer can hold a
 name, a book title or the text of a summary.
 
+### SHELL-001 The browser app can be installed
+The browser app shall offer a web app manifest with its name, its icons and
+the colour of the paper, that opens it as a standalone app at its start.
+Rationale: a reader opens the app from the home screen, like any other app,
+without the browser's bar.
+
 ## Decisions
 
 - Until the core server has said who is signed in, the browser app shows the

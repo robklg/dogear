@@ -25,6 +25,9 @@ nothing about people.
 
 ## Later
 
+- **The app loads without the network.** A service worker keeps the app
+  shell, so an installed app opens during an outage. It needs HTTPS, which
+  each installation provides.
 - **Faults of the browser app reach the core server.** The browser app
   records a fault only in the browser's console, so a defect on a reader's
   device stays unseen. Add an operation `POST /faults` to

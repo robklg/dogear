@@ -176,6 +176,7 @@ function Components(): JSX.Element {
           <Mark />
           Dogear
         </p>
+        <img src="/icon.svg" alt="" width="96" height="96" />
       </Samples>
     </>
   );

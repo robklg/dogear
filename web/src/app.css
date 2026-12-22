@@ -50,6 +50,8 @@
 
   --radius: 0.75rem;
   --border: 0.125rem;
+  --motion-enter: 200ms;
+  --motion-cover: 300ms;
   /* The least height of what a finger presses, and that of a field and the primary action. */
   --touch: 3rem;
   --touch-large: 3.5rem;
@@ -706,4 +708,34 @@ a.tile {
   border-radius: var(--radius);
   color: inherit;
   text-decoration: none;
+}
+
+/* --- Motion --------------------------------------------------------------- */
+
+/* Motion marks a change of screen and nothing else. A device that asks for reduced motion gets none. */
+@media (prefers-reduced-motion: no-preference) {
+  /* A screen rises when it appears. Its text keeps its colour at every moment, so a check of
+     contrast that runs while it enters reads the colours of the finished screen. */
+  main {
+    transition: transform var(--motion-enter) ease-out;
+
+    @starting-style {
+      transform: translateY(var(--space-2));
+    }
+  }
+
+  /* The cover moves from the books to the reading screen, and the screen does not also rise:
+     a transition that is off when the screen appears does not start when the view one ends. */
+  :root:active-view-transition main {
+    transition: none;
+  }
+
+  .current-book .cover,
+  .session-book .cover {
+    view-transition-name: book-cover;
+  }
+
+  ::view-transition-group(*) {
+    animation-duration: var(--motion-cover);
+  }
 }

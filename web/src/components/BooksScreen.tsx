@@ -3,6 +3,7 @@ import { useLayoutEffect } from "preact/hooks";
 
 import type { Book, Logic } from "../logic";
 import { fill, messages } from "../messages";
+import { changeScreen } from "../motion";
 import { Button } from "./ui/Button";
 import { Cover } from "./ui/Cover";
 import { Icon } from "./ui/Icon";
@@ -102,7 +103,9 @@ function Books({ logic }: { readonly logic: Logic }): JSX.Element {
           label: text.startReading,
           name: fill(text.startReadingBook, { title: book.title }),
           act: () => {
-            logic.reading.start(book.id);
+            changeScreen(() => {
+              logic.reading.start(book.id);
+            });
           },
         };
   return (

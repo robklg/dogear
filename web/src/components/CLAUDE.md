@@ -67,6 +67,12 @@ that each make their book the current book.
 Rationale: a reader starts reading with one tap, most often in the book they
 read last.
 
+### SCREEN-011 Reduced motion moves nothing
+While the device asks for reduced motion, the browser app shall show each
+change of screen without motion.
+Rationale: motion can make a person unwell, and the setting of the device is
+how they say so.
+
 ## Decisions
 
 - A live region stays in the page while it is empty. `App` renders the
@@ -83,3 +89,5 @@ read last.
 - A chosen screen has a path in `src/logic/navigation.ts`; a reading session
   and a sign-out override it. Reason: Back and a reload work as on any page,
   and never leave a reading session.
+- Motion marks only a change of screen, in 300 ms at most. Reason: nothing
+  moves while a reader reads or writes (SCREEN-008).

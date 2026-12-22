@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The mark of the app, a page with a folded corner, in ink on the amber of the primary action.
+       The PNG icons are this picture: npx playwright screenshot --viewport-size=512,512 file://$PWD/public/icon.svg public/icon-512.png
+       (size 192 for icon-192.png, 180 for apple-touch-icon.png; icon-maskable.png is a copy of icon-512.png). -->
+  <rect width="512" height="512" fill="#f2a900"/>
+  <g transform="translate(256 256) scale(14) translate(-12 -12)" stroke="#1c1b1a" stroke-width="1.8" stroke-linejoin="round" fill="none">
+    <path d="M5 3h9l5 5v13H5z"/>
+    <path d="M14 3v5h5z" fill="#1c1b1a"/>
+  </g>
+</svg>
