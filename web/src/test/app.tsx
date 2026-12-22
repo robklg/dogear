@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/preact";
 
 import { App } from "../components/App";
 import { createLogic, type Account, type Book, type Logic } from "../logic";
+import { knownLanguage } from "../mock/language";
 import {
   fakeBookId,
   fakeClock,
@@ -24,8 +25,15 @@ export const bookworm: Account = {
   id: "00000000-0000-4000-8000-00000000000a",
   name: "Bookworm",
   role: "reader",
+  bookLanguages: [knownLanguage("en"), knownLanguage("fr"), knownLanguage("de")],
 };
-export const fox: Book = { id: fakeBookId(1), title: "The Fox and the Crow", language: "en", pageCount: 48, hasCover: false };
+export const fox: Book = {
+  id: fakeBookId(1),
+  title: "The Fox and the Crow",
+  language: knownLanguage("en"),
+  pageCount: 48,
+  hasCover: false,
+};
 
 export interface OpenApp {
   readonly logic: Logic;
@@ -64,7 +72,7 @@ export function device(householdBooks: readonly Book[] = [fox]): Device {
         clock,
         scheduler,
         newId,
-        bookLanguage: "en",
+        bookLanguage: knownLanguage("en"),
         reload: () => undefined,
       });
       const stopFollowing = history.onMove(logic.navigation.follow);

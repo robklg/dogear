@@ -22,6 +22,7 @@ from sqlalchemy import (
     MetaData,
     Table,
     Text,
+    UniqueConstraint,
     Uuid,
 )
 
@@ -51,6 +52,23 @@ accounts = Table(
     CheckConstraint("role IN ('reader', 'parent')", name="role"),
 )
 
+# The book languages of an account, in order. The database checks the format
+# of a code; the domain checks that the language exists.
+LANGUAGE_FORMAT = "language ~ '^[a-z]{2}$'"
+book_language_account: Column[UUID] = Column("account_id", ForeignKey(account_id), primary_key=True)
+book_language_position: Column[int] = Column("position", Integer, primary_key=True)
+account_language: Column[str] = Column("language", Text, nullable=False)
+account_book_languages = Table(
+    "account_book_languages",
+    metadata,
+    book_language_account,
+    book_language_position,
+    account_language,
+    CheckConstraint("position BETWEEN 0 AND 9", name="position_range"),
+    CheckConstraint(LANGUAGE_FORMAT, name="language_format"),
+    UniqueConstraint(book_language_account, account_language),
+)
+
 sign_in_digest: Column[bytes] = Column("token_digest", LargeBinary, primary_key=True)
 sign_in_account: Column[UUID] = Column("account_id", ForeignKey(account_id), nullable=False)
 sign_in_expires_at: Column[datetime] = Column("expires_at", DateTime(timezone=True), nullable=False)
@@ -71,6 +89,7 @@ books = Table(
     book_author,
     book_page_count,
     book_added_at,
+    CheckConstraint(LANGUAGE_FORMAT, name="language_format"),
 )
 
 # The cover of a book, apart from it: listing books never reads the picture.

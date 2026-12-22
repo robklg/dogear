@@ -16,6 +16,11 @@ export const rejectionMessage: Readonly<Record<RejectionCode, MessageKey>> = {
   book_search_too_long: "rejectionBookSearchTooLong",
   book_catalogue_unavailable: "rejectionBookCatalogueUnavailable",
   language_malformed: "rejectionLanguage",
+  book_languages_empty: "rejectionBookLanguagesEmpty",
+  book_languages_too_many: "rejectionBookLanguagesTooMany",
+  book_languages_repeated: "rejectionBookLanguagesRepeated",
+  not_a_parent: "rejectionNotAParent",
+  account_not_found: "rejectionAccountNotFound",
   reading_session_unknown: "rejectionReadingSessionUnknown",
   reading_session_conflict: "rejectionReadingSessionConflict",
   reading_session_not_reading: "rejectionReadingSessionNotReading",
@@ -24,18 +29,6 @@ export const rejectionMessage: Readonly<Record<RejectionCode, MessageKey>> = {
   summary_blank: "rejectionSummaryBlank",
   summary_too_long: "rejectionSummaryTooLong",
   summary_written_before_stop: "rejectionSummaryBeforeStop",
-};
-
-/** The languages that a book form offers, as ISO 639 codes. The core server decides which codes it accepts. */
-export const bookLanguages = ["nl", "en", "fr", "de"] as const;
-
-export type BookLanguage = (typeof bookLanguages)[number];
-
-export const languageMessage: Readonly<Record<BookLanguage, MessageKey>> = {
-  nl: "languageNl",
-  en: "languageEn",
-  fr: "languageFr",
-  de: "languageDe",
 };
 
 /** What to tell a person whose request the core server did not confirm, or null when it did. */

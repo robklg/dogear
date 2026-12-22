@@ -5,7 +5,7 @@ import type { Account } from "./ports";
 import { bookIdOf, draftOf, screenFor, summaryIsSaved, summaryOf } from "./screen";
 import type { SignInState } from "./sign-in";
 
-const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader" };
+const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [] };
 const started = {
   id: "00000000-0000-4000-8000-000000000001",
   bookId: "00000000-0000-4000-8000-00000000000b",

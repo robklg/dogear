@@ -1,3 +1,6 @@
+from collections.abc import AsyncGenerator
+from uuid import uuid4
+
 import httpx
 import pytest
 
@@ -124,3 +127,135 @@ async def test_a_sign_out_without_a_sign_in_changes_nothing(client: httpx.AsyncC
     response = await client.post("/sign-out")
 
     assert response.status_code == httpx.codes.NO_CONTENT
+
+
+async def account_id(client: httpx.AsyncClient) -> str:
+    return str(models.Account.model_validate_json((await client.get("/account")).content).id)
+
+
+@pytest.fixture
+async def parent(wiring: Wiring) -> AsyncGenerator[httpx.AsyncClient]:
+    """A second client, on which a parent is signed in."""
+    _ = await wiring.accounts.create("Parent", "parent", "open sesame")
+    transport = httpx.ASGITransport(app=build_app(wiring))
+    async with httpx.AsyncClient(transport=transport, base_url="https://dogear.test/api") as other:
+        response = await other.post("/sign-in", json={"name": "Parent", "password": "open sesame"})
+        assert response.status_code == httpx.codes.OK
+        yield other
+
+
+@pytest.mark.requirement("ACC-005")
+async def test_book_languages_are_set_and_returned(reader: httpx.AsyncClient) -> None:
+    own = await account_id(reader)
+    before = await reader.get("/account")
+    response = await reader.put(
+        f"/accounts/{own}/book-languages", json={"bookLanguages": ["nl", "en"]}
+    )
+    after = await reader.get("/account")
+
+    assert models.Account.model_validate_json(before.content).bookLanguages == []
+    assert response.status_code == httpx.codes.OK
+    assert models.Account.model_validate_json(response.content).bookLanguages == ["nl", "en"]
+    assert models.Account.model_validate_json(after.content).bookLanguages == ["nl", "en"]
+
+
+@pytest.mark.requirement("ACC-005")
+@pytest.mark.parametrize(
+    ("languages", "code"),
+    [
+        (["xx"], "language_malformed"),
+        (["dut"], "language_malformed"),
+        ([], "book_languages_empty"),
+        (["nl", "nl"], "book_languages_repeated"),
+    ],
+)
+async def test_refused_book_languages_get_a_code(
+    reader: httpx.AsyncClient, languages: list[str], code: str
+) -> None:
+    own = await account_id(reader)
+
+    response = await reader.put(
+        f"/accounts/{own}/book-languages", json={"bookLanguages": languages}
+    )
+
+    assert response.status_code == httpx.codes.UNPROCESSABLE_ENTITY
+    assert problem(response) == code
+
+
+@pytest.mark.requirement("ACC-005")
+async def test_book_languages_need_a_sign_in(client: httpx.AsyncClient) -> None:
+    response = await client.put(
+        f"/accounts/{uuid4()}/book-languages", json={"bookLanguages": ["nl"]}
+    )
+
+    assert response.status_code == httpx.codes.UNAUTHORIZED
+
+
+@pytest.mark.requirement("ACC-006")
+async def test_a_reader_cannot_set_the_languages_of_another_account(
+    reader: httpx.AsyncClient, parent: httpx.AsyncClient
+) -> None:
+    other = await account_id(parent)
+
+    response = await reader.put(f"/accounts/{other}/book-languages", json={"bookLanguages": ["nl"]})
+
+    assert response.status_code == httpx.codes.FORBIDDEN
+    assert problem(response) == "not_a_parent"
+
+
+@pytest.mark.requirement("ACC-006")
+async def test_a_parent_sets_the_languages_of_a_reader(
+    reader: httpx.AsyncClient, parent: httpx.AsyncClient
+) -> None:
+    target = await account_id(reader)
+
+    response = await parent.put(
+        f"/accounts/{target}/book-languages", json={"bookLanguages": ["fr"]}
+    )
+    stored = await reader.get("/account")
+
+    assert response.status_code == httpx.codes.OK
+    assert models.Account.model_validate_json(stored.content).bookLanguages == ["fr"]
+
+
+@pytest.mark.requirement("ACC-006")
+async def test_a_parent_who_names_an_unknown_account_gets_not_found(
+    parent: httpx.AsyncClient,
+) -> None:
+    response = await parent.put(
+        f"/accounts/{uuid4()}/book-languages", json={"bookLanguages": ["nl"]}
+    )
+
+    assert response.status_code == httpx.codes.NOT_FOUND
+    assert problem(response) == "account_not_found"
+
+
+@pytest.mark.requirement("ACC-007")
+async def test_a_reader_cannot_list_the_household(reader: httpx.AsyncClient) -> None:
+    response = await reader.get("/accounts")
+
+    assert response.status_code == httpx.codes.FORBIDDEN
+    assert problem(response) == "not_a_parent"
+
+
+@pytest.mark.requirement("ACC-007")
+async def test_a_parent_lists_every_account_with_its_languages(
+    reader: httpx.AsyncClient, parent: httpx.AsyncClient
+) -> None:
+    _ = await reader.put(
+        f"/accounts/{await account_id(reader)}/book-languages", json={"bookLanguages": ["nl", "en"]}
+    )
+
+    response = await parent.get("/accounts")
+
+    assert response.status_code == httpx.codes.OK
+    listed = models.AccountList.model_validate_json(response.content).accounts
+    assert [(found.name, found.bookLanguages) for found in listed] == [
+        ("Bookworm", ["nl", "en"]),
+        ("Parent", []),
+    ]
+
+
+@pytest.mark.requirement("ACC-007")
+async def test_the_household_needs_a_sign_in(client: httpx.AsyncClient) -> None:
+    assert (await client.get("/accounts")).status_code == httpx.codes.UNAUTHORIZED

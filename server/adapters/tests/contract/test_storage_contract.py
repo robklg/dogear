@@ -143,6 +143,88 @@ class StorageContract:
         assert not added
         assert found == Credential(ACCOUNT, HASH)
 
+    @pytest.mark.requirement("ACC-005")
+    async def test_book_languages_are_read_back_in_their_order(self, database: Database) -> None:
+        async with database.begin() as work:
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            await work.accounts.record_sign_in(DIGEST, ACCOUNT.id, NOW + MINUTE)
+            await work.accounts.set_book_languages(ACCOUNT.id, (Language("nl"), Language("en")))
+
+        async with database.begin() as work:
+            found = await work.accounts.account_by_sign_in(DIGEST, NOW)
+            credential = await work.accounts.credential_by_name(ACCOUNT.name)
+            by_id = await work.accounts.account(ACCOUNT.id)
+
+        assert found is not None
+        assert credential is not None
+        assert found.book_languages == ("nl", "en")
+        assert credential.account.book_languages == ("nl", "en")
+        assert by_id == found
+
+    @pytest.mark.requirement("ACC-005")
+    async def test_a_new_list_replaces_an_earlier_and_longer_one(self, database: Database) -> None:
+        async with database.begin() as work:
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            await work.accounts.set_book_languages(
+                ACCOUNT.id, (Language("nl"), Language("en"), Language("fr"))
+            )
+
+        async with database.begin() as work:
+            await work.accounts.set_book_languages(ACCOUNT.id, (Language("fr"), Language("nl")))
+
+        async with database.begin() as work:
+            found = await work.accounts.account(ACCOUNT.id)
+
+        assert found is not None
+        assert found.book_languages == ("fr", "nl")
+
+    @pytest.mark.requirement("ACC-005")
+    async def test_two_accounts_keep_separate_lists(self, database: Database) -> None:
+        other = Account(id=AccountId(UUID(int=9)), name=AccountName("Anna"), role="parent")
+        async with database.begin() as work:
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            _ = await work.accounts.add(other, HASH)
+            await work.accounts.set_book_languages(ACCOUNT.id, (Language("nl"),))
+            await work.accounts.set_book_languages(other.id, (Language("en"), Language("de")))
+
+        async with database.begin() as work:
+            first = await work.accounts.account(ACCOUNT.id)
+            second = await work.accounts.account(other.id)
+            missing = await work.accounts.account(AccountId(UUID(int=77)))
+
+        assert first is not None
+        assert second is not None
+        assert first.book_languages == ("nl",)
+        assert second.book_languages == ("en", "de")
+        assert missing is None
+
+    @pytest.mark.requirement("ACC-007")
+    async def test_the_household_is_every_account_ordered_by_name(self, database: Database) -> None:
+        names = ["Zoe", "Émile", "Mia-Anne", "anna", "Mia Rose"]
+        others = [
+            Account(id=AccountId(UUID(int=10 + number)), name=AccountName(name), role="reader")
+            for number, name in enumerate(names)
+        ]
+        async with database.begin() as work:
+            for account in (*others, ACCOUNT):
+                _ = await work.accounts.add(account, HASH)
+            await work.accounts.set_book_languages(ACCOUNT.id, (Language("nl"), Language("en")))
+
+        async with database.begin() as work:
+            household = await work.accounts.household()
+
+        # The lower-cased name in order of code points, so PostgreSQL and the fake agree.
+        assert [account.name for account in household] == [
+            "anna",
+            "Bookworm",
+            "Mia Rose",
+            "Mia-Anne",
+            "Zoe",
+            "Émile",
+        ]
+        assert household[1].book_languages == ("nl", "en")
+        assert household[0].book_languages == ()
+
     async def test_a_sign_in_gives_its_account_until_it_expires_or_ends(
         self, database: Database
     ) -> None:

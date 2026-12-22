@@ -32,6 +32,8 @@ export type ProblemCode = typeof ProblemCode[keyof typeof ProblemCode];
 export const ProblemCode = {
   request_malformed: 'request_malformed',
   not_signed_in: 'not_signed_in',
+  not_a_parent: 'not_a_parent',
+  account_not_found: 'account_not_found',
   credentials_rejected: 'credentials_rejected',
   book_title_blank: 'book_title_blank',
   book_title_too_long: 'book_title_too_long',
@@ -43,6 +45,9 @@ export const ProblemCode = {
   book_search_too_long: 'book_search_too_long',
   book_catalogue_unavailable: 'book_catalogue_unavailable',
   language_malformed: 'language_malformed',
+  book_languages_empty: 'book_languages_empty',
+  book_languages_too_many: 'book_languages_too_many',
+  book_languages_repeated: 'book_languages_repeated',
   reading_session_unknown: 'reading_session_unknown',
   reading_session_conflict: 'reading_session_conflict',
   reading_session_not_reading: 'reading_session_not_reading',
@@ -129,6 +134,24 @@ export interface Account {
   name: string;
   /** Whether the account belongs to a reader or to a parent. */
   role: AccountRole;
+  /** The languages of the books of the account, the first one first. The list is empty until the account sets it. */
+  bookLanguages: string[];
+}
+
+/**
+ * The accounts of the household.
+ */
+export interface AccountList {
+  /** The accounts, ordered by name. */
+  accounts: Account[];
+}
+
+/**
+ * The book languages of an account.
+ */
+export interface BookLanguages {
+  /** One to ten distinct languages, the first one first. The core server holds the bounds. */
+  bookLanguages: string[];
 }
 
 /**
@@ -137,7 +160,7 @@ export interface Account {
 export interface NewBook {
   /** The title of the book. The core server holds its bounds. */
   title: string;
-  /** The language of the book as an ISO 639 code. */
+  /** The language of the book as a code of ISO 639-1. The core server holds the bound. */
   language: string;
   /** Who wrote the book. The names of several authors are separated by commas. */
   author?: string;
@@ -158,7 +181,7 @@ export interface Book {
   id: string;
   /** The title of the book. */
   title: string;
-  /** The language of the book as an ISO 639 code. */
+  /** The language of the book as a code of ISO 639-1. The core server holds the bound. */
   language: string;
   /** Who wrote the book. The names of several authors are separated by commas. */
   author?: string;
@@ -184,7 +207,7 @@ export interface Candidate {
   title: string;
   /** Who wrote the book. The names of several authors are separated by commas. */
   author?: string;
-  /** The language of the book as an ISO 639 code. */
+  /** The language of the book as a code of ISO 639-1. The core server holds the bound. */
   language?: string;
   /** The number of pages of the edition that matches the search. */
   pageCount?: number;
@@ -315,6 +338,16 @@ export type CatalogueUnavailableResponse = Problem;
  * No account is signed in.
  */
 export type NotSignedInResponse = Problem;
+
+/**
+ * The account that is signed in is not a parent, and the request is a parent's.
+ */
+export type NotAParentResponse = Problem;
+
+/**
+ * The household has no account with this identifier.
+ */
+export type AccountUnknownResponse = Problem;
 
 /**
  * The account that is signed in has no reading session with this identifier.

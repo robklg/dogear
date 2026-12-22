@@ -4,9 +4,10 @@ import { expect, test } from "vitest";
 import { fakeBookId, fakeCoreServer, fakeCovers, fakeScheduler, fakeStorage, settled, type FakeCoreServer, type FakeScheduler } from "../test/fakes";
 import { createBooks, type Books } from "./books";
 import type { Account, Answer, BookApi, Candidate } from "./ports";
+import { knownLanguage } from "../mock/language";
 
-const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader" };
-const storyteller: Account = { id: "00000000-0000-4000-8000-00000000000c", name: "storyteller", role: "parent" };
+const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [] };
+const storyteller: Account = { id: "00000000-0000-4000-8000-00000000000c", name: "storyteller", role: "parent", bookLanguages: [] };
 
 interface Device {
   readonly server: FakeCoreServer;
@@ -28,7 +29,8 @@ function device(api?: (server: FakeCoreServer) => BookApi): Device {
     scheduler,
     accountId,
     covers: fakeCovers,
-    formLanguage: "en",
+    formLanguage: knownLanguage("en"),
+    bookLanguages: signal([]),
     onNotSignedIn: () => {
       expired += 1;
     },
@@ -60,8 +62,8 @@ function slowSearch(server: FakeCoreServer): BookApi & { readonly answers: ((ans
 }
 
 const foxes = [
-  { title: "The Fox and the Crow", author: "Aesop", language: "en", pageCount: 48, otherPageCounts: [52], coverId: "8461797" },
-  { title: "The Fox and the Crow", author: "Jean de La Fontaine", language: "fr", otherPageCounts: [] },
+  { title: "The Fox and the Crow", author: "Aesop", language: knownLanguage("en"), pageCount: 48, otherPageCounts: [52], coverId: "8461797" },
+  { title: "The Fox and the Crow", author: "Jean de La Fontaine", language: knownLanguage("fr"), otherPageCounts: [] },
 ] as const satisfies readonly Candidate[];
 
 test("a search shows the candidates with their covers, and a name that tells two editions apart", async () => {

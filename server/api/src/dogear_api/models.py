@@ -24,6 +24,8 @@ class Problem(ContractModel):
         Literal[
             "request_malformed",
             "not_signed_in",
+            "not_a_parent",
+            "account_not_found",
             "credentials_rejected",
             "book_title_blank",
             "book_title_too_long",
@@ -35,6 +37,9 @@ class Problem(ContractModel):
             "book_search_too_long",
             "book_catalogue_unavailable",
             "language_malformed",
+            "book_languages_empty",
+            "book_languages_too_many",
+            "book_languages_repeated",
             "reading_session_unknown",
             "reading_session_conflict",
             "reading_session_not_reading",
@@ -100,6 +105,48 @@ class Account(ContractModel):
             examples=["reader"],
         ),
     ]
+    bookLanguages: Annotated[
+        list[str],
+        Field(
+            description="The languages of the books of the account, the first one first. The list is empty until the account sets it.",
+            examples=[["nl", "en"]],
+        ),
+    ]
+
+
+class AccountList(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    accounts: Annotated[
+        list[Account],
+        Field(
+            description="The accounts, ordered by name.",
+            examples=[
+                [
+                    {
+                        "id": "018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d",
+                        "name": "bookworm",
+                        "role": "reader",
+                        "bookLanguages": ["nl", "en"],
+                    }
+                ]
+            ],
+        ),
+    ]
+
+
+class BookLanguages(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    bookLanguages: Annotated[
+        list[str],
+        Field(
+            description="One to ten distinct languages, the first one first. The core server holds the bounds.",
+            examples=[["nl", "en"]],
+        ),
+    ]
 
 
 class NewBook(ContractModel):
@@ -114,7 +161,11 @@ class NewBook(ContractModel):
         ),
     ]
     language: Annotated[
-        str, Field(description="The language of the book as an ISO 639 code.", examples=["en"])
+        str,
+        Field(
+            description="The language of the book as a code of ISO 639-1. The core server holds the bound.",
+            examples=["en"],
+        ),
     ]
     author: Annotated[
         str | None,
@@ -151,7 +202,11 @@ class Book(ContractModel):
         str, Field(description="The title of the book.", examples=["The Fox and the Crow"])
     ]
     language: Annotated[
-        str, Field(description="The language of the book as an ISO 639 code.", examples=["en"])
+        str,
+        Field(
+            description="The language of the book as a code of ISO 639-1. The core server holds the bound.",
+            examples=["en"],
+        ),
     ]
     author: Annotated[
         str | None,
@@ -198,7 +253,10 @@ class Candidate(ContractModel):
     ] = None
     language: Annotated[
         str | None,
-        Field(description="The language of the book as an ISO 639 code.", examples=["en"]),
+        Field(
+            description="The language of the book as a code of ISO 639-1. The core server holds the bound.",
+            examples=["en"],
+        ),
     ] = None
     pageCount: Annotated[
         int | None,
@@ -326,6 +384,9 @@ class Assessment(ContractModel):
             le=100,
         ),
     ]
+
+
+type AccountIdParameter = UUID
 
 
 type ReadingSessionIdParameter = UUID

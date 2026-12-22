@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 
-import { bookLanguages, languageMessage, type Logic } from "../logic";
-import { fill, messages } from "../messages";
+import { languageCodeOf, languageName, type Logic } from "../logic";
+import { fill, locale, messages } from "../messages";
 import { Button } from "./ui/Button";
 import { Cover } from "./ui/Cover";
 import { SelectField, TextField } from "./ui/Field";
@@ -34,8 +34,13 @@ export function CheckBookScreen({ logic }: { readonly logic: Logic }): JSX.Eleme
       <SelectField
         label={text.bookLanguage}
         value={form.language.value}
-        options={bookLanguages.map((language) => ({ value: language, label: text[languageMessage[language]] }))}
-        onChange={form.changeLanguage}
+        options={form.languages.value.map((code) => ({ value: code, label: languageName(code, locale.value) }))}
+        onChange={(value) => {
+          const code = languageCodeOf(value);
+          if (code !== null) {
+            form.changeLanguage(code);
+          }
+        }}
       />
       <TextField
         label={text.bookPageCount}

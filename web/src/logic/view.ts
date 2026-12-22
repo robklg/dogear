@@ -3,14 +3,16 @@ import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import { locale, type MessageKey } from "../messages";
 import type { Books } from "./books";
 import { formatElapsed, readingTimeInWords } from "./format";
-import type { Navigation } from "./navigation";
+import type { Navigation, Route } from "./navigation";
 import type { Reading } from "./reading";
 import { bookIdOf, draftOf, screenFor, summaryIsSaved, summaryOf, type Screen } from "./screen";
-import type { SignIn } from "./sign-in";
+import type { SignIn, SignInState } from "./sign-in";
 
 /** What the screens show of the sign-in and of the reading session on the device. */
 export interface View {
   readonly screen: ReadonlySignal<Screen>;
+  /** Whether the account that is signed in belongs to a parent. A parent has the household screen. */
+  readonly isParent: ReadonlySignal<boolean>;
   /** What to say while the core server has not said who is signed in. */
   readonly checkingNotice: ReadonlySignal<MessageKey>;
   /** The title of the book of the reading session. Empty while the app does not know it. */
@@ -40,6 +42,17 @@ export interface ViewPorts {
   readonly navigation: Pick<Navigation, "route" | "home">;
 }
 
+function isParent(state: SignInState): boolean {
+  switch (state.kind) {
+    case "signedIn":
+      return state.account.role === "parent";
+    case "unknown":
+      return state.lastAccount?.role === "parent";
+    case "signedOut":
+      return false;
+  }
+}
+
 export function createView({ signIn, reading, books, navigation }: ViewPorts): View {
   const { session } = reading;
   // The account whose sign-in the core server confirmed last in this page.
@@ -52,15 +65,14 @@ export function createView({ signIn, reading, books, navigation }: ViewPorts): V
     }
   });
 
+  // Only a parent sees the household. A reader who opens its path lands on the account.
+  const route = computed<Route>(() =>
+    navigation.route.value === "household" && !isParent(signIn.state.value) ? "account" : navigation.route.value,
+  );
+
   return {
-    screen: computed(() =>
-      screenFor(
-        signIn.state.value,
-        session.value,
-        confirmedAccountId.value,
-        navigation.route.value,
-      ),
-    ),
+    isParent: computed(() => isParent(signIn.state.value)),
+    screen: computed(() => screenFor(signIn.state.value, session.value, confirmedAccountId.value, route.value)),
     checkingNotice: computed(() => (signIn.unanswered.value ? "serverUnreachable" : "serverChecking")),
     bookTitle: computed(() => books.titleOf(bookIdOf(session.value)) ?? ""),
     bookCover: computed(() => books.coverOf(bookIdOf(session.value))),

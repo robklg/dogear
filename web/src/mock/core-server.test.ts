@@ -17,9 +17,16 @@ import {
   SUMMARY_MAX_LENGTH,
 } from "./core-server";
 import { mockHouseholdHandlers } from "./household";
+import type { LanguageCode } from "../logic/languages";
+import { knownLanguage } from "./language";
 
-const bookworm = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader" } as const;
-const storyteller = { id: "00000000-0000-4000-8000-00000000000c", name: "storyteller", role: "parent" } as const;
+/** A language that no code of ISO 639-1 names, as a request from outside the app may hold. */
+function unchecked(text: string): LanguageCode {
+  return text as LanguageCode;
+}
+
+const bookworm = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [] } as const;
+const storyteller = { id: "00000000-0000-4000-8000-00000000000c", name: "storyteller", role: "parent", bookLanguages: [] } as const;
 
 const first = "00000000-0000-4000-8000-000000000001";
 const unknownBook = "00000000-0000-4000-8000-0000000000ff";
@@ -66,7 +73,7 @@ describe.each(standIns)("$name", ({ open }) => {
   async function signedInWithBook(): Promise<{ readonly server: Api; readonly bookId: string }> {
     const server = open();
     await dataOf(server.signIn({ name: bookworm.name, password: PASSWORD }));
-    const book = await dataOf(server.addBook({ title: "The Fox and the Crow", language: "en" }));
+    const book = await dataOf(server.addBook({ title: "The Fox and the Crow", language: knownLanguage("en") }));
     return { server, bookId: book.id };
   }
 
@@ -89,8 +96,8 @@ describe.each(standIns)("$name", ({ open }) => {
       kind: "confirmed",
       data: { name: bookworm.name },
     });
-    const book = await dataOf(server.addBook({ title: "The Fox and the Crow", language: "en", pageCount: 48 }));
-    expect(book).toMatchObject({ title: "The Fox and the Crow", language: "en", pageCount: 48 });
+    const book = await dataOf(server.addBook({ title: "The Fox and the Crow", language: knownLanguage("en"), pageCount: 48 }));
+    expect(book).toMatchObject({ title: "The Fox and the Crow", language: knownLanguage("en"), pageCount: 48 });
     expect(await server.listBooks()).toEqual({ kind: "confirmed", data: [book] });
     expect(await server.startReadingSession(first, { bookId: book.id, startedAt })).toMatchObject(confirmed);
     expect(await dataOf(server.getReadingSession(first))).toMatchObject({ state: "reading" });
@@ -113,7 +120,7 @@ describe.each(standIns)("$name", ({ open }) => {
 
     expect(await server.getAccount()).toEqual(notSignedIn);
     expect(await server.listBooks()).toEqual(notSignedIn);
-    expect(await server.addBook({ title: "The Fox and the Crow", language: "en" })).toEqual(notSignedIn);
+    expect(await server.addBook({ title: "The Fox and the Crow", language: knownLanguage("en") })).toEqual(notSignedIn);
     expect(await server.startReadingSession(first, { bookId, startedAt })).toEqual(notSignedIn);
     expect(await server.stopReading(first, { stoppedAt })).toEqual(notSignedIn);
     expect(await server.submitSummary(first, summary)).toEqual(notSignedIn);
@@ -137,7 +144,7 @@ describe.each(standIns)("$name", ({ open }) => {
   test("a book with a blank title is rejected", async () => {
     const { server, bookId } = await signedInWithBook();
 
-    expect(await server.addBook({ title: "  ", language: "en" })).toEqual(rejected("book_title_blank"));
+    expect(await server.addBook({ title: "  ", language: knownLanguage("en") })).toEqual(rejected("book_title_blank"));
     expect(await server.listBooks()).toEqual({ kind: "confirmed", data: [expect.objectContaining({ id: bookId })] });
   });
 
@@ -154,26 +161,26 @@ describe.each(standIns)("$name", ({ open }) => {
     const { server } = await signedInWithBook();
     const title = "a".repeat(BOOK_TITLE_MAX_LENGTH);
 
-    expect(await server.addBook({ title: title + "a", language: "en" })).toEqual(rejected("book_title_too_long"));
-    expect(await server.addBook({ title: ` ${title} `, language: "en" })).toMatchObject(confirmed);
-    expect(await server.addBook({ title: title + "a", language: "dutch", pageCount: 0 })).toEqual(
+    expect(await server.addBook({ title: title + "a", language: knownLanguage("en") })).toEqual(rejected("book_title_too_long"));
+    expect(await server.addBook({ title: ` ${title} `, language: knownLanguage("en") })).toMatchObject(confirmed);
+    expect(await server.addBook({ title: title + "a", language: unchecked("dutch"), pageCount: 0 })).toEqual(
       rejected("book_title_too_long"),
     );
-    expect(await server.addBook({ title: "x", language: "dutch", pageCount: 0 })).toEqual(
+    expect(await server.addBook({ title: "x", language: unchecked("dutch"), pageCount: 0 })).toEqual(
       rejected("language_malformed"),
     );
-    for (const language of ["", "e", "n1", "en-GB", "\u00f1l"]) {
-      expect(await server.addBook({ title: "x", language })).toEqual(rejected("language_malformed"));
+    for (const language of ["", "e", "n1", "en-GB", "\u00f1l", "dut", "xx"]) {
+      expect(await server.addBook({ title: "x", language: unchecked(language) })).toEqual(rejected("language_malformed"));
     }
-    expect(await dataOf(server.addBook({ title: "x", language: " FR " }))).toMatchObject({ language: "fr" });
-    expect(await dataOf(server.addBook({ title: "x", language: "fry" }))).toMatchObject({ language: "fry" });
+    expect(await dataOf(server.addBook({ title: "x", language: unchecked(" FR ") }))).toMatchObject({ language: knownLanguage("fr") });
+    expect(await dataOf(server.addBook({ title: "x", language: knownLanguage("fy") }))).toMatchObject({ language: "fy" });
     for (const pageCount of [-1, 0, BOOK_PAGE_COUNT_MAX + 1]) {
-      expect(await server.addBook({ title: "x", language: "en", pageCount })).toEqual(
+      expect(await server.addBook({ title: "x", language: knownLanguage("en"), pageCount })).toEqual(
         rejected("book_page_count_out_of_range"),
       );
     }
-    expect(await server.addBook({ title: "x", language: "en", pageCount: 1 })).toMatchObject(confirmed);
-    expect(await server.addBook({ title: "x", language: "en", pageCount: BOOK_PAGE_COUNT_MAX })).toMatchObject(
+    expect(await server.addBook({ title: "x", language: knownLanguage("en"), pageCount: 1 })).toMatchObject(confirmed);
+    expect(await server.addBook({ title: "x", language: knownLanguage("en"), pageCount: BOOK_PAGE_COUNT_MAX })).toMatchObject(
       confirmed,
     );
   });
@@ -182,16 +189,16 @@ describe.each(standIns)("$name", ({ open }) => {
     const { server } = await signedInWithBook();
     const author = "a".repeat(AUTHOR_MAX_LENGTH);
 
-    expect(await server.addBook({ title: " ", language: "dutch", author: author + "a" })).toEqual(
+    expect(await server.addBook({ title: " ", language: unchecked("dutch"), author: author + "a" })).toEqual(
       rejected("book_title_blank"),
     );
-    expect(await server.addBook({ title: "x", language: "dutch", author: author + "a" })).toEqual(
+    expect(await server.addBook({ title: "x", language: unchecked("dutch"), author: author + "a" })).toEqual(
       rejected("book_author_too_long"),
     );
-    expect(await server.addBook({ title: "x", language: "dutch", author: ` ${author} ` })).toEqual(
+    expect(await server.addBook({ title: "x", language: unchecked("dutch"), author: ` ${author} ` })).toEqual(
       rejected("language_malformed"),
     );
-    expect(await dataOf(server.addBook({ title: "x", language: "en", author: ` ${author} ` }))).toMatchObject({
+    expect(await dataOf(server.addBook({ title: "x", language: knownLanguage("en"), author: ` ${author} ` }))).toMatchObject({
       author,
     });
   });
@@ -199,10 +206,10 @@ describe.each(standIns)("$name", ({ open }) => {
   test("a blank author is no author", async () => {
     const { server } = await signedInWithBook();
 
-    const book = await dataOf(server.addBook({ title: "x", language: "en", author: "  " }));
+    const book = await dataOf(server.addBook({ title: "x", language: knownLanguage("en"), author: "  " }));
 
     expect(book).not.toHaveProperty("author");
-    expect(await dataOf(server.addBook({ title: "x", language: "en", author: " Aesop " }))).toMatchObject({
+    expect(await dataOf(server.addBook({ title: "x", language: knownLanguage("en"), author: " Aesop " }))).toMatchObject({
       author: "Aesop",
     });
   });
@@ -212,9 +219,9 @@ describe.each(standIns)("$name", ({ open }) => {
     const [candidate] = await dataOf(server.searchBooks("fox"));
     const coverId = candidate?.coverId ?? "";
 
-    const covered = await dataOf(server.addBook({ title: "x", language: "en", coverId }));
-    const unknown = await dataOf(server.addBook({ title: "x", language: "en", coverId: "1" }));
-    const without = await dataOf(server.addBook({ title: "x", language: "en" }));
+    const covered = await dataOf(server.addBook({ title: "x", language: knownLanguage("en"), coverId }));
+    const unknown = await dataOf(server.addBook({ title: "x", language: knownLanguage("en"), coverId: "1" }));
+    const without = await dataOf(server.addBook({ title: "x", language: knownLanguage("en") }));
 
     expect([covered.hasCover, unknown.hasCover, without.hasCover]).toEqual([true, false, false]);
     expect(covered).not.toHaveProperty("coverId");
@@ -226,7 +233,7 @@ describe.each(standIns)("$name", ({ open }) => {
     const [candidate] = await dataOf(server.searchBooks("fox"));
     const coverId = candidate?.coverId ?? "";
 
-    expect(await server.addBook({ title: " ", language: "en", coverId })).toEqual(
+    expect(await server.addBook({ title: " ", language: knownLanguage("en"), coverId })).toEqual(
       rejected("book_title_blank"),
     );
     expect(await dataOf(server.listBooks())).toHaveLength(1);
@@ -241,12 +248,12 @@ describe.each(standIns)("$name", ({ open }) => {
       ["The Fox and the Crow", "Aesop"],
       ["The Fox and the Crow", "Jean de La Fontaine"],
     ]);
-    expect(foxes[0]).toMatchObject({ language: "en", pageCount: 48, otherPageCounts: [52] });
+    expect(foxes[0]).toMatchObject({ language: knownLanguage("en"), pageCount: 48, otherPageCounts: [52] });
     expect(foxes[0]?.coverId).toMatch(/^\d{1,12}$/);
     expect(foxes[1]).toEqual({
       title: "The Fox and the Crow",
       author: "Jean de La Fontaine",
-      language: "fr",
+      language: knownLanguage("fr"),
       otherPageCounts: [],
     });
     expect((await dataOf(server.searchBooks("aesop"))).map(({ title }) => title)).toEqual([
@@ -284,7 +291,7 @@ describe.each(standIns)("$name", ({ open }) => {
   test("a rejected book is not added", async () => {
     const { server } = await signedInWithBook();
 
-    await server.addBook({ title: "x", language: "e" });
+    await server.addBook({ title: "x", language: unchecked("e") });
 
     expect(await dataOf(server.listBooks())).toHaveLength(1);
   });
@@ -384,5 +391,36 @@ describe.each(standIns)("$name", ({ open }) => {
       rejected("reading_session_not_awaiting_summary"),
     );
     expect(await dataOf(server.getReadingSession(first))).toMatchObject({ state: "completed" });
+  });
+});
+
+describe("the book languages and the household, as the core server answers them", () => {
+  const nl = "nl";
+
+  test("every code is parsed before the repeats are looked for", async () => {
+    const server = fakeCoreServer([bookworm, storyteller]);
+    await dataOf(server.signIn({ name: storyteller.name, password: PASSWORD }));
+    const codes = [knownLanguage(nl), knownLanguage(nl), unchecked("xx")];
+
+    expect(await server.setBookLanguages(storyteller.id, codes)).toEqual(rejected("language_malformed"));
+    expect(await server.setBookLanguages(storyteller.id, codes.slice(0, 2))).toEqual(
+      rejected("book_languages_repeated"),
+    );
+  });
+
+  test("the household is ordered by the lower-cased name in code-point order, then by identifier", async () => {
+    const names = ["Mia-Anne", "Émile", "Mia Rose", "mia rose"];
+    const accounts = names.map((name, place) => ({
+      id: `00000000-0000-4000-8000-00000000010${String(place)}`,
+      name,
+      role: "reader" as const,
+      bookLanguages: [],
+    }));
+    const server = fakeCoreServer([storyteller, ...accounts]);
+    await dataOf(server.signIn({ name: storyteller.name, password: PASSWORD }));
+
+    const listed = await dataOf(server.listAccounts());
+
+    expect(listed.map((account) => account.name)).toEqual(["Mia Rose", "mia rose", "Mia-Anne", "storyteller", "Émile"]);
   });
 });

@@ -1,5 +1,6 @@
 // What the logic needs from outside. main.tsx passes in the browser and the
 // API module; tests pass in fakes.
+import type { LanguageCode } from "./languages";
 
 /** The codes with which the core server refuses a request, as the HTTP contract lists them. */
 export const problemCodes = [
@@ -16,6 +17,11 @@ export const problemCodes = [
   "book_search_too_long",
   "book_catalogue_unavailable",
   "language_malformed",
+  "book_languages_empty",
+  "book_languages_too_many",
+  "book_languages_repeated",
+  "not_a_parent",
+  "account_not_found",
   "reading_session_unknown",
   "reading_session_conflict",
   "reading_session_not_reading",
@@ -60,6 +66,8 @@ export interface Account {
   readonly id: string;
   readonly name: string;
   readonly role: Role;
+  /** The languages of the books of the account, the first one first. Empty until the account sets them. */
+  readonly bookLanguages: readonly LanguageCode[];
 }
 
 export interface Credentials {
@@ -71,6 +79,10 @@ export interface AccountApi {
   signIn: (credentials: Credentials) => Promise<Answer<Account>>;
   signOut: () => Promise<Answer<unknown>>;
   getAccount: () => Promise<Answer<Account>>;
+  /** Only a parent may ask. The accounts come ordered by name. */
+  listAccounts: () => Promise<Answer<readonly Account[]>>;
+  /** Replace the book languages of an account. An account sets its own, and a parent those of every account. */
+  setBookLanguages: (accountId: string, bookLanguages: readonly LanguageCode[]) => Promise<Answer<Account>>;
 }
 
 /** The idempotent writes of a reading session. A moment is an ISO 8601 date-time. */
@@ -89,8 +101,7 @@ export interface ReadingSessionWrites {
 export interface Book {
   readonly id: string;
   readonly title: string;
-  /** An ISO 639 code. */
-  readonly language: string;
+  readonly language: LanguageCode;
   readonly author?: string;
   readonly pageCount?: number;
   /** Whether the core server holds a cover of the book. */
@@ -99,8 +110,7 @@ export interface Book {
 
 export interface NewBook {
   readonly title: string;
-  /** An ISO 639 code. */
-  readonly language: string;
+  readonly language: LanguageCode;
   readonly author?: string;
   readonly pageCount?: number;
   /** The cover of the candidate that the book was chosen from. */
@@ -111,8 +121,7 @@ export interface NewBook {
 export interface Candidate {
   readonly title: string;
   readonly author?: string;
-  /** An ISO 639 code. */
-  readonly language?: string;
+  readonly language?: LanguageCode;
   /** The page count of the edition that matches. */
   readonly pageCount?: number;
   /** Page counts of other editions. */

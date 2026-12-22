@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 import * as api from "../api";
 import { createLogic } from "../logic";
 import { locale } from "../messages";
+import { knownLanguage } from "../mock/language";
 import { mockHouseholdHandlers } from "../mock/household";
 import { device, enter, follow, heading, press, said, signInAsBookworm } from "../test/app";
 import { fakeClock, fakeHistory, fakeScheduler, fakeStorage, fakeUuidSource } from "../test/fakes";
@@ -113,7 +114,7 @@ test("a reader goes through the first flow against the mock API", async () => {
     clock,
     scheduler,
     newId: fakeUuidSource(),
-    bookLanguage: "en",
+    bookLanguage: knownLanguage("en"),
     reload: () => undefined,
   });
   history.onMove(logic.navigation.follow);

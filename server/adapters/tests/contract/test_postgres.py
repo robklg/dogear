@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
-from sqlalchemy import make_url
+from sqlalchemy import make_url, text
 from sqlalchemy.exc import IntegrityError
 
 from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
@@ -105,3 +105,58 @@ async def test_a_database_that_refuses_the_connection_is_not_reachable(
     (record,) = [record for record in caplog.records if record.name == STORAGE_LOGGER]
     assert line_of(record)["event"] == "database_unreachable"
     assert line_of(record)["level"] == "warning"
+
+
+@pytest.mark.requirement("BOOK-007")
+@pytest.mark.parametrize("language", ["dut", "NL", "n1", "n", ""])
+async def test_the_database_refuses_a_language_of_a_book_that_is_no_code(
+    postgres: PostgresDatabase, language: str
+) -> None:
+    with pytest.raises(IntegrityError):
+        async with postgres.engine.begin() as connection:
+            _ = await connection.execute(
+                text(
+                    "INSERT INTO books (id, title, language, added_at) "
+                    "VALUES (gen_random_uuid(), 'T', :language, now())"
+                ),
+                {"language": language},
+            )
+
+
+@pytest.mark.requirement("BOOK-007")
+@pytest.mark.parametrize(
+    ("position", "language"), [(0, "dut"), (0, "NL"), (0, "n1"), (10, "nl"), (-1, "nl")]
+)
+async def test_the_database_refuses_an_account_language_that_is_no_code_or_no_place(
+    postgres: PostgresDatabase, position: int, language: str
+) -> None:
+    async with postgres.begin() as work:
+        _ = await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+
+    with pytest.raises(IntegrityError):
+        async with postgres.engine.begin() as connection:
+            _ = await connection.execute(
+                text(
+                    "INSERT INTO account_book_languages (account_id, position, language) "
+                    "VALUES (:account, :position, :language)"
+                ),
+                {"account": ACCOUNT.id, "position": position, "language": language},
+            )
+
+
+@pytest.mark.requirement("BOOK-007")
+async def test_the_database_refuses_a_repeated_language_of_an_account(
+    postgres: PostgresDatabase,
+) -> None:
+    async with postgres.begin() as work:
+        _ = await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+
+    with pytest.raises(IntegrityError):
+        async with postgres.engine.begin() as connection:
+            _ = await connection.execute(
+                text(
+                    "INSERT INTO account_book_languages (account_id, position, language) "
+                    "VALUES (:account, :position, 'nl')"
+                ),
+                [{"account": ACCOUNT.id, "position": position} for position in (0, 1)],
+            )

@@ -40,6 +40,7 @@ from dogear_domain.accounts import Account, AccountName
 from dogear_domain.assessment import Assessment
 from dogear_domain.books import Book, Cover, SearchText
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
+from dogear_domain.language import Language
 from dogear_domain.reading import AwaitingSummary, Completed, Reading, ReadingSession, SummaryText
 from dogear_domain.rejection import Rejected
 
@@ -187,6 +188,23 @@ class MemoryAccounts(Accounts):
     @override
     async def end_sign_in(self, digest: TokenDigest) -> None:
         _ = self.state.sign_ins.pop(digest, None)
+
+    @override
+    async def set_book_languages(self, account: AccountId, languages: tuple[Language, ...]) -> None:
+        credential = self.state.credentials[account]
+        self.state.credentials[account] = replace(
+            credential, account=replace(credential.account, book_languages=languages)
+        )
+
+    @override
+    async def account(self, account: AccountId) -> Account | None:
+        credential = self.state.credentials.get(account)
+        return None if credential is None else credential.account
+
+    @override
+    async def household(self) -> tuple[Account, ...]:
+        accounts = (credential.account for credential in self.state.credentials.values())
+        return tuple(sorted(accounts, key=lambda account: (account.name.lower(), account.id)))
 
 
 @dataclass(frozen=True, slots=True)

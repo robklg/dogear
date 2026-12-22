@@ -166,7 +166,11 @@
         "example": {
          "id": "018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d",
          "name": "bookworm",
-         "role": "reader"
+         "role": "reader",
+         "bookLanguages": [
+          "nl",
+          "en"
+         ]
         }
        }
       }
@@ -241,13 +245,126 @@
         "example": {
          "id": "018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d",
          "name": "bookworm",
-         "role": "reader"
+         "role": "reader",
+         "bookLanguages": []
         }
        }
       }
      },
      "401": {
       "$ref": "#/components/responses/NotSignedIn"
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
+     }
+    }
+   }
+  },
+  "/accounts": {
+   "get": {
+    "operationId": "listAccounts",
+    "summary": "List the accounts of the household",
+    "description": "Only a parent may list them.",
+    "tags": [
+     "accounts"
+    ],
+    "responses": {
+     "200": {
+      "description": "The accounts of the household.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccountList"
+        },
+        "example": {
+         "accounts": [
+          {
+           "id": "018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d",
+           "name": "bookworm",
+           "role": "reader",
+           "bookLanguages": [
+            "nl",
+            "en"
+           ]
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/NotSignedIn"
+     },
+     "403": {
+      "$ref": "#/components/responses/NotAParent"
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
+     }
+    }
+   }
+  },
+  "/accounts/{accountId}/book-languages": {
+   "parameters": [
+    {
+     "$ref": "#/components/parameters/AccountId"
+    }
+   ],
+   "put": {
+    "operationId": "setBookLanguages",
+    "summary": "Set the book languages of an account",
+    "description": "The languages replace the earlier ones, in the order given. The add-book form of the account offers them and starts at the first. An account sets its own book languages, and a parent those of every account.",
+    "tags": [
+     "accounts"
+    ],
+    "requestBody": {
+     "description": "The book languages of the account.",
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BookLanguages"
+       },
+       "example": {
+        "bookLanguages": [
+         "nl",
+         "en"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The account with its new book languages.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Account"
+        },
+        "example": {
+         "id": "018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d",
+         "name": "bookworm",
+         "role": "reader",
+         "bookLanguages": [
+          "nl",
+          "en"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/NotSignedIn"
+     },
+     "403": {
+      "$ref": "#/components/responses/NotAParent"
+     },
+     "404": {
+      "$ref": "#/components/responses/AccountUnknown"
+     },
+     "422": {
+      "$ref": "#/components/responses/Refused"
      },
      "500": {
       "$ref": "#/components/responses/Fault"
@@ -750,6 +867,17 @@
    }
   },
   "parameters": {
+   "AccountId": {
+    "name": "accountId",
+    "in": "path",
+    "required": true,
+    "description": "The identifier of an account.",
+    "schema": {
+     "type": "string",
+     "format": "uuid"
+    },
+    "example": "018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d"
+   },
    "ReadingSessionId": {
     "name": "readingSessionId",
     "in": "path",
@@ -844,6 +972,32 @@
      }
     }
    },
+   "NotAParent": {
+    "description": "The account that is signed in is not a parent, and the request is a parent's.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      },
+      "example": {
+       "code": "not_a_parent"
+      }
+     }
+    }
+   },
+   "AccountUnknown": {
+    "description": "The household has no account with this identifier.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Problem"
+      },
+      "example": {
+       "code": "account_not_found"
+      }
+     }
+    }
+   },
    "ReadingSessionUnknown": {
     "description": "The account that is signed in has no reading session with this identifier.",
     "content": {
@@ -927,6 +1081,8 @@
       "enum": [
        "request_malformed",
        "not_signed_in",
+       "not_a_parent",
+       "account_not_found",
        "credentials_rejected",
        "book_title_blank",
        "book_title_too_long",
@@ -938,6 +1094,9 @@
        "book_search_too_long",
        "book_catalogue_unavailable",
        "language_malformed",
+       "book_languages_empty",
+       "book_languages_too_many",
+       "book_languages_repeated",
        "reading_session_unknown",
        "reading_session_conflict",
        "reading_session_not_reading",
@@ -1017,7 +1176,8 @@
     "required": [
      "id",
      "name",
-     "role"
+     "role",
+     "bookLanguages"
     ],
     "properties": {
      "id": {
@@ -1039,6 +1199,70 @@
       ],
       "description": "Whether the account belongs to a reader or to a parent.",
       "example": "reader"
+     },
+     "bookLanguages": {
+      "type": "array",
+      "description": "The languages of the books of the account, the first one first. The list is empty until the account sets it.",
+      "example": [
+       "nl",
+       "en"
+      ],
+      "items": {
+       "type": "string",
+       "description": "A code of ISO 639-1. The core server holds the bound.",
+       "example": "nl"
+      }
+     }
+    }
+   },
+   "AccountList": {
+    "type": "object",
+    "description": "The accounts of the household.",
+    "additionalProperties": false,
+    "required": [
+     "accounts"
+    ],
+    "properties": {
+     "accounts": {
+      "type": "array",
+      "description": "The accounts, ordered by name.",
+      "example": [
+       {
+        "id": "018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d",
+        "name": "bookworm",
+        "role": "reader",
+        "bookLanguages": [
+         "nl",
+         "en"
+        ]
+       }
+      ],
+      "items": {
+       "$ref": "#/components/schemas/Account"
+      }
+     }
+    }
+   },
+   "BookLanguages": {
+    "type": "object",
+    "description": "The book languages of an account.",
+    "additionalProperties": false,
+    "required": [
+     "bookLanguages"
+    ],
+    "properties": {
+     "bookLanguages": {
+      "type": "array",
+      "description": "One to ten distinct languages, the first one first. The core server holds the bounds.",
+      "example": [
+       "nl",
+       "en"
+      ],
+      "items": {
+       "type": "string",
+       "description": "A code of ISO 639-1. The core server holds the bound.",
+       "example": "nl"
+      }
      }
     }
    },
@@ -1058,7 +1282,7 @@
      },
      "language": {
       "type": "string",
-      "description": "The language of the book as an ISO 639 code.",
+      "description": "The language of the book as a code of ISO 639-1. The core server holds the bound.",
       "example": "en"
      },
      "author": {
@@ -1104,7 +1328,7 @@
      },
      "language": {
       "type": "string",
-      "description": "The language of the book as an ISO 639 code.",
+      "description": "The language of the book as a code of ISO 639-1. The core server holds the bound.",
       "example": "en"
      },
      "author": {
@@ -1185,7 +1409,7 @@
      },
      "language": {
       "type": "string",
-      "description": "The language of the book as an ISO 639 code.",
+      "description": "The language of the book as a code of ISO 639-1. The core server holds the bound.",
       "example": "en"
      },
      "pageCount": {

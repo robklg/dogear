@@ -10,12 +10,13 @@ from dogear_application.books import BookUseCases
 from dogear_application.ports import Candidate, Catalogue, CatalogueRejection, CoverRejection
 from dogear_domain.books import Book, Cover, SearchText
 from dogear_domain.identifiers import BookId
+from dogear_domain.language import Language
 from dogear_domain.rejection import Rejected
 
 FOX = Candidate(
     title="The Fox and the Crow",
     author="Aesop",
-    language="en",
+    language=Language("en"),
     page_count=48,
     other_page_counts=(52,),
     cover_id="8461797",

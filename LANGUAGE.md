@@ -24,6 +24,8 @@ _Avoid_: user, login
 
 **Current book**: The book the books screen offers to start: the one a reader last chose, added or started on the device, else the book added last.
 
+**Book language**: A language in which an account reads books, as a code of ISO 639-1. An account has none until it sets them, then one to ten, in order; the add-book form offers them, or the language of the app while there are none.
+
 **Candidate**: A book that matches a search in the catalogue, the service outside the instance that the core server asks for books. It is not a book of the household until a reader or a parent adds it.
 
 **Reading session**: A timed period in which a reader reads one book. It ends with a summary.

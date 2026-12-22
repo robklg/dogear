@@ -24,6 +24,7 @@ from dogear_domain.books import (
     SearchText,
     new_cover,
 )
+from dogear_domain.language import Language, iso_639_1_of
 from dogear_domain.rejection import Rejected
 from dogear_logs.events import get_logger
 
@@ -48,11 +49,7 @@ SEARCH_FIELDS = (
 )
 COVER_ID_MAX_DIGITS = 12
 NOT_FOUND = 404
-ISO_639_2_LENGTH = 3
-# Languages come as MARC codes. These four differ from the ISO 639-1 code that
-# the app records; another three-letter code is an ISO 639-2 code as it is.
-LANGUAGES = {"dut": "nl", "eng": "en", "fre": "fr", "ger": "de"}
-NOT_A_LANGUAGE = frozenset({"und", "mul", "zxx"})
+# Languages come as ISO 639-2 codes. One without an ISO 639-1 code names no language.
 ISBN = re.compile(r"\d{13}|\d{9}[\dXx]")
 # The catalogue reads these signs as commands of its query language, and a
 # hyphen too unless it is inside a word.
@@ -117,7 +114,7 @@ class RefusedError(Exception):
 class Printing:
     """What a page count choice needs of an edition."""
 
-    language: str | None
+    language: Language | None
     page_count: int | None
 
 
@@ -149,16 +146,11 @@ async def answer_of[T](question: Awaitable[T], deadline: float) -> T | Rejected[
         return unavailable("answer_unreadable", error)
 
 
-def language_of(codes: Sequence[str] | None) -> str | None:
+def language_of(codes: Sequence[str] | None) -> Language | None:
     """The language of an edition, when it names exactly one."""
     if codes is None or len(codes) != 1:
         return None
-    code = codes[0].lower()
-    if code in NOT_A_LANGUAGE:
-        return None
-    if code in LANGUAGES:
-        return LANGUAGES[code]
-    return code if len(code) == ISO_639_2_LENGTH and code.isascii() and code.isalpha() else None
+    return iso_639_1_of(codes[0].lower())
 
 
 def cover_id_of(*numbers: int | None) -> str | None:
@@ -205,7 +197,7 @@ def olids_of(work: Work) -> list[str]:
 
 
 def other_page_counts(
-    work: Work, language: str | None, page_count: int | None, printings: dict[str, Printing]
+    work: Work, language: Language | None, page_count: int | None, printings: dict[str, Printing]
 ) -> tuple[int, ...]:
     """The page counts of other editions in the language of the matching one.
 

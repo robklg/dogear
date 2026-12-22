@@ -58,6 +58,7 @@ async def test_a_book_without_a_page_count_leaves_the_field_out(reader: httpx.As
     [
         ({"title": "  ", "language": "en"}, "book_title_blank"),
         ({"title": "The Fox and the Crow", "language": "english"}, "language_malformed"),
+        ({"title": "The Fox and the Crow", "language": "dut"}, "language_malformed"),
         (
             {"title": "The Fox and the Crow", "language": "en", "pageCount": 0},
             "book_page_count_out_of_range",

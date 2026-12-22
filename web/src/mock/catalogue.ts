@@ -1,22 +1,23 @@
 // The books of the catalogue that the stand-ins know, with the fable titles
 // that the tests use. The real catalogue is outside the instance; a stand-in
 // never reaches it.
-import type { Candidate } from "../api/generated/client.schemas";
+import type { Candidate } from "../logic/ports";
+import { knownLanguage } from "./language";
 
 export const CATALOGUE: readonly Candidate[] = [
   {
     title: "The Fox and the Crow",
     author: "Aesop",
-    language: "en",
+    language: knownLanguage("en"),
     pageCount: 48,
     otherPageCounts: [52],
     coverId: "8461797",
   },
-  { title: "The Fox and the Crow", author: "Jean de La Fontaine", language: "fr", otherPageCounts: [] },
+  { title: "The Fox and the Crow", author: "Jean de La Fontaine", language: knownLanguage("fr"), otherPageCounts: [] },
   {
     title: "The Tortoise and the Hare",
     author: "Aesop",
-    language: "en",
+    language: knownLanguage("en"),
     pageCount: 32,
     otherPageCounts: [],
     coverId: "2514003",

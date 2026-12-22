@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { locale, locales, messages } from "../messages";
-import { bookLanguages, failureMessage, languageMessage, rejectionMessage } from "./message-keys";
+import { failureMessage, rejectionMessage } from "./message-keys";
 import { isRejectionCode, problemCodes } from "./ports";
 
 const rejectionCodes = problemCodes.filter(isRejectionCode);
@@ -13,16 +13,6 @@ test.each(locales)("every rejection code has a message of its own in the locale 
 
   expect(texts.every((text) => text.trim() !== "")).toBe(true);
   expect(new Set(texts).size).toBe(rejectionCodes.length);
-});
-
-test("a book form offers a short list of languages as ISO 639 codes, each with a name", () => {
-  expect(bookLanguages).toEqual(["nl", "en", "fr", "de"]);
-  expect(bookLanguages.map((language) => messages.value[languageMessage[language]])).toEqual([
-    "Dutch",
-    "English",
-    "French",
-    "German",
-  ]);
 });
 
 test("a confirmed request has no message of a failure", () => {

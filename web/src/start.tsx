@@ -8,6 +8,7 @@ import {
   createLogic,
   faultOf,
   faults,
+  languageOfApp,
   reportFault,
   type Fault,
   type KeyValueStorage,
@@ -103,7 +104,7 @@ export function startApp(browser: Browser): StartedApp {
       },
     },
     newId: browser.newId,
-    bookLanguage: locale.value,
+    bookLanguage: languageOfApp(locale.value),
     reload: browser.reload,
   });
   events.addEventListener("online", () => void logic.wake(), { signal });

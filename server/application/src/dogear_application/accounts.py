@@ -1,7 +1,8 @@
 """Creating accounts, signing in and signing out."""
 
 import hashlib
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -14,8 +15,16 @@ from dogear_application.ports import (
     TokenDigest,
     Tokens,
 )
-from dogear_domain.accounts import Account, AccountNameRejection, Role, parse_account_name
+from dogear_domain.accounts import (
+    Account,
+    AccountNameRejection,
+    AccountRejection,
+    Role,
+    may_manage,
+    parse_account_name,
+)
 from dogear_domain.identifiers import AccountId
+from dogear_domain.language import BookLanguagesRejection, parse_book_languages
 from dogear_domain.rejection import Rejected
 
 SIGN_IN_LIFETIME = timedelta(days=90)
@@ -79,3 +88,26 @@ class AccountUseCases:
     async def sign_out(self, token: str) -> None:
         async with self.database.begin() as work:
             await work.accounts.end_sign_in(digest_of(token))
+
+    async def set_book_languages(
+        self, principal: Account, account_id: AccountId, codes: Sequence[str]
+    ) -> Account | Rejected[AccountRejection | BookLanguagesRejection]:
+        if not may_manage(principal, account_id):
+            return Rejected("not_a_parent")
+        async with self.database.begin() as work:
+            account = await work.accounts.account(account_id)
+            if account is None:
+                return Rejected("account_not_found")
+            languages = parse_book_languages(codes)
+            if isinstance(languages, Rejected):
+                return languages
+            await work.accounts.set_book_languages(account_id, languages)
+        return replace(account, book_languages=languages)
+
+    async def household(
+        self, principal: Account
+    ) -> tuple[Account, ...] | Rejected[Literal["not_a_parent"]]:
+        if principal.role != "parent":
+            return Rejected("not_a_parent")
+        async with self.database.begin() as work:
+            return await work.accounts.household()

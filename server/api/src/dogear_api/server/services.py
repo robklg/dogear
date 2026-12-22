@@ -69,6 +69,32 @@ class AccountsService(Protocol[PrincipalT_contra]):
         Handle GET /account.
         """
 
+    @abstractmethod
+    async def list_accounts(
+        self,
+        *,
+        principal: PrincipalT_contra,
+    ) -> (
+        models.AccountList
+        | HTTPResult[models.AccountList | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle GET /accounts.
+        """
+
+    @abstractmethod
+    async def set_book_languages(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        accountId: UUID,
+        body: models.BookLanguages,
+    ) -> models.Account | HTTPResult[models.Account | models.Problem | models.Fault] | Response:
+        """
+        Handle PUT /accounts/{accountId}/book-languages.
+        """
+
 
 class BooksService(Protocol[PrincipalT_contra]):
     """Implement the books operations: subclass this Protocol, or give an object its methods."""

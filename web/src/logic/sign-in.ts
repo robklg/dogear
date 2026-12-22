@@ -1,6 +1,7 @@
 import { signal, type ReadonlySignal } from "@preact/signals";
 
 import { createBackoff } from "./backoff";
+import { isLanguageCode } from "./languages";
 import {
   isRole,
   type Account,
@@ -28,6 +29,8 @@ export interface SignIn {
   readonly check: () => Promise<void>;
   readonly signIn: (credentials: Credentials) => Promise<Answer<Account>>;
   readonly signOut: () => Promise<Answer<unknown>>;
+  /** Take over the account as the core server holds it now, when it is the account that is signed in. */
+  readonly accountChanged: (account: Account) => void;
   /** Record that the core server answered a request with "not signed in". */
   readonly expire: () => void;
   /**
@@ -50,11 +53,13 @@ function accountOf(value: unknown): Account | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { id, name, role } = value;
-  if (!isString(id) || !isString(name) || !isRole(role)) {
+  const { id, name, role, bookLanguages = [] } = value;
+  if (!isString(id) || !isString(name) || !isRole(role) || !Array.isArray(bookLanguages)) {
     return null;
   }
-  return { id, name, role };
+  // An account that an earlier version stored has no book languages.
+  const codes: unknown[] = bookLanguages;
+  return codes.every(isLanguageCode) ? { id, name, role, bookLanguages: codes } : null;
 }
 
 export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
@@ -165,6 +170,12 @@ export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
           }
         },
       ),
+    accountChanged(account) {
+      const current = state.value;
+      if (current.kind === "signedIn" && current.account.id === account.id) {
+        signedIn(account);
+      }
+    },
     expire() {
       signedOut();
       if (underWay > 0) {

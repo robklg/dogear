@@ -5,7 +5,7 @@ from collections.abc import Generator
 import pytest
 from alembic.config import Config
 from pytest_alembic import MigrationContext, tests
-from sqlalchemy import Connection, Engine, Text, create_engine, event, func, inspect, select
+from sqlalchemy import Connection, Engine, Text, create_engine, event, func, inspect, select, text
 
 from dogear_adapters.postgres.migrate import migration_config, upgrade
 from dogear_adapters.postgres.schema import metadata
@@ -93,3 +93,25 @@ def test_a_migration_changes_the_schema_under_the_timeouts(empty_database_url: s
         event.remove(Engine, "before_cursor_execute", record)
 
     assert timeouts == {("5s", "1min")}
+
+
+@pytest.mark.requirement("MIG-002")
+def test_books_in_their_languages_survive_the_upgrade_of_the_language_checks(
+    alembic_runner: MigrationContext, alembic_engine: Engine
+) -> None:
+    _ = alembic_runner.migrate_up_before("0004")
+    with alembic_engine.begin() as connection:
+        for number, language in enumerate(["nl", "en"]):
+            _ = connection.execute(
+                text(
+                    "INSERT INTO books (id, title, language, added_at) "
+                    "VALUES (gen_random_uuid(), :title, :language, now())"
+                ),
+                {"title": f"Book {number}", "language": language},
+            )
+
+    _ = alembic_runner.migrate_up_to("heads")
+
+    with alembic_engine.connect() as connection:
+        rows = connection.execute(text("SELECT language FROM books ORDER BY title")).scalars().all()
+    assert list(rows) == ["nl", "en"]

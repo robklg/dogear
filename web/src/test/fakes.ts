@@ -147,6 +147,8 @@ export interface FakeCoreServer extends AccountApi, ReadingSessionWrites, BookAp
   holdSignIn: (account: Account) => void;
   rejectNext: (kind: WriteKind, code: RejectionCode) => void;
   rejectNextBook: (code: RejectionCode) => void;
+  /** Refuse the next change of book languages with the code, as the core server does for a list outside its bounds. */
+  rejectNextBookLanguages: (code: RejectionCode) => void;
   /** Keep back the assessments not given yet, as an assessment worker that has not answered. */
   withholdAssessments: () => void;
   /** Give every summary its assessment, as the assessment worker does when it answers. */
@@ -169,7 +171,7 @@ export function fakeCoreServer(
   accounts: readonly Account[],
   householdBooks: readonly Book[] = [],
 ): FakeCoreServer {
-  let household: Household = { ...EMPTY_HOUSEHOLD, books: householdBooks };
+  let household: Household = { ...EMPTY_HOUSEHOLD, accounts, books: householdBooks };
   const core = createCoreServer(
     {
       read: () => household,
@@ -188,6 +190,7 @@ export function fakeCoreServer(
   const searches: string[] = [];
   const rejections = new Map<WriteKind, RejectionCode>();
   let bookRejection: RejectionCode | null = null;
+  let bookLanguagesRejection: RejectionCode | null = null;
   let assessing = true;
   let reachable = true;
   let paused: Promise<void> = Promise.resolve();
@@ -268,6 +271,19 @@ export function fakeCoreServer(
     signIn: async (credentials) => answer(() => core.signIn(credentials)),
     signOut: async () => answer(core.signOut),
     getAccount: async () => answer(core.getAccount),
+    listAccounts: async () => answer(core.listAccounts),
+    setBookLanguages: async (accountId, bookLanguages) =>
+      answer((sender) =>
+        injected(
+          sender,
+          () => {
+            const code = bookLanguagesRejection;
+            bookLanguagesRejection = null;
+            return code;
+          },
+          (account) => core.setBookLanguages(account, accountId, { bookLanguages: [...bookLanguages] }),
+        ),
+      ),
     startReadingSession: async (readingSessionId, start) =>
       write("start", readingSessionId, start, core.startReadingSession),
     stopReading: async (readingSessionId, stop) => write("stop", readingSessionId, stop, core.stopReading),
@@ -298,6 +314,9 @@ export function fakeCoreServer(
     },
     rejectNextBook: (code) => {
       bookRejection = code;
+    },
+    rejectNextBookLanguages: (code) => {
+      bookLanguagesRejection = code;
     },
     withholdAssessments: () => {
       assessing = false;

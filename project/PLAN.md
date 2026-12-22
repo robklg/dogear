@@ -22,12 +22,20 @@ nothing about people.
 - **A blank summary.** Decide whether a reader may end a reading session
   without a summary, and state it as a requirement.
 - **The screens of a parent.** Decide what a parent sees of a reader's
-  progress. A parent gets the screens of a reader.
-
+  progress. A parent gets the screens of a reader and the household screen.
+- **A smarter search of the catalogue.** The search finds a book by its
+  title and its author. Beside the search field, a language picker offers
+  "Any language" and the book languages of the account; it starts at "Any
+  language", and the device keeps the last choice. The language of the app
+  is no hint for the language of a book. The candidates offer their authors
+  as chips that narrow the list. Candidates arrive in pages of ten, at most
+  five pages, and the next page loads when the list is scrolled to its end.
 - **Recognise a book with an LLM.** A reader or a parent sends a photo of a
-  book, or only a title, and an LLM names the book. It adds to the search of
-  the catalogue and ends in the same candidates. Decide what happens to the
-  photo, and which provider may see it.
+  book cover, and an LLM names the book; the search continues with the
+  candidates of the catalogue. The photo goes to Anthropic, to Claude Haiku
+  5.5, and is never stored or logged. When the catalogue finds nothing for
+  a typed text, an LLM splits the text into a title and an author, and the
+  search runs again with them.
 
 ## Later
 

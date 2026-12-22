@@ -7,7 +7,10 @@
  */
 import type {
   Account,
+  AccountList,
+  AccountUnknownResponse,
   Book,
+  BookLanguages,
   BookList,
   BookSearch,
   CandidateList,
@@ -19,6 +22,7 @@ import type {
   Health,
   NewBook,
   NewSummary,
+  NotAParentResponse,
   NotSignedInResponse,
   Problem,
   ReadingSession,
@@ -327,6 +331,137 @@ export const getAccount = async ( options?: RequestInit): Promise<getAccountResp
 
   const data: getAccountResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getAccountResponse
+}
+
+
+
+export type listAccountsResponse200 = {
+  data: AccountList
+  status: 200
+}
+
+export type listAccountsResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type listAccountsResponse403 = {
+  data: NotAParentResponse
+  status: 403
+}
+
+export type listAccountsResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type listAccountsResponseSuccess = (listAccountsResponse200) & {
+  headers: Headers;
+};
+export type listAccountsResponseError = (listAccountsResponse401 | listAccountsResponse403 | listAccountsResponse500) & {
+  headers: Headers;
+};
+
+export type listAccountsResponse = (listAccountsResponseSuccess | listAccountsResponseError)
+
+export const getListAccountsUrl = () => {
+
+
+
+
+  return `/api/accounts`
+}
+
+/**
+ * Only a parent may list them.
+ * @summary List the accounts of the household
+ */
+export const listAccounts = async ( options?: RequestInit): Promise<listAccountsResponse> => {
+
+  const res = await fetch(getListAccountsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listAccountsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listAccountsResponse
+}
+
+
+
+export type setBookLanguagesResponse200 = {
+  data: Account
+  status: 200
+}
+
+export type setBookLanguagesResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type setBookLanguagesResponse403 = {
+  data: NotAParentResponse
+  status: 403
+}
+
+export type setBookLanguagesResponse404 = {
+  data: AccountUnknownResponse
+  status: 404
+}
+
+export type setBookLanguagesResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type setBookLanguagesResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type setBookLanguagesResponseSuccess = (setBookLanguagesResponse200) & {
+  headers: Headers;
+};
+export type setBookLanguagesResponseError = (setBookLanguagesResponse401 | setBookLanguagesResponse403 | setBookLanguagesResponse404 | setBookLanguagesResponse422 | setBookLanguagesResponse500) & {
+  headers: Headers;
+};
+
+export type setBookLanguagesResponse = (setBookLanguagesResponseSuccess | setBookLanguagesResponseError)
+
+export const getSetBookLanguagesUrl = (accountId: string,) => {
+
+
+
+
+  return `/api/accounts/${accountId}/book-languages`
+}
+
+/**
+ * The languages replace the earlier ones, in the order given. The add-book form of the account offers them and starts at the first. An account sets its own book languages, and a parent those of every account.
+ * @summary Set the book languages of an account
+ */
+export const setBookLanguages = async (accountId: string,
+    bookLanguages: BookLanguages, options?: RequestInit): Promise<setBookLanguagesResponse> => {
+
+  const res = await fetch(getSetBookLanguagesUrl(accountId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', bookLanguages, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setBookLanguagesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as setBookLanguagesResponse
 }
 
 

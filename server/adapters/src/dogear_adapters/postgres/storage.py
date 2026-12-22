@@ -11,15 +11,18 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import override
+from uuid import UUID
 
-from sqlalchemy import NullPool, delete, exists, select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import NullPool, Text, collate, delete, exists, func, select, type_coerce, update
+from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by, insert
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
 from dogear_adapters.postgres.schema import (
+    account_book_languages,
     account_id,
+    account_language,
     account_name,
     account_name_key,
     account_password_hash,
@@ -36,6 +39,8 @@ from dogear_adapters.postgres.schema import (
     book_author,
     book_covers,
     book_language,
+    book_language_account,
+    book_language_position,
     book_page_count,
     book_title,
     books,
@@ -84,7 +89,7 @@ from dogear_domain.identifiers import (
     ReadingSessionId,
     SummaryId,
 )
-from dogear_domain.language import Language
+from dogear_domain.language import Language, parse_language
 from dogear_domain.reading import (
     AwaitingSummary,
     Completed,
@@ -93,6 +98,7 @@ from dogear_domain.reading import (
     Summary,
     SummaryText,
 )
+from dogear_domain.rejection import Rejected
 from dogear_logs.events import get_logger
 
 logger = get_logger(__name__)
@@ -125,6 +131,32 @@ def role_of(stored: str) -> Role:
     return role
 
 
+def stored_language(stored: str) -> Language:
+    language = parse_language(stored)
+    if not isinstance(language, Rejected):
+        return language
+    raise ValueError(f"the database holds an unknown language: {stored}")
+
+
+# The book languages of the account of the row, in order, in the same query.
+# An account without any has none, which an aggregate reads as null.
+account_languages = type_coerce(
+    select(func.array_agg(aggregate_order_by(account_language, book_language_position)))
+    .where(book_language_account == account_id)
+    .scalar_subquery(),
+    ARRAY[str](Text),
+).label("book_languages")
+
+
+def account_of(identifier: UUID, name: str, role: str, languages: Sequence[str] | None) -> Account:
+    return Account(
+        id=AccountId(identifier),
+        name=AccountName(name),
+        role=role_of(role),
+        book_languages=tuple(stored_language(code) for code in languages or ()),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class PostgresAccounts(Accounts):
     connection: AsyncConnection
@@ -149,16 +181,14 @@ class PostgresAccounts(Accounts):
 
     @override
     async def credential_by_name(self, name: AccountName) -> Credential | None:
-        statement = select(account_id, account_name, account_role, account_password_hash).where(
-            account_name_key == name.lower()
-        )
+        statement = select(
+            account_id, account_name, account_role, account_languages, account_password_hash
+        ).where(account_name_key == name.lower())
         row = (await self.connection.execute(statement)).one_or_none()
         if row is None:
             return None
-        identifier, stored_name, role, password_hash = row
-        account = Account(
-            id=AccountId(identifier), name=AccountName(stored_name), role=role_of(role)
-        )
+        identifier, stored_name, role, languages, password_hash = row
+        account = account_of(identifier, stored_name, role, languages)
         return Credential(account=account, password_hash=PasswordHash(password_hash))
 
     @override
@@ -173,19 +203,58 @@ class PostgresAccounts(Accounts):
     @override
     async def account_by_sign_in(self, digest: TokenDigest, at: datetime) -> Account | None:
         statement = (
-            select(account_id, account_name, account_role)
+            select(account_id, account_name, account_role, account_languages)
             .join_from(sign_ins, accounts, sign_in_account == account_id)
             .where(sign_in_digest == digest, sign_in_expires_at > at)
         )
         row = (await self.connection.execute(statement)).one_or_none()
         if row is None:
             return None
-        identifier, name, role = row
-        return Account(id=AccountId(identifier), name=AccountName(name), role=role_of(role))
+        identifier, name, role, languages = row
+        return account_of(identifier, name, role, languages)
 
     @override
     async def end_sign_in(self, digest: TokenDigest) -> None:
         _ = await self.connection.execute(delete(sign_ins).where(sign_in_digest == digest))
+
+    @override
+    async def set_book_languages(self, account: AccountId, languages: tuple[Language, ...]) -> None:
+        _ = await self.connection.execute(
+            select(account_id).where(account_id == account).with_for_update()
+        )
+        _ = await self.connection.execute(
+            delete(account_book_languages).where(book_language_account == account)
+        )
+        if languages:
+            _ = await self.connection.execute(
+                insert(account_book_languages),
+                [
+                    {"account_id": account, "position": position, "language": language}
+                    for position, language in enumerate(languages)
+                ],
+            )
+
+    @override
+    async def account(self, account: AccountId) -> Account | None:
+        statement = select(account_id, account_name, account_role, account_languages).where(
+            account_id == account
+        )
+        row = (await self.connection.execute(statement)).one_or_none()
+        if row is None:
+            return None
+        identifier, name, role, languages = row
+        return account_of(identifier, name, role, languages)
+
+    @override
+    async def household(self) -> tuple[Account, ...]:
+        statement = select(account_id, account_name, account_role, account_languages).order_by(
+            collate(func.lower(account_name), "C"), account_id
+        )
+        rows = (await self.connection.execute(statement)).all()
+        return tuple(
+            account_of(identifier, name, role, languages)
+            for identifier, name, role, languages in rows
+        )
 
 
 type Stored = tuple[str, str, int | None, str | None, bool]
@@ -197,7 +266,7 @@ def book_of(identifier: BookId, stored: Stored) -> Book:
     return Book(
         id=identifier,
         title=BookTitle(title),
-        language=Language(language),
+        language=stored_language(language),
         page_count=None if page_count is None else PageCount(page_count),
         author=None if author is None else Author(author),
         has_cover=has_cover,

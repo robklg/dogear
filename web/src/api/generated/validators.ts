@@ -31,7 +31,8 @@ export const GetReadinessResponse = v.pipe(v.object({
 export const SignInResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the account.')),
   name: v.pipe(v.string(), v.description('The name of the account.')),
-  role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.'))
+  role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
+  bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.'))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
 
@@ -41,7 +42,34 @@ export const SignInResponse = v.pipe(v.object({
 export const GetAccountResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the account.')),
   name: v.pipe(v.string(), v.description('The name of the account.')),
-  role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.'))
+  role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
+  bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.'))
+}), v.description('The identity with which a reader or a parent signs in.'))
+
+
+/**
+ * Only a parent may list them.
+ * @summary List the accounts of the household
+ */
+export const ListAccountsResponse = v.pipe(v.object({
+  accounts: v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the account.')),
+  name: v.pipe(v.string(), v.description('The name of the account.')),
+  role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
+  bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.'))
+}), v.description('The identity with which a reader or a parent signs in.'))), v.description('The accounts, ordered by name.'))
+}), v.description('The accounts of the household.'))
+
+
+/**
+ * The languages replace the earlier ones, in the order given. The add-book form of the account offers them and starts at the first. An account sets its own book languages, and a parent those of every account.
+ * @summary Set the book languages of an account
+ */
+export const SetBookLanguagesResponse = v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the account.')),
+  name: v.pipe(v.string(), v.description('The name of the account.')),
+  role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
+  bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.'))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
 
@@ -52,7 +80,7 @@ export const ListBooksResponse = v.pipe(v.object({
   books: v.pipe(v.array(v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
   title: v.pipe(v.string(), v.description('The title of the book.')),
-  language: v.pipe(v.string(), v.description('The language of the book as an ISO 639 code.')),
+  language: v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.')),
   author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
   pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
   hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.'))
@@ -66,7 +94,7 @@ export const ListBooksResponse = v.pipe(v.object({
 export const AddBookResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
   title: v.pipe(v.string(), v.description('The title of the book.')),
-  language: v.pipe(v.string(), v.description('The language of the book as an ISO 639 code.')),
+  language: v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.')),
   author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
   pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
   hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.'))
@@ -81,7 +109,7 @@ export const SearchBooksResponse = v.pipe(v.object({
   candidates: v.pipe(v.array(v.pipe(v.object({
   title: v.pipe(v.string(), v.description('The title of the book.')),
   author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
-  language: v.exactOptional(v.pipe(v.string(), v.description('The language of the book as an ISO 639 code.'))),
+  language: v.exactOptional(v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.'))),
   pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the edition that matches the search.'))),
   otherPageCounts: v.pipe(v.array(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647))), v.description('Page counts of other editions, without that of the edition that matches.')),
   coverId: v.exactOptional(v.pipe(v.string(), v.regex(new RegExp('^[0-9]{1,12}$')), v.description('The identifier that the catalogue gives the cover.')))

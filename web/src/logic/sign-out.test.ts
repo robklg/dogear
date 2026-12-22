@@ -5,7 +5,7 @@ import type { Account } from "./ports";
 import { createSignIn, type SignIn } from "./sign-in";
 import { createSignOut, type SignOut } from "./sign-out";
 
-const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader" };
+const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [] };
 const asBookworm = { name: bookworm.name, password: PASSWORD };
 
 interface Device {

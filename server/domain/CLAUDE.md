@@ -37,8 +37,27 @@ Rationale: a reader finds a book by its title, and statistics divide by the
 page count.
 
 ### BOOK-002 Language of a book
-The core server shall record the language of every book as an ISO 639 code.
-Rationale: reading progress is followed per language.
+The core server shall record the language of every book as a code of ISO 639-1
+in lower case.
+Rationale: reading progress is followed per language, and one language has one
+code.
+
+### ACC-005 Book languages of an account
+When an account sets its book languages, the core server shall store them only
+as one to ten distinct codes of ISO 639-1, in the order given.
+Rationale: the forms of the browser app offer the languages a reader reads, with
+the most read one first.
+
+### ACC-006 Who manages an account
+If an account that is not a parent changes the book languages of another
+account, then the core server shall refuse it with `not_a_parent`.
+Rationale: a reader decides about their own account, and a parent manages every
+account of the household.
+
+### ACC-007 Who sees the household
+If an account that is not a parent asks for the accounts of the household, then
+the core server shall refuse it with `not_a_parent`.
+Rationale: a reader sees no other account.
 
 ### ASM-001 Origin of an assessment
 The core server shall record with every assessment the model and the rubric

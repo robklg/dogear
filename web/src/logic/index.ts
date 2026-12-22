@@ -2,8 +2,11 @@
 import { computed } from "@preact/signals";
 
 import { createAssessment, submissionToAssess, type Assessment } from "./assessment";
+import { createBookLanguagesEditor, type BookLanguagesEditor } from "./book-languages";
 import { createBooks, type Books } from "./books";
 import { createFaultNotices, type FaultNotices } from "./faults";
+import { createHousehold, type Household } from "./household";
+import type { LanguageCode } from "./languages";
 import { createNavigation, type Navigation } from "./navigation";
 import type { Api, BrowserHistory, Clock, Covers, KeyValueStorage, Scheduler, UuidSource } from "./ports";
 import { createReading, recordKey, type Owner, type Reading } from "./reading";
@@ -19,7 +22,11 @@ export { rejectionKey } from "./device-record";
 export { faultOf, faults, reportFault, takeFaults } from "./faults";
 export type { Fault, FaultNotices } from "./faults";
 export type { DeviceReadingSession, PendingWrite, Rejection } from "./device-record";
-export { bookLanguages, languageMessage, rejectionMessage, type BookLanguage } from "./message-keys";
+export { everyLanguage, languageCodeOf, languageName, languageOfApp } from "./languages";
+export type { Language, LanguageCode } from "./languages";
+export { rejectionMessage } from "./message-keys";
+export type { BookLanguagesEditor } from "./book-languages";
+export type { Household, Member } from "./household";
 export type {
   Account,
   AccountApi,
@@ -62,8 +69,8 @@ export interface LogicPorts {
   readonly clock: Clock;
   readonly scheduler: Scheduler;
   readonly newId: UuidSource;
-  /** The language that the form for a book starts with, as an ISO 639 code. */
-  readonly bookLanguage: string;
+  /** The language of the app. The form for a book offers it while the account has no book languages. */
+  readonly bookLanguage: LanguageCode;
   /** Load the page again. The app starts from the state on the device. */
   readonly reload: () => void;
 }
@@ -74,6 +81,10 @@ export interface Logic {
   readonly signOut: SignOut;
   readonly reading: Reading;
   readonly books: Books;
+  /** The book languages of the signed-in account. */
+  readonly bookLanguages: BookLanguagesEditor;
+  /** The accounts of the household, for a parent. */
+  readonly household: Household;
   /** The assessment of the submitted reading session on the device. */
   readonly assessment: Assessment;
   /** What to tell the person about the faults of this page. */
@@ -121,16 +132,24 @@ export function createLogic(ports: LogicPorts): Logic {
     onNotSignedIn: signIn.expire,
   });
 
+  const signedInAccount = computed(() => {
+    const state = signIn.state.value;
+    return state.kind === "signedIn" ? state.account : null;
+  });
+  // While the core server confirms the sign-in once more, the form keeps the languages of the account of the device.
+  const bookLanguagesOfAccount = computed(() => {
+    const state = signIn.state.value;
+    const account = state.kind === "signedIn" ? state.account : state.kind === "unknown" ? state.lastAccount : null;
+    return account?.bookLanguages ?? [];
+  });
   const books = createBooks({
     api,
     covers: ports.covers,
     storage,
     scheduler,
     formLanguage: ports.bookLanguage,
-    accountId: computed(() => {
-      const state = signIn.state.value;
-      return state.kind === "signedIn" ? state.account.id : null;
-    }),
+    bookLanguages: bookLanguagesOfAccount,
+    accountId: computed(() => signedInAccount.value?.id ?? null),
     onNotSignedIn: signIn.expire,
     onCandidateChosen: () => {
       navigation.open("checkBook");
@@ -158,6 +177,20 @@ export function createLogic(ports: LogicPorts): Logic {
     onNotSignedIn: signIn.expire,
   });
 
+  const bookLanguages = createBookLanguagesEditor({
+    api,
+    accountId: () => signedInAccount.peek()?.id ?? null,
+    held: bookLanguagesOfAccount,
+    fallback: ports.bookLanguage,
+    onConfirmed: signIn.accountChanged,
+    onNotSignedIn: signIn.expire,
+  });
+  const household = createHousehold({
+    api,
+    fallback: ports.bookLanguage,
+    onConfirmed: signIn.accountChanged,
+    onNotSignedIn: signIn.expire,
+  });
   const signInForm = createSignInForm(signIn);
   const view = createView({ signIn, reading, books, navigation });
   // What a form says belongs to the visit of its screen, and the sign-in form
@@ -175,6 +208,9 @@ export function createLogic(ports: LogicPorts): Logic {
     if (screen !== "signIn") {
       signInForm.clear();
     }
+    if (screen === "household") {
+      void household.load();
+    }
   });
 
   async function wake(): Promise<void> {
@@ -188,6 +224,8 @@ export function createLogic(ports: LogicPorts): Logic {
     signOut: createSignOut(signIn, navigation),
     reading,
     books,
+    bookLanguages,
+    household,
     assessment,
     faults: createFaultNotices(ports.reload),
     view,

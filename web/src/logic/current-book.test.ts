@@ -5,12 +5,13 @@ import { fakeBookId, fakeStorage, type FakeStorage } from "../test/fakes";
 import { createCurrentBook, currentBookKey, type CurrentBook } from "./current-book";
 import { faults, takeFaults } from "./faults";
 import type { Book } from "./ports";
+import { knownLanguage } from "../mock/language";
 
 const bookworm = "00000000-0000-4000-8000-00000000000a";
 const storyteller = "00000000-0000-4000-8000-00000000000c";
 
 function book(number: number, title: string): Book {
-  return { id: fakeBookId(number), title, language: "en", hasCover: false };
+  return { id: fakeBookId(number), title, language: knownLanguage("en"), hasCover: false };
 }
 
 const fox = book(1, "The Fox and the Crow");

@@ -54,7 +54,6 @@ test("the form offers its languages by name, and starts in the language of the l
 
   expect(screen.getByRole("form", { name: "Check your book" })).toBeDefined();
   expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-    "Dutch",
     "English",
     "French",
     "German",

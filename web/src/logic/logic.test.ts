@@ -23,17 +23,19 @@ import {
 import { locale } from "../messages";
 import { takeFaults } from "./faults";
 import { createLogic, type Account, type KeyValueStorage, type Logic } from ".";
+import { knownLanguage } from "../mock/language";
 
-const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader" };
+const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [] };
 const storyteller: Account = {
   id: "00000000-0000-4000-8000-00000000000c",
   name: "storyteller",
   role: "reader",
+  bookLanguages: [],
 };
 const asBookworm = { name: bookworm.name, password: PASSWORD };
 const asStoryteller = { name: storyteller.name, password: PASSWORD };
 const bookId = "00000000-0000-4000-8000-00000000000b";
-const fox = { id: bookId, title: "The Fox and the Crow", language: "en", pageCount: 48, hasCover: false };
+const fox = { id: bookId, title: "The Fox and the Crow", language: knownLanguage("en"), pageCount: 48, hasCover: false };
 const recordKey = `dogear.reading.${bookworm.id}`;
 const first = fakeUuid(1);
 const second = fakeUuid(2);
@@ -76,7 +78,7 @@ function device(): Device {
         clock,
         scheduler,
         newId,
-        bookLanguage: "en",
+        bookLanguage: knownLanguage("en"),
         reload: () => undefined,
       });
       history.onMove(logic.navigation.follow);

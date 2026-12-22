@@ -6,10 +6,8 @@
 // them in the order of the core server. It never answers `request_malformed`:
 // its input is typed. It holds one sign-in: that of the browser.
 import type {
-  Account,
-  Book,
+  BookLanguages,
   BookSearch,
-  Candidate,
   Credentials,
   NewBook,
   NewSummary,
@@ -18,6 +16,8 @@ import type {
   ReadingStart,
   ReadingStop,
 } from "../api/generated/client.schemas";
+import { languageCodeOf, type LanguageCode } from "../logic/languages";
+import type { Account, Book, Candidate } from "../logic/ports";
 import { candidatesFor, knowsCover } from "./catalogue";
 import { coverBytes } from "./cover";
 
@@ -31,12 +31,14 @@ export interface RecordedReadingSession {
 export interface Household {
   /** The account whose sign-in the browser holds, or null. */
   readonly signedIn: Account | null;
+  /** Every account of the household, with the book languages that it set. */
+  readonly accounts: readonly Account[];
   /** In the order in which they were added. */
   readonly books: readonly Book[];
   readonly readingSessions: readonly RecordedReadingSession[];
 }
 
-export const EMPTY_HOUSEHOLD: Household = { signedIn: null, books: [], readingSessions: [] };
+export const EMPTY_HOUSEHOLD: Household = { signedIn: null, accounts: [], books: [], readingSessions: [] };
 
 // The bounds of server/domain (books.py, reading.py), which the OpenAPI
 // description does not carry. tools/tests/test_repository_agreement.py fails
@@ -45,7 +47,7 @@ export const BOOK_TITLE_MAX_LENGTH = 200;
 export const AUTHOR_MAX_LENGTH = 200;
 export const SEARCH_MAX_LENGTH = 200;
 export const BOOK_PAGE_COUNT_MAX = 100_000;
-export const LANGUAGE_CODE_LENGTHS: readonly number[] = [2, 3];
+export const BOOK_LANGUAGES_MAX = 10;
 export const SUMMARY_MAX_LENGTH = 4000;
 
 /** A search for this word finds the catalogue unavailable, so that a person sees what the app says then. */
@@ -56,18 +58,40 @@ function lengthOf(text: string): number {
   return Array.from(text).length;
 }
 
-/** The language as the core server records it, or null when it is no ISO 639 code. */
-function languageOf(code: string): string | null {
-  const normalised = code.trim().toLowerCase();
-  return LANGUAGE_CODE_LENGTHS.includes(lengthOf(normalised)) && /^[a-z]+$/.test(normalised) ? normalised : null;
-}
-
 /** The score of every summary, as the fixed LLM provider of a local assessment worker gives it. */
 export const SCORE = 70;
 
 /** The identifier that the core server gives the nth book of the household. */
 export function bookIdOf(nth: number): string {
   return `00000000-0000-4000-9000-${String(nth).padStart(12, "0")}`;
+}
+
+/** As the core server orders accounts: by the lower-cased name in code-point order, then by identifier. */
+function byName(one: Account, other: Account): number {
+  const names: readonly [string, string] = [one.name.toLowerCase(), other.name.toLowerCase()];
+  if (names[0] !== names[1]) {
+    return names[0] < names[1] ? -1 : 1;
+  }
+  return one.id < other.id ? -1 : one.id > other.id ? 1 : 0;
+}
+
+/** The codes of the book languages, or the code of the refusal. As the core server: the list is checked as a whole, then each code. */
+function bookLanguageCodes(texts: readonly string[]): readonly LanguageCode[] | ProblemCode {
+  if (texts.length === 0) {
+    return "book_languages_empty";
+  }
+  if (texts.length > BOOK_LANGUAGES_MAX) {
+    return "book_languages_too_many";
+  }
+  const codes: LanguageCode[] = [];
+  for (const text of texts) {
+    const code = languageCodeOf(text);
+    if (code === null) {
+      return "language_malformed";
+    }
+    codes.push(code);
+  }
+  return new Set(codes).size < codes.length ? "book_languages_repeated" : codes;
 }
 
 /** What the core server answers: data, or the code of a refusal. */
@@ -99,6 +123,10 @@ export interface CoreServer {
   readonly signIn: (credentials: Credentials) => Outcome<Account>;
   readonly signOut: () => Outcome<null>;
   readonly getAccount: (sender: Account | null) => Outcome<Account>;
+  /** Only a parent may ask. The accounts come ordered by name. */
+  readonly listAccounts: (sender: Account | null) => Outcome<readonly Account[]>;
+  /** An account sets its own book languages, and a parent those of every account. */
+  readonly setBookLanguages: (sender: Account | null, accountId: string, body: BookLanguages) => Outcome<Account>;
   readonly listBooks: (sender: Account | null) => Outcome<readonly Book[]>;
   readonly addBook: (sender: Account | null, book: NewBook) => Outcome<Book>;
   readonly searchBooks: (sender: Account | null, search: BookSearch) => Outcome<readonly Candidate[]>;
@@ -221,24 +249,72 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
     });
   }
 
+  /** The account with the book languages that it holds now. */
+  function currentOf(account: Account): Account {
+    return store.read().accounts.find((other) => other.id === account.id) ?? account;
+  }
+
   return {
     signedIn: () => store.read().signedIn,
     holdSignIn: (account) => {
-      change((household) => ({ ...household, signedIn: account }));
+      change((household) => ({
+        ...household,
+        signedIn: account,
+        accounts:
+          account === null || household.accounts.some((other) => other.id === account.id)
+            ? household.accounts
+            : [...household.accounts, account],
+      }));
     },
     signIn: (credentials) => {
-      const account = rules.accountOf(credentials);
-      if (account === null) {
+      const known = rules.accountOf(credentials);
+      if (known === null) {
         return refused("credentials_rejected");
       }
-      change((household) => ({ ...household, signedIn: account }));
+      // The languages that the account set stay with the account.
+      const account = store.read().accounts.find((other) => other.id === known.id) ?? known;
+      change((household) => ({
+        ...household,
+        signedIn: account,
+        accounts: household.accounts.some((other) => other.id === account.id)
+          ? household.accounts
+          : [...household.accounts, account],
+      }));
       return confirmed(account);
     },
     signOut: () => {
       change((household) => ({ ...household, signedIn: null }));
       return confirmed(null);
     },
-    getAccount: (sender) => asSignedIn(sender, confirmed),
+    getAccount: (sender) => asSignedIn(sender, (account) => confirmed(currentOf(account))),
+    listAccounts: (sender) =>
+      asSignedIn(sender, (account) =>
+        account.role === "parent"
+          ? confirmed([...store.read().accounts].sort(byName))
+          : refused("not_a_parent"),
+      ),
+    setBookLanguages: (sender, accountId, { bookLanguages }) =>
+      asSignedIn(sender, (account) => {
+        // A reader gets this refusal first, so a reader cannot find out which accounts exist.
+        if (account.id !== accountId && account.role !== "parent") {
+          return refused("not_a_parent");
+        }
+        const target = store.read().accounts.find((other) => other.id === accountId);
+        if (target === undefined) {
+          return refused("account_not_found");
+        }
+        const codes = bookLanguageCodes(bookLanguages);
+        if (typeof codes === "string") {
+          return refused(codes);
+        }
+        const changed: Account = { ...target, bookLanguages: codes };
+        change((household) => ({
+          ...household,
+          signedIn: household.signedIn?.id === accountId ? changed : household.signedIn,
+          accounts: household.accounts.map((other) => (other.id === accountId ? changed : other)),
+        }));
+        return confirmed(changed);
+      }),
     listBooks: (sender) => asSignedIn(sender, () => confirmed(store.read().books)),
     addBook: (sender, newBook) =>
       asSignedIn(sender, () => {
@@ -253,7 +329,7 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         if (lengthOf(author) > AUTHOR_MAX_LENGTH) {
           return refused("book_author_too_long");
         }
-        const language = languageOf(newBook.language);
+        const language = languageCodeOf(newBook.language);
         if (language === null) {
           return refused("language_malformed");
         }

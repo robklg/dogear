@@ -3,14 +3,15 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { bookworm, device, deviceOfBookworm, enter, follow, fox, heading, openCheckBook, press, said, valueOf } from "../test/app";
 import { fakeBookId } from "../test/fakes";
+import { knownLanguage } from "../mock/language";
 
 /** The addresses of the pictures in the part of the page that has this name. */
 function covers(region: HTMLElement = document.body): (string | null)[] {
   return Array.from(region.querySelectorAll("img")).map((image) => image.getAttribute("src"));
 }
 
-const hare = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "en", hasCover: false };
-const owl = { id: fakeBookId(3), title: "The Owl and the Pussycat", language: "en", hasCover: false };
+const hare = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: knownLanguage("en"), hasCover: false };
+const owl = { id: fakeBookId(3), title: "The Owl and the Pussycat", language: knownLanguage("en"), hasCover: false };
 
 /** The titles that plain covers show, in the order of the page. */
 function plainTitles(region: HTMLElement = document.body): (string | null)[] {
@@ -136,7 +137,7 @@ test("books that the core server does not give are told, and listed when it give
 });
 
 test("SCREEN-007 a book shows its picture where it has one, and a plain cover with its title where it has none", async () => {
-  const withCover = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "en", hasCover: true };
+  const withCover = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: knownLanguage("en"), hasCover: true };
 
   await deviceOfBookworm([fox, withCover]);
 
@@ -150,7 +151,7 @@ test("SCREEN-007 a book shows its picture where it has one, and a plain cover wi
 });
 
 test("SCREEN-007 a cover that does not load leaves the plain cover", async () => {
-  const withCover = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: "en", hasCover: true };
+  const withCover = { id: fakeBookId(2), title: "The Tortoise and the Hare", language: knownLanguage("en"), hasCover: true };
   await deviceOfBookworm([fox, withCover]);
   const image = document.querySelector("img");
 
@@ -182,7 +183,7 @@ test("a reader adds a book, sees it in the list and is told, and finds the form 
   expect(await screen.findByRole("button", { name: "Start reading The Tortoise and the Hare" })).toBeDefined();
   expect(await heading("Books")).toBeDefined();
   expect(said()).toEqual({ statuses: ["The book is added."], alerts: [] });
-  expect(server.books[1]).toMatchObject({ title: "The Tortoise and the Hare", language: "en" });
+  expect(server.books[1]).toMatchObject({ title: "The Tortoise and the Hare", language: knownLanguage("en") });
 
   await openCheckBook();
   expect(valueOf("Title")).toBe("");

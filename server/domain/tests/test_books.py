@@ -85,8 +85,8 @@ def test_a_page_count_outside_the_bounds_is_refused(page_count: int) -> None:
 
 
 @pytest.mark.requirement("BOOK-002")
-@pytest.mark.parametrize(("code", "language"), [("nl", "nl"), (" FR ", "fr"), ("fry", "fry")])
-def test_a_book_records_its_language_as_an_iso_639_code(code: str, language: str) -> None:
+@pytest.mark.parametrize(("code", "language"), [("nl", "nl"), (" FR ", "fr"), ("fy", "fy")])
+def test_a_book_records_its_language_as_an_iso_639_1_code(code: str, language: str) -> None:
     book = new_book(BOOK, TITLE, code, page_count=None)
 
     assert book == Book(
@@ -95,7 +95,7 @@ def test_a_book_records_its_language_as_an_iso_639_code(code: str, language: str
 
 
 @pytest.mark.requirement("BOOK-002")
-@pytest.mark.parametrize("code", ["", "e", "dutch", "n1", "en-GB", "ñl"])
+@pytest.mark.parametrize("code", ["", "e", "dutch", "n1", "en-GB", "ñl", "dut", "xx"])
 def test_a_book_with_a_malformed_language_is_refused(code: str) -> None:
     book = new_book(BOOK, TITLE, code, page_count=None)
 

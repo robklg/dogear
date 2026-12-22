@@ -1,12 +1,12 @@
 // A mock household with a memory, for a walk through the app: the core server
 // of src/mock/core-server.ts behind the HTTP contract. It keeps the household
 // in the storage it is given, so a page that is loaded again finds it. Any
-// name signs in, with any password.
+// name signs in, with any password. The name "parent" signs in as a parent,
+// any other name as a reader.
 import { http, HttpResponse, type JsonBodyType, type PathParams, type RequestHandler } from "msw";
 
 import type {
-  Account,
-  Book,
+  BookLanguages,
   BookSearch,
   Credentials,
   NewBook,
@@ -15,7 +15,12 @@ import type {
   ReadingStart,
   ReadingStop,
 } from "../api/generated/client.schemas";
+import type { Account, Book } from "../logic/ports";
 import { createCoreServer, EMPTY_HOUSEHOLD, type Household, type Outcome } from "./core-server";
+
+interface AccountPath {
+  readonly accountId: string;
+}
 
 interface BookPath {
   readonly bookId: string;
@@ -47,10 +52,15 @@ function isHousehold(value: unknown): value is Household {
   );
 }
 
-// A household that an earlier session stored has books without a cover property.
+// A household that an earlier session stored has books without a cover property, and no accounts.
 function withCovers(household: Household): Household {
   const stored: readonly (Omit<Book, "hasCover"> & { readonly hasCover?: boolean })[] = household.books;
-  return { ...household, books: stored.map((book) => ({ ...book, hasCover: book.hasCover ?? false })) };
+  const storedAccounts: { readonly accounts?: readonly Account[] } = household;
+  return {
+    ...household,
+    accounts: storedAccounts.accounts ?? (household.signedIn === null ? [] : [household.signedIn]),
+    books: stored.map((book) => ({ ...book, hasCover: book.hasCover ?? false })),
+  };
 }
 
 function parse(text: string): Household {
@@ -82,6 +92,8 @@ function accountIdOf(name: string): string {
 // gives it. A code that is absent here is a refusal of the content.
 const STATUS: Partial<Readonly<Record<ProblemCode, number>>> = {
   not_signed_in: 401,
+  not_a_parent: 403,
+  account_not_found: 404,
   credentials_rejected: 401,
   book_cover_unknown: 404,
   book_catalogue_unavailable: 503,
@@ -111,7 +123,14 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
         storage.setItem(STORAGE_KEY, JSON.stringify(household));
       },
     },
-    { accountOf: ({ name }): Account => ({ id: accountIdOf(name), name, role: "reader" }) },
+    {
+      accountOf: ({ name }): Account => ({
+        id: accountIdOf(name),
+        name,
+        role: name.toLowerCase() === "parent" ? "parent" : "reader",
+        bookLanguages: [],
+      }),
+    },
   );
 
   return [
@@ -123,6 +142,13 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
       return new HttpResponse(null, { status: 204 });
     }),
     http.get("*/account", () => respond(server.getAccount(server.signedIn()))),
+    http.get("*/accounts", () => {
+      const listed = server.listAccounts(server.signedIn());
+      return respond(listed.kind === "confirmed" ? { ...listed, data: { accounts: listed.data } } : listed);
+    }),
+    http.put<AccountPath, BookLanguages>("*/accounts/:accountId/book-languages", async ({ params, request }) =>
+      respond(server.setBookLanguages(server.signedIn(), params.accountId, await request.json())),
+    ),
     http.get("*/books", () => {
       const listed = server.listBooks(server.signedIn());
       return respond(listed.kind === "confirmed" ? { ...listed, data: { books: listed.data } } : listed);

@@ -5,10 +5,10 @@ module.exports = {
     {
       name: "logic-is-pure",
       comment:
-        "Logic is tested without rendering and without a network. It imports only signals and the message keys.",
+        "Logic is tested without rendering and without a network. It imports only signals, the message keys and the list of ISO 639-1 codes.",
       severity: "error",
       from: { path: "^src/logic/", pathNot: "\\.test\\.ts$" },
-      to: { pathNot: ["^src/logic/", "^src/messages/", "node_modules/@preact/signals"] },
+      to: { pathNot: ["^src/logic/", "^src/messages/", "node_modules/@preact/signals", "node_modules/iso-639-1"] },
     },
     {
       name: "one-door-to-the-logic",

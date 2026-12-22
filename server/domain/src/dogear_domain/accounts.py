@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Final, Literal, NewType, assert_never
 
 from dogear_domain.identifiers import AccountId
+from dogear_domain.language import Language
 from dogear_domain.rejection import Rejected
 
 NAME_MAX_LENGTH = 50
@@ -14,6 +15,7 @@ type Role = Literal["reader", "parent"]
 # tuple and the type differ.
 ROLES: Final = ("reader", "parent")
 type AccountNameRejection = Literal["account_name_blank", "account_name_too_long"]
+type AccountRejection = Literal["not_a_parent", "account_not_found"]
 
 
 def role_named(name: str) -> Role | None:
@@ -31,6 +33,12 @@ class Account:
     id: AccountId
     name: AccountName
     role: Role
+    book_languages: tuple[Language, ...] = ()
+
+
+def may_manage(principal: Account, account: AccountId) -> bool:
+    """An account manages itself, and a parent manages every account of the household."""
+    return principal.id == account or principal.role == "parent"
 
 
 def parse_account_name(text: str) -> AccountName | Rejected[AccountNameRejection]:

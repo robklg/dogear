@@ -1,17 +1,23 @@
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
 
 import type { MessageKey } from "../messages";
-import { bookLanguages, failureMessage, rejectionMessage } from "./message-keys";
+import { failureMessage, rejectionMessage } from "./message-keys";
 import { createBookSearch, type BookSearch } from "./book-search";
 import { createCurrentBook } from "./current-book";
+import type { LanguageCode } from "./languages";
 import type { Book, BookApi, Candidate, Covers, KeyValueStorage, NewBook, Scheduler } from "./ports";
 import { createRead, type ReadState } from "./read";
 
 // The functions are properties, so a component can pass one on as a handler.
 export interface BookForm {
   readonly title: ReadonlySignal<string>;
-  /** An ISO 639 code. */
-  readonly language: ReadonlySignal<string>;
+  readonly language: ReadonlySignal<LanguageCode>;
+  /**
+   * The languages that the form offers: the book languages of the account, or
+   * the language of the app while the account has none. The language of the
+   * chosen candidate stands last when the account lacks it, for this book only.
+   */
+  readonly languages: ReadonlySignal<readonly LanguageCode[]>;
   /** The page count as the reader typed it. Empty when the reader left it out. */
   readonly pageCount: ReadonlySignal<string>;
   /** Who wrote the book, as the reader typed it. Empty when the reader left it out. */
@@ -31,7 +37,7 @@ export interface BookForm {
   /** That the last book was added, or null. */
   readonly success: ReadonlySignal<MessageKey | null>;
   readonly changeTitle: (title: string) => void;
-  readonly changeLanguage: (language: string) => void;
+  readonly changeLanguage: (language: LanguageCode) => void;
   readonly changePageCount: (pageCount: string) => void;
   readonly changeAuthor: (author: string) => void;
   /** Put one of the page counts of `pageCountChoices` in the page count field. */
@@ -88,8 +94,10 @@ export interface BooksPorts {
   readonly scheduler: Scheduler;
   /** The account whose sign-in the core server confirmed, or null. */
   readonly accountId: ReadonlySignal<string | null>;
-  /** The language that the form starts with, as an ISO 639 code. */
-  readonly formLanguage: string;
+  /** The language of the app. The form offers it while the account has no book languages. */
+  readonly formLanguage: LanguageCode;
+  /** The book languages of the signed-in account, the first one first. Empty while it has none or the app does not know it. */
+  readonly bookLanguages: ReadonlySignal<readonly LanguageCode[]>;
   /** Called when the core server answers a request with "not signed in". */
   readonly onNotSignedIn: () => void;
   /** Called when a candidate filled the form: the reader checks it next. */
@@ -108,10 +116,17 @@ const listNotice: Readonly<Record<ReadState["kind"], MessageKey | null>> = {
 
 const WHOLE_NUMBER = /^\d+$/;
 
+/** What a person typed in the fields that a candidate may leave unfilled. */
+interface Typed {
+  readonly language: LanguageCode;
+  readonly pageCount: string;
+  readonly author: string;
+}
+
 /** What a form says, as the reader typed it. */
 interface FormValues {
   readonly title: string;
-  readonly language: string;
+  readonly language: LanguageCode;
   readonly pageCount: string;
   readonly author: string;
   readonly coverId: string | null;
@@ -146,10 +161,6 @@ function sameValues(one: FormValues, other: FormValues): boolean {
   );
 }
 
-function isBookLanguage(code: string): boolean {
-  return bookLanguages.some((language) => language === code);
-}
-
 /** Every known page count once, the smallest first, when an edition other than the matching one has one. */
 function choicesOf({ pageCount, otherPageCounts }: Candidate): readonly number[] {
   if (otherPageCounts.length === 0) {
@@ -166,18 +177,27 @@ export function createBooks({
   scheduler,
   accountId,
   formLanguage,
+  bookLanguages,
   onNotSignedIn,
   onCandidateChosen,
   onBookAdded,
 }: BooksPorts): Books {
+  // The languages of the account, or the language of the app while it has none.
+  const accountLanguages = computed(() => (bookLanguages.value.length > 0 ? bookLanguages.value : [formLanguage]));
+  const defaultLanguage = computed(() => accountLanguages.value[0] ?? formLanguage);
+  // The language of the candidate that the account lacks, offered for this book only.
+  const candidateLanguage = signal<LanguageCode | null>(null);
+  const languages = computed(() =>
+    candidateLanguage.value === null ? accountLanguages.value : [...accountLanguages.value, candidateLanguage.value],
+  );
   const title = signal("");
-  const language = signal(formLanguage);
+  const language = signal(defaultLanguage.peek());
   const pageCount = signal("");
   const author = signal("");
   // What a person put in the form. A candidate fills in what it knows, and what
   // it does not know is the person's, never that of an earlier candidate.
-  const nothingTyped = { language: formLanguage, pageCount: "", author: "" };
-  let typed = nothingTyped;
+  const nothingTyped = (): Typed => ({ language: defaultLanguage.peek(), pageCount: "", author: "" });
+  let typed = nothingTyped();
   const coverId = signal<string | null>(null);
   const pageCountChoices = signal<readonly number[]>([]);
   const fills = signal(0);
@@ -216,7 +236,8 @@ export function createBooks({
   }
 
   function emptyForm(): void {
-    typed = nothingTyped;
+    typed = nothingTyped();
+    candidateLanguage.value = null;
     title.value = "";
     language.value = typed.language;
     pageCount.value = typed.pageCount;
@@ -228,8 +249,9 @@ export function createBooks({
   function fillFrom(candidate: Candidate): void {
     title.value = candidate.title;
     author.value = candidate.author ?? typed.author;
-    const code = candidate.language?.toLowerCase();
-    language.value = code !== undefined && isBookLanguage(code) ? code : typed.language;
+    const offered = candidate.language !== undefined && !accountLanguages.peek().includes(candidate.language);
+    candidateLanguage.value = offered ? (candidate.language ?? null) : null;
+    language.value = candidate.language ?? (accountLanguages.peek().includes(typed.language) ? typed.language : defaultLanguage.peek());
     pageCount.value = candidate.pageCount === undefined ? typed.pageCount : String(candidate.pageCount);
     coverId.value = candidate.coverId ?? null;
     pageCountChoices.value = choicesOf(candidate);
@@ -242,7 +264,7 @@ export function createBooks({
     const asked = { owner: owner.peek(), signIn: signIns, values: formValues(), typed };
     const resetSearch = search.resetIfUnused();
     // What a person puts in the form from here on is for the next book.
-    typed = nothingTyped;
+    typed = nothingTyped();
     sending.value = true;
     const answer = await api.addBook(book);
     sending.value = false;
@@ -305,6 +327,21 @@ export function createBooks({
     onNotSignedIn,
   });
 
+  // The account may set its book languages while the form is open. The form
+  // keeps a language that it still offers, and follows the first language
+  // when the person has not chosen another.
+  let firstLanguage = defaultLanguage.peek();
+  languages.subscribe((offered) => {
+    const first = defaultLanguage.peek();
+    if (typed.language === firstLanguage) {
+      typed = { ...typed, language: first };
+    }
+    if (language.peek() === firstLanguage || !offered.includes(language.peek())) {
+      language.value = first;
+    }
+    firstLanguage = first;
+  });
+
   accountId.subscribe((signedIn) => {
     signIns += 1;
     if (signedIn !== null && signedIn !== owner.peek()) {
@@ -325,6 +362,7 @@ export function createBooks({
     form: {
       title,
       language,
+      languages,
       pageCount,
       author,
       coverUrl: computed(() => (coverId.value === null ? null : covers.ofCandidate(coverId.value))),

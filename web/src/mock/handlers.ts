@@ -7,10 +7,18 @@ import {
   getAddBookMockHandler,
   getAddBookResponseMock,
   getDogearMock,
+  getGetAccountMockHandler,
+  getGetAccountResponseMock,
+  getListAccountsMockHandler,
+  getListAccountsResponseMock,
   getListBooksMockHandler,
   getListBooksResponseMock,
   getSearchBooksMockHandler,
   getSearchBooksResponseMock,
+  getSetBookLanguagesMockHandler,
+  getSetBookLanguagesResponseMock,
+  getSignInMockHandler,
+  getSignInResponseMock,
   getStartReadingSessionMockHandler,
   getStartReadingSessionResponseMock,
   getStopReadingMockHandler,
@@ -19,17 +27,27 @@ import {
   getSubmitSummaryResponseMock,
 } from "../api/generated/client.msw";
 
+// A random language is no code of ISO 639-1.
+const LANGUAGE = "en";
+
 export function mockApiHandlers(): RequestHandler[] {
   return [
+    getSignInMockHandler(() => getSignInResponseMock({ bookLanguages: [LANGUAGE] })),
+    getGetAccountMockHandler(() => getGetAccountResponseMock({ bookLanguages: [LANGUAGE] })),
+    getListAccountsMockHandler(() => ({
+      accounts: getListAccountsResponseMock().accounts.map((account) => ({ ...account, bookLanguages: [LANGUAGE] })),
+    })),
+    getSetBookLanguagesMockHandler(() => getSetBookLanguagesResponseMock({ bookLanguages: [LANGUAGE] })),
     // A random whole number is beyond the 32 bits of a page count, and a random
     // identifier does not match the pattern of a cover.
     getListBooksMockHandler(() => ({
-      books: getListBooksResponseMock().books.map((book) => ({ ...book, pageCount: 48 })),
+      books: getListBooksResponseMock().books.map((book) => ({ ...book, language: LANGUAGE, pageCount: 48 })),
     })),
-    getAddBookMockHandler(() => getAddBookResponseMock({ pageCount: 48 })),
+    getAddBookMockHandler(() => getAddBookResponseMock({ language: LANGUAGE, pageCount: 48 })),
     getSearchBooksMockHandler(() => ({
       candidates: getSearchBooksResponseMock().candidates.map((candidate) => ({
         ...candidate,
+        language: LANGUAGE,
         pageCount: 48,
         otherPageCounts: [52],
         coverId: "8461797",

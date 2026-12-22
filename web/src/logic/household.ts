@@ -1,0 +1,85 @@
+import { signal, type ReadonlySignal } from "@preact/signals";
+
+import type { MessageKey } from "../messages";
+import { createBookLanguagesEditor, type BookLanguagesEditor } from "./book-languages";
+import type { LanguageCode } from "./languages";
+import { failureMessage } from "./message-keys";
+import type { Account, AccountApi } from "./ports";
+
+/** An account of the household, with the editor of its book languages. */
+export interface Member {
+  readonly id: string;
+  readonly name: string;
+  readonly role: Account["role"];
+  readonly editor: BookLanguagesEditor;
+}
+
+export interface Household {
+  /** The accounts of the household, ordered by name. Empty until the core server has listed them. */
+  readonly members: ReadonlySignal<readonly Member[]>;
+  /** What to say where the screen has no accounts to show, or null. */
+  readonly notice: ReadonlySignal<MessageKey | null>;
+  /** Ask the core server for the accounts. The screen asks each time it opens. */
+  readonly load: () => Promise<void>;
+}
+
+export interface HouseholdPorts {
+  readonly api: Pick<AccountApi, "listAccounts" | "setBookLanguages">;
+  /** The language of the app, which stands for an account without book languages. */
+  readonly fallback: LanguageCode;
+  /** Called with an account as the core server holds it after a change. */
+  readonly onConfirmed: (account: Account) => void;
+  /** Called when the core server answers a request with "not signed in". */
+  readonly onNotSignedIn: () => void;
+}
+
+export function createHousehold({ api, fallback, onConfirmed, onNotSignedIn }: HouseholdPorts): Household {
+  const members = signal<readonly Member[]>([]);
+  const notice = signal<MessageKey | null>("householdLoading");
+  // Counts the requests, so that an answer to an earlier one is not shown.
+  let asked = 0;
+
+  function memberOf(account: Account): Member {
+    const held = signal(account.bookLanguages);
+    return {
+      id: account.id,
+      name: account.name,
+      role: account.role,
+      editor: createBookLanguagesEditor({
+        api,
+        accountId: () => account.id,
+        held,
+        fallback,
+        onConfirmed: (changed) => {
+          held.value = changed.bookLanguages;
+          onConfirmed(changed);
+        },
+        onNotSignedIn,
+      }),
+    };
+  }
+
+  return {
+    members,
+    notice,
+    load: async () => {
+      asked += 1;
+      const mine = asked;
+      notice.value = members.peek().length === 0 ? "householdLoading" : null;
+      const answer = await api.listAccounts();
+      if (mine !== asked) {
+        return;
+      }
+      if (answer.kind === "confirmed") {
+        members.value = answer.data.map(memberOf);
+        notice.value = null;
+      } else {
+        members.value = [];
+        notice.value = answer.kind === "unreachable" ? "householdUnreachable" : failureMessage(answer);
+        if (answer.kind === "notSignedIn") {
+          onNotSignedIn();
+        }
+      }
+    },
+  };
+}

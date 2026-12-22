@@ -18,6 +18,7 @@ from dogear_domain.accounts import Account, AccountName
 from dogear_domain.assessment import Assessment
 from dogear_domain.books import Book, Cover, SearchText
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
+from dogear_domain.language import Language
 from dogear_domain.reading import AwaitingSummary, Completed, Reading, ReadingSession, SummaryText
 from dogear_domain.rejection import Rejected
 
@@ -91,6 +92,16 @@ class Accounts(Protocol):
 
     async def end_sign_in(self, digest: TokenDigest) -> None: ...
 
+    async def set_book_languages(self, account: AccountId, languages: tuple[Language, ...]) -> None:
+        """Replace the book languages of the account, in the order given."""
+        ...
+
+    async def account(self, account: AccountId) -> Account | None: ...
+
+    async def household(self) -> tuple[Account, ...]:
+        """Every account, ordered by name."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class Candidate:
@@ -102,7 +113,7 @@ class Candidate:
 
     title: str
     author: str | None = None
-    language: str | None = None
+    language: Language | None = None
     page_count: int | None = None
     other_page_counts: tuple[int, ...] = ()
     cover_id: str | None = None

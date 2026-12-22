@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/preact";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { reportFault, takeFaults, type Fault } from "./logic";
+import { reportFault, takeFaults, type Account, type Fault } from "./logic";
 import { locale } from "./messages";
 import { startApp, type BrowserTimers, type StartedApp } from "./start";
 import { bookworm, follow, fox, heading, openFindBook, press, said } from "./test/app";
@@ -77,8 +77,12 @@ afterEach(() => {
 });
 
 /** Start the app in a page of the browser, as main.tsx does. */
-function start(prepare: (server: FakeCoreServer) => void = () => undefined, languages = ["en-GB"]): Page {
-  const server = fakeCoreServer([bookworm], [fox]);
+function start(
+  prepare: (server: FakeCoreServer) => void = () => undefined,
+  languages = ["en-GB"],
+  accounts: readonly Account[] = [bookworm],
+): Page {
+  const server = fakeCoreServer(accounts, [fox]);
   prepare(server);
   const clock = fakeClock();
   const timers = fakeTimers();
@@ -114,9 +118,15 @@ test("the app speaks the first supported language that the person prefers, and t
 });
 
 test("the form for a book starts in the language of the app", async () => {
-  start((server) => {
-    server.holdSignIn(bookworm);
-  }, ["nl-NL"]);
+  // SCREEN-014: an account without book languages uses the language of the app.
+  const withoutLanguages = { ...bookworm, bookLanguages: [] };
+  start(
+    (server) => {
+      server.holdSignIn(withoutLanguages);
+    },
+    ["nl-NL"],
+    [withoutLanguages],
+  );
   await heading("Boeken");
 
   follow("Een boek toevoegen");

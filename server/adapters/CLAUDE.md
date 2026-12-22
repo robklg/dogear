@@ -35,6 +35,12 @@ the catalogue.
 Rationale: the readers are children, and the catalogue is a service outside
 the instance.
 
+### BOOK-007 Language codes in the database
+The database shall refuse a language of a book or of an account that is not two
+lower-case letters.
+Rationale: a row written outside the core server cannot bring back a second code
+for one language.
+
 ### MIG-001 The migrations build the declared schema
 The migrations shall build, on an empty database and in one line of
 revisions, the schema that `postgres/schema.py` declares.

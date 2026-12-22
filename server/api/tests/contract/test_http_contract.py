@@ -37,6 +37,7 @@ from dogear_application.ports import Candidate
 from dogear_domain.accounts import Account
 from dogear_domain.books import Book, new_cover
 from dogear_domain.identifiers import ReadingSessionId
+from dogear_domain.language import Language
 from dogear_domain.rejection import Rejected
 
 CONTRACT = Path(__file__).parents[4] / "api" / "openapi.yaml"
@@ -44,6 +45,9 @@ SIGN_IN_COOKIE = "dogear_sign_in"
 # The examples of the contract. Its credentials sign in, and its moments
 # continue a reading session that the test prepared.
 CREDENTIALS = ("bookworm", "correct horse battery staple")
+PARENT_CREDENTIALS = ("parent", "correct horse battery staple")
+# The operations that only a parent may use. Every other operation is a reader's.
+PARENT_OPERATIONS = frozenset({"GET /accounts", "PUT /accounts/{accountId}/book-languages"})
 STARTED = datetime(2026, 3, 14, 16, 0, tzinfo=UTC)
 STOPPED = datetime(2026, 3, 14, 16, 20, tzinfo=UTC)
 WRITTEN = datetime(2026, 3, 14, 16, 25, tzinfo=UTC)
@@ -54,7 +58,7 @@ PICTURE = b"\xff\xd8\xff\xe0 a picture of a fox"
 FOX = Candidate(
     title="The Fox and the Crow",
     author="Aesop",
-    language="en",
+    language=Language("en"),
     page_count=48,
     other_page_counts=(52,),
     cover_id=COVER_ID,
@@ -121,8 +125,8 @@ class Household:
     reader: Account
     book: Book
 
-    async def sign_in(self) -> str:
-        signed_in = await self.wiring.accounts.sign_in(*CREDENTIALS)
+    async def sign_in(self, credentials: tuple[str, str] = CREDENTIALS) -> str:
+        signed_in = await self.wiring.accounts.sign_in(*credentials)
         assert isinstance(signed_in, SignedIn)
         return signed_in.token
 
@@ -148,6 +152,11 @@ class Household:
             and kind_of(case.path_parameters.get("bookId")) == KINDS - 1
         ):
             case.path_parameters["bookId"] = str(self.book.id)
+        if (
+            label_of(case) == "PUT /accounts/{accountId}/book-languages"
+            and kind_of(case.path_parameters.get("accountId")) != NOTHING
+        ):
+            case.path_parameters["accountId"] = str(self.reader.id)
         cover: object = case.path_parameters.get("coverId")
         if label_of(case) == COVER_OF_A_CANDIDATE and is_odd(str(cover)):
             case.path_parameters["coverId"] = COVER_ID
@@ -210,6 +219,10 @@ def household(wiring: Wiring) -> Household:
     async def prepare() -> Household:
         name, password = CREDENTIALS
         reader = await wiring.accounts.create(name, "reader", password)
+        parent = await wiring.accounts.create(
+            *PARENT_CREDENTIALS[:1], "parent", PARENT_CREDENTIALS[1]
+        )
+        assert isinstance(parent, Account)
         book = await wiring.books.add("The Fox and the Crow", "en", 48, "Aesop", COVER_ID)
         assert isinstance(reader, Account)
         assert isinstance(book, Book)
@@ -227,6 +240,17 @@ def operation_of(_case: schemathesis.Case, context: schemathesis.AuthContext) ->
 def contract(app: FastAPI, household: Household) -> schemathesis.BaseSchema:
     loaded = schemathesis.openapi.from_path(CONTRACT)
     loaded.app = app
+    # Every operation signs in here, before Hypothesis draws: a draw must not use
+    # the random state, and signing in does.
+    tokens = {
+        result.ok().label: asyncio.run(
+            household.sign_in(
+                PARENT_CREDENTIALS if result.ok().label in PARENT_OPERATIONS else CREDENTIALS
+            )
+        )
+        for result in loaded.get_all_operations()
+        if isinstance(result, Ok)
+    }
 
     # Schemathesis asks for the sign-in of a request and leaves it out of a
     # request that checks the answer to a missing sign-in. Each operation has
@@ -234,8 +258,8 @@ def contract(app: FastAPI, household: Household) -> schemathesis.BaseSchema:
     # answer 401 is checked as it is, without a second attempt.
     @loaded.auth(cache_by_key=operation_of, retry_on=[])
     class SignIn:
-        def get(self, _case: schemathesis.Case, _context: schemathesis.AuthContext) -> str:
-            return asyncio.run(household.sign_in())
+        def get(self, _case: schemathesis.Case, context: schemathesis.AuthContext) -> str:
+            return tokens[context.operation.label]
 
         def set(
             self, case: schemathesis.Case, data: str, _context: schemathesis.AuthContext

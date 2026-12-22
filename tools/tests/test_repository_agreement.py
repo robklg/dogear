@@ -8,9 +8,12 @@ is changed in every place or fails here.
 from __future__ import annotations
 
 import re
+import string
 import unittest
 from pathlib import Path
 
+from dogear_domain.language import parse_language
+from dogear_domain.rejection import Rejected
 from tools.doctor import MINIMUM_NODE
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -148,14 +151,18 @@ class BoundsOfTheCoreServer(unittest.TestCase):
             int(one(r"SUMMARY_MAX_LENGTH = ([\d_]+)", reading).replace("_", "")),
         )
 
-    def test_the_lengths_of_a_language_code_are_those_of_the_core_server(self) -> None:
-        language = read("server/domain/src/dogear_domain/language.py")
-        server = one(r"CODE_LENGTHS = \(([\d, ]+)\)", language)
-        stand_in = one(
-            r"LANGUAGE_CODE_LENGTHS: readonly number\[\] = \[([\d, ]+)\]",
-            read("web/src/mock/core-server.ts"),
-        )
-        self.assertEqual(stand_in, server)
+    def test_the_core_server_and_the_stand_in_accept_the_same_languages(self) -> None:
+        shipped = read("web/node_modules/iso-639-1/src/data.js")
+        stand_in = set(re.findall(r"^  ([a-z]{2}): \{", shipped, re.MULTILINE))
+        letters = string.ascii_lowercase
+        server = {
+            pair
+            for pair in (first + second for first in letters for second in letters)
+            if not isinstance(parse_language(pair), Rejected)
+        }
+        self.assertTrue(stand_in)
+        self.assertEqual(sorted(stand_in - server), [])
+        self.assertEqual(sorted(server - stand_in), [])
 
 
 class GeneratedServer(unittest.TestCase):

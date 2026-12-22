@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from typing import override
+from uuid import UUID
 
 from fastapi.responses import Response
 
@@ -11,13 +12,19 @@ from dogear_api.server.services import AccountsService
 from dogear_api.services.problems import refused
 from dogear_application.accounts import SIGN_IN_LIFETIME, AccountUseCases
 from dogear_domain.accounts import Account
+from dogear_domain.identifiers import AccountId
 from dogear_domain.rejection import Rejected
 
 COOKIE_NAME = "dogear_sign_in"
 
 
 def account_model(account: Account) -> models.Account:
-    return models.Account(id=account.id, name=account.name, role=account.role)
+    return models.Account(
+        id=account.id,
+        name=account.name,
+        role=account.role,
+        bookLanguages=list(account.book_languages),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,3 +76,27 @@ class Accounts(AccountsService[Account]):
         self, *, principal: Account
     ) -> models.Account | HTTPResult[models.Account | models.Problem] | Response:
         return account_model(principal)
+
+    @override
+    async def list_accounts(
+        self, *, principal: Account
+    ) -> (
+        models.AccountList
+        | HTTPResult[models.AccountList | models.Problem | models.Fault]
+        | Response
+    ):
+        household = await self.use_cases.household(principal)
+        if isinstance(household, Rejected):
+            return refused(household.code)
+        return models.AccountList(accounts=[account_model(account) for account in household])
+
+    @override
+    async def set_book_languages(
+        self, *, principal: Account, accountId: UUID, body: models.BookLanguages
+    ) -> models.Account | HTTPResult[models.Account | models.Problem | models.Fault] | Response:
+        changed = await self.use_cases.set_book_languages(
+            principal, AccountId(accountId), body.bookLanguages
+        )
+        if isinstance(changed, Rejected):
+            return refused(changed.code)
+        return account_model(changed)

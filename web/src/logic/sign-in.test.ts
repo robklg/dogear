@@ -14,11 +14,12 @@ import { takeFaults } from "./faults";
 import { roles, type Account, type AccountApi, type Answer } from "./ports";
 import { createSignIn, type SignIn } from "./sign-in";
 
-const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader" };
+const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [] };
 const storyteller: Account = {
   id: "00000000-0000-4000-8000-00000000000c",
   name: "storyteller",
   role: "parent",
+  bookLanguages: [],
 };
 const asBookworm = { name: bookworm.name, password: PASSWORD };
 const asStoryteller = { name: storyteller.name, password: PASSWORD };
@@ -257,6 +258,8 @@ function deviceWithHeldChecks(): Device & { readonly checks: ((answer: Answer<Ac
   const made = device((server) => ({
     signIn: async (credentials) => server.signIn(credentials),
     signOut: async () => server.signOut(),
+    listAccounts: async () => server.listAccounts(),
+    setBookLanguages: async (accountId, bookLanguages) => server.setBookLanguages(accountId, bookLanguages),
     getAccount: async () =>
       new Promise((resolve) => {
         checks.push(resolve);

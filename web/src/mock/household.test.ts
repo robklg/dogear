@@ -5,6 +5,7 @@ import { getDogearMock } from "../api/generated/client.msw";
 import { fakeStorage } from "../test/fakes";
 import { mockApi } from "../test/setup";
 import { mockHouseholdHandlers } from "./household";
+import { knownLanguage } from "./language";
 
 const first = "00000000-0000-4000-8000-000000000001";
 const startedAt = "2026-03-14T16:00:00.000Z";
@@ -30,7 +31,7 @@ async function signIn(name: string): Promise<string> {
 }
 
 async function addFox(): Promise<string> {
-  const answer = await api.addBook({ title: "The Fox and the Crow", language: "en" });
+  const answer = await api.addBook({ title: "The Fox and the Crow", language: knownLanguage("en") });
   return answer.kind === "confirmed" ? answer.data.id : answer.kind;
 }
 
@@ -67,7 +68,7 @@ test("nothing is answered before an account signs in", async () => {
 
   expect(await api.getAccount()).toEqual(notSignedIn);
   expect(await api.listBooks()).toEqual(notSignedIn);
-  expect(await api.addBook({ title: "The Fox and the Crow", language: "en" })).toEqual(notSignedIn);
+  expect(await api.addBook({ title: "The Fox and the Crow", language: knownLanguage("en") })).toEqual(notSignedIn);
   expect(await api.searchBooks("fox")).toEqual(notSignedIn);
   expect((await fetch(api.bookCoverUrl(first))).status).toBe(401);
   expect((await fetch(api.catalogueCoverUrl("8461797"))).status).toBe(401);
@@ -75,6 +76,8 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.stopReading(first, { stoppedAt })).toEqual(notSignedIn);
   expect(await api.submitSummary(first, summary)).toEqual(notSignedIn);
   expect(await api.getReadingSession(first)).toEqual(notSignedIn);
+  expect(await api.listAccounts()).toEqual(notSignedIn);
+  expect(await api.setBookLanguages(first, [knownLanguage("en")])).toEqual(notSignedIn);
   const notAsked = handlers.filter((handler) => !handler.isUsed).map((handler) => handler.info.header);
   expect(
     notAsked,
@@ -224,7 +227,7 @@ test("the cover of a candidate and the cover of a book that was added with it ar
   await signIn("Bookworm");
   const answer = await api.searchBooks("fox");
   const coverId = (answer.kind === "confirmed" ? answer.data[0]?.coverId : undefined) ?? "";
-  const added = await api.addBook({ title: "The Fox and the Crow", language: "en", coverId });
+  const added = await api.addBook({ title: "The Fox and the Crow", language: knownLanguage("en"), coverId });
   const bookId = added.kind === "confirmed" ? added.data.id : added.kind;
 
   const ofCandidate = await fetch(api.catalogueCoverUrl(coverId));

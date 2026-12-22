@@ -22,6 +22,8 @@ import {
   bookCoverUrl,
   catalogueCoverUrl,
   getAccount,
+  listAccounts,
+  setBookLanguages,
   getReadingSession,
   listBooks,
   searchBooks,
@@ -31,10 +33,16 @@ import {
   stopReading,
   submitSummary,
 } from ".";
+import { knownLanguage } from "../mock/language";
 
 const readingSessionId = "00000000-0000-4000-8000-000000000001";
 const bookId = "00000000-0000-4000-8000-00000000000b";
-const account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader" } as const;
+const account = {
+  id: "00000000-0000-4000-8000-00000000000a",
+  name: "bookworm",
+  role: "reader" as const,
+  bookLanguages: ["en"],
+};
 const book = { id: bookId, title: "The Fox and the Crow", language: "en", pageCount: 48, hasCover: false };
 const candidate = {
   title: "The Fox and the Crow",
@@ -56,6 +64,13 @@ const requests = [
   ["signIn", "post", "*/sign-in", async () => signIn(credentials)],
   ["signOut", "post", "*/sign-out", async () => signOut()],
   ["getAccount", "get", "*/account", async () => getAccount()],
+  ["listAccounts", "get", "*/accounts", async () => listAccounts()],
+  [
+    "setBookLanguages",
+    "put",
+    "*/accounts/:id/book-languages",
+    async () => setBookLanguages(account.id, [knownLanguage("en")]),
+  ],
   ["listBooks", "get", "*/books", async () => listBooks()],
   ["addBook", "post", "*/books", async () => addBook({ title: book.title, language: book.language })],
   ["searchBooks", "post", "*/book-searches", async () => searchBooks("The Fox and the Crow")],
@@ -140,7 +155,7 @@ describe("a confirmed request", () => {
       }),
     );
 
-    const answer = await addBook({ title: book.title, language: "en", pageCount: 48 });
+    const answer = await addBook({ title: book.title, language: knownLanguage("en"), pageCount: 48 });
 
     expect(answer).toEqual({ kind: "confirmed", data: book });
     expect(sent).toEqual({ title: book.title, language: "en", pageCount: 48 });
@@ -249,7 +264,7 @@ describe("a rejected request", () => {
       http.post("*/books", () => HttpResponse.json({ code: "book_title_blank" }, { status: 422 })),
     );
 
-    expect(await addBook({ title: " ", language: "en" })).toEqual({
+    expect(await addBook({ title: " ", language: knownLanguage("en") })).toEqual({
       kind: "rejected",
       code: "book_title_blank",
     });
@@ -298,6 +313,42 @@ describe("a rejected request", () => {
       kind: "rejected",
       code: "reading_session_unknown",
     });
+  });
+});
+
+describe("a language that is no code of ISO 639-1", () => {
+  const xx = "xx";
+
+  test.each([
+    ["getAccount", "get", "*/account", async () => getAccount(), { ...account, bookLanguages: [xx] }],
+    ["listAccounts", "get", "*/accounts", async () => listAccounts(), { accounts: [{ ...account, bookLanguages: [xx] }] }],
+    [
+      "setBookLanguages",
+      "put",
+      "*/accounts/:id/book-languages",
+      async () => setBookLanguages(account.id, [knownLanguage("en")]),
+      { ...account, bookLanguages: [xx] },
+    ],
+    ["listBooks", "get", "*/books", async () => listBooks(), { books: [{ ...book, language: xx }] }],
+    [
+      "addBook",
+      "post",
+      "*/books",
+      async () => addBook({ title: book.title, language: knownLanguage("en") }),
+      { ...book, language: xx },
+    ],
+    [
+      "searchBooks",
+      "post",
+      "*/book-searches",
+      async () => searchBooks("The Fox and the Crow"),
+      { candidates: [{ ...candidate, language: xx }] },
+    ],
+  ] as const)("a response of %s that holds it is a fault", async (operation, method, path, send, data) => {
+    mockApi.use(http[method](path, () => HttpResponse.json(data, { status: method === "post" && path === "*/books" ? 201 : 200 })));
+
+    expect(await send()).toEqual({ kind: "unreachable" });
+    expect(takeFaults()).toEqual([{ kind: "outsideContract", operation, status: method === "post" && path === "*/books" ? 201 : 200 }]);
   });
 });
 
@@ -395,7 +446,7 @@ describe("a request that the core server does not answer within the contract", (
   ])("the code of a fault under %s is no rejection", async (_name, status, faults) => {
     mockApi.use(http.post("*/books", () => HttpResponse.json({ code: "internal_error" }, { status })));
 
-    expect(await addBook({ title: book.title, language: "en", pageCount: 48 })).toEqual({ kind: "unreachable" });
+    expect(await addBook({ title: book.title, language: knownLanguage("en"), pageCount: 48 })).toEqual({ kind: "unreachable" });
     expect(takeFaults()).toEqual(faults);
   });
 
@@ -406,7 +457,7 @@ describe("a request that the core server does not answer within the contract", (
     );
 
     expect(await searchBooks("x")).toEqual({ kind: "unreachable" });
-    expect(await addBook({ title: "x", language: "en" })).toEqual({ kind: "unreachable" });
+    expect(await addBook({ title: "x", language: knownLanguage("en") })).toEqual({ kind: "unreachable" });
   });
 
   test("listBooks is unreachable when one book has another shape", async () => {

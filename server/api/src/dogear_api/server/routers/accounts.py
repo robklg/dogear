@@ -12,9 +12,10 @@ from ..security import sign_in as sign_in_1
 from ..services import AccountsService
 from collections.abc import Sequence
 from dogear_api import models
-from fastapi import APIRouter, Body, Cookie, Depends, Security, params
+from fastapi import APIRouter, Body, Cookie, Depends, Path, Security, params
 from fastapi.responses import Response
 from typing import Annotated, Final, Generic, TypedDict
+from uuid import UUID
 
 
 class Services(TypedDict, Generic[PrincipalT]):
@@ -158,12 +159,125 @@ def _add_get_account(
     )
 
 
+def _add_list_accounts(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    accounts: AccountsService[PrincipalT] = wiring.services["accounts"]
+    list_accounts_handler = checked(
+        accounts.list_accounts,
+        "The accounts.list_accounts method of GET /accounts",
+        ("principal",),
+        asynchronous=True,
+    )
+
+    list_accounts_authorize = wiring.authorizer()
+
+    async def list_accounts_principal(
+        *,
+        sign_in: Annotated[str | None, Security(sign_in_1)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in},
+            list_accounts_authorize,
+            "APIKey",
+        )
+
+    async def list_accounts(
+        *,
+        principal: Annotated[PrincipalT, Depends(list_accounts_principal)],
+    ) -> object:
+        return dispatch(
+            await list_accounts_handler(
+                principal=principal,
+            ),
+            contract.ListAccounts.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/accounts",
+        list_accounts,
+        methods=["GET"],
+        status_code=200,
+        response_model=models.AccountList,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="listAccounts",
+        tags=["accounts"],
+        summary="List the accounts of the household",
+        description="Only a parent may list them.",
+        response_description="The accounts of the household.",
+        dependencies=wiring.dependencies.get("list_accounts"),
+    )
+
+
+def _add_set_book_languages(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    accounts: AccountsService[PrincipalT] = wiring.services["accounts"]
+    set_book_languages_handler = checked(
+        accounts.set_book_languages,
+        "The accounts.set_book_languages method of PUT /accounts/{accountId}/book-languages",
+        ("principal", "accountId", "body"),
+        asynchronous=True,
+    )
+
+    set_book_languages_authorize = wiring.authorizer()
+
+    async def set_book_languages_principal(
+        *,
+        sign_in: Annotated[str | None, Security(sign_in_1)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in},
+            set_book_languages_authorize,
+            "APIKey",
+        )
+
+    async def set_book_languages(
+        *,
+        principal: Annotated[PrincipalT, Depends(set_book_languages_principal)],
+        accountId: Annotated[
+            UUID, Path(alias="accountId", description="The identifier of an account.")
+        ],
+        body: Annotated[models.BookLanguages, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await set_book_languages_handler(
+                principal=principal,
+                accountId=accountId,
+                body=body,
+            ),
+            contract.SetBookLanguages.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/accounts/{accountId}/book-languages",
+        set_book_languages,
+        methods=["PUT"],
+        status_code=200,
+        response_model=models.Account,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="setBookLanguages",
+        tags=["accounts"],
+        summary="Set the book languages of an account",
+        description="The languages replace the earlier ones, in the order given. The add-book form of the account offers them and starts at the first. An account sets its own book languages, and a parent those of every account.",
+        response_description="The account with its new book languages.",
+        dependencies=wiring.dependencies.get("set_book_languages"),
+    )
+
+
 LITERAL_ROUTES: Final = (
     ("sign_in", _add_sign_in),
     ("sign_out", _add_sign_out),
     ("get_account", _add_get_account),
+    ("list_accounts", _add_list_accounts),
 )
-TEMPLATED_ROUTES: Final = ()
+TEMPLATED_ROUTES: Final = (("set_book_languages", _add_set_book_languages),)
 
 
 def build_router(

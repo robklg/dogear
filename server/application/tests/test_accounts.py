@@ -1,10 +1,12 @@
 from datetime import timedelta
+from uuid import uuid4
 
 import pytest
 
 from dogear_adapters.fakes import FixedClock
 from dogear_application.accounts import AccountUseCases, SignedIn
-from dogear_domain.accounts import Account
+from dogear_domain.accounts import Account, Role
+from dogear_domain.identifiers import AccountId
 from dogear_domain.rejection import Rejected
 
 
@@ -94,3 +96,116 @@ async def test_a_sign_out_ends_the_sign_in(accounts: AccountUseCases) -> None:
 
 async def test_an_unknown_token_signs_no_account_in(accounts: AccountUseCases) -> None:
     assert await accounts.signed_in_account("not a token") is None
+
+
+async def account_of(accounts: AccountUseCases, name: str, role: Role) -> Account:
+    created = await accounts.create(name, role, "open sesame")
+    assert isinstance(created, Account)
+    return created
+
+
+@pytest.mark.requirement("ACC-005")
+async def test_book_languages_are_stored_in_their_order(accounts: AccountUseCases) -> None:
+    result = await signed_in(accounts)
+
+    changed = await accounts.set_book_languages(result.account, result.account.id, ["nl", "EN"])
+
+    assert isinstance(changed, Account)
+    assert changed.book_languages == ("nl", "en")
+    assert await accounts.signed_in_account(result.token) == changed
+
+
+@pytest.mark.requirement("ACC-005")
+async def test_an_account_has_no_book_languages_until_it_sets_them(
+    accounts: AccountUseCases,
+) -> None:
+    result = await signed_in(accounts)
+
+    assert result.account.book_languages == ()
+
+
+@pytest.mark.requirement("ACC-005")
+@pytest.mark.requirement("DUR-001")
+@pytest.mark.parametrize(
+    ("codes", "code"),
+    [
+        ([], "book_languages_empty"),
+        (["nl", "nl"], "book_languages_repeated"),
+        (["xx"], "language_malformed"),
+    ],
+)
+async def test_refused_book_languages_change_nothing(
+    accounts: AccountUseCases, codes: list[str], code: str
+) -> None:
+    result = await signed_in(accounts)
+    _ = await accounts.set_book_languages(result.account, result.account.id, ["fr"])
+
+    refused = await accounts.set_book_languages(result.account, result.account.id, codes)
+
+    assert refused == Rejected(code)
+    stored = await accounts.signed_in_account(result.token)
+    assert stored is not None
+    assert stored.book_languages == ("fr",)
+
+
+@pytest.mark.requirement("ACC-006")
+@pytest.mark.parametrize("target", ["known", "unknown"])
+async def test_a_reader_cannot_set_the_languages_of_another_account(
+    accounts: AccountUseCases, target: str
+) -> None:
+    reader = await account_of(accounts, "Reader", "reader")
+    other = await account_of(accounts, "Other", "reader")
+    target_id = other.id if target == "known" else AccountId(uuid4())
+
+    refused = await accounts.set_book_languages(reader, target_id, ["nl"])
+
+    assert refused == Rejected("not_a_parent")
+    again = await accounts.household(await account_of(accounts, "Parent", "parent"))
+    assert isinstance(again, tuple)
+    assert all(found.book_languages == () for found in again)
+
+
+@pytest.mark.requirement("ACC-006")
+async def test_a_parent_sets_the_languages_of_a_reader(accounts: AccountUseCases) -> None:
+    parent = await account_of(accounts, "Parent", "parent")
+    _ = await accounts.create("Reader", "reader", "open sesame")
+    reader = await accounts.sign_in("Reader", "open sesame")
+    assert isinstance(reader, SignedIn)
+
+    changed = await accounts.set_book_languages(parent, reader.account.id, ["fr", "nl"])
+
+    assert isinstance(changed, Account)
+    assert changed.id == reader.account.id
+    stored = await accounts.signed_in_account(reader.token)
+    assert stored is not None
+    assert stored.book_languages == ("fr", "nl")
+
+
+@pytest.mark.requirement("ACC-006")
+async def test_a_parent_who_sets_an_unknown_account_is_refused(accounts: AccountUseCases) -> None:
+    parent = await account_of(accounts, "Parent", "parent")
+
+    refused = await accounts.set_book_languages(parent, AccountId(uuid4()), ["nl"])
+
+    assert refused == Rejected("account_not_found")
+
+
+@pytest.mark.requirement("ACC-007")
+async def test_a_reader_gets_no_household(accounts: AccountUseCases) -> None:
+    reader = await account_of(accounts, "Reader", "reader")
+
+    assert await accounts.household(reader) == Rejected("not_a_parent")
+
+
+@pytest.mark.requirement("ACC-007")
+async def test_a_parent_gets_every_account_ordered_by_name(accounts: AccountUseCases) -> None:
+    _ = await account_of(accounts, "Zoe", "reader")
+    parent = await account_of(accounts, "Ann", "parent")
+    mia = await account_of(accounts, "Mia", "reader")
+    _ = await accounts.set_book_languages(parent, mia.id, ["nl", "en"])
+
+    household = await accounts.household(parent)
+
+    assert isinstance(household, tuple)
+    assert [found.name for found in household] == ["Ann", "Mia", "Zoe"]
+    assert [found.book_languages for found in household] == [(), ("nl", "en"), ()]

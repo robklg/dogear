@@ -13,6 +13,7 @@ import pytest
 from dogear_adapters.open_library import TIME_LIMIT, OpenLibraryCatalogue, new_client
 from dogear_application.ports import Candidate
 from dogear_domain.books import COVER_MAX_BYTES, Cover, SearchText
+from dogear_domain.language import Language
 from dogear_domain.rejection import Rejected
 from dogear_logs.setup import CONFIGURATION
 
@@ -40,7 +41,10 @@ DETAILS = {
     "OLID:OL8M": {"details": {"title": "x", "number_of_pages": 52, "languages": ENGLISH}},
 }
 FOX_WITHOUT_PAGE_COUNTS = Candidate(
-    title="The Fox and the Crow (picture book)", author="Aesop", language="en", cover_id="22"
+    title="The Fox and the Crow (picture book)",
+    author="Aesop",
+    language=Language("en"),
+    cover_id="22",
 )
 HANDLED = Callable[[httpx.Request], httpx.Response]
 LIMIT = timedelta(seconds=5)
@@ -77,7 +81,7 @@ async def test_a_candidate_has_what_the_catalogue_knows_of_the_matching_edition(
         Candidate(
             title="The Fox and the Crow (picture book)",
             author="Aesop",
-            language="en",
+            language=Language("en"),
             page_count=48,
             other_page_counts=(52,),
             cover_id="22",
@@ -208,7 +212,7 @@ async def test_an_edition_without_a_page_count_gives_none() -> None:
     assert answer[0].page_count is None
 
 
-@pytest.mark.requirement("BOOK-003")
+@pytest.mark.requirement("BOOK-002")
 @pytest.mark.parametrize(
     ("languages", "expected"),
     [
@@ -216,7 +220,9 @@ async def test_an_edition_without_a_page_count_gives_none() -> None:
         (["eng"], "en"),
         (["fre"], "fr"),
         (["ger"], "de"),
-        (["fry"], "fry"),
+        (["fry"], "fy"),
+        (["spa"], "es"),
+        (["tlh"], None),
         (["und"], None),
         (["mul"], None),
         (["zxx"], None),
@@ -224,7 +230,7 @@ async def test_an_edition_without_a_page_count_gives_none() -> None:
         ([], None),
     ],
 )
-async def test_the_language_of_an_edition_is_an_iso_639_code(
+async def test_the_language_of_an_edition_is_an_iso_639_1_code(
     languages: list[str], expected: str | None
 ) -> None:
     edition = {"key": "/books/OL7M", "title": "T", "language": languages}

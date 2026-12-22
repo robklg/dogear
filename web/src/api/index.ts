@@ -3,13 +3,11 @@
 import * as v from "valibot";
 
 import { errorName, faultOf, reportFault } from "../logic/faults";
-import { isRejectionCode, type Answer, type Operation } from "../logic/ports";
+import { isLanguageCode, type LanguageCode } from "../logic/languages";
+import { isRejectionCode, type Account, type Answer, type Book, type Candidate, type Operation } from "../logic/ports";
 import { isRecord } from "../logic/shape";
 import * as client from "./generated/client";
 import type {
-  Account,
-  Book,
-  Candidate,
   Credentials,
   NewBook,
   NewSummary,
@@ -19,12 +17,9 @@ import type {
 } from "./generated/client.schemas";
 import * as contract from "./generated/validators";
 
-export type { Answer, ProblemCode, RejectionCode } from "../logic/ports";
+export type { Account, Answer, Book, Candidate, ProblemCode, RejectionCode } from "../logic/ports";
 export type {
-  Account,
   Assessment,
-  Book,
-  Candidate,
   Credentials,
   NewBook,
   NewSummary,
@@ -51,6 +46,20 @@ function shaped<Schema extends v.GenericSchema>(
 ): (data: unknown) => data is v.InferOutput<Schema> {
   return (data): data is v.InferOutput<Schema> => v.is(validator, data);
 }
+
+// The contract holds the language of a book as a string, and the core server
+// holds the bound. A code that is no code of ISO 639-1 is outside the contract.
+const languageCode = v.custom<LanguageCode>(isLanguageCode);
+
+const accountEntries = contract.GetAccountResponse.pipe[0].entries;
+const accountSchema = v.object({ ...accountEntries, bookLanguages: v.array(languageCode) });
+const bookEntries = contract.AddBookResponse.pipe[0].entries;
+const bookSchema = v.object({ ...bookEntries, language: languageCode });
+const candidatesOfContract = contract.SearchBooksResponse.pipe[0].entries.candidates;
+const candidateEntries = candidatesOfContract.pipe[0].item.pipe[0].entries;
+const candidateSchema = v.object({ ...candidateEntries, language: v.exactOptional(languageCode) });
+// The bound of the list is the one of the contract.
+const candidatesSchema = v.pipe(v.array(candidateSchema), v.maxLength(candidatesOfContract.pipe[1].requirement));
 
 function isNoContent(data: unknown): data is undefined {
   return data === undefined;
@@ -129,7 +138,7 @@ async function answerTo<Data>(
 }
 
 export async function signIn(credentials: Credentials): Promise<Answer<Account>> {
-  return answerTo("signIn", async () => client.signIn(credentials, inTime()), 200, shaped(contract.SignInResponse));
+  return answerTo("signIn", async () => client.signIn(credentials, inTime()), 200, shaped(accountSchema));
 }
 
 export async function signOut(): Promise<Answer<undefined>> {
@@ -137,7 +146,31 @@ export async function signOut(): Promise<Answer<undefined>> {
 }
 
 export async function getAccount(): Promise<Answer<Account>> {
-  return answerTo("getAccount", async () => client.getAccount(inTime()), 200, shaped(contract.GetAccountResponse));
+  return answerTo("getAccount", async () => client.getAccount(inTime()), 200, shaped(accountSchema));
+}
+
+/** The accounts of the household, ordered by name. Only a parent may ask. */
+export async function listAccounts(): Promise<Answer<readonly Account[]>> {
+  const answer = await answerTo(
+    "listAccounts",
+    async () => client.listAccounts(inTime()),
+    200,
+    shaped(v.object({ accounts: v.array(accountSchema) })),
+  );
+  return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.accounts } : answer;
+}
+
+/** Replace the book languages of an account. An account sets its own, and a parent those of every account. */
+export async function setBookLanguages(
+  accountId: string,
+  bookLanguages: readonly LanguageCode[],
+): Promise<Answer<Account>> {
+  return answerTo(
+    "setBookLanguages",
+    async () => client.setBookLanguages(accountId, { bookLanguages: [...bookLanguages] }, inTime()),
+    200,
+    shaped(accountSchema),
+  );
 }
 
 /** The books of the household, in the order in which they were added. */
@@ -146,7 +179,7 @@ export async function listBooks(): Promise<Answer<readonly Book[]>> {
     "listBooks",
     async () => client.listBooks(inTime()),
     200,
-    shaped(contract.ListBooksResponse),
+    shaped(v.object({ books: v.array(bookSchema) })),
   );
   return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.books } : answer;
 }
@@ -156,7 +189,7 @@ export async function addBook(book: NewBook): Promise<Answer<Book>> {
     "addBook",
     async () => client.addBook(book, inTime(CATALOGUE_TIMEOUT_MILLISECONDS)),
     201,
-    shaped(contract.AddBookResponse),
+    shaped(bookSchema),
   );
 }
 
@@ -166,7 +199,7 @@ export async function searchBooks(text: string): Promise<Answer<readonly Candida
     "searchBooks",
     async () => client.searchBooks({ text }, inTime(CATALOGUE_TIMEOUT_MILLISECONDS)),
     200,
-    shaped(contract.SearchBooksResponse),
+    shaped(v.object({ candidates: candidatesSchema })),
   );
   return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.candidates } : answer;
 }

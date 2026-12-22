@@ -7,6 +7,7 @@ import { BooksScreen } from "./BooksScreen";
 import { CheckBookScreen } from "./CheckBookScreen";
 import { CheckingScreen } from "./CheckingScreen";
 import { FindBookScreen } from "./FindBookScreen";
+import { HouseholdScreen } from "./HouseholdScreen";
 import { Notices } from "./Notices";
 import { ReadingScreen } from "./ReadingScreen";
 import { SignInScreen } from "./SignInScreen";
@@ -24,6 +25,7 @@ const screens: Readonly<Record<Screen, (props: { readonly logic: Logic }) => JSX
   findBook: FindBookScreen,
   checkBook: CheckBookScreen,
   account: AccountScreen,
+  household: HouseholdScreen,
   reading: ReadingScreen,
   summary: SummaryScreen,
   submitted: SubmittedScreen,

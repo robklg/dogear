@@ -73,6 +73,29 @@ change of screen without motion.
 Rationale: motion can make a person unwell, and the setting of the device is
 how they say so.
 
+### SCREEN-012 The account screen sets the book languages
+The account screen shall show the book languages of the account by name, and
+let a language be added and any but the last be removed.
+Rationale: the forms of the browser app offer the languages that a reader
+reads.
+
+### SCREEN-013 The add-book form offers the book languages
+The add-book form shall offer the book languages of the account, start at the
+first, and also offer the language of a chosen candidate.
+Rationale: a reader picks the language of a book among the languages they
+read, and a book of another language can still be added.
+
+### SCREEN-014 The language of the app is the book language of a new account
+While an account has no book languages, the browser app shall use the language
+of the app as its one book language.
+Rationale: a new account needs no setting before its first book.
+
+### SCREEN-015 A parent manages the book languages of the household
+Where the signed-in account is a parent, the browser app shall offer a
+household screen that lists every account of the household with its book
+languages and lets them be changed.
+Rationale: a parent sets up the languages of a reader who cannot do it yet.
+
 ## Decisions
 
 - A live region stays in the page while it is empty. `App` renders the
