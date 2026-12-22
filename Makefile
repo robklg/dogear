@@ -218,12 +218,19 @@ deploy-lint: ## Check the manifests of deploy/ against the schemas of Kubernetes
 	.tools/bin/kustomize build deploy > .tools/deploy.yaml
 	.tools/bin/kubeconform -strict -summary -cache .tools/kubeconform-cache .tools/deploy.yaml
 
+# A registry refuses a push now and then, so each image is pushed up to 5 times.
 publish: ## Build each image and push it: make publish REGISTRY=ghcr.io/<owner> TAG=<commit> [SOURCE=<repository URL>]
 	@test -n "$(REGISTRY)" -a -n "$(TAG)" || { echo "make publish needs REGISTRY and TAG" >&2; exit 2; }
 	@for image in $(IMAGES); do \
 		docker build --target "$$image" --tag "$(REGISTRY)/dogear-$$image:$(TAG)" \
 			$(if $(SOURCE),--label "org.opencontainers.image.source=$(SOURCE)") . || exit 1; \
-		docker push "$(REGISTRY)/dogear-$$image:$(TAG)" || exit 1; \
+		attempt=1; \
+		until docker push "$(REGISTRY)/dogear-$$image:$(TAG)"; do \
+			test "$$attempt" -lt 5 || exit 1; \
+			echo "The push of $$image failed, attempt $$attempt of 5." >&2; \
+			sleep $$((attempt * 15)); \
+			attempt=$$((attempt + 1)); \
+		done; \
 	done
 
 release: ## Write this commit into a checkout of the deploy repository: make release DEPLOY_DIR=<path> REGISTRY=ghcr.io/<owner>

@@ -41,6 +41,11 @@ release shall leave the deploy repository unchanged.
 Rationale: two pushes in quick succession end on the newer one; going back
 is a decision taken in the deploy repository.
 
+### DEPLOY-006 A refused push is tried again
+If the registry refuses the push of an image, then the CI of the repository
+shall push it again, up to 5 attempts in all, and then fail.
+Rationale: a registry fault of a moment does not stop a deployment.
+
 ## Decisions
 
 - Each image is named as `make build` tags it (`dogear-<target>`). Reason:
