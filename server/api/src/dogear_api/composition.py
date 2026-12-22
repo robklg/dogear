@@ -7,6 +7,7 @@ import re
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
+from datetime import timedelta
 
 import httpx
 from fastapi import FastAPI, Request
@@ -22,9 +23,10 @@ from dogear_adapters.postgres.migrate import DATABASE_URL_VARIABLE
 from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
 from dogear_adapters.recent_covers import RecentCovers
 from dogear_adapters.system import SecretTokens, SystemClock, TimeOrderedIdentifiers
-from dogear_adapters.worker_client import HttpSummaryAssessor
+from dogear_adapters.worker_client import HttpRecogniser, HttpSummaryAssessor
 from dogear_api import server
 from dogear_api.background import BackgroundWork, assess_pending_summaries
+from dogear_api.photo_upload import PhotoUpload
 from dogear_api.services.accounts import Accounts, SignInCookie
 from dogear_api.services.authorize import Authorizer
 from dogear_api.services.books import Books
@@ -40,6 +42,7 @@ from dogear_application.ports import (
     Database,
     Identifiers,
     PasswordHasher,
+    Recogniser,
     SummaryAssessor,
     Tokens,
 )
@@ -49,6 +52,9 @@ from dogear_logs.requests import RequestLog
 
 API_PREFIX = "/api"
 WORKER_URL_VARIABLE = "DOGEAR_WORKER_URL"
+# The time the worker has to read a photo or a search text, from the person's tap to the answer.
+PHOTO_TIME_LIMIT = timedelta(seconds=20)
+TEXT_TIME_LIMIT = timedelta(seconds=8)
 # Names the book catalogue: `open_library`, or `none` for an instance that sends no search anywhere.
 BOOK_CATALOGUE_VARIABLE = "DOGEAR_BOOK_CATALOGUE"
 # Set for a local instance that is served without TLS.
@@ -72,6 +78,7 @@ class Wiring:
 
     database: Database
     assessor: SummaryAssessor
+    recogniser: Recogniser
     catalogue: Catalogue
     hasher: PasswordHasher
     tokens: Tokens
@@ -95,6 +102,7 @@ class Wiring:
             identifiers=self.identifiers,
             clock=self.clock,
             catalogue=self.catalogue,
+            recogniser=self.recogniser,
         )
 
     @property
@@ -170,6 +178,7 @@ def build_app(
         },
     )
     _ = app.middleware("http")(refuse_null_characters)
+    app.add_middleware(PhotoUpload, prefix=API_PREFIX)
     # Added last, so it is the outermost: it sees every answer and every fault.
     app.add_middleware(RequestLog)
     return app
@@ -219,6 +228,9 @@ def production() -> Production:
     wiring = Wiring(
         database=PostgresDatabase(engine),
         assessor=HttpSummaryAssessor(worker, time_limit=ATTEMPT_TIME_LIMIT),
+        recogniser=HttpRecogniser(
+            worker, photo_time_limit=PHOTO_TIME_LIMIT, text_time_limit=TEXT_TIME_LIMIT
+        ),
         catalogue=catalogue,
         hasher=Argon2Hasher(),
         tokens=SecretTokens(),

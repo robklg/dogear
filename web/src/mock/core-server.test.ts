@@ -5,14 +5,16 @@
 import { describe, expect, test } from "vitest";
 
 import * as api from "../api";
-import type { Api, Answer } from "../logic/ports";
+import type { Api, Answer, Photo } from "../logic/ports";
 import { fakeCoreServer, fakeStorage, PASSWORD, SCORE } from "../test/fakes";
 import { mockApi } from "../test/setup";
 import {
   AUTHOR_MAX_LENGTH,
   BOOK_PAGE_COUNT_MAX,
   BOOK_TITLE_MAX_LENGTH,
+  OUTAGE_RECOGNITION,
   OUTAGE_SEARCH,
+  PHOTO_MAX_BYTES,
   SEARCH_MAX_LENGTH,
   SUMMARY_MAX_LENGTH,
 } from "./core-server";
@@ -55,6 +57,16 @@ const standIns: readonly StandIn[] = [
 
 function rejected(code: string): { readonly kind: "rejected"; readonly code: string } {
   return { kind: "rejected", code };
+}
+
+const JPEG_START = [0xff, 0xd8, 0xff, 0xe0];
+const GIF_START = [0x47, 0x49, 0x46, 0x38];
+
+/** A photo of this many bytes that starts as a file of the format does. */
+function photoOf(size: number, start: readonly number[] = JPEG_START, mediaType: Photo["mediaType"] = "image/jpeg"): Photo {
+  const bytes = new Uint8Array(size);
+  bytes.set(start);
+  return { bytes, mediaType };
 }
 
 const notSignedIn = { kind: "notSignedIn" } as const;
@@ -361,6 +373,76 @@ describe.each(standIns)("$name", ({ open }) => {
     await server.signOut();
 
     expect(await server.searchBooks({ text: "fox", page: 1 })).toEqual(notSignedIn);
+  });
+
+  test("a photo of a book is read: the title, the author and the language of the invented book of the catalogue", async () => {
+    const { server } = await signedInWithBook();
+
+    const recognition = await dataOf(server.recognisePhoto(photoOf(1000)));
+
+    expect(recognition).toEqual({ title: "A Tale of 2 Owls", author: "Anna Tale", language: knownLanguage("en") });
+    const found = await dataOf(server.searchBooks({ text: recognition.title ?? "", page: 1 }));
+    expect(found.candidates.map(({ title }) => title)).toEqual(["A Tale of 2 Owls"]);
+  });
+
+  test("a photo of a PNG or a WebP is read, and the maximum size is accepted", async () => {
+    const { server } = await signedInWithBook();
+    const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    const webp = [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50];
+
+    expect(await server.recognisePhoto(photoOf(100, png, "image/png"))).toMatchObject(confirmed);
+    expect(await server.recognisePhoto(photoOf(100, webp, "image/webp"))).toMatchObject(confirmed);
+    expect(await server.recognisePhoto(photoOf(PHOTO_MAX_BYTES))).toMatchObject(confirmed);
+  });
+
+  test("a photo is refused when it is too large, or when it is no JPEG, PNG or WebP, and the size is checked first", async () => {
+    const { server } = await signedInWithBook();
+
+    expect(await server.recognisePhoto(photoOf(PHOTO_MAX_BYTES + 1))).toEqual(rejected("book_photo_too_large"));
+    expect(await server.recognisePhoto(photoOf(100, GIF_START))).toEqual(rejected("book_photo_malformed"));
+    expect(await server.recognisePhoto(photoOf(0, []))).toEqual(rejected("book_photo_malformed"));
+    expect(await server.recognisePhoto(photoOf(PHOTO_MAX_BYTES + 1, GIF_START))).toEqual(rejected("book_photo_too_large"));
+  });
+
+  test("a photo without a sign-in is answered 'not signed in', and a body beyond the bound is refused before that", async () => {
+    const { server } = await signedInWithBook();
+    await server.signOut();
+
+    expect(await server.recognisePhoto(photoOf(1000))).toEqual(notSignedIn);
+    expect(await server.recognisePhoto(photoOf(1000, GIF_START))).toEqual(notSignedIn);
+    expect(await server.recognisePhoto(photoOf(PHOTO_MAX_BYTES + 1))).toEqual(notSignedIn);
+    expect(await server.recognisePhoto(photoOf(PHOTO_MAX_BYTES * 2))).toEqual(rejected("book_photo_too_large"));
+  });
+
+  test("a text is split at 'by' or 'door' into the title and the author", async () => {
+    const { server } = await signedInWithBook();
+
+    expect(await dataOf(server.recogniseText("A Tale of 2 Owls by Anna Tale"))).toEqual({
+      title: "A Tale of 2 Owls",
+      author: "Anna Tale",
+    });
+    expect(await dataOf(server.recogniseText("  De uil  door  Anna Tale "))).toEqual({
+      title: "De uil",
+      author: "Anna Tale",
+    });
+    expect(await dataOf(server.recogniseText("  fox  "))).toEqual({ title: "fox" });
+    expect(await dataOf(server.recogniseText("fox by "))).toEqual({ title: "fox" });
+  });
+
+  test("a text without a title is not recognised", async () => {
+    const { server } = await signedInWithBook();
+
+    expect(await server.recogniseText("by Anna Tale")).toEqual(rejected("book_not_recognised"));
+  });
+
+  test("a text is refused when it is blank or too long, then recognised, and the outage word is told", async () => {
+    const { server } = await signedInWithBook();
+
+    expect(await server.recogniseText(" \n ")).toEqual(rejected("book_search_blank"));
+    expect(await server.recogniseText("a".repeat(SEARCH_MAX_LENGTH + 1))).toEqual(rejected("book_search_too_long"));
+    expect(await server.recogniseText(` ${OUTAGE_RECOGNITION} `)).toEqual(rejected("book_recognition_unavailable"));
+    await server.signOut();
+    expect(await server.recogniseText(" ")).toEqual(notSignedIn);
   });
 
   test("a rejected book is not added", async () => {

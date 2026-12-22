@@ -5,7 +5,7 @@ import { failureMessage, rejectionMessage } from "./message-keys";
 import { createBookSearch, type BookSearch } from "./book-search";
 import { createCurrentBook } from "./current-book";
 import type { LanguageCode } from "./languages";
-import type { Book, BookApi, Candidate, Covers, KeyValueStorage, NewBook, Scheduler } from "./ports";
+import type { Book, BookApi, Candidate, Covers, KeyValueStorage, NewBook, PhotoScaler, Scheduler } from "./ports";
 import { createRead, type ReadState } from "./read";
 
 // The functions are properties, so a component can pass one on as a handler.
@@ -89,6 +89,8 @@ export interface Books {
 export interface BooksPorts {
   readonly api: BookApi;
   readonly covers: Covers;
+  /** Scales the photo of a cover before it is sent. */
+  readonly photos: PhotoScaler;
   /** Keeps the current book of each account. */
   readonly storage: KeyValueStorage;
   readonly scheduler: Scheduler;
@@ -173,6 +175,7 @@ function choicesOf({ pageCount, otherPageCounts }: Candidate): readonly number[]
 export function createBooks({
   api,
   covers,
+  photos,
   storage,
   scheduler,
   accountId,
@@ -317,6 +320,7 @@ export function createBooks({
   const search = createBookSearch({
     api,
     covers,
+    photos,
     storage,
     languages: accountLanguages,
     accountId,

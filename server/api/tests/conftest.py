@@ -12,6 +12,7 @@ from dogear_adapters.fakes import (
     PlainHasher,
     ScriptedAssessor,
     ScriptedCatalogue,
+    ScriptedRecogniser,
     SequentialIdentifiers,
     SequentialTokens,
 )
@@ -26,10 +27,16 @@ def catalogue() -> ScriptedCatalogue:
 
 
 @pytest.fixture
-def wiring(catalogue: ScriptedCatalogue) -> Wiring:
+def recogniser() -> ScriptedRecogniser:
+    return ScriptedRecogniser()
+
+
+@pytest.fixture
+def wiring(catalogue: ScriptedCatalogue, recogniser: ScriptedRecogniser) -> Wiring:
     return Wiring(
         database=MemoryDatabase(),
         assessor=ScriptedAssessor(),
+        recogniser=recogniser,
         catalogue=catalogue,
         hasher=PlainHasher(),
         tokens=SequentialTokens(),

@@ -1,5 +1,7 @@
 """The composition root of the assessment worker, and its endpoint."""
 
+import base64
+import binascii
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -10,10 +12,21 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from dogear_logs.requests import RequestLog
-from dogear_worker.ports import LlmProvider, ProviderUnavailable
+from dogear_worker.ports import LlmProvider, ProviderUnavailable, Recogniser
+from dogear_worker.providers.anthropic_recogniser import DEFAULT_MODEL, AnthropicRecogniser
 from dogear_worker.providers.fixed import FixedProvider
+from dogear_worker.providers.fixed_recogniser import FixedRecogniser
+from dogear_worker.providers.no_recogniser import NoRecogniser
+from dogear_worker.recognition import recognise_photo, recognise_text
 from dogear_worker.rubrics import SUMMARY_RUBRIC
 from dogear_worker.summary_assessment import assess_summary
+from dogear_worker_contract.book_recognition import (
+    PHOTO_RECOGNITION_PATH,
+    TEXT_RECOGNITION_PATH,
+    PhotoRecognitionRequest,
+    RecognitionResponse,
+    TextRecognitionRequest,
+)
 from dogear_worker_contract.problem import Problem, ProblemCode
 from dogear_worker_contract.summary_assessment import (
     SUMMARY_ASSESSMENT_PATH,
@@ -22,6 +35,9 @@ from dogear_worker_contract.summary_assessment import (
 )
 
 LLM_PROVIDER_VARIABLE = "DOGEAR_LLM_PROVIDER"
+RECOGNISER_VARIABLE = "DOGEAR_RECOGNISER"
+RECOGNISER_MODEL_VARIABLE = "DOGEAR_RECOGNISER_MODEL"
+ANTHROPIC_KEY_VARIABLE = "ANTHROPIC_API_KEY"
 SERVICE_UNAVAILABLE = 503
 NOT_FOUND = 404
 METHOD_NOT_ALLOWED = 405
@@ -51,6 +67,31 @@ class SummaryAssessments:
         return answer
 
 
+@dataclass(frozen=True, slots=True)
+class BookRecognitions:
+    recogniser: Recogniser
+
+    async def recognise_photo(
+        self, request: PhotoRecognitionRequest
+    ) -> RecognitionResponse | Response:
+        try:
+            content = base64.b64decode(request.photo, validate=True)
+        except binascii.Error:
+            return problem(UNPROCESSABLE, "request_malformed")
+        answer = await recognise_photo(self.recogniser, content, request.media_type)
+        if isinstance(answer, ProviderUnavailable):
+            return problem(SERVICE_UNAVAILABLE, "recogniser_unavailable")
+        return answer
+
+    async def recognise_text(
+        self, request: TextRecognitionRequest
+    ) -> RecognitionResponse | Response:
+        answer = await recognise_text(self.recogniser, request.text)
+        if isinstance(answer, ProviderUnavailable):
+            return problem(SERVICE_UNAVAILABLE, "recogniser_unavailable")
+        return answer
+
+
 async def malformed_request(_request: Request, _error: Exception) -> Response:
     return problem(UNPROCESSABLE, "request_malformed")
 
@@ -68,7 +109,7 @@ async def refused_request(_request: Request, error: Exception) -> Response:
             return problem(error.status_code, "request_malformed", error.headers)
 
 
-def build_app(provider: LlmProvider) -> FastAPI:
+def build_app(provider: LlmProvider, recogniser: Recogniser) -> FastAPI:
     app = FastAPI(
         openapi_url=None,
         exception_handlers={
@@ -81,6 +122,19 @@ def build_app(provider: LlmProvider) -> FastAPI:
         SummaryAssessments(provider).assess,
         methods=["POST"],
         response_model=SummaryAssessmentResponse,
+    )
+    recognitions = BookRecognitions(recogniser)
+    app.add_api_route(
+        PHOTO_RECOGNITION_PATH,
+        recognitions.recognise_photo,
+        methods=["POST"],
+        response_model=RecognitionResponse,
+    )
+    app.add_api_route(
+        TEXT_RECOGNITION_PATH,
+        recognitions.recognise_text,
+        methods=["POST"],
+        response_model=RecognitionResponse,
     )
     # Only the core server calls the worker, so the worker takes over its ID.
     app.add_middleware(RequestLog, accepts_request_id=True)
@@ -99,6 +153,26 @@ def provider_from(environment: Mapping[str, str]) -> LlmProvider:
             )
 
 
+def recogniser_from(environment: Mapping[str, str]) -> Recogniser:
+    """A worker reaches Anthropic only where its configuration asks for it."""
+    name = environment.get(RECOGNISER_VARIABLE, "")
+    match name:
+        case "fixed":
+            return FixedRecogniser()
+        case "none":
+            return NoRecogniser()
+        case "anthropic":
+            key = environment.get(ANTHROPIC_KEY_VARIABLE, "")
+            if not key:
+                raise ConfigurationError(
+                    f"{RECOGNISER_VARIABLE} is anthropic, and {ANTHROPIC_KEY_VARIABLE} is empty"
+                )
+            model = environment.get(RECOGNISER_MODEL_VARIABLE) or DEFAULT_MODEL
+            return AnthropicRecogniser(api_key=key, model=model)
+        case _:
+            raise ConfigurationError(f"{RECOGNISER_VARIABLE} names no known recogniser: {name!r}")
+
+
 def create_app() -> FastAPI:
     """The application that the worker process runs."""
-    return build_app(provider_from(os.environ))
+    return build_app(provider_from(os.environ), recogniser_from(os.environ))

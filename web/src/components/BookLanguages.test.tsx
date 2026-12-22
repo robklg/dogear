@@ -7,7 +7,7 @@ import { choose, follow, heading, press } from "../test/app";
 import {
   fakeClock,
   fakeCoreServer,
-  fakeCovers,
+  fakeCovers, fakePhotoScaler,
   fakeHistory,
   fakeScheduler,
   fakeStorage,
@@ -47,6 +47,7 @@ async function openAs(account: Account, path = "/account"): Promise<void> {
   const logic = createLogic({
     api: server,
     covers: fakeCovers,
+        photos: fakePhotoScaler(),
     storage: fakeStorage(),
     history,
     clock: fakeClock(),

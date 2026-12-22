@@ -240,6 +240,116 @@ def _add_search_books(
     )
 
 
+def _add_recognise_book_photo(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    books: BooksService[PrincipalT] = wiring.services["books"]
+    recognise_book_photo_handler = checked(
+        books.recognise_book_photo,
+        "The books.recognise_book_photo method of POST /books/photo-recognitions",
+        ("principal", "body"),
+        asynchronous=True,
+    )
+
+    recognise_book_photo_authorize = wiring.authorizer()
+
+    async def recognise_book_photo_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            recognise_book_photo_authorize,
+            "APIKey",
+        )
+
+    async def recognise_book_photo(
+        *,
+        principal: Annotated[PrincipalT, Depends(recognise_book_photo_principal)],
+        body: Annotated[models.BookPhoto, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await recognise_book_photo_handler(
+                principal=principal,
+                body=body,
+            ),
+            contract.RecogniseBookPhoto.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/books/photo-recognitions",
+        recognise_book_photo,
+        methods=["POST"],
+        status_code=200,
+        response_model=models.Recognition,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="recogniseBookPhoto",
+        tags=["books"],
+        summary="Read a book from a photo of its cover",
+        description="The photo is a JPEG, a PNG or a WebP of at most 2 MiB, in base64. The core server sends it to an LLM and stores nothing of it. The answer names what the LLM reads in it, and leaves out what it cannot read.",
+        response_description="What the LLM reads of the book. A property that it cannot read is left out.",
+        dependencies=wiring.dependencies.get("recognise_book_photo"),
+    )
+
+
+def _add_recognise_text(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    books: BooksService[PrincipalT] = wiring.services["books"]
+    recognise_text_handler = checked(
+        books.recognise_text,
+        "The books.recognise_text method of POST /text-recognitions",
+        ("principal", "body"),
+        asynchronous=True,
+    )
+
+    recognise_text_authorize = wiring.authorizer()
+
+    async def recognise_text_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            recognise_text_authorize,
+            "APIKey",
+        )
+
+    async def recognise_text(
+        *,
+        principal: Annotated[PrincipalT, Depends(recognise_text_principal)],
+        body: Annotated[models.RecognitionText, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await recognise_text_handler(
+                principal=principal,
+                body=body,
+            ),
+            contract.RecogniseText.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/text-recognitions",
+        recognise_text,
+        methods=["POST"],
+        status_code=200,
+        response_model=models.Recognition,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="recogniseText",
+        tags=["books"],
+        summary="Read the title and the author in a search text",
+        description="The core server sends the text to an LLM and stores nothing of it. The text travels in the body, because a proxy writes a URL to its log.",
+        response_description="What the LLM reads of the book. A property that it cannot read is left out.",
+        dependencies=wiring.dependencies.get("recognise_text"),
+    )
+
+
 def _add_get_catalogue_cover(
     router: APIRouter,
     wiring: Wiring[Services[PrincipalT], PrincipalT],
@@ -302,6 +412,8 @@ LITERAL_ROUTES: Final = (
     ("list_books", _add_list_books),
     ("add_book", _add_add_book),
     ("search_books", _add_search_books),
+    ("recognise_book_photo", _add_recognise_book_photo),
+    ("recognise_text", _add_recognise_text),
 )
 TEMPLATED_ROUTES: Final = (
     ("get_book_cover", _add_get_book_cover),

@@ -46,6 +46,10 @@ export const ProblemCode = {
   book_search_page_out_of_range: 'book_search_page_out_of_range',
   book_search_author_too_long: 'book_search_author_too_long',
   book_catalogue_unavailable: 'book_catalogue_unavailable',
+  book_photo_too_large: 'book_photo_too_large',
+  book_photo_malformed: 'book_photo_malformed',
+  book_not_recognised: 'book_not_recognised',
+  book_recognition_unavailable: 'book_recognition_unavailable',
   language_malformed: 'language_malformed',
   book_languages_empty: 'book_languages_empty',
   book_languages_too_many: 'book_languages_too_many',
@@ -208,6 +212,38 @@ export interface BookSearch {
 }
 
 /**
+ * A photo of the cover of a book.
+ */
+export interface BookPhoto {
+  /** The bytes of the photo in base64. The core server holds the bound. */
+  photo: string;
+  /** The format of the photo, one of image/jpeg, image/png and image/webp. The core server holds the bound. */
+  mediaType: string;
+}
+
+/**
+ * A text that an account typed to find a book.
+ */
+export interface RecognitionText {
+  /** A title, with or without its author. The core server holds its bounds. */
+  text: string;
+}
+
+/**
+ * What an LLM reads of a book. A property that it cannot read is left out. It names a title or an ISBN.
+ */
+export interface Recognition {
+  /** The title of the book. */
+  title?: string;
+  /** Who wrote the book. */
+  author?: string;
+  /** The ISBN-10 or ISBN-13 without hyphens, with a valid check digit. */
+  isbn?: string;
+  /** The language of the book as a code of ISO 639-1. */
+  language?: string;
+}
+
+/**
  * A book that the catalogue knows and that matches a search. A property that the catalogue does not know is left out.
  */
 export interface Candidate {
@@ -345,6 +381,16 @@ export type CoverUnknownResponse = Problem;
  * The catalogue gives no usable answer now. A book can be added without it.
  */
 export type CatalogueUnavailableResponse = Problem;
+
+/**
+ * What the LLM reads of the book. A property that it cannot read is left out.
+ */
+export type RecognisedResponse = Recognition;
+
+/**
+ * The LLM gives no usable answer now. A book can be searched by typing.
+ */
+export type RecognitionUnavailableResponse = Problem;
 
 /**
  * No account is signed in.

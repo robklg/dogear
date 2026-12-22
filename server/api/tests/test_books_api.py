@@ -1,7 +1,12 @@
+import base64
+import json
+import logging
+from collections.abc import AsyncIterator
+
 import httpx
 import pytest
 
-from dogear_adapters.fakes import ScriptedCatalogue
+from dogear_adapters.fakes import ScriptedCatalogue, ScriptedRecogniser
 from dogear_adapters.no_catalogue import NoCatalogue
 from dogear_adapters.open_library import OpenLibraryCatalogue
 from dogear_adapters.recent_covers import RecentCovers
@@ -13,9 +18,19 @@ from dogear_api.composition import (
     production,
 )
 from dogear_application.ports import Candidate, CoverRejection
-from dogear_domain.books import Cover, Search, SearchText
+from dogear_domain.books import (
+    PHOTO_MAX_BYTES,
+    Author,
+    BookTitle,
+    Cover,
+    Photo,
+    Recognition,
+    Search,
+    SearchText,
+)
 from dogear_domain.language import Language
 from dogear_domain.rejection import Rejected
+from dogear_logs.lines import JsonLines
 
 FOX = Candidate(
     title="The Fox and the Crow",
@@ -275,3 +290,208 @@ def test_the_core_server_process_reads_the_catalogue_from_its_environment(
 
     monkeypatch.setenv(BOOK_CATALOGUE_VARIABLE, "none")
     assert production().wiring.catalogue is not None
+
+
+OWLS = Recognition(
+    title=BookTitle("A Tale of Three Owls"),
+    author=Author("Ada Quill"),
+    isbn=None,
+    language=Language("en"),
+)
+PHOTO = b"\xff\xd8\xff\xe0 a distinctive photo of a cover"
+
+
+def photo_body(content: bytes, media_type: str = "image/jpeg") -> dict[str, str]:
+    return {"photo": base64.b64encode(content).decode(), "mediaType": media_type}
+
+
+@pytest.mark.requirement("BOOK-010")
+async def test_a_photo_answers_with_the_recognition_and_leaves_out_what_is_missing(
+    reader: httpx.AsyncClient, recogniser: ScriptedRecogniser
+) -> None:
+    recogniser.answer = OWLS
+
+    response = await reader.post("/books/photo-recognitions", json=photo_body(PHOTO))
+
+    assert response.status_code == httpx.codes.OK
+    assert response.json() == {
+        "title": "A Tale of Three Owls",
+        "author": "Ada Quill",
+        "language": "en",
+    }
+    assert recogniser.photos == [Photo(content=PHOTO, media_type="image/jpeg")]
+
+
+@pytest.mark.requirement("BOOK-010")
+async def test_a_photo_of_the_bound_size_is_read_and_one_byte_more_is_too_large(
+    reader: httpx.AsyncClient, recogniser: ScriptedRecogniser
+) -> None:
+    recogniser.answer = OWLS
+    at_bound = PHOTO + bytes(PHOTO_MAX_BYTES - len(PHOTO))
+
+    allowed = await reader.post("/books/photo-recognitions", json=photo_body(at_bound))
+    refused = await reader.post("/books/photo-recognitions", json=photo_body(at_bound + b"0"))
+
+    assert allowed.status_code == httpx.codes.OK
+    assert refused.status_code == httpx.codes.UNPROCESSABLE_ENTITY
+    assert problem(refused) == "book_photo_too_large"
+    assert len(recogniser.photos) == 1
+
+
+@pytest.mark.requirement("BOOK-010")
+async def test_a_body_over_the_cap_is_refused_by_its_declared_length(
+    reader: httpx.AsyncClient, recogniser: ScriptedRecogniser
+) -> None:
+    large = json.dumps(photo_body(bytes(PHOTO_MAX_BYTES * 2)))
+
+    response = await reader.post(
+        "/books/photo-recognitions", content=large, headers={"content-type": "application/json"}
+    )
+
+    assert problem(response) == "book_photo_too_large"
+    assert recogniser.photos == []
+
+
+@pytest.mark.requirement("BOOK-010")
+async def test_a_body_over_the_cap_is_refused_while_it_streams(
+    reader: httpx.AsyncClient, recogniser: ScriptedRecogniser
+) -> None:
+    async def body() -> AsyncIterator[bytes]:
+        for _ in range(100):
+            yield b"a" * (PHOTO_MAX_BYTES // 10)
+
+    response = await reader.post(
+        "/books/photo-recognitions", content=body(), headers={"content-type": "application/json"}
+    )
+
+    assert problem(response) == "book_photo_too_large"
+    assert recogniser.photos == []
+
+
+@pytest.mark.requirement("BOOK-010")
+@pytest.mark.parametrize(
+    "body",
+    [
+        photo_body(b"GIF89a...."),
+        photo_body(PHOTO, "image/gif"),
+        photo_body(b""),
+        {"photo": "not base64 !!", "mediaType": "image/jpeg"},
+    ],
+)
+async def test_a_photo_that_cannot_be_read_as_one_is_refused_as_malformed(
+    reader: httpx.AsyncClient, recogniser: ScriptedRecogniser, body: dict[str, str]
+) -> None:
+    response = await reader.post("/books/photo-recognitions", json=body)
+
+    assert response.status_code == httpx.codes.UNPROCESSABLE_ENTITY
+    assert problem(response) == "book_photo_malformed"
+    assert recogniser.photos == []
+
+
+@pytest.mark.requirement("BOOK-010")
+async def test_a_photo_without_a_sign_in_is_refused(client: httpx.AsyncClient) -> None:
+    response = await client.post("/books/photo-recognitions", json=photo_body(PHOTO))
+
+    assert response.status_code == httpx.codes.UNAUTHORIZED
+    assert problem(response) == "not_signed_in"
+
+
+@pytest.mark.requirement("BOOK-010")
+async def test_a_recogniser_that_is_unavailable_answers_503(
+    reader: httpx.AsyncClient, recogniser: ScriptedRecogniser
+) -> None:
+    recogniser.answer = Rejected("book_recognition_unavailable")
+
+    response = await reader.post("/books/photo-recognitions", json=photo_body(PHOTO))
+
+    assert response.status_code == httpx.codes.SERVICE_UNAVAILABLE
+    assert problem(response) == "book_recognition_unavailable"
+
+
+@pytest.mark.requirement("BOOK-012")
+async def test_a_photo_that_names_no_book_is_refused(
+    reader: httpx.AsyncClient, recogniser: ScriptedRecogniser
+) -> None:
+    recogniser.answer = Rejected("book_not_recognised")
+
+    response = await reader.post("/books/photo-recognitions", json=photo_body(PHOTO))
+
+    assert response.status_code == httpx.codes.UNPROCESSABLE_ENTITY
+    assert problem(response) == "book_not_recognised"
+
+
+@pytest.mark.requirement("PRIV-005")
+async def test_the_request_log_of_a_photo_holds_no_byte_of_it(
+    reader: httpx.AsyncClient, recogniser: ScriptedRecogniser, caplog: pytest.LogCaptureFixture
+) -> None:
+    recogniser.answer = OWLS
+    caplog.set_level(logging.DEBUG)
+
+    _ = await reader.post("/books/photo-recognitions", json=photo_body(PHOTO))
+
+    written = "".join(JsonLines().format(record) for record in caplog.records)
+    assert "photo-recognitions" in written
+    assert PHOTO.decode("latin-1") not in written
+    assert photo_body(PHOTO)["photo"] not in written
+    assert "distinctive" not in written
+
+
+@pytest.mark.requirement("BOOK-011")
+async def test_a_text_answers_with_the_recognition(
+    reader: httpx.AsyncClient, recogniser: ScriptedRecogniser
+) -> None:
+    recogniser.answer = OWLS
+
+    response = await reader.post("/text-recognitions", json={"text": " owls by quill "})
+
+    assert response.status_code == httpx.codes.OK
+    assert response.json() == {
+        "title": "A Tale of Three Owls",
+        "author": "Ada Quill",
+        "language": "en",
+    }
+    assert recogniser.texts == [SearchText("owls by quill")]
+
+
+@pytest.mark.requirement("BOOK-011")
+@pytest.mark.parametrize(
+    ("text", "code"), [("  ", "book_search_blank"), ("a" * 201, "book_search_too_long")]
+)
+async def test_a_text_that_is_refused_names_the_reason_as_a_code(
+    reader: httpx.AsyncClient, recogniser: ScriptedRecogniser, text: str, code: str
+) -> None:
+    response = await reader.post("/text-recognitions", json={"text": text})
+
+    assert response.status_code == httpx.codes.UNPROCESSABLE_ENTITY
+    assert problem(response) == code
+    assert recogniser.texts == []
+
+
+@pytest.mark.requirement("BOOK-012")
+async def test_a_text_that_names_no_book_is_refused(
+    reader: httpx.AsyncClient, recogniser: ScriptedRecogniser
+) -> None:
+    recogniser.answer = Rejected("book_not_recognised")
+
+    response = await reader.post("/text-recognitions", json={"text": "owls"})
+
+    assert response.status_code == httpx.codes.UNPROCESSABLE_ENTITY
+    assert problem(response) == "book_not_recognised"
+
+
+@pytest.mark.requirement("BOOK-011")
+async def test_a_text_is_refused_with_503_while_the_recogniser_is_unavailable(
+    reader: httpx.AsyncClient, recogniser: ScriptedRecogniser
+) -> None:
+    recogniser.answer = Rejected("book_recognition_unavailable")
+
+    response = await reader.post("/text-recognitions", json={"text": "owls"})
+
+    assert response.status_code == httpx.codes.SERVICE_UNAVAILABLE
+    assert problem(response) == "book_recognition_unavailable"
+
+
+async def test_a_text_without_a_sign_in_is_refused(client: httpx.AsyncClient) -> None:
+    response = await client.post("/text-recognitions", json={"text": "owls"})
+
+    assert response.status_code == httpx.codes.UNAUTHORIZED

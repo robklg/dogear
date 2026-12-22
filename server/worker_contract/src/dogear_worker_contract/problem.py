@@ -10,6 +10,7 @@ type ProblemCode = Literal[
     "path_unknown",
     "method_unsupported",
     "llm_provider_unavailable",
+    "recogniser_unavailable",
 ]
 
 

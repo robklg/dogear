@@ -7,7 +7,7 @@ from uuid import UUID
 
 import pytest
 
-from dogear_logs.events import get_logger
+from dogear_logs.events import get_logger, quiet
 from dogear_logs.setup import CONFIGURATION
 
 LIBRARIES = ("uvicorn", "uvicorn.error", "uvicorn.access")
@@ -72,3 +72,17 @@ def test_the_http_server_writes_no_line_of_its_own_for_a_request(
         logging.getLogger("uvicorn.access").info("%s %s %d", "GET", "/", 200)
 
     assert capsys.readouterr().out == ""
+
+
+@pytest.mark.requirement("PRIV-005")
+def test_a_library_that_logs_its_requests_is_held_to_warnings() -> None:
+    library = logging.getLogger("a_library_of_tests")
+    before = library.level
+
+    quiet(library.name)
+
+    try:
+        assert not library.isEnabledFor(logging.INFO)
+        assert library.isEnabledFor(logging.WARNING)
+    finally:
+        library.setLevel(before)

@@ -25,6 +25,8 @@ import {
   getGetReadingSessionResponseMock,
   getListAccountsResponseMock,
   getListBooksResponseMock,
+  getRecogniseBookPhotoResponseMock,
+  getRecogniseTextResponseMock,
   getSearchBooksResponseMock,
   getSetBookLanguagesResponseMock,
   getSignInResponseMock,
@@ -39,6 +41,7 @@ import type {
   Book,
   BookLanguages,
   BookList,
+  BookPhoto,
   BookSearch,
   CandidateList,
   CoverResponse,
@@ -48,10 +51,12 @@ import type {
   NewSummary,
   ReadingSession,
   ReadingStart,
-  ReadingStop
+  ReadingStop,
+  RecognisedResponse,
+  RecognitionText
 } from './client.schemas';
 
-export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getGetCatalogueCoverResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getSubmitSummaryResponseMock } from './client.faker';
+export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getSubmitSummaryResponseMock } from './client.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -185,6 +190,30 @@ export const getSearchBooksMockHandler = (overrideResponse?: CandidateList | ((i
   }, options)
 }
 
+export const getRecogniseBookPhotoMockHandler = (overrideResponse?: RecognisedResponse | ((info: Parameters<HttpResponseResolver<PathParams, BookPhoto>>[0]) => Promise<RecognisedResponse> | RecognisedResponse), options?: RequestHandlerOptions) => {
+  return http.post<PathParams, BookPhoto>('*/books/photo-recognitions', async (info: Parameters<HttpResponseResolver<PathParams, BookPhoto>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getRecogniseBookPhotoResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getRecogniseTextMockHandler = (overrideResponse?: RecognisedResponse | ((info: Parameters<HttpResponseResolver<PathParams, RecognitionText>>[0]) => Promise<RecognisedResponse> | RecognisedResponse), options?: RequestHandlerOptions) => {
+  return http.post<PathParams, RecognitionText>('*/text-recognitions', async (info: Parameters<HttpResponseResolver<PathParams, RecognitionText>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getRecogniseTextResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getGetCatalogueCoverMockHandler = (overrideResponse?: CoverResponse | ((info: Parameters<HttpResponseResolver<{ coverId: string }>>[0]) => Promise<CoverResponse> | CoverResponse), options?: RequestHandlerOptions) => {
   return http.get<{ coverId: string }>('*/catalogue-covers/:coverId', async (info: Parameters<HttpResponseResolver<{ coverId: string }>>[0]) => {
 
@@ -257,6 +286,8 @@ export const getDogearMock = () => [
   getAddBookMockHandler(),
   getGetBookCoverMockHandler(),
   getSearchBooksMockHandler(),
+  getRecogniseBookPhotoMockHandler(),
+  getRecogniseTextMockHandler(),
   getGetCatalogueCoverMockHandler(),
   getStartReadingSessionMockHandler(),
   getGetReadingSessionMockHandler(),

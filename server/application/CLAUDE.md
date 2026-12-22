@@ -58,6 +58,22 @@ Where a search names an author, the core server shall answer only with books of
 that author that the catalogue finds.
 Rationale: a common title gives many books, and the author tells them apart.
 
+### BOOK-010 A book is read from a photo
+When a reader or a parent sends a photo of a book, the core server shall
+answer with the title, the author, the ISBN and the language that the LLM
+reads in it, where it reads them.
+Rationale: nobody has to type a title or an ISBN off a cover.
+
+### BOOK-011 A book is read from a search text
+When a reader or a parent sends a search text, the core server shall answer
+with the title and the author that the LLM reads in it.
+Rationale: a text that mixes a title and an author still finds the book.
+
+### BOOK-012 An empty recognition starts no search
+If the LLM names no title and no ISBN, then the core server shall answer with
+the code `book_not_recognised`.
+Rationale: an empty recognition starts no search.
+
 ### BOOK-005 A book keeps the cover of its candidate
 When a book is added with the cover of a candidate, the core server shall
 store the cover in the same unit of work as the book. If the catalogue does

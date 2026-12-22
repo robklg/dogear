@@ -9,7 +9,7 @@ import {
   fakeBookId,
   fakeClock,
   fakeCoreServer,
-  fakeCovers,
+  fakeCovers, fakePhotoScaler,
   fakeHistory,
   fakeScheduler,
   fakeStorage,
@@ -67,6 +67,7 @@ export function device(householdBooks: readonly Book[] = [fox]): Device {
       const logic = createLogic({
         api: server,
         covers: fakeCovers,
+        photos: fakePhotoScaler(),
         storage,
         history,
         clock,

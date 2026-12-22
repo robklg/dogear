@@ -11,15 +11,22 @@ from dogear_application.ports import (
     CoverRejection,
     Database,
     Identifiers,
+    Recogniser,
+    RecogniserRejection,
 )
 from dogear_domain.books import (
     SEARCH_PAGES,
     Book,
     BookRejection,
     Cover,
+    PhotoRejection,
+    Recognition,
+    RecognitionRejection,
     SearchRejection,
     new_book,
+    new_photo,
     new_search,
+    new_search_text,
 )
 from dogear_domain.identifiers import BookId
 from dogear_domain.rejection import Rejected
@@ -33,6 +40,7 @@ class BookUseCases:
     identifiers: Identifiers
     clock: Clock
     catalogue: Catalogue
+    recogniser: Recogniser
 
     async def search(
         self, text: str, language: str | None = None, author: str | None = None, page: int = 1
@@ -52,6 +60,22 @@ class BookUseCases:
             candidates=candidates[:MOST_CANDIDATES],
             more=found.more and searched.page < SEARCH_PAGES,
         )
+
+    async def recognise_photo(
+        self, content: bytes
+    ) -> Recognition | Rejected[PhotoRejection | RecogniserRejection | RecognitionRejection]:
+        photo = new_photo(content)
+        if isinstance(photo, Rejected):
+            return photo
+        return await self.recogniser.read_photo(photo)
+
+    async def recognise_text(
+        self, text: str
+    ) -> Recognition | Rejected[SearchRejection | RecogniserRejection | RecognitionRejection]:
+        searched = new_search_text(text)
+        if isinstance(searched, Rejected):
+            return searched
+        return await self.recogniser.read_text(searched)
 
     async def catalogue_cover(self, cover_id: str) -> Cover | Rejected[CoverRejection]:
         return await self.catalogue.cover(cover_id)

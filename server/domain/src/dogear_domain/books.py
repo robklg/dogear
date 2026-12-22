@@ -14,6 +14,10 @@ PAGE_COUNT_MAX = 100_000
 SEARCH_PAGES = 10
 COVER_MAX_BYTES = 1024 * 1024
 JPEG_SIGNATURE = b"\xff\xd8\xff"
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+PHOTO_MAX_BYTES = 2 * 1024 * 1024
+ISBN_10_LENGTH = 10
+ISBN_13_LENGTH = 13
 
 BookTitle = NewType("BookTitle", str)
 Author = NewType("Author", str)
@@ -39,6 +43,9 @@ type SearchRejection = (
     | LanguageRejection
 )
 type CoverFormatRejection = Literal["cover_unusable"]
+type PhotoMediaType = Literal["image/jpeg", "image/png", "image/webp"]
+type PhotoRejection = Literal["book_photo_too_large", "book_photo_malformed"]
+type RecognitionRejection = Literal["book_not_recognised"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,3 +128,75 @@ def new_cover(data: bytes) -> Cover | Rejected[CoverFormatRejection]:
     if len(data) > COVER_MAX_BYTES or not data.startswith(JPEG_SIGNATURE):
         return Rejected("cover_unusable")
     return Cover(data)
+
+
+@dataclass(frozen=True, slots=True)
+class Photo:
+    """A photo of a book cover, as one of the formats that the LLM reads."""
+
+    content: bytes
+    media_type: PhotoMediaType
+
+
+def media_type_of(content: bytes) -> PhotoMediaType | None:
+    if content.startswith(JPEG_SIGNATURE):
+        return "image/jpeg"
+    if content.startswith(PNG_SIGNATURE):
+        return "image/png"
+    if content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def new_photo(content: bytes) -> Photo | Rejected[PhotoRejection]:
+    """A photo is a JPEG, a PNG or a WebP of at most 2 MiB. The size is checked first."""
+    if len(content) > PHOTO_MAX_BYTES:
+        return Rejected("book_photo_too_large")
+    media_type = media_type_of(content)
+    if media_type is None:
+        return Rejected("book_photo_malformed")
+    return Photo(content=content, media_type=media_type)
+
+
+@dataclass(frozen=True, slots=True)
+class Recognition:
+    """What an LLM reads of a book. A part that is unreadable or out of bounds is missing."""
+
+    title: BookTitle | None
+    author: Author | None
+    isbn: str | None
+    language: Language | None
+
+
+def valid_isbn(isbn: str) -> str | None:
+    """The ISBN-10 or ISBN-13 without hyphens and spaces, when its check digit is right."""
+    digits = isbn.replace("-", "").replace(" ", "").upper()
+    if len(digits) == ISBN_10_LENGTH:
+        body, check = digits[:-1], digits[-1]
+        if not body.isdecimal() or not (check.isdecimal() or check == "X"):
+            return None
+        total = sum((ISBN_10_LENGTH - place) * int(digit) for place, digit in enumerate(body))
+        total += 10 if check == "X" else int(check)
+        return digits if total % 11 == 0 else None
+    if len(digits) == ISBN_13_LENGTH and digits.isdecimal():
+        total = sum(int(digit) * (3 if place % 2 else 1) for place, digit in enumerate(digits))
+        return digits if total % 10 == 0 else None
+    return None
+
+
+def new_recognition(
+    title: str | None, author: str | None, isbn: str | None, language: str | None
+) -> Recognition | Rejected[RecognitionRejection]:
+    named = (title or "").strip()
+    written = (author or "").strip()
+    parsed = None if language is None else parse_language(language)
+    kept_isbn = None if isbn is None else valid_isbn(isbn)
+    kept_title = BookTitle(named) if named and len(named) <= TITLE_MAX_LENGTH else None
+    if kept_title is None and kept_isbn is None:
+        return Rejected("book_not_recognised")
+    return Recognition(
+        title=kept_title,
+        author=Author(written) if written and len(written) <= AUTHOR_MAX_LENGTH else None,
+        isbn=kept_isbn,
+        language=None if parsed is None or isinstance(parsed, Rejected) else parsed,
+    )

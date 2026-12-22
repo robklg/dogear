@@ -16,7 +16,15 @@ from uuid import UUID
 
 from dogear_domain.accounts import Account, AccountName
 from dogear_domain.assessment import Assessment
-from dogear_domain.books import Book, Cover, Search
+from dogear_domain.books import (
+    Book,
+    Cover,
+    Photo,
+    Recognition,
+    RecognitionRejection,
+    Search,
+    SearchText,
+)
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
 from dogear_domain.language import Language
 from dogear_domain.reading import AwaitingSummary, Completed, Reading, ReadingSession, SummaryText
@@ -26,6 +34,7 @@ PasswordHash = NewType("PasswordHash", str)
 SignInToken = NewType("SignInToken", str)
 TokenDigest = NewType("TokenDigest", bytes)
 type AssessorRejection = Literal["assessor_unavailable"]
+type RecogniserRejection = Literal["book_recognition_unavailable"]
 type CatalogueRejection = Literal["book_catalogue_unavailable"]
 type CoverRejection = Literal["book_cover_unknown", "book_catalogue_unavailable"]
 
@@ -138,6 +147,23 @@ class Catalogue(Protocol):
 
     async def cover(self, cover_id: str) -> Cover | Rejected[CoverRejection]:
         """Return the cover that the catalogue gave the identifier."""
+        ...
+
+
+@runtime_checkable
+class Recogniser(Protocol):
+    """An LLM that reads the title, the author, the ISBN and the language of a book."""
+
+    async def read_photo(
+        self, photo: Photo
+    ) -> Recognition | Rejected[RecogniserRejection | RecognitionRejection]:
+        """Read a photo of a cover. An outage is a rejection."""
+        ...
+
+    async def read_text(
+        self, text: SearchText
+    ) -> Recognition | Rejected[RecogniserRejection | RecognitionRejection]:
+        """Read the title and the author in a text that a person typed."""
         ...
 
 

@@ -13,6 +13,10 @@ import {
   getListAccountsResponseMock,
   getListBooksMockHandler,
   getListBooksResponseMock,
+  getRecogniseBookPhotoMockHandler,
+  getRecogniseBookPhotoResponseMock,
+  getRecogniseTextMockHandler,
+  getRecogniseTextResponseMock,
   getSearchBooksMockHandler,
   getSearchBooksResponseMock,
   getSetBookLanguagesMockHandler,
@@ -54,6 +58,9 @@ export function mockApiHandlers(): RequestHandler[] {
         coverId: "8461797",
       })),
     })),
+    // A random language is no code of ISO 639-1.
+    getRecogniseBookPhotoMockHandler(() => getRecogniseBookPhotoResponseMock({ language: LANGUAGE })),
+    getRecogniseTextMockHandler(() => getRecogniseTextResponseMock({ language: LANGUAGE })),
     // The answer to a write names the reading session of the request.
     getStartReadingSessionMockHandler(({ params }) => ({
       ...getStartReadingSessionResponseMock(),

@@ -17,7 +17,8 @@ import type {
   CandidateList,
   CoverResponse,
   Health,
-  ReadingSession
+  ReadingSession,
+  RecognisedResponse
 } from './client.schemas';
 
 
@@ -40,6 +41,10 @@ export const getAddBookResponseMock = (overrideResponse: Partial<Extract<Book, o
 export const getGetBookCoverResponseMock = (): CoverResponse => (new Blob([new Uint8Array(faker.number.int({ min: 1, max: 64 }))]))
 
 export const getSearchBooksResponseMock = (overrideResponse: Partial<Extract<CandidateList, object>> = {}): CandidateList => ({more: faker.datatype.boolean(), candidates: Array.from({ length: faker.number.int({min: 1, max: 5}) }, (_, i) => i + 1).map(() => ({title: faker.string.alpha({length: {min: 10, max: 20}}), ...(faker.datatype.boolean() ? {author: faker.string.alpha({length: {min: 10, max: 20}})} : {}), authors: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), ...(faker.datatype.boolean() ? {language: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...(faker.datatype.boolean() ? {pageCount: faker.number.int()} : {}), otherPageCounts: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.number.int())), ...(faker.datatype.boolean() ? {coverId: faker.helpers.fromRegExp("^[0-9]{1,12}$")} : {})})), ...overrideResponse})
+
+export const getRecogniseBookPhotoResponseMock = (overrideResponse: Partial<Extract<RecognisedResponse, object>> = {}): RecognisedResponse => ({...(faker.datatype.boolean() ? {title: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...(faker.datatype.boolean() ? {author: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...(faker.datatype.boolean() ? {isbn: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...(faker.datatype.boolean() ? {language: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...overrideResponse})
+
+export const getRecogniseTextResponseMock = (overrideResponse: Partial<Extract<RecognisedResponse, object>> = {}): RecognisedResponse => ({...(faker.datatype.boolean() ? {title: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...(faker.datatype.boolean() ? {author: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...(faker.datatype.boolean() ? {isbn: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...(faker.datatype.boolean() ? {language: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...overrideResponse})
 
 export const getGetCatalogueCoverResponseMock = (): CoverResponse => (new Blob([new Uint8Array(faker.number.int({ min: 1, max: 64 }))]))
 

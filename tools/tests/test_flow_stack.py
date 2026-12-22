@@ -103,6 +103,9 @@ class Configuration(unittest.TestCase):
     def test_worker_runs_the_fixed_provider(self) -> None:
         self.assertEqual(worker(SETTINGS, ENVIRONMENT).environment["DOGEAR_LLM_PROVIDER"], "fixed")
 
+    def test_worker_runs_the_fixed_recogniser(self) -> None:
+        self.assertEqual(worker(SETTINGS, ENVIRONMENT).environment["DOGEAR_RECOGNISER"], "fixed")
+
     def test_browser_app_reaches_the_core_server_of_the_run(self) -> None:
         service = web_preview(SETTINGS, {**ENVIRONMENT, "VITE_MOCK_API": "true"})
         self.assertEqual(

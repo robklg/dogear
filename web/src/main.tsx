@@ -4,6 +4,7 @@ import * as api from "./api";
 import "./app.css";
 import { uuidSource } from "./logic";
 import { browserHistory } from "./history";
+import { browserPhotoScaler } from "./photo-scaler";
 import { startApp } from "./start";
 import { followKeyboard } from "./viewport";
 
@@ -25,6 +26,11 @@ async function start(): Promise<void> {
   startApp({
     api,
     covers: { ofBook: api.bookCoverUrl, ofCandidate: api.catalogueCoverUrl },
+    photos: browserPhotoScaler({
+      createImage: () => new Image(),
+      createCanvas: () => document.createElement("canvas"),
+      urls: URL,
+    }),
     events: window,
     timers: window,
     // A browser that blocks its storage refuses each call, and the app tells it.

@@ -1,8 +1,20 @@
 import pytest
 from fastapi import FastAPI
 
-from dogear_worker.app import LLM_PROVIDER_VARIABLE, ConfigurationError, create_app, provider_from
+from dogear_worker.app import (
+    ANTHROPIC_KEY_VARIABLE,
+    LLM_PROVIDER_VARIABLE,
+    RECOGNISER_MODEL_VARIABLE,
+    RECOGNISER_VARIABLE,
+    ConfigurationError,
+    create_app,
+    provider_from,
+    recogniser_from,
+)
+from dogear_worker.providers.anthropic_recogniser import DEFAULT_MODEL, AnthropicRecogniser
 from dogear_worker.providers.fixed import FixedProvider
+from dogear_worker.providers.fixed_recogniser import FixedRecogniser
+from dogear_worker.providers.no_recogniser import NoRecogniser
 
 
 @pytest.mark.requirement("ASM-007")
@@ -30,4 +42,57 @@ def test_the_worker_process_reads_the_llm_provider_from_its_environment(
         _ = create_app()
 
     monkeypatch.setenv(LLM_PROVIDER_VARIABLE, "fixed")
+    monkeypatch.setenv(RECOGNISER_VARIABLE, "fixed")
     assert isinstance(create_app(), FastAPI)
+
+
+@pytest.mark.requirement("ASM-012")
+def test_the_worker_process_reads_the_recogniser_from_its_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(LLM_PROVIDER_VARIABLE, "fixed")
+    monkeypatch.delenv(RECOGNISER_VARIABLE, raising=False)
+    with pytest.raises(ConfigurationError):
+        _ = create_app()
+
+
+@pytest.mark.requirement("ASM-012")
+@pytest.mark.parametrize(
+    "environment",
+    [
+        {},
+        {RECOGNISER_VARIABLE: ""},
+        {RECOGNISER_VARIABLE: "unheard-of"},
+        {RECOGNISER_VARIABLE: "anthropic"},
+        {RECOGNISER_VARIABLE: "anthropic", ANTHROPIC_KEY_VARIABLE: ""},
+    ],
+)
+def test_a_worker_without_a_known_recogniser_does_not_start(
+    environment: dict[str, str],
+) -> None:
+    with pytest.raises(ConfigurationError):
+        _ = recogniser_from(environment)
+
+
+@pytest.mark.requirement("ASM-012")
+def test_the_recogniser_is_chosen_by_its_name() -> None:
+    assert recogniser_from({RECOGNISER_VARIABLE: "fixed"}) == FixedRecogniser()
+    assert isinstance(recogniser_from({RECOGNISER_VARIABLE: "none"}), NoRecogniser)
+    assert isinstance(
+        recogniser_from({RECOGNISER_VARIABLE: "anthropic", ANTHROPIC_KEY_VARIABLE: "key"}),
+        AnthropicRecogniser,
+    )
+
+
+def test_the_anthropic_recogniser_takes_its_model_from_the_environment() -> None:
+    environment = {
+        RECOGNISER_VARIABLE: "anthropic",
+        ANTHROPIC_KEY_VARIABLE: "key",
+        RECOGNISER_MODEL_VARIABLE: "model-a",
+    }
+
+    recogniser = recogniser_from(environment)
+
+    assert isinstance(recogniser, AnthropicRecogniser)
+    assert recogniser.model == "model-a"
+    assert AnthropicRecogniser(api_key="key").model == DEFAULT_MODEL

@@ -23,12 +23,6 @@ nothing about people.
   without a summary, and state it as a requirement.
 - **The screens of a parent.** Decide what a parent sees of a reader's
   progress. A parent gets the screens of a reader and the household screen.
-- **Recognise a book with an LLM.** A reader or a parent sends a photo of a
-  book cover, and an LLM names the book; the search continues with the
-  candidates of the catalogue. The photo goes to Anthropic, to Claude Haiku
-  5.5, and is never stored or logged. When the catalogue finds nothing for
-  a typed text, an LLM splits the text into a title and an author, and the
-  search runs again with them.
 
 ## Later
 

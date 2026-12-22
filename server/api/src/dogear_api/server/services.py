@@ -147,6 +147,36 @@ class BooksService(Protocol[PrincipalT_contra]):
         """
 
     @abstractmethod
+    async def recognise_book_photo(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        body: models.BookPhoto,
+    ) -> (
+        models.Recognition
+        | HTTPResult[models.Recognition | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle POST /books/photo-recognitions.
+        """
+
+    @abstractmethod
+    async def recognise_text(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        body: models.RecognitionText,
+    ) -> (
+        models.Recognition
+        | HTTPResult[models.Recognition | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle POST /text-recognitions.
+        """
+
+    @abstractmethod
     async def get_catalogue_cover(
         self,
         *,

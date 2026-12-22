@@ -70,6 +70,8 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.listBooks()).toEqual(notSignedIn);
   expect(await api.addBook({ title: "The Fox and the Crow", language: knownLanguage("en") })).toEqual(notSignedIn);
   expect(await api.searchBooks({ text: "fox", page: 1 })).toEqual(notSignedIn);
+  expect(await api.recognisePhoto({ bytes: new Uint8Array([255, 216, 255]), mediaType: "image/jpeg" })).toEqual(notSignedIn);
+  expect(await api.recogniseText("fox by Aesop")).toEqual(notSignedIn);
   expect((await fetch(api.bookCoverUrl(first))).status).toBe(401);
   expect((await fetch(api.catalogueCoverUrl("8461797"))).status).toBe(401);
   expect(await api.startReadingSession(first, { bookId: first, startedAt })).toEqual(notSignedIn);

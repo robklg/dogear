@@ -38,6 +38,10 @@ class Problem(ContractModel):
             "book_search_page_out_of_range",
             "book_search_author_too_long",
             "book_catalogue_unavailable",
+            "book_photo_too_large",
+            "book_photo_malformed",
+            "book_not_recognised",
+            "book_recognition_unavailable",
             "language_malformed",
             "book_languages_empty",
             "book_languages_too_many",
@@ -258,6 +262,62 @@ class BookSearch(ContractModel):
             examples=[2],
         ),
     ] = 1
+
+
+class BookPhoto(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    photo: Annotated[
+        str,
+        Field(
+            description="The bytes of the photo in base64. The core server holds the bound.",
+            examples=["/9j/4AAQSkZJRg=="],
+        ),
+    ]
+    mediaType: Annotated[
+        str,
+        Field(
+            description="The format of the photo, one of image/jpeg, image/png and image/webp. The core server holds the bound.",
+            examples=["image/jpeg"],
+        ),
+    ]
+
+
+class RecognitionText(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    text: Annotated[
+        str,
+        Field(
+            description="A title, with or without its author. The core server holds its bounds.",
+            examples=["The Fox and the Crow by Aesop"],
+        ),
+    ]
+
+
+class Recognition(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    title: Annotated[
+        str | None, Field(description="The title of the book.", examples=["The Fox and the Crow"])
+    ] = None
+    author: Annotated[str | None, Field(description="Who wrote the book.", examples=["Aesop"])] = (
+        None
+    )
+    isbn: Annotated[
+        str | None,
+        Field(
+            description="The ISBN-10 or ISBN-13 without hyphens, with a valid check digit.",
+            examples=["9780306406157"],
+        ),
+    ] = None
+    language: Annotated[
+        str | None,
+        Field(description="The language of the book as a code of ISO 639-1.", examples=["en"]),
+    ] = None
 
 
 class Candidate(ContractModel):

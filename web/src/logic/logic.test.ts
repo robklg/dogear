@@ -4,7 +4,7 @@ import {
   CLOCK_START,
   fakeClock,
   fakeCoreServer,
-  fakeCovers,
+  fakeCovers, fakePhotoScaler,
   fakeHistory,
   fakeScheduler,
   fakeStorage,
@@ -73,6 +73,7 @@ function device(): Device {
       const logic = createLogic({
         api: server,
         covers: fakeCovers,
+        photos: fakePhotoScaler(),
         storage: tabStorage,
         history,
         clock,

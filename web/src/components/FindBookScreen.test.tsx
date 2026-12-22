@@ -1,5 +1,5 @@
-import { screen, waitFor, within } from "@testing-library/preact";
-import { expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/preact";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { choose, deviceOfBookworm, enter, follow, heading, openFindBook, press, said, submitIsHandled, valueOf } from "../test/app";
 
@@ -287,3 +287,200 @@ test("SCREEN-018 typing in the field loads no page", async () => {
 async function settledScreen(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 20));
 }
+
+type Opening = (constraints: MediaStreamConstraints) => Promise<{ getTracks: () => { stop: () => void }[] }>;
+
+interface Camera {
+  readonly opened: ReturnType<typeof vi.fn<Opening>>;
+  /** How often a track was stopped. */
+  readonly stopped: () => number;
+}
+
+const originalGetContext: unknown = Reflect.get(HTMLCanvasElement.prototype, "getContext");
+
+afterEach(() => {
+  Reflect.deleteProperty(navigator, "mediaDevices");
+  Reflect.set(HTMLCanvasElement.prototype, "getContext", originalGetContext);
+  vi.restoreAllMocks();
+});
+
+/** A device whose camera gives a stream, or refuses to, and whose canvas draws and writes a JPEG. */
+function stubCamera(refusal?: string): Camera {
+  let stopped = 0;
+  const opened = vi.fn<Opening>(async () => {
+    if (refusal !== undefined) {
+      return Promise.reject(new DOMException("The person said no.", refusal));
+    }
+    return Promise.resolve({
+      getTracks: () => [
+        {
+          stop: () => {
+            stopped += 1;
+          },
+        },
+      ],
+    });
+  });
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: opened } });
+  Reflect.set(HTMLCanvasElement.prototype, "getContext", () => ({ drawImage: () => undefined }));
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) => {
+    callback(new Blob(["a frame"], { type: "image/jpeg" }));
+  });
+  return { opened, stopped: () => stopped };
+}
+
+const cameraLabel = "What the camera sees";
+
+test("SCREEN-019 a reader opens the viewfinder, which shows what the camera sees, and closes it", async () => {
+  const camera = stubCamera();
+  await deviceOfBookworm();
+  await openFindBook();
+  expect(screen.queryByLabelText(cameraLabel)).toBeNull();
+
+  press("Photo of the cover");
+
+  expect(await screen.findByLabelText(cameraLabel)).toBeDefined();
+  expect(camera.opened).toHaveBeenCalledWith({ video: { facingMode: "environment" } });
+  expect(screen.getByRole("button", { name: "Take photo" })).toBeDefined();
+  press("Close");
+  expect(screen.queryByLabelText(cameraLabel)).toBeNull();
+  expect(camera.stopped()).toBe(1);
+  expect(screen.getByRole("button", { name: "Photo of the cover" })).toBeDefined();
+});
+
+test("SCREEN-019 a photo that a reader takes fills the search and runs it, and the camera stops", async () => {
+  const camera = stubCamera();
+  const { server } = await deviceOfBookworm();
+  await openFindBook();
+  press("Photo of the cover");
+  await screen.findByLabelText(cameraLabel);
+
+  press("Take photo");
+
+  expect(await screen.findByRole("button", { name: "Choose A Tale of 2 Owls by Anna Tale" })).toBeDefined();
+  expect(valueOf(searchLabel)).toBe("A Tale of 2 Owls");
+  expect(screen.getByRole("button", { name: "Anna Tale", pressed: true })).toBeDefined();
+  expect(server.recognisedPhotos).toHaveLength(1);
+  expect(camera.stopped()).toBe(1);
+  expect(screen.queryByLabelText(cameraLabel)).toBeNull();
+});
+
+test("SCREEN-019 a reader who leaves the screen while the camera shows stops the camera", async () => {
+  const camera = stubCamera();
+  const app = await deviceOfBookworm();
+  await openFindBook();
+  press("Photo of the cover");
+  await screen.findByLabelText(cameraLabel);
+
+  app.close();
+
+  expect(camera.stopped()).toBe(1);
+});
+
+test("SCREEN-019 a reader who closes the camera before it has started leaves it stopped when it arrives", async () => {
+  const camera = stubCamera();
+  await deviceOfBookworm();
+  await openFindBook();
+
+  press("Photo of the cover");
+  press("Close");
+  await waitFor(() => {
+    expect(camera.stopped()).toBe(1);
+  });
+
+  expect(screen.queryByLabelText(cameraLabel)).toBeNull();
+});
+
+test("SCREEN-019 while a photo is read, the screen says so", async () => {
+  stubCamera();
+  const { server } = await deviceOfBookworm();
+  await openFindBook();
+  press("Photo of the cover");
+  await screen.findByLabelText(cameraLabel);
+  server.pause();
+
+  press("Take photo");
+
+  await waitFor(() => {
+    expect(said().statuses).toEqual(["Reading the book…"]);
+  });
+  server.resume();
+  await screen.findByRole("button", { name: "Choose A Tale of 2 Owls by Anna Tale" });
+  expect(said().statuses).toEqual([]);
+});
+
+test("SCREEN-019 without a camera, a reader chooses a photo, and it is read", async () => {
+  const { server } = await deviceOfBookworm();
+  await openFindBook();
+
+  press("Photo of the cover");
+
+  const input = await screen.findByLabelText<HTMLInputElement>("Choose a photo");
+  expect(input.type).toBe("file");
+  expect(input.accept).toBe("image/*");
+  expect(input.hasAttribute("capture")).toBe(false);
+  expect(screen.queryByLabelText(cameraLabel)).toBeNull();
+  fireEvent.change(input, { target: { files: [new File(["a photo"], "cover.jpg", { type: "image/jpeg" })] } });
+
+  expect(await screen.findByRole("button", { name: "Choose A Tale of 2 Owls by Anna Tale" })).toBeDefined();
+  expect(server.recognisedPhotos).toHaveLength(1);
+  expect(screen.queryByLabelText("Choose a photo")).toBeNull();
+});
+
+test("SCREEN-019 a camera that the reader refuses gives way to the choice of a photo, and the camera is not left on", async () => {
+  const camera = stubCamera("NotAllowedError");
+  await deviceOfBookworm();
+  await openFindBook();
+
+  press("Photo of the cover");
+
+  const input = await screen.findByLabelText("Choose a photo");
+  const hint = document.getElementById(input.getAttribute("aria-describedby") ?? "");
+  expect(hint?.textContent).toBe("The camera is not available. Choose a photo of the cover instead.");
+  expect(camera.stopped()).toBe(0);
+  press("Close");
+  expect(screen.queryByLabelText("Choose a photo")).toBeNull();
+});
+
+test("SCREEN-019 a photo that cannot be read as an image is told, and the field keeps its text", async () => {
+  await deviceOfBookworm();
+  await openFindBook();
+  enter(searchLabel, "my own words");
+  press("Photo of the cover");
+  const input = await screen.findByLabelText("Choose a photo");
+
+  fireEvent.change(input, { target: { files: [new File(["text"], "notes.txt", { type: "text/plain" })] } });
+
+  await waitFor(() => {
+    expect(said().alerts).toEqual(["The app cannot read that photo. Take it again, or choose another one."]);
+  });
+  expect(valueOf(searchLabel)).toBe("my own words");
+});
+
+test("SCREEN-019 a camera that gives no frame gives way to the choice of a photo", async () => {
+  const camera = stubCamera();
+  Reflect.set(HTMLCanvasElement.prototype, "getContext", () => null);
+  await deviceOfBookworm();
+  await openFindBook();
+  press("Photo of the cover");
+  await screen.findByLabelText(cameraLabel);
+
+  press("Take photo");
+
+  expect(await screen.findByLabelText("Choose a photo")).toBeDefined();
+  expect(camera.stopped()).toBe(1);
+});
+
+test("SCREEN-020 a search that finds nothing shows the title of the split and the author as a pressed chip", async () => {
+  const { server } = await deviceOfBookworm();
+  await openFindBook();
+  enter(searchLabel, "A Tale of 2 Owls by Anna Tale");
+
+  press("Find book");
+
+  expect(await screen.findByRole("button", { name: "Choose A Tale of 2 Owls by Anna Tale" })).toBeDefined();
+  expect(valueOf(searchLabel)).toBe("A Tale of 2 Owls");
+  expect(screen.getByRole("button", { name: "Anna Tale", pressed: true })).toBeDefined();
+  expect(server.recognisedTexts).toEqual(["A Tale of 2 Owls by Anna Tale"]);
+  expect(said().alerts).toEqual([]);
+});

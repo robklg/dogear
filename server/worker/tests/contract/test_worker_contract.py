@@ -15,8 +15,9 @@ from pydantic import ValidationError
 
 from dogear_logs.lines import JsonLines, line_of
 from dogear_worker.app import build_app
-from dogear_worker.ports import LlmProvider, ProviderUnavailable, Scored
+from dogear_worker.ports import LlmProvider, ProviderUnavailable, Recogniser, Scored
 from dogear_worker.providers.fixed import FixedProvider
+from dogear_worker.providers.fixed_recogniser import FixedRecogniser
 from dogear_worker.rubrics import SUMMARY_RUBRIC
 from dogear_worker_contract.summary_assessment import (
     SUMMARY_ASSESSMENT_PATH,
@@ -29,8 +30,8 @@ SUMMARY = "A fox outwits a crow."
 JSON = {"content-type": "application/json"}
 
 
-def worker(provider: LlmProvider) -> httpx.AsyncClient:
-    transport = httpx.ASGITransport(app=build_app(provider))
+def worker(provider: LlmProvider, recogniser: Recogniser | None = None) -> httpx.AsyncClient:
+    transport = httpx.ASGITransport(app=build_app(provider, recogniser or FixedRecogniser()))
     return httpx.AsyncClient(transport=transport, base_url="http://worker.test")
 
 

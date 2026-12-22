@@ -1,0 +1,70 @@
+import { expect, test } from "vitest";
+
+import { photoScaler, scaledSize, type Decoded } from "./photo-scaler";
+
+test("a photo that is larger than 1,024 px is scaled so that its long edge is 1,024 px", () => {
+  expect(scaledSize(4032, 3024)).toEqual({ width: 1024, height: 768 });
+  expect(scaledSize(3024, 4032)).toEqual({ width: 768, height: 1024 });
+  expect(scaledSize(2000, 2000)).toEqual({ width: 1024, height: 1024 });
+});
+
+test("a photo that is not larger is not enlarged, and an edge is at least one pixel", () => {
+  expect(scaledSize(800, 600)).toEqual({ width: 800, height: 600 });
+  expect(scaledSize(1024, 1024)).toEqual({ width: 1024, height: 1024 });
+  expect(scaledSize(100_000, 10)).toEqual({ width: 1024, height: 1 });
+});
+
+interface Painted {
+  readonly width: number;
+  readonly height: number;
+  readonly quality: number;
+}
+
+function decoded(width: number, height: number, painted: Painted[], closed: string[], bytes = [1, 2, 3]): Decoded {
+  return {
+    width,
+    height,
+    jpeg: async (to, quality) => {
+      painted.push({ ...to, quality });
+      return Promise.resolve(new Blob([new Uint8Array(bytes)], { type: "image/jpeg" }));
+    },
+    close: () => {
+      closed.push("closed");
+    },
+  };
+}
+
+test("an image is painted at 1,024 px as a JPEG of quality 0.8, and its bytes are given", async () => {
+  const painted: Painted[] = [];
+  const closed: string[] = [];
+  const scaler = photoScaler(async () => Promise.resolve(decoded(4000, 3000, painted, closed)));
+
+  const photo = await scaler.scale(new Blob(["x"], { type: "image/heic" }));
+
+  expect(photo).toEqual({ bytes: new Uint8Array([1, 2, 3]), mediaType: "image/jpeg" });
+  expect(painted).toEqual([{ width: 1024, height: 768, quality: 0.8 }]);
+  expect(closed).toEqual(["closed"]);
+});
+
+test("an image that cannot be decoded gives no photo", async () => {
+  const scaler = photoScaler(async () => Promise.resolve(null));
+
+  expect(await scaler.scale(new Blob(["x"]))).toBeNull();
+});
+
+test("an image that cannot be written as a JPEG gives no photo, and is closed", async () => {
+  const closed: string[] = [];
+  const scaler = photoScaler(async () =>
+    Promise.resolve({
+      width: 10,
+      height: 10,
+      jpeg: async () => Promise.resolve(null),
+      close: () => {
+        closed.push("closed");
+      },
+    }),
+  );
+
+  expect(await scaler.scale(new Blob(["x"]))).toBeNull();
+  expect(closed).toEqual(["closed"]);
+});

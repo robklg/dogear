@@ -7,6 +7,7 @@ import { http, HttpResponse, type JsonBodyType, type PathParams, type RequestHan
 
 import type {
   BookLanguages,
+  BookPhoto,
   BookSearch,
   Credentials,
   NewBook,
@@ -14,6 +15,7 @@ import type {
   ProblemCode,
   ReadingStart,
   ReadingStop,
+  RecognitionText,
 } from "../api/generated/client.schemas";
 import type { Account, Book } from "../logic/ports";
 import { createCoreServer, EMPTY_HOUSEHOLD, type Household, type Outcome } from "./core-server";
@@ -97,6 +99,7 @@ const STATUS: Partial<Readonly<Record<ProblemCode, number>>> = {
   credentials_rejected: 401,
   book_cover_unknown: 404,
   book_catalogue_unavailable: 503,
+  book_recognition_unavailable: 503,
   reading_session_unknown: 404,
   reading_session_conflict: 409,
   reading_session_not_reading: 409,
@@ -160,6 +163,12 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
       const found = server.searchBooks(server.signedIn(), await request.json());
       return respond(found.kind === "confirmed" ? { ...found, data: found.data } : found);
     }),
+    http.post<PathParams, BookPhoto>("*/books/photo-recognitions", async ({ request }) =>
+      respond(server.recognisePhoto(server.signedIn(), await request.json())),
+    ),
+    http.post<PathParams, RecognitionText>("*/text-recognitions", async ({ request }) =>
+      respond(server.recogniseText(server.signedIn(), await request.json())),
+    ),
     http.get<BookPath>("*/books/:bookId/cover", ({ params }) =>
       respondWithCover(server.getBookCover(server.signedIn(), params.bookId)),
     ),

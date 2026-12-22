@@ -11,8 +11,11 @@ import {
   type Book,
   type CandidatePage,
   type Operation,
+  type Photo,
+  type Recognition,
   type SearchRequest,
 } from "../logic/ports";
+import { base64Of } from "../logic/base64";
 import { isRecord } from "../logic/shape";
 import * as client from "./generated/client";
 import type {
@@ -69,6 +72,12 @@ const candidateSchema = v.object({ ...candidateEntries, language: v.exactOptiona
 // The bound of the list is the one of the contract.
 const candidatesSchema = v.pipe(v.array(candidateSchema), v.maxLength(candidatesOfContract.pipe[1].requirement));
 
+// What the LLM read. The contract promises a title or an ISBN, and the language is a code of ISO 639-1.
+const recognitionSchema = v.pipe(
+  v.object({ ...contract.RecogniseTextResponse.pipe[0].entries, language: v.exactOptional(languageCode) }),
+  v.check(({ title, isbn }) => title !== undefined || isbn !== undefined),
+);
+
 function isNoContent(data: unknown): data is undefined {
   return data === undefined;
 }
@@ -77,6 +86,10 @@ const REQUEST_TIMEOUT_MILLISECONDS = 10_000;
 // The core server may take 10 seconds to ask the catalogue, and adds the book
 // with its cover only then.
 const CATALOGUE_TIMEOUT_MILLISECONDS = 15_000;
+// The core server gives an LLM 20 seconds to read a photo and 8 to read a text,
+// so the browser waits a little longer than each.
+const PHOTO_TIMEOUT_MILLISECONDS = 25_000;
+const TEXT_TIMEOUT_MILLISECONDS = 12_000;
 
 // A request without an answer after this time counts as unanswered, so the
 // request behind it does not wait for as long as the browser keeps trying.
@@ -107,9 +120,10 @@ function outsideContract(operation: Operation, status: number): Answer<never> {
 function refusalOf(operation: Operation, answer: HttpAnswer): Answer<never> {
   const { status } = answer;
   const code = isRecord(answer.data) ? answer.data["code"] : undefined;
-  // The one failure that the core server names: the catalogue does not answer.
-  const isOutageOfCatalogue = status === 503 && code === "book_catalogue_unavailable";
-  if (status >= 500 && !isOutageOfCatalogue) {
+  // The failures that the core server names: the catalogue or the LLM does not answer.
+  const isNamedOutage =
+    status === 503 && (code === "book_catalogue_unavailable" || code === "book_recognition_unavailable");
+  if (status >= 500 && !isNamedOutage) {
     return unreachable;
   }
   if (status >= 400 && code === "not_signed_in") {
@@ -221,6 +235,21 @@ export async function searchBooks({ text, language, author, page }: SearchReques
   return answer.kind === "confirmed"
     ? { kind: "confirmed", data: { candidates: answer.data.candidates, more: answer.data.more } }
     : answer;
+}
+
+/** What an LLM reads on a photo of a cover. The core server keeps nothing of the photo. */
+export async function recognisePhoto({ bytes, mediaType }: Photo): Promise<Answer<Recognition>> {
+  return answerTo(
+    "recognisePhoto",
+    async () => client.recogniseBookPhoto({ photo: base64Of(bytes), mediaType }, inTime(PHOTO_TIMEOUT_MILLISECONDS)),
+    200,
+    shaped(recognitionSchema),
+  );
+}
+
+/** What an LLM reads in a search text: the title and the author. */
+export async function recogniseText(text: string): Promise<Answer<Recognition>> {
+  return answerTo("recogniseText", async () => client.recogniseText({ text }, inTime(TEXT_TIMEOUT_MILLISECONDS)), 200, shaped(recognitionSchema));
 }
 
 /** The address of the cover of a book of the household. */

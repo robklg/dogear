@@ -8,7 +8,7 @@ import { createFaultNotices, type FaultNotices } from "./faults";
 import { createHousehold, type Household } from "./household";
 import type { LanguageCode } from "./languages";
 import { createNavigation, type Navigation } from "./navigation";
-import type { Api, BrowserHistory, Clock, Covers, KeyValueStorage, Scheduler, UuidSource } from "./ports";
+import type { Api, BrowserHistory, Clock, Covers, KeyValueStorage, PhotoScaler, Scheduler, UuidSource } from "./ports";
 import { createReading, recordKey, type Owner, type Reading } from "./reading";
 import { ACCOUNT_KEY, createSignIn, type SignIn } from "./sign-in";
 import { createSignInForm, type SignInForm } from "./sign-in-form";
@@ -43,6 +43,9 @@ export type {
   HistoryEntry,
   KeyValueStorage,
   NewBook,
+  Photo,
+  PhotoScaler,
+  Recognition,
   ProblemCode,
   ReadingSessionReads,
   ReadingSessionWrites,
@@ -64,6 +67,8 @@ export interface LogicPorts {
   readonly api: Api;
   /** Where the browser finds the covers of books and of candidates. */
   readonly covers: Covers;
+  /** Scales the photo of a cover before it is sent. */
+  readonly photos: PhotoScaler;
   readonly storage: KeyValueStorage;
   /** The history of the browser, where the screens that a person chose have their paths. */
   readonly history: BrowserHistory;
@@ -146,6 +151,7 @@ export function createLogic(ports: LogicPorts): Logic {
   const books = createBooks({
     api,
     covers: ports.covers,
+    photos: ports.photos,
     storage,
     scheduler,
     formLanguage: ports.bookLanguage,

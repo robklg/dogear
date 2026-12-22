@@ -120,6 +120,30 @@ export const SearchBooksResponse = v.pipe(v.object({
 
 
 /**
+ * The photo is a JPEG, a PNG or a WebP of at most 2 MiB, in base64. The core server sends it to an LLM and stores nothing of it. The answer names what the LLM reads in it, and leaves out what it cannot read.
+ * @summary Read a book from a photo of its cover
+ */
+export const RecogniseBookPhotoResponse = v.pipe(v.object({
+  title: v.exactOptional(v.pipe(v.string(), v.description('The title of the book.'))),
+  author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book.'))),
+  isbn: v.exactOptional(v.pipe(v.string(), v.description('The ISBN-10 or ISBN-13 without hyphens, with a valid check digit.'))),
+  language: v.exactOptional(v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1.')))
+}), v.description('What an LLM reads of a book. A property that it cannot read is left out. It names a title or an ISBN.'))
+
+
+/**
+ * The core server sends the text to an LLM and stores nothing of it. The text travels in the body, because a proxy writes a URL to its log.
+ * @summary Read the title and the author in a search text
+ */
+export const RecogniseTextResponse = v.pipe(v.object({
+  title: v.exactOptional(v.pipe(v.string(), v.description('The title of the book.'))),
+  author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book.'))),
+  isbn: v.exactOptional(v.pipe(v.string(), v.description('The ISBN-10 or ISBN-13 without hyphens, with a valid check digit.'))),
+  language: v.exactOptional(v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1.')))
+}), v.description('What an LLM reads of a book. A property that it cannot read is left out. It names a title or an ISBN.'))
+
+
+/**
  * The browser app chooses the identifier and records the moment, so it can repeat the request until the core server confirms it. A repeat with the same content returns the recorded reading session.
  * @summary Record the start of a reading session
  */

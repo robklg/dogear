@@ -32,6 +32,8 @@ export interface BrowserTimers {
 export interface Browser {
   readonly api: LogicPorts["api"];
   readonly covers: LogicPorts["covers"];
+  /** Scales the photo of a cover. */
+  readonly photos: LogicPorts["photos"];
   /** The window, for its events. */
   readonly events: Pick<Window, "addEventListener">;
   readonly timers: BrowserTimers;
@@ -92,6 +94,7 @@ export function startApp(browser: Browser): StartedApp {
   const logic = createLogic({
     api: browser.api,
     covers: browser.covers,
+    photos: browser.photos,
     storage: browser.storage,
     history: browser.history,
     clock: { now: browser.now },

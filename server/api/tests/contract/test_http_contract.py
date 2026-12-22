@@ -28,14 +28,19 @@ from fastapi import FastAPI
 from schemathesis.checks import positive_data_acceptance
 from schemathesis.core.result import Ok
 
-from dogear_adapters.fakes import PlainHasher, ScriptedAssessor, ScriptedCatalogue
+from dogear_adapters.fakes import (
+    PlainHasher,
+    ScriptedAssessor,
+    ScriptedCatalogue,
+    ScriptedRecogniser,
+)
 from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
 from dogear_adapters.system import SecretTokens, SystemClock, TimeOrderedIdentifiers
 from dogear_api.composition import Wiring, build_app
 from dogear_application.accounts import SignedIn
 from dogear_application.ports import Candidate
 from dogear_domain.accounts import Account
-from dogear_domain.books import Book, new_cover
+from dogear_domain.books import Author, Book, BookTitle, Recognition, new_cover
 from dogear_domain.identifiers import ReadingSessionId
 from dogear_domain.language import Language
 from dogear_domain.rejection import Rejected
@@ -193,6 +198,14 @@ class Answers:
         return len(statuses) == self.asked.get(operation, 0) and not succeeded
 
 
+OWLS = Recognition(
+    title=BookTitle("A Tale of Three Owls"),
+    author=Author("Ada Quill"),
+    isbn=None,
+    language=Language("en"),
+)
+
+
 @pytest.fixture(scope="session")
 def wiring(database_url: str) -> Wiring:
     cover = new_cover(PICTURE)
@@ -201,6 +214,7 @@ def wiring(database_url: str) -> Wiring:
     return Wiring(
         database=PostgresDatabase(create_engine(database_url, pooled=False)),
         assessor=ScriptedAssessor(),
+        recogniser=ScriptedRecogniser(answer=OWLS),
         catalogue=ScriptedCatalogue(candidates=[FOX], covers={COVER_ID: cover}),
         hasher=PlainHasher(),
         tokens=SecretTokens(),

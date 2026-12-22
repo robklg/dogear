@@ -40,3 +40,8 @@ class Logger:
 
 def get_logger(name: str) -> Logger:
     return Logger(name)
+
+
+def quiet(library: str) -> None:
+    """Hold a library to warnings: its debug and info lines can quote a photo or a text."""
+    logging.getLogger(library).setLevel(logging.WARNING)

@@ -7,7 +7,7 @@ import { locale } from "../messages";
 import { knownLanguage } from "../mock/language";
 import { mockHouseholdHandlers } from "../mock/household";
 import { device, enter, follow, heading, press, said, signInAsBookworm } from "../test/app";
-import { fakeClock, fakeHistory, fakeScheduler, fakeStorage, fakeUuidSource } from "../test/fakes";
+import { fakeClock, fakeHistory, fakeScheduler, fakePhotoScaler, fakeStorage, fakeUuidSource } from "../test/fakes";
 import { mockApi } from "../test/setup";
 import { App } from "./App";
 
@@ -109,6 +109,7 @@ test("a reader goes through the first flow against the mock API", async () => {
   const logic = createLogic({
     api,
     covers: { ofBook: api.bookCoverUrl, ofCandidate: api.catalogueCoverUrl },
+    photos: fakePhotoScaler(),
     storage: fakeStorage(),
     history,
     clock,

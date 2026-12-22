@@ -4,7 +4,7 @@ from uuid import UUID
 
 import pytest
 
-from dogear_adapters.fakes import MemoryDatabase, ScriptedCatalogue
+from dogear_adapters.fakes import MemoryDatabase, ScriptedCatalogue, ScriptedRecogniser
 from dogear_application.books import BookUseCases
 from dogear_application.ports import (
     Candidate,
@@ -13,7 +13,16 @@ from dogear_application.ports import (
     CatalogueRejection,
     CoverRejection,
 )
-from dogear_domain.books import Book, Cover, Search, SearchText
+from dogear_domain.books import (
+    Author,
+    Book,
+    BookTitle,
+    Cover,
+    Photo,
+    Recognition,
+    Search,
+    SearchText,
+)
 from dogear_domain.identifiers import BookId
 from dogear_domain.language import Language
 from dogear_domain.rejection import Rejected
@@ -264,8 +273,84 @@ async def test_no_unit_of_work_is_open_while_the_catalogue_is_asked(
         identifiers=books.identifiers,
         clock=books.clock,
         catalogue=watching,
+        recogniser=books.recogniser,
     )
 
     _ = await asking.add("The Fox and the Crow", "en", 48, cover_id="8461797")
 
     assert watching.open_when_asked == [0]
+
+
+OWLS = Recognition(
+    title=BookTitle("A Tale of Three Owls"),
+    author=Author("Ada Quill"),
+    isbn=None,
+    language=Language("en"),
+)
+JPEG = b"\xff\xd8\xff\xe0 a photo"
+
+
+@pytest.mark.requirement("BOOK-010")
+async def test_a_photo_reaches_the_recogniser_once_and_its_recognition_is_returned(
+    books: BookUseCases, recogniser: ScriptedRecogniser
+) -> None:
+    recogniser.answer = OWLS
+
+    assert await books.recognise_photo(JPEG) == OWLS
+    assert recogniser.photos == [Photo(content=JPEG, media_type="image/jpeg")]
+
+
+@pytest.mark.requirement("BOOK-010")
+@pytest.mark.parametrize(
+    ("content", "code"),
+    [
+        (b"GIF89a", "book_photo_malformed"),
+        (b"\xff\xd8\xff" + bytes(2 * 1024 * 1024), "book_photo_too_large"),
+    ],
+)
+async def test_a_refused_photo_asks_the_recogniser_nothing(
+    books: BookUseCases, recogniser: ScriptedRecogniser, content: bytes, code: str
+) -> None:
+    assert await books.recognise_photo(content) == Rejected(code)
+    assert recogniser.photos == []
+
+
+@pytest.mark.requirement("BOOK-011")
+async def test_a_text_reaches_the_recogniser_once_and_its_recognition_is_returned(
+    books: BookUseCases, recogniser: ScriptedRecogniser
+) -> None:
+    recogniser.answer = OWLS
+
+    assert await books.recognise_text("  a tale of three owls by quill ") == OWLS
+    assert recogniser.texts == [SearchText("a tale of three owls by quill")]
+
+
+@pytest.mark.requirement("BOOK-011")
+@pytest.mark.parametrize(
+    ("text", "code"), [("  ", "book_search_blank"), ("a" * 201, "book_search_too_long")]
+)
+async def test_a_refused_text_asks_the_recogniser_nothing(
+    books: BookUseCases, recogniser: ScriptedRecogniser, text: str, code: str
+) -> None:
+    assert await books.recognise_text(text) == Rejected(code)
+    assert recogniser.texts == []
+
+
+@pytest.mark.requirement("BOOK-012")
+async def test_a_recognition_that_names_no_title_and_no_isbn_is_passed_on_as_refused(
+    books: BookUseCases, recogniser: ScriptedRecogniser
+) -> None:
+    recogniser.answer = Rejected("book_not_recognised")
+
+    assert await books.recognise_photo(JPEG) == Rejected("book_not_recognised")
+    assert await books.recognise_text("hmm") == Rejected("book_not_recognised")
+
+
+@pytest.mark.requirement("BOOK-010")
+async def test_an_unavailable_recogniser_is_an_outage(
+    books: BookUseCases, recogniser: ScriptedRecogniser
+) -> None:
+    recogniser.answer = Rejected("book_recognition_unavailable")
+
+    assert await books.recognise_photo(JPEG) == Rejected("book_recognition_unavailable")
+    assert await books.recognise_text("owls") == Rejected("book_recognition_unavailable")

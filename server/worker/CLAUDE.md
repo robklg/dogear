@@ -1,7 +1,8 @@
 # Worker
 
-The assessment worker. It answers a request of the worker contract with the
-help of an LLM provider, and stores nothing.
+The LLM worker: assessments and recognitions. It answers a request of the
+worker contract with the help of an LLM provider or a recogniser, and stores
+nothing.
 
 ## Requirements
 
@@ -31,11 +32,25 @@ one member, `code`, and no text.
 Rationale: a refusal has one form in every component, and the log line of
 the core server names the code of a refused request.
 
+### ASM-012 The recogniser is chosen explicitly
+If its configuration names no known recogniser, then the assessment worker
+shall refuse to start.
+Rationale: an instance reaches Anthropic only where its configuration asks
+for it.
+
 ## Decisions
 
 - An LLM provider is a class in `providers/` that implements the port in
   `ports.py`. `app.py` chooses one by the name in `DOGEAR_LLM_PROVIDER`.
+- A recogniser is a class in `providers/` that implements the `Recogniser`
+  port in `ports.py`. `app.py` chooses one by the name in
+  `DOGEAR_RECOGNISER`: `fixed`, `none` or `anthropic`. The `anthropic` recogniser
+  needs `ANTHROPIC_API_KEY` and takes its model from `DOGEAR_RECOGNISER_MODEL`.
+  Reason: production can read books with a model while summaries keep the
+  fixed score.
 - The fixed provider gives every summary the same score and calls no model.
   It serves local runs and the tests of the whole app.
+- The fixed recogniser reads one invented book and calls no model. The
+  `none` recogniser is always unavailable.
 - A change to the instructions of a rubric comes with a new version of the
   rubric. Reason: a stored assessment names the rubric that produced it.

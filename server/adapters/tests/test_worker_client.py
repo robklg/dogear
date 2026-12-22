@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import logging
 from datetime import timedelta
@@ -7,9 +8,11 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from dogear_adapters.worker_client import HttpSummaryAssessor
+from dogear_adapters.worker_client import HttpRecogniser, HttpSummaryAssessor
 from dogear_application.ports import Judgement
 from dogear_domain import reading
+from dogear_domain.books import Author, BookTitle, Photo, Recognition, SearchText
+from dogear_domain.language import Language
 from dogear_domain.reading import SummaryText
 from dogear_domain.rejection import Rejected
 from dogear_logs import request_id
@@ -196,3 +199,179 @@ async def test_the_line_of_a_refusal_without_a_code_of_the_worker_holds_none(
 
     (record,) = records(caplog)
     assert line_of(record)["problem"] is None
+
+
+READER_LOGGER = "dogear_adapters.worker_client"
+PHOTO = Photo(content=b"\xff\xd8\xff\xe0 a distinctive photo", media_type="image/jpeg")
+SEARCH = SearchText("a distinctive tale by quill")
+READ = {
+    "title": "A Tale of Three Owls",
+    "author": "Ada Quill",
+    "isbn": "0-306-40615-2",
+    "language": "EN",
+    "model_id": "model-a",
+}
+OWLS = Recognition(
+    title=BookTitle("A Tale of Three Owls"),
+    author=Author("Ada Quill"),
+    isbn="0306406152",
+    language=Language("en"),
+)
+
+
+def recogniser(
+    handler: httpx.MockTransport, photo_limit: float = 5, text_limit: float = 5
+) -> HttpRecogniser:
+    client = httpx.AsyncClient(transport=handler, base_url="http://worker")
+    return HttpRecogniser(
+        client,
+        photo_time_limit=timedelta(seconds=photo_limit),
+        text_time_limit=timedelta(seconds=text_limit),
+    )
+
+
+@pytest.mark.requirement("BOOK-010")
+async def test_the_worker_receives_the_photo_as_base64_and_its_media_type() -> None:
+    requests: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=READ)
+
+    with request_id.fresh() as attempt:
+        found = await recogniser(httpx.MockTransport(answer)).read_photo(PHOTO)
+
+    assert found == OWLS
+    assert [(request.method, request.url.path) for request in requests] == [
+        ("POST", "/photo-recognitions")
+    ]
+    assert json.loads(requests[0].content) == {
+        "photo": base64.b64encode(PHOTO.content).decode(),
+        "media_type": "image/jpeg",
+    }
+    assert requests[0].headers["x-request-id"] == str(attempt)
+
+
+@pytest.mark.requirement("BOOK-011")
+async def test_the_worker_receives_the_text() -> None:
+    requests: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=READ)
+
+    with request_id.fresh() as attempt:
+        found = await recogniser(httpx.MockTransport(answer)).read_text(SEARCH)
+
+    assert found == OWLS
+    assert [request.url.path for request in requests] == ["/text-recognitions"]
+    assert json.loads(requests[0].content) == {"text": SEARCH}
+    assert requests[0].headers["x-request-id"] == str(attempt)
+
+
+@pytest.mark.requirement("BOOK-012")
+async def test_an_answer_without_a_title_and_an_isbn_is_not_recognised() -> None:
+    empty = {
+        "title": " ",
+        "author": "Ada Quill",
+        "isbn": "0-306-40615-3",
+        "language": None,
+        "model_id": "m",
+    }
+
+    found = await recogniser(
+        httpx.MockTransport(lambda _: httpx.Response(200, json=empty))
+    ).read_text(SEARCH)
+
+    assert found == Rejected("book_not_recognised")
+
+
+@pytest.mark.requirement("BOOK-010")
+@pytest.mark.parametrize(
+    ("response", "reason", "level"),
+    [
+        (httpx.Response(503, json={"code": "recogniser_unavailable"}), "status", "warning"),
+        (httpx.Response(500), "status", "warning"),
+        (httpx.Response(422, json={"code": "request_malformed"}), "status", "error"),
+        (httpx.Response(200, json={"title": 3}), "answer_outside_contract", "warning"),
+        (httpx.Response(200, text="not json"), "answer_outside_contract", "warning"),
+    ],
+)
+async def test_an_unusable_answer_means_the_recogniser_is_unavailable(
+    response: httpx.Response, reason: str, level: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    transport = httpx.MockTransport(lambda _: response)
+
+    assert await recogniser(transport).read_photo(PHOTO) == Rejected("book_recognition_unavailable")
+    assert await recogniser(transport).read_text(SEARCH) == Rejected("book_recognition_unavailable")
+
+    lines = [line_of(record) for record in caplog.records if record.name == READER_LOGGER]
+    assert len(lines) == 2
+    assert {line["level"] for line in lines} == {level}
+    if level == "warning":
+        assert {line["reason"] for line in lines} == {reason}
+        assert {line["event"] for line in lines} == {"recogniser_gave_no_answer"}
+    else:
+        assert {line["event"] for line in lines} == {"recogniser_refused_request"}
+
+
+@pytest.mark.requirement("BOOK-010")
+async def test_a_recogniser_that_cannot_be_reached_or_answers_late_is_unavailable(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused", request=request)
+
+    def stall(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("no data", request=request)
+
+    assert await recogniser(httpx.MockTransport(refuse)).read_text(SEARCH) == Rejected(
+        "book_recognition_unavailable"
+    )
+    assert await recogniser(httpx.MockTransport(stall)).read_text(SEARCH) == Rejected(
+        "book_recognition_unavailable"
+    )
+    reasons = [
+        line_of(record)["reason"] for record in caplog.records if record.name == READER_LOGGER
+    ]
+    assert reasons == ["unreachable", "timeout"]
+
+
+@pytest.mark.requirement("BOOK-010")
+async def test_the_photo_and_the_text_have_their_own_time_limits() -> None:
+    async def never(_request: httpx.Request) -> httpx.Response:
+        _ = await asyncio.Event().wait()
+        return httpx.Response(200, json=READ)
+
+    hasty_photo = recogniser(httpx.MockTransport(never), photo_limit=0.001, text_limit=60)
+    assert await hasty_photo.read_photo(PHOTO) == Rejected("book_recognition_unavailable")
+
+    hasty_text = recogniser(httpx.MockTransport(never), photo_limit=60, text_limit=0.001)
+    assert await hasty_text.read_text(SEARCH) == Rejected("book_recognition_unavailable")
+
+
+@pytest.mark.requirement("PRIV-005")
+async def test_no_log_line_holds_the_photo_the_text_or_the_answer(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    answers = [
+        httpx.Response(503, json={"code": "recogniser_unavailable"}),
+        httpx.Response(422, json={"code": "request_malformed"}),
+        httpx.Response(200, json={"title": READ["title"], "author": 3}),
+        httpx.Response(200, json=READ | {"title": None, "isbn": None}),
+    ]
+    for answer in answers:
+        transport = httpx.MockTransport(lambda _, answer=answer: answer)
+        _ = await recogniser(transport).read_photo(PHOTO)
+        _ = await recogniser(transport).read_text(SEARCH)
+
+    written = "".join(JsonLines().format(record) for record in caplog.records)
+    assert written
+    for secret in (
+        base64.b64encode(PHOTO.content).decode(),
+        PHOTO.content.decode("latin-1"),
+        str(SEARCH),
+        READ["title"],
+        READ["author"],
+    ):
+        assert secret not in written

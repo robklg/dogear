@@ -34,6 +34,11 @@ spec:
           envFrom:
             - configMapRef:
                 name: dogear-settings
+          env:
+            # Only the anthropic recogniser needs the key.
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef: {name: anthropic, key: api-key, optional: true}
           readinessProbe:
             tcpSocket:
               port: http

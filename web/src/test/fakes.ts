@@ -11,13 +11,19 @@ import type {
   HistoryEntry,
   Covers,
   KeyValueStorage,
+  Photo,
+  PhotoScaler,
   ReadingSessionReads,
   ReadingSessionWrites,
   RejectionCode,
+  Recognition,
   Scheduler,
   SearchRequest,
   UuidSource,
 } from "../logic/ports";
+import { base64Of } from "../logic/base64";
+import { languageCodeOf } from "../logic/languages";
+import type { Recognition as ContractRecognition } from "../api/generated/client.schemas";
 import {
   bookIdOf,
   createCoreServer,
@@ -131,6 +137,38 @@ export const fakeBookId = bookIdOf;
 /** The score that the fake core server gives every summary. */
 export const SCORE = CORE_SERVER_SCORE;
 
+/** The device scales a photo to a JPEG. The fake keeps what it was given and answers with the start of a JPEG. */
+export interface FakePhotoScaler extends PhotoScaler {
+  /** The images that were given, in order. */
+  readonly scaled: readonly Blob[];
+}
+
+const JPEG_START = [0xff, 0xd8, 0xff, 0xe0];
+
+/** An image of any type but "image/*" cannot be read, as an image that the browser cannot decode. */
+export function fakePhotoScaler(): FakePhotoScaler {
+  const scaled: Blob[] = [];
+  return {
+    scaled,
+    scale: async (image) => {
+      scaled.push(image);
+      return Promise.resolve(
+        image.type.startsWith("image/") ? { bytes: new Uint8Array(JPEG_START), mediaType: "image/jpeg" } : null,
+      );
+    },
+  };
+}
+
+function recognitionOf(read: ContractRecognition): Recognition {
+  const language = read.language === undefined ? null : languageCodeOf(read.language);
+  return {
+    ...(read.title === undefined ? {} : { title: read.title }),
+    ...(read.author === undefined ? {} : { author: read.author }),
+    ...(read.isbn === undefined ? {} : { isbn: read.isbn }),
+    ...(language === null ? {} : { language }),
+  };
+}
+
 export interface FakeCoreServer extends AccountApi, ReadingSessionWrites, BookApi, ReadingSessionReads {
   readonly received: readonly ReceivedWrite[];
   /** The books of the household, in the order in which they were added. */
@@ -139,6 +177,10 @@ export interface FakeCoreServer extends AccountApi, ReadingSessionWrites, BookAp
   readonly searches: readonly string[];
   /** The searches that reached the core server, as they were asked. */
   readonly searchRequests: readonly SearchRequest[];
+  /** The photos that reached the core server, in the order of their arrival. */
+  readonly recognisedPhotos: readonly Photo[];
+  /** The texts that reached the core server to be split, in the order of their arrival. */
+  readonly recognisedTexts: readonly string[];
   goDown: () => void;
   comeUp: () => void;
   /** Keep every answer back until `resume`, as a slow network does. */
@@ -163,6 +205,10 @@ function answerOf<Data>(outcome: Outcome<Data>): Answer<Data> {
     return outcome;
   }
   return outcome.code === "not_signed_in" ? { kind: "notSignedIn" } : { kind: "rejected", code: outcome.code };
+}
+
+function recognised(answered: Answer<ContractRecognition>): Answer<Recognition> {
+  return answered.kind === "confirmed" ? { kind: "confirmed", data: recognitionOf(answered.data) } : answered;
 }
 
 /**
@@ -192,6 +238,8 @@ export function fakeCoreServer(
   const received: ReceivedWrite[] = [];
   const searches: string[] = [];
   const searchRequests: SearchRequest[] = [];
+  const recognisedPhotos: Photo[] = [];
+  const recognisedTexts: string[] = [];
   const rejections = new Map<WriteKind, RejectionCode>();
   let bookRejection: RejectionCode | null = null;
   let bookLanguagesRejection: RejectionCode | null = null;
@@ -245,6 +293,8 @@ export function fakeCoreServer(
     received,
     searches,
     searchRequests,
+    recognisedPhotos,
+    recognisedTexts,
     get books() {
       return household.books;
     },
@@ -267,6 +317,18 @@ export function fakeCoreServer(
         searchRequests.push(search);
         return core.searchBooks(sender, search);
       }),
+    recognisePhoto: async (photo) => {
+      recognisedPhotos.push(photo);
+      return recognised(
+        await answer((sender) =>
+          core.recognisePhoto(sender, { photo: base64Of(photo.bytes), mediaType: photo.mediaType }),
+        ),
+      );
+    },
+    recogniseText: async (text) => {
+      recognisedTexts.push(text);
+      return recognised(await answer((sender) => core.recogniseText(sender, { text })));
+    },
     getReadingSession: async (readingSessionId) =>
       answer((sender) => {
         if (assessing) {

@@ -10,6 +10,7 @@ from dogear_adapters.fakes import (
     PlainHasher,
     ScriptedAssessor,
     ScriptedCatalogue,
+    ScriptedRecogniser,
     SequentialIdentifiers,
     SequentialTokens,
 )
@@ -42,6 +43,11 @@ def catalogue() -> ScriptedCatalogue:
 
 
 @pytest.fixture
+def recogniser() -> ScriptedRecogniser:
+    return ScriptedRecogniser()
+
+
+@pytest.fixture
 def assessor() -> ScriptedAssessor:
     return ScriptedAssessor()
 
@@ -65,9 +71,14 @@ def books(
     clock: FixedClock,
     identifiers: SequentialIdentifiers,
     catalogue: ScriptedCatalogue,
+    recogniser: ScriptedRecogniser,
 ) -> BookUseCases:
     return BookUseCases(
-        database=database, identifiers=identifiers, clock=clock, catalogue=catalogue
+        database=database,
+        identifiers=identifiers,
+        clock=clock,
+        catalogue=catalogue,
+        recogniser=recogniser,
     )
 
 

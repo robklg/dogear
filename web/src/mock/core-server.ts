@@ -7,6 +7,7 @@
 // its input is typed. It holds one sign-in: that of the browser.
 import type {
   BookLanguages,
+  BookPhoto,
   BookSearch,
   Credentials,
   NewBook,
@@ -15,6 +16,8 @@ import type {
   ReadingSession,
   ReadingStart,
   ReadingStop,
+  Recognition,
+  RecognitionText,
 } from "../api/generated/client.schemas";
 import { languageCodeOf, type LanguageCode } from "../logic/languages";
 import type { Account, Book, CandidatePage } from "../logic/ports";
@@ -50,6 +53,16 @@ export const SEARCH_PAGES = 10;
 export const BOOK_PAGE_COUNT_MAX = 100_000;
 export const BOOK_LANGUAGES_MAX = 10;
 export const SUMMARY_MAX_LENGTH = 4000;
+export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+// The most that the core server reads of a photo route, as server/api/src/dogear_api/photo_upload.py:
+// the photo in base64, and 1,024 characters around it.
+const BODY_MAX_LENGTH = Math.ceil(PHOTO_MAX_BYTES / 3) * 4 + 1024;
+
+/** A text for this word finds the LLM unavailable, so that a person sees what the app says then. */
+export const OUTAGE_RECOGNITION = "unavailable";
+
+/** The invented book that every photo shows: one that the catalogue holds. */
+const PHOTOGRAPHED: Recognition = { title: "A Tale of 2 Owls", author: "Anna Tale", language: "en" };
 
 /** A search for this word finds the catalogue unavailable, so that a person sees what the app says then. */
 export const OUTAGE_SEARCH = "outage";
@@ -65,6 +78,45 @@ export const SCORE = 70;
 /** The identifier that the core server gives the nth book of the household. */
 export function bookIdOf(nth: number): string {
   return `00000000-0000-4000-9000-${String(nth).padStart(12, "0")}`;
+}
+
+const PHOTO_MEDIA_TYPES: readonly string[] = ["image/jpeg", "image/png", "image/webp"];
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+const BASE64_BLOCK = 4;
+const JPEG_START = [0xff, 0xd8, 0xff];
+const PNG_START = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/** The size of the bytes that a base64 text of whole blocks holds. */
+function decodedSize(base64: string): number {
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  return (base64.length / BASE64_BLOCK) * 3 - padding;
+}
+
+function startsWith(bytes: string, start: readonly number[], at = 0): boolean {
+  return start.every((value, nth) => bytes.charCodeAt(at + nth) === value);
+}
+
+/** Whether the start of the photo is that of a JPEG, a PNG or a WebP, as media_type_of of server/domain. */
+function isKnownFormat(base64: string): boolean {
+  // Twelve bytes are sixteen characters of base64.
+  const bytes = atob(base64.slice(0, 16).replace(/=+$/, ""));
+  return (
+    startsWith(bytes, JPEG_START) ||
+    startsWith(bytes, PNG_START) ||
+    (startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) && startsWith(bytes, [0x57, 0x45, 0x42, 0x50], 8))
+  );
+}
+
+/** The title before and the author after the first " by " or " door ", or the whole text as the title. */
+function recognitionOfText(text: string): Outcome<Recognition> {
+  // The padding lets a separator at the start or at the end of the text match.
+  const padded = ` ${text} `;
+  const separator = /\s(?:by|door)\s/i.exec(padded);
+  const title = (separator === null ? padded : padded.slice(0, separator.index)).trim();
+  const author = separator === null ? "" : padded.slice(separator.index + separator[0].length).trim();
+  return title === ""
+    ? refused("book_not_recognised")
+    : confirmed({ title, ...(author === "" ? {} : { author }) });
 }
 
 /** As the core server orders accounts: by the lower-cased name in code-point order, then by identifier. */
@@ -131,6 +183,10 @@ export interface CoreServer {
   readonly listBooks: (sender: Account | null) => Outcome<readonly Book[]>;
   readonly addBook: (sender: Account | null, book: NewBook) => Outcome<Book>;
   readonly searchBooks: (sender: Account | null, search: BookSearch) => Outcome<CandidatePage>;
+  /** The title, the author and the language that an LLM reads on a photo of a cover. */
+  readonly recognisePhoto: (sender: Account | null, photo: BookPhoto) => Outcome<Recognition>;
+  /** The title and the author that an LLM reads in a search text. */
+  readonly recogniseText: (sender: Account | null, text: RecognitionText) => Outcome<Recognition>;
   /** The JPEG of the cover of a book of the household. */
   readonly getBookCover: (sender: Account | null, bookId: string) => Outcome<Uint8Array>;
   /** The JPEG of the cover of a candidate. */
@@ -378,6 +434,35 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         }
         const found = candidatesFor(search, { language: code, author: named === "" ? null : named, page });
         return confirmed({ ...found, more: found.more && page < SEARCH_PAGES });
+      }),
+    // The order of the refusals is that of recognise_book_photo in server/api: the bound of the body first, then the sign-in.
+    recognisePhoto: (sender, { photo, mediaType }) => {
+      if (photo.length + mediaType.length > BODY_MAX_LENGTH) {
+        return refused("book_photo_too_large");
+      }
+      return asSignedIn(sender, () => {
+        if (!PHOTO_MEDIA_TYPES.includes(mediaType) || photo.length % BASE64_BLOCK !== 0 || !BASE64.test(photo)) {
+          return refused("book_photo_malformed");
+        }
+        if (decodedSize(photo) > PHOTO_MAX_BYTES) {
+          return refused("book_photo_too_large");
+        }
+        return isKnownFormat(photo) ? confirmed(PHOTOGRAPHED) : refused("book_photo_malformed");
+      });
+    },
+    // The text has the bounds of a search.
+    recogniseText: (sender, { text }) =>
+      asSignedIn(sender, () => {
+        const search = text.trim();
+        if (search === "") {
+          return refused("book_search_blank");
+        }
+        if (lengthOf(search) > SEARCH_MAX_LENGTH) {
+          return refused("book_search_too_long");
+        }
+        return search.toLowerCase() === OUTAGE_RECOGNITION
+          ? refused("book_recognition_unavailable")
+          : recognitionOfText(search);
       }),
     getBookCover: (sender, bookId) =>
       asSignedIn(sender, () =>

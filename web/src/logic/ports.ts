@@ -18,6 +18,10 @@ export const problemCodes = [
   "book_search_page_out_of_range",
   "book_search_author_too_long",
   "book_catalogue_unavailable",
+  "book_photo_too_large",
+  "book_photo_malformed",
+  "book_not_recognised",
+  "book_recognition_unavailable",
   "language_malformed",
   "book_languages_empty",
   "book_languages_too_many",
@@ -156,6 +160,30 @@ export interface Covers {
   readonly ofCandidate: (coverId: string) => string;
 }
 
+/** What an LLM read of a book. A part that it could not read is missing. */
+export interface Recognition {
+  readonly title?: string;
+  readonly author?: string;
+  /** The ISBN-10 or ISBN-13 without hyphens. */
+  readonly isbn?: string;
+  readonly language?: LanguageCode;
+}
+
+/** The formats of a photo that the core server reads. */
+export type PhotoMediaType = "image/jpeg" | "image/png" | "image/webp";
+
+/** A photo of a cover, ready to send. */
+export interface Photo {
+  readonly bytes: Uint8Array;
+  readonly mediaType: PhotoMediaType;
+}
+
+/** Makes a photo of the device small enough to send. */
+export interface PhotoScaler {
+  /** The photo at most 1,024 px on its long edge, as a JPEG; null when the image cannot be read. */
+  readonly scale: (image: Blob) => Promise<Photo | null>;
+}
+
 export interface BookApi {
   /** The books of the household, in the order in which they were added. */
   listBooks: () => Promise<Answer<readonly Book[]>>;
@@ -163,6 +191,10 @@ export interface BookApi {
   addBook: (book: NewBook) => Promise<Answer<Book>>;
   /** Not repeated by the logic. The candidates come best match first. */
   searchBooks: (search: SearchRequest) => Promise<Answer<CandidatePage>>;
+  /** Not repeated by the logic. The core server sends the photo to an LLM and keeps nothing of it. */
+  recognisePhoto: (photo: Photo) => Promise<Answer<Recognition>>;
+  /** Not repeated by the logic. The LLM splits a search text into a title and an author. */
+  recogniseText: (text: string) => Promise<Answer<Recognition>>;
 }
 
 /** What the logic reads of a reading session that the core server recorded. */

@@ -3,12 +3,13 @@ import { useEffect, useRef } from "preact/hooks";
 
 import { languageCodeOf, languageName, type CandidateChoice, type Logic } from "../logic";
 import { fill, locale, messages } from "../messages";
+import { CoverCamera } from "./CoverCamera";
 import { Button } from "./ui/Button";
 import { Cover } from "./ui/Cover";
 import { Chip } from "./ui/Chip";
 import { SelectField, TextField } from "./ui/Field";
 import { Link } from "./ui/Link";
-import { Alert } from "./ui/Notice";
+import { Alert, Status } from "./ui/Notice";
 import { ScreenFrame } from "./ui/ScreenFrame";
 
 /** Tells of each notification whether the element came into view with it, from out of view. */
@@ -174,6 +175,9 @@ export function FindBookScreen({ logic }: { readonly logic: Logic }): JSX.Elemen
         value={search.text.value}
         onChange={search.changeText}
       />
+      <CoverCamera search={search} />
+      <Status message={search.recognising.value ? "recognisingStatus" : null} />
+      <Alert message={search.recognitionFailure.value} />
       <LanguagePicker search={search} />
       <Alert message={search.failure.value} />
       <AuthorChips search={search} />

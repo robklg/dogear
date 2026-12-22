@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import {
   fakeBookId,
   fakeCoreServer,
-  fakeCovers,
+  fakeCovers, fakePhotoScaler,
   fakeScheduler,
   fakeStorage,
   settled,
@@ -47,6 +47,7 @@ function device(householdBooks: readonly Book[] = [fox], api?: (server: FakeCore
     scheduler,
     accountId,
     covers: fakeCovers,
+        photos: fakePhotoScaler(),
     formLanguage: knownLanguage("en"),
     bookLanguages: signal([knownLanguage("en"), knownLanguage("fr"), knownLanguage("de")]),
     onNotSignedIn: () => {
@@ -77,6 +78,8 @@ function slowApi(): BookApi & {
         additions.push(resolve);
       }),
     searchBooks: async () => Promise.resolve({ kind: "confirmed", data: { candidates: [], more: false } }),
+    recognisePhoto: async () => Promise.resolve({ kind: "unreachable" }),
+    recogniseText: async () => Promise.resolve({ kind: "unreachable" }),
   };
 }
 
@@ -284,6 +287,7 @@ test("the form starts in the language that it is given", () => {
     scheduler: fakeScheduler(),
     accountId: signal(null),
     covers: fakeCovers,
+        photos: fakePhotoScaler(),
     formLanguage: knownLanguage("nl"),
     bookLanguages: signal([]),
     onNotSignedIn: () => undefined,
@@ -341,6 +345,8 @@ test("after a book that the core server did not answer, the list is asked for ag
   const { server, scheduler, books } = await deviceOfBookworm([fox], (core) => ({
     listBooks: async () => core.listBooks(),
     searchBooks: async (search) => core.searchBooks(search),
+    recognisePhoto: async (photo) => core.recognisePhoto(photo),
+    recogniseText: async (text) => core.recogniseText(text),
     addBook: async (book) => {
       await core.addBook(book);
       core.goDown();

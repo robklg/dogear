@@ -1,5 +1,7 @@
 """The books of the household."""
 
+import base64
+import re
 from dataclasses import dataclass
 from typing import override
 from uuid import UUID
@@ -13,9 +15,14 @@ from dogear_api.services.problems import refused
 from dogear_application.books import BookUseCases
 from dogear_application.ports import Candidate
 from dogear_domain.accounts import Account
-from dogear_domain.books import Book, Cover
+from dogear_domain.books import Book, Cover, Recognition
 from dogear_domain.identifiers import BookId
 from dogear_domain.rejection import Rejected
+
+# Standard base64 with its padding: the decoder then never raises.
+BASE64 = re.compile(r"[A-Za-z0-9+/]*={0,2}")
+BASE64_BLOCK = 4
+PHOTO_MEDIA_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
 
 # The cover of a book never changes, and it is the property of one household.
 COVER_HEADERS = {
@@ -54,6 +61,19 @@ def candidate_model(candidate: Candidate) -> models.Candidate:
     if candidate.cover_id is not None:
         fields["coverId"] = candidate.cover_id
     return models.Candidate.model_validate(fields)
+
+
+def recognition_model(recognition: Recognition) -> models.Recognition:
+    fields: dict[str, object] = {}
+    if recognition.title is not None:
+        fields["title"] = recognition.title
+    if recognition.author is not None:
+        fields["author"] = recognition.author
+    if recognition.isbn is not None:
+        fields["isbn"] = recognition.isbn
+    if recognition.language is not None:
+        fields["language"] = recognition.language
+    return models.Recognition.model_validate(fields)
 
 
 def cover_response(cover: Cover) -> Response:
@@ -124,3 +144,34 @@ class Books(BooksService[Account]):
         if isinstance(cover, Rejected):
             return refused(cover.code)
         return cover_response(cover)
+
+    @override
+    async def recognise_book_photo(
+        self, *, principal: Account, body: models.BookPhoto
+    ) -> (
+        models.Recognition
+        | HTTPResult[models.Recognition | models.Problem | models.Fault]
+        | Response
+    ):
+        if body.mediaType not in PHOTO_MEDIA_TYPES:
+            return refused("book_photo_malformed")
+        if len(body.photo) % BASE64_BLOCK or not BASE64.fullmatch(body.photo):
+            return refused("book_photo_malformed")
+        content = base64.b64decode(body.photo, validate=True)
+        recognised = await self.use_cases.recognise_photo(content)
+        if isinstance(recognised, Rejected):
+            return refused(recognised.code)
+        return recognition_model(recognised)
+
+    @override
+    async def recognise_text(
+        self, *, principal: Account, body: models.RecognitionText
+    ) -> (
+        models.Recognition
+        | HTTPResult[models.Recognition | models.Problem | models.Fault]
+        | Response
+    ):
+        recognised = await self.use_cases.recognise_text(body.text)
+        if isinstance(recognised, Rejected):
+            return refused(recognised.code)
+        return recognition_model(recognised)

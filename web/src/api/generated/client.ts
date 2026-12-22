@@ -12,6 +12,7 @@ import type {
   Book,
   BookLanguages,
   BookList,
+  BookPhoto,
   BookSearch,
   CandidateList,
   CatalogueUnavailableResponse,
@@ -29,6 +30,9 @@ import type {
   ReadingSessionUnknownResponse,
   ReadingStart,
   ReadingStop,
+  RecognisedResponse,
+  RecognitionText,
+  RecognitionUnavailableResponse,
   RefusedResponse,
   Unavailable
 } from './client.schemas';
@@ -704,6 +708,134 @@ export const searchBooks = async (bookSearch: BookSearch, options?: RequestInit)
 
   const data: searchBooksResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as searchBooksResponse
+}
+
+
+
+export type recogniseBookPhotoResponse200 = {
+  data: RecognisedResponse
+  status: 200
+}
+
+export type recogniseBookPhotoResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type recogniseBookPhotoResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type recogniseBookPhotoResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type recogniseBookPhotoResponse503 = {
+  data: RecognitionUnavailableResponse
+  status: 503
+}
+
+export type recogniseBookPhotoResponseSuccess = (recogniseBookPhotoResponse200) & {
+  headers: Headers;
+};
+export type recogniseBookPhotoResponseError = (recogniseBookPhotoResponse401 | recogniseBookPhotoResponse422 | recogniseBookPhotoResponse500 | recogniseBookPhotoResponse503) & {
+  headers: Headers;
+};
+
+export type recogniseBookPhotoResponse = (recogniseBookPhotoResponseSuccess | recogniseBookPhotoResponseError)
+
+export const getRecogniseBookPhotoUrl = () => {
+
+
+
+
+  return `/api/books/photo-recognitions`
+}
+
+/**
+ * The photo is a JPEG, a PNG or a WebP of at most 2 MiB, in base64. The core server sends it to an LLM and stores nothing of it. The answer names what the LLM reads in it, and leaves out what it cannot read.
+ * @summary Read a book from a photo of its cover
+ */
+export const recogniseBookPhoto = async (bookPhoto: BookPhoto, options?: RequestInit): Promise<recogniseBookPhotoResponse> => {
+
+  const res = await fetch(getRecogniseBookPhotoUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', bookPhoto, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: recogniseBookPhotoResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as recogniseBookPhotoResponse
+}
+
+
+
+export type recogniseTextResponse200 = {
+  data: RecognisedResponse
+  status: 200
+}
+
+export type recogniseTextResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type recogniseTextResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type recogniseTextResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type recogniseTextResponse503 = {
+  data: RecognitionUnavailableResponse
+  status: 503
+}
+
+export type recogniseTextResponseSuccess = (recogniseTextResponse200) & {
+  headers: Headers;
+};
+export type recogniseTextResponseError = (recogniseTextResponse401 | recogniseTextResponse422 | recogniseTextResponse500 | recogniseTextResponse503) & {
+  headers: Headers;
+};
+
+export type recogniseTextResponse = (recogniseTextResponseSuccess | recogniseTextResponseError)
+
+export const getRecogniseTextUrl = () => {
+
+
+
+
+  return `/api/text-recognitions`
+}
+
+/**
+ * The core server sends the text to an LLM and stores nothing of it. The text travels in the body, because a proxy writes a URL to its log.
+ * @summary Read the title and the author in a search text
+ */
+export const recogniseText = async (recognitionText: RecognitionText, options?: RequestInit): Promise<recogniseTextResponse> => {
+
+  const res = await fetch(getRecogniseTextUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', recognitionText, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: recogniseTextResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as recogniseTextResponse
 }
 
 

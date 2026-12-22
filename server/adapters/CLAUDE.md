@@ -1,6 +1,6 @@
 # Adapters
 
-Implementations of the ports: PostgreSQL, the assessment worker over HTTP,
+Implementations of the ports: PostgreSQL, the assessment worker over HTTP (summaries and book recognitions),
 the book catalogue, the clock and secrets of the machine, and the in-memory
 fakes for tests.
 

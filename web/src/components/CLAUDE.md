@@ -112,6 +112,17 @@ When the list of candidates is scrolled to its end and a next page exists, the
 find-book screen shall load the next page and add it to the list.
 Rationale: a book that is not among the first candidates can still be found.
 
+### SCREEN-019 A photo fills the search
+The find-book screen shall offer a viewfinder of the camera, and a photo that
+a reader takes shall fill the search and run it. Where the camera is missing or
+refused, the screen shall offer the choice of a photo of the device.
+Rationale: nobody has to type a title off a cover.
+
+### SCREEN-020 A search that finds nothing is split
+When a typed search finds nothing, the find-book screen shall search once more
+with the title and the author that the core server reads in the text.
+Rationale: a text that mixes a title and an author still finds the book.
+
 ## Decisions
 
 - A live region stays in the page while it is empty. `App` renders the

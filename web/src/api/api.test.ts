@@ -9,6 +9,8 @@ import {
   getGetAccountMockHandler,
   getGetReadingSessionMockHandler,
   getListBooksMockHandler,
+  getRecogniseBookPhotoMockHandler,
+  getRecogniseTextMockHandler,
   getSearchBooksMockHandler,
   getSignInMockHandler,
   getStartReadingSessionMockHandler,
@@ -26,6 +28,8 @@ import {
   setBookLanguages,
   getReadingSession,
   listBooks,
+  recognisePhoto,
+  recogniseText,
   searchBooks,
   signIn,
   signOut,
@@ -75,6 +79,13 @@ const requests = [
   ["listBooks", "get", "*/books", async () => listBooks()],
   ["addBook", "post", "*/books", async () => addBook({ title: book.title, language: book.language })],
   ["searchBooks", "post", "*/book-searches", async () => searchBooks({ text: "The Fox and the Crow", page: 1 })],
+  [
+    "recognisePhoto",
+    "post",
+    "*/books/photo-recognitions",
+    async () => recognisePhoto({ bytes: new Uint8Array([255, 216, 255]), mediaType: "image/jpeg" }),
+  ],
+  ["recogniseText", "post", "*/text-recognitions", async () => recogniseText("The Fox and the Crow by Aesop")],
   [
     "startReadingSession",
     "put",
@@ -189,6 +200,65 @@ describe("a confirmed request", () => {
       data: { candidates: [candidate], more: true },
     });
     expect(sent).toEqual({ text: "fox", language: "nl", author: "Aesop", page: 2 });
+  });
+
+  test("recognisePhoto sends the photo in base64 with its media type and gives the recognition", async () => {
+    let sent: unknown;
+    mockApi.use(
+      getRecogniseBookPhotoMockHandler(async ({ request }) => {
+        sent = await request.json();
+        return { title: "A Tale of 2 Owls", author: "Anna Tale", isbn: "9780306406157", language: "en" };
+      }),
+    );
+
+    const answer = await recognisePhoto({ bytes: new Uint8Array([255, 216, 255]), mediaType: "image/jpeg" });
+
+    expect(answer).toEqual({
+      kind: "confirmed",
+      data: { title: "A Tale of 2 Owls", author: "Anna Tale", isbn: "9780306406157", language: knownLanguage("en") },
+    });
+    expect(sent).toEqual({ photo: "/9j/", mediaType: "image/jpeg" });
+  });
+
+  test("recogniseText sends the text and gives the recognition, whose missing parts are missing", async () => {
+    let sent: unknown;
+    mockApi.use(
+      getRecogniseTextMockHandler(async ({ request }) => {
+        sent = await request.json();
+        return { title: "The Fox and the Crow" };
+      }),
+    );
+
+    expect(await recogniseText("The Fox and the Crow by Aesop")).toEqual({
+      kind: "confirmed",
+      data: { title: "The Fox and the Crow" },
+    });
+    expect(sent).toEqual({ text: "The Fox and the Crow by Aesop" });
+  });
+
+  test("a recognition of an ISBN alone is confirmed", async () => {
+    mockApi.use(getRecogniseTextMockHandler({ isbn: "9780306406157" }));
+
+    expect(await recogniseText("x")).toEqual({ kind: "confirmed", data: { isbn: "9780306406157" } });
+  });
+
+  test.each([
+    ["a title that is no string", { title: 5 }],
+    ["an author that is no string", { title: "x", author: 5 }],
+    ["a language that is no code of ISO 639-1", { title: "x", language: "xx" }],
+    ["neither a title nor an ISBN", { author: "Aesop" }],
+  ])("a recognition with %s is a fault", async (_name, data) => {
+    mockApi.use(
+      http.post("*/text-recognitions", () => HttpResponse.json(data)),
+      http.post("*/books/photo-recognitions", () => HttpResponse.json(data)),
+    );
+
+    expect(await recogniseText("x")).toEqual({ kind: "unreachable" });
+    expect(await recognisePhoto({ bytes: new Uint8Array([1]), mediaType: "image/png" })).toEqual({ kind: "unreachable" });
+    expect(takeFaults()).toEqual([
+      { kind: "outsideContract", operation: "recogniseText", status: 200 },
+      { kind: "outsideContract", operation: "recognisePhoto", status: 200 },
+    ]);
   });
 
   test.each([
@@ -309,6 +379,28 @@ describe("a rejected request", () => {
       code: "book_catalogue_unavailable",
     });
   });
+
+  test("recognisePhoto and recogniseText give the code of an outage of the LLM, which has the status of a failure", async () => {
+    mockApi.use(
+      http.post("*/books/photo-recognitions", () =>
+        HttpResponse.json({ code: "book_recognition_unavailable" }, { status: 503 }),
+      ),
+      http.post("*/text-recognitions", () => HttpResponse.json({ code: "book_recognition_unavailable" }, { status: 503 })),
+    );
+
+    const rejection = { kind: "rejected", code: "book_recognition_unavailable" };
+    expect(await recognisePhoto({ bytes: new Uint8Array([1]), mediaType: "image/png" })).toEqual(rejection);
+    expect(await recogniseText("x")).toEqual(rejection);
+  });
+
+  test.each(["book_photo_too_large", "book_photo_malformed", "book_not_recognised"])(
+    "recognisePhoto gives the code %s",
+    async (code) => {
+      mockApi.use(http.post("*/books/photo-recognitions", () => HttpResponse.json({ code }, { status: 422 })));
+
+      expect(await recognisePhoto({ bytes: new Uint8Array([1]), mediaType: "image/png" })).toEqual({ kind: "rejected", code });
+    },
+  );
 
   test("searchBooks gives the code of a blank search", async () => {
     mockApi.use(http.post("*/book-searches", () => HttpResponse.json({ code: "book_search_blank" }, { status: 422 })));
@@ -548,14 +640,19 @@ describe("a request that the core server does not answer in time", () => {
   }
   const neverAnswers = async (): Promise<never> => new Promise(() => undefined);
 
-  // The core server may take ten seconds to ask the catalogue.
-  const slow = ["searchBooks", "addBook"];
+  // The core server may take ten seconds to ask the catalogue, 20 to have a photo read and 8 to have a text read.
+  const timeouts: Readonly<Record<string, number>> = {
+    searchBooks: 15_000,
+    addBook: 15_000,
+    recognisePhoto: 25_000,
+    recogniseText: 12_000,
+  };
 
   test.each(requests)("%s is unreachable after its time", async (name, method, path, send) => {
     const timeout = passTimeoutsAtOnce();
     mockApi.use(http[method](path, neverAnswers));
 
     expect(await send()).toEqual({ kind: "unreachable" });
-    expect(timeout).toHaveBeenCalledWith(slow.includes(name) ? 15_000 : 10_000);
+    expect(timeout).toHaveBeenCalledWith(timeouts[name] ?? 10_000);
   });
 });

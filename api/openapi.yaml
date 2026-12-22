@@ -346,6 +346,61 @@ paths:
           $ref: "#/components/responses/Fault"
         "503":
           $ref: "#/components/responses/CatalogueUnavailable"
+  /books/photo-recognitions:
+    post:
+      operationId: recogniseBookPhoto
+      summary: Read a book from a photo of its cover
+      description: >-
+        The photo is a JPEG, a PNG or a WebP of at most 2 MiB, in base64. The
+        core server sends it to an LLM and stores nothing of it. The answer
+        names what the LLM reads in it, and leaves out what it cannot read.
+      tags: [books]
+      requestBody:
+        description: The photo.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookPhoto"
+      responses:
+        "200":
+          $ref: "#/components/responses/Recognised"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
+        "503":
+          $ref: "#/components/responses/RecognitionUnavailable"
+  /text-recognitions:
+    post:
+      operationId: recogniseText
+      summary: Read the title and the author in a search text
+      description: >-
+        The core server sends the text to an LLM and stores nothing of it. The
+        text travels in the body, because a proxy writes a URL to its log.
+      tags: [books]
+      requestBody:
+        description: What the account typed to find a book.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecognitionText"
+            example:
+              text: The Fox and the Crow by Aesop
+      responses:
+        "200":
+          $ref: "#/components/responses/Recognised"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
+        "503":
+          $ref: "#/components/responses/RecognitionUnavailable"
   /catalogue-covers/{coverId}:
     parameters:
       - $ref: "#/components/parameters/CoverId"
@@ -614,6 +669,24 @@ components:
             $ref: "#/components/schemas/Problem"
           example:
             code: book_catalogue_unavailable
+    Recognised:
+      description: What the LLM reads of the book. A property that it cannot read is left out.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Recognition"
+          example:
+            title: The Fox and the Crow
+            author: Aesop
+            language: en
+    RecognitionUnavailable:
+      description: The LLM gives no usable answer now. A book can be searched by typing.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            code: book_recognition_unavailable
     NotSignedIn:
       description: No account is signed in.
       content:
@@ -707,6 +780,10 @@ components:
             - book_search_page_out_of_range
             - book_search_author_too_long
             - book_catalogue_unavailable
+            - book_photo_too_large
+            - book_photo_malformed
+            - book_not_recognised
+            - book_recognition_unavailable
             - language_malformed
             - book_languages_empty
             - book_languages_too_many
@@ -899,6 +976,51 @@ components:
           default: 1
           description: The page of candidates to return, five to a page. The core server holds the bound.
           example: 2
+    BookPhoto:
+      type: object
+      description: A photo of the cover of a book.
+      additionalProperties: false
+      required: [photo, mediaType]
+      properties:
+        photo:
+          type: string
+          description: The bytes of the photo in base64. The core server holds the bound.
+          example: /9j/4AAQSkZJRg==
+        mediaType:
+          type: string
+          description: The format of the photo, one of image/jpeg, image/png and image/webp. The core server holds the bound.
+          example: image/jpeg
+    RecognitionText:
+      type: object
+      description: A text that an account typed to find a book.
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          type: string
+          description: A title, with or without its author. The core server holds its bounds.
+          example: The Fox and the Crow by Aesop
+    Recognition:
+      type: object
+      description: What an LLM reads of a book. A property that it cannot read is left out. It names a title or an ISBN.
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          description: The title of the book.
+          example: The Fox and the Crow
+        author:
+          type: string
+          description: Who wrote the book.
+          example: Aesop
+        isbn:
+          type: string
+          description: The ISBN-10 or ISBN-13 without hyphens, with a valid check digit.
+          example: "9780306406157"
+        language:
+          type: string
+          description: The language of the book as a code of ISO 639-1.
+          example: en
     CandidateList:
       type: object
       description: One page of the candidates of a search.

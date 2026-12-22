@@ -28,6 +28,8 @@ _Avoid_: user, login
 
 **Candidate**: A book that matches a search in the catalogue, the service outside the instance that the core server asks for books. It is not a book of the household until a reader or a parent adds it.
 
+**Recognition**: The title, the author, the ISBN and the language of a book, as an LLM reads them from a photo of its cover or from a search text. A part it cannot read is missing. It is not stored.
+
 **Reading session**: A timed period in which a reader reads one book. It ends with a summary.
 _Avoid_: sitting, reading block
 

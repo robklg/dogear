@@ -5,17 +5,23 @@ import pytest
 from dogear_domain.books import (
     AUTHOR_MAX_LENGTH,
     COVER_MAX_BYTES,
+    PHOTO_MAX_BYTES,
     SEARCH_MAX_LENGTH,
     SEARCH_PAGES,
+    TITLE_MAX_LENGTH,
     Author,
     Book,
     BookTitle,
     Cover,
     PageCount,
+    Photo,
+    Recognition,
     Search,
     SearchText,
     new_book,
     new_cover,
+    new_photo,
+    new_recognition,
     new_search,
     new_search_text,
 )
@@ -230,3 +236,107 @@ def test_a_language_of_a_search_is_parsed() -> None:
 def test_the_text_of_a_search_keeps_its_bounds() -> None:
     assert new_search("  ", None, None, 1) == Rejected("book_search_blank")
     assert new_search("a" * 201, None, None, 1) == Rejected("book_search_too_long")
+
+
+JPEG = b"\xff\xd8\xff\xe0 a photo"
+PNG = b"\x89PNG\r\n\x1a\n a photo"
+WEBP = b"RIFF\x10\x00\x00\x00WEBPVP8 a photo"
+
+
+@pytest.mark.requirement("BOOK-010")
+@pytest.mark.parametrize(
+    "photo",
+    [
+        Photo(content=JPEG, media_type="image/jpeg"),
+        Photo(content=PNG, media_type="image/png"),
+        Photo(content=WEBP, media_type="image/webp"),
+    ],
+)
+def test_a_photo_is_a_jpeg_a_png_or_a_webp_by_its_first_bytes(photo: Photo) -> None:
+    assert new_photo(photo.content) == photo
+
+
+@pytest.mark.requirement("BOOK-010")
+@pytest.mark.parametrize(
+    "content", [b"GIF89a....", b"plain text", b"", b"RIFF\x10\x00\x00\x00WAVE"]
+)
+def test_a_photo_of_another_format_is_malformed(content: bytes) -> None:
+    assert new_photo(content) == Rejected("book_photo_malformed")
+
+
+@pytest.mark.requirement("BOOK-010")
+def test_a_photo_may_have_the_bound_size_and_not_more() -> None:
+    assert PHOTO_MAX_BYTES == 2 * 1024 * 1024
+    assert not isinstance(new_photo(JPEG + b"0" * (PHOTO_MAX_BYTES - len(JPEG))), Rejected)
+    assert new_photo(JPEG + b"0" * (PHOTO_MAX_BYTES - len(JPEG) + 1)) == Rejected(
+        "book_photo_too_large"
+    )
+
+
+@pytest.mark.requirement("BOOK-010")
+def test_the_size_of_a_photo_is_checked_before_its_format() -> None:
+    assert new_photo(b"x" * (PHOTO_MAX_BYTES + 1)) == Rejected("book_photo_too_large")
+
+
+@pytest.mark.requirement("BOOK-010")
+@pytest.mark.parametrize(
+    ("isbn", "kept"),
+    [
+        ("0-306-40615-2", "0306406152"),
+        ("978-0-306-40615-7", "9780306406157"),
+        ("097522980x", "097522980X"),
+        ("0 8044 2957 X", "080442957X"),
+        ("0-306-40615-3", None),
+        ("978-0-306-40615-8", None),
+        ("03064061521", None),
+        ("abc", None),
+    ],
+)
+def test_an_isbn_is_kept_when_its_check_digit_is_valid(isbn: str, kept: str | None) -> None:
+    found = new_recognition("A Tale of Three Owls", None, isbn, None)
+
+    assert isinstance(found, Recognition)
+    assert found.isbn == kept
+
+
+@pytest.mark.requirement("BOOK-010")
+def test_a_title_or_an_author_over_the_bound_is_dropped() -> None:
+    found = new_recognition(
+        "t" * (TITLE_MAX_LENGTH + 1), "a" * (AUTHOR_MAX_LENGTH + 1), "0306406152", None
+    )
+
+    assert found == Recognition(title=None, author=None, isbn="0306406152", language=None)
+
+
+@pytest.mark.requirement("BOOK-010")
+def test_a_title_and_an_author_are_stripped_and_blank_ones_are_missing() -> None:
+    assert new_recognition(" Owls ", " Ada Quill ", None, None) == Recognition(
+        title=BookTitle("Owls"), author=Author("Ada Quill"), isbn=None, language=None
+    )
+    assert new_recognition("Owls", "  ", None, None) == Recognition(
+        title=BookTitle("Owls"), author=None, isbn=None, language=None
+    )
+
+
+@pytest.mark.requirement("BOOK-010")
+def test_a_language_is_parsed_and_an_unknown_one_is_missing() -> None:
+    assert new_recognition("Owls", None, None, "NL") == Recognition(
+        title=BookTitle("Owls"), author=None, isbn=None, language=Language("nl")
+    )
+    for unknown in ("dut", "xx"):
+        found = new_recognition("Owls", None, None, unknown)
+        assert isinstance(found, Recognition)
+        assert found.language is None
+
+
+@pytest.mark.requirement("BOOK-012")
+def test_a_recognition_without_a_title_and_an_isbn_is_not_recognised() -> None:
+    assert new_recognition(None, "Ada Quill", None, "en") == Rejected("book_not_recognised")
+    assert new_recognition("  ", None, "0-306-40615-3", None) == Rejected("book_not_recognised")
+
+
+@pytest.mark.requirement("BOOK-012")
+def test_an_isbn_alone_is_a_recognition() -> None:
+    assert new_recognition(None, None, "0-306-40615-2", None) == Recognition(
+        title=None, author=None, isbn="0306406152", language=None
+    )

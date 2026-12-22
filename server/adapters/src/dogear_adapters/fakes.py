@@ -31,6 +31,8 @@ from dogear_application.ports import (
     PasswordHasher,
     PendingAssessment,
     ReadingSessions,
+    Recogniser,
+    RecogniserRejection,
     SignInToken,
     SummaryAssessor,
     TokenDigest,
@@ -39,7 +41,15 @@ from dogear_application.ports import (
 )
 from dogear_domain.accounts import Account, AccountName
 from dogear_domain.assessment import Assessment
-from dogear_domain.books import Book, Cover, Search
+from dogear_domain.books import (
+    Book,
+    Cover,
+    Photo,
+    Recognition,
+    RecognitionRejection,
+    Search,
+    SearchText,
+)
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
 from dogear_domain.language import Language
 from dogear_domain.reading import AwaitingSummary, Completed, Reading, ReadingSession, SummaryText
@@ -126,6 +136,31 @@ class ScriptedCatalogue(Catalogue):
     async def cover(self, cover_id: str) -> Cover | Rejected[CoverRejection]:
         self.asked_covers.append(cover_id)
         return self.covers.get(cover_id, Rejected("book_cover_unknown"))
+
+
+@dataclass(slots=True)
+class ScriptedRecogniser(Recogniser):
+    """Gives the scripted answer and records what it was asked."""
+
+    answer: Recognition | Rejected[RecogniserRejection | RecognitionRejection] = field(
+        default_factory=lambda: Rejected("book_recognition_unavailable")
+    )
+    photos: list[Photo] = field(default_factory=list)
+    texts: list[SearchText] = field(default_factory=list)
+
+    @override
+    async def read_photo(
+        self, photo: Photo
+    ) -> Recognition | Rejected[RecogniserRejection | RecognitionRejection]:
+        self.photos.append(photo)
+        return self.answer
+
+    @override
+    async def read_text(
+        self, text: SearchText
+    ) -> Recognition | Rejected[RecogniserRejection | RecognitionRejection]:
+        self.texts.append(text)
+        return self.answer
 
 
 @dataclass(frozen=True, slots=True)

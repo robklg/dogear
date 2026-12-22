@@ -4,7 +4,7 @@ import { knownLanguage } from "../mock/language";
 import {
   fakeClock,
   fakeCoreServer,
-  fakeCovers,
+  fakeCovers, fakePhotoScaler,
   fakeHistory,
   fakeScheduler,
   fakeStorage,
@@ -46,6 +46,7 @@ async function openAs(account: Account, path: string): Promise<Device> {
   const logic = createLogic({
     api: server,
     covers: fakeCovers,
+        photos: fakePhotoScaler(),
     storage: fakeStorage(),
     history,
     clock: fakeClock(),

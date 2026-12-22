@@ -25,6 +25,8 @@ OperationDependencies = TypedDict(
         "add_book": Sequence[params.Depends],
         "get_book_cover": Sequence[params.Depends],
         "search_books": Sequence[params.Depends],
+        "recognise_book_photo": Sequence[params.Depends],
+        "recognise_text": Sequence[params.Depends],
         "get_catalogue_cover": Sequence[params.Depends],
         "start_reading_session": Sequence[params.Depends],
         "get_reading_session": Sequence[params.Depends],
@@ -170,6 +172,34 @@ class SearchBooks:
     RESPONSES: Final = OperationResponses(
         responses={
             "200": Declared(media_type="application/json", model=models.CandidateList),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+            "503": Declared(media_type="application/json", model=models.Problem),
+        },
+    )
+
+
+class RecogniseBookPhoto:
+    """Plans of the recognise_book_photo operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.Recognition),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+            "503": Declared(media_type="application/json", model=models.Problem),
+        },
+    )
+
+
+class RecogniseText:
+    """Plans of the recognise_text operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.Recognition),
             "401": Declared(media_type="application/json", model=models.Problem),
             "422": Declared(media_type="application/json", model=models.Problem),
             "500": Declared(media_type="application/json", model=models.Fault),
