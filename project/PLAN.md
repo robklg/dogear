@@ -7,6 +7,12 @@ nothing about people.
 
 ## Next
 
+- **A limit on sign-in attempts.** The core server checks every password
+  it is sent, so whoever reaches an instance can guess passwords without
+  limit, and each guess costs an Argon2id hash. Decide the limit per
+  account and per client address, and what a refused sign-in returns.
+  Behind a proxy the client address comes from a header that only the
+  proxy may set.
 - **The timer after sign-out.** Decide whether a reading session keeps
   running when its reader signs out, and state it as a requirement.
 - **A summary hint per age range.** The summary screen shows one hint under
