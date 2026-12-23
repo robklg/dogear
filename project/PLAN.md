@@ -66,6 +66,15 @@ nothing about people.
 
 ## Later
 
+- **Read on in an unfinished reading session.** After "Finish later", "Go on"
+  leads to the photos or the summary only, so a reader who wants to read
+  further in the same reading session cannot start the timer again. Offer
+  that beside finishing it. A reading session has one start and one stop, and
+  moves on in one order (SES-001), so its reading time (SES-005) then has to be
+  the sum of several stretches, without the time in between. Decide what
+  happens to the photos and the text that are there already, and whether a
+  stop by mistake is undone the same way.
+
 - **Preview environments.** A pull request gets an instance of its own, to
   try a change before it reaches `main`: a namespace and a database per pull
   request, made and removed by the pull-request generator of Argo CD.
