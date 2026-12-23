@@ -38,10 +38,10 @@ def words_read(
     A page number counts once between two finishes of the book, so a page that
     is photographed twice, or ends one session and starts the next, adds
     nothing. A page without a number counts once in its session. Of the photos
-    of one page in a session, the last one counts.
+    of one page in a session, the one that was taken last counts.
     """
     counted: dict[tuple[object, ...], tuple[ReadingSessionId, int]] = {}
-    for scan in sorted(scans, key=lambda scan: (scan.scanned_at, scan.id)):
+    for scan in sorted(scans, key=lambda scan: (scan.taken_at, scan.id)):
         read_through = sum(finished < scan.stopped_at for finished in finishes)
         for page in scan.pages:
             key = (

@@ -396,6 +396,8 @@ export interface PagePhoto {
   photo: string;
   /** The format of the photo, one of image/jpeg, image/png and image/webp. The core server holds the bound. */
   mediaType: string;
+  /** When the device took the photo. The pages of a reading session are kept in this order. */
+  takenAt: string;
 }
 
 /**

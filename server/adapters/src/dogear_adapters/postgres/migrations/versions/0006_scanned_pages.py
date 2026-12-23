@@ -17,7 +17,7 @@ def upgrade() -> None:
         sa.Column(
             "reading_session_id", sa.Uuid, sa.ForeignKey("reading_sessions.id"), nullable=False
         ),
-        sa.Column("scanned_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("taken_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("model_id", sa.Text, nullable=False),
     )
     op.create_index("scans_reading_session_id_idx", "scans", ["reading_session_id"])

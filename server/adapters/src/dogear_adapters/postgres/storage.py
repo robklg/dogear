@@ -74,8 +74,8 @@ from dogear_adapters.postgres.schema import (
     pending_summary,
     reading_sessions,
     scan_model,
-    scan_scanned_at,
     scan_session,
+    scan_taken_at,
     scans,
     session_book,
     session_reader,
@@ -545,7 +545,7 @@ class PostgresPages(Pages):
                 {
                     scan_key: scan.id,
                     scan_session: scan.session,
-                    scan_scanned_at: scan.scanned_at,
+                    scan_taken_at: scan.taken_at,
                     scan_model: scan.model,
                 }
             )
@@ -576,7 +576,7 @@ class PostgresPages(Pages):
                 scan_key,
                 scan_session,
                 session_stopped_at,
-                scan_scanned_at,
+                scan_taken_at,
                 scan_model,
                 page_number,
                 page_words,
@@ -586,18 +586,18 @@ class PostgresPages(Pages):
             .join_from(scans, reading_sessions, scan_session == session_key)
             .join(pages, page_scan == scan_key, isouter=True)
             .where(*conditions)
-            .order_by(scan_scanned_at, scan_key, page_position)
+            .order_by(scan_taken_at, scan_key, page_position)
         )
         found: dict[ScanId, Scan] = {}
         for row in (await self.connection.execute(statement)).all():
-            identifier, session, stopped_at, scanned_at, model, number, words, digest, text = row
+            identifier, session, stopped_at, taken_at, model, number, words, digest, text = row
             if stopped_at is None:
                 raise LookupError(f"scan {identifier} belongs to a reading session that runs")
             scan = found.get(ScanId(identifier)) or Scan(
                 id=ScanId(identifier),
                 session=ReadingSessionId(session),
                 stopped_at=utc(stopped_at),
-                scanned_at=utc(scanned_at),
+                taken_at=utc(taken_at),
                 model=model,
                 pages=(),
             )

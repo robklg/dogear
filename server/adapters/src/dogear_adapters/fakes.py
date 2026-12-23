@@ -409,7 +409,7 @@ class MemoryPages(Pages):
     async def history(self, reader: AccountId, book: BookId) -> Sequence[Scan]:
         sessions = self.of(reader, book)
         scans = (scan for scan in self.state.scans.values() if scan.session in sessions)
-        return sorted(scans, key=lambda scan: (scan.scanned_at, scan.id))
+        return sorted(scans, key=lambda scan: (scan.taken_at, scan.id))
 
     @override
     async def finishes(self, reader: AccountId, book: BookId) -> Sequence[datetime]:

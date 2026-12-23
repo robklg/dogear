@@ -57,6 +57,16 @@ function device(...answers: Answer<RecordedReadingSession>[]): Device {
   return deviceThatReads(async () => Promise.resolve(answers.shift() ?? unreachable));
 }
 
+test("a score that arrived stays while the reading session cannot be asked for again", async () => {
+  const { readingSessionId, assessment } = device(assessed, unreachable);
+  readingSessionId.value = first;
+  await settled();
+
+  await assessment.refresh();
+
+  expect(assessment.state.value).toEqual({ kind: "arrived", score: 70 });
+});
+
 /** A device whose core server answers when the test says so, in the order of the requests. */
 function slowDevice(): Device & { readonly answer: (answer: Answer<RecordedReadingSession>) => Promise<void> } {
   const waiting: ((answer: Answer<RecordedReadingSession>) => void)[] = [];

@@ -99,7 +99,8 @@ class Scan:
     session: ReadingSessionId
     # The stop of the reading session, which places the scan before or after a finished book.
     stopped_at: datetime
-    scanned_at: datetime
+    # When the device took the photo: answers arrive in any order.
+    taken_at: datetime
     model: str
     pages: Sequence[Page]
 
@@ -149,7 +150,7 @@ def new_scan(
     session: AwaitingSummary | Completed,
     read: Sequence[tuple[int | None, str]],
     model: str,
-    at: datetime,
+    taken_at: datetime,
 ) -> Scan | Rejected[PageRejection]:
     """The scan of the pages that a model read, as numbers and texts."""
     pages = tuple(page for number, text in read if (page := new_page(number, text)) is not None)
@@ -159,7 +160,7 @@ def new_scan(
         id=scan_id,
         session=session.id,
         stopped_at=session.stopped_at,
-        scanned_at=at,
+        taken_at=taken_at,
         model=model,
         pages=pages,
     )

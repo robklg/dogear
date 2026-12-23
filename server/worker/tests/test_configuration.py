@@ -4,14 +4,20 @@ from fastapi import FastAPI
 from dogear_worker.app import (
     ANTHROPIC_KEY_VARIABLE,
     LLM_PROVIDER_VARIABLE,
+    PAGE_MODEL_VARIABLE,
     PAGE_READER_VARIABLE,
     PHOTO_MODEL_VARIABLE,
     RECOGNISER_VARIABLE,
     TEXT_MODEL_VARIABLE,
     ConfigurationError,
     create_app,
+    page_reader_from,
     provider_from,
     recogniser_from,
+)
+from dogear_worker.providers.anthropic_page_reader import (
+    DEFAULT_PAGE_MODEL,
+    AnthropicPageReader,
 )
 from dogear_worker.providers.anthropic_recogniser import (
     DEFAULT_PHOTO_MODEL,
@@ -89,6 +95,34 @@ def test_the_recogniser_is_chosen_by_its_name() -> None:
         recogniser_from({RECOGNISER_VARIABLE: "anthropic", ANTHROPIC_KEY_VARIABLE: "key"}),
         AnthropicRecogniser,
     )
+
+
+def test_the_anthropic_page_reader_is_chosen_with_its_key_and_model() -> None:
+    environment = {PAGE_READER_VARIABLE: "anthropic", ANTHROPIC_KEY_VARIABLE: "key"}
+
+    reader = page_reader_from(environment)
+    configured = page_reader_from({**environment, PAGE_MODEL_VARIABLE: "model-a"})
+
+    assert isinstance(reader, AnthropicPageReader)
+    assert reader.model == DEFAULT_PAGE_MODEL
+    assert isinstance(configured, AnthropicPageReader)
+    assert configured.model == "model-a"
+
+
+@pytest.mark.requirement("SCAN-007")
+@pytest.mark.parametrize(
+    "environment",
+    [
+        {PAGE_READER_VARIABLE: "anthropic"},
+        {PAGE_READER_VARIABLE: "anthropic", ANTHROPIC_KEY_VARIABLE: ""},
+    ],
+    ids=["no key", "empty key"],
+)
+def test_the_anthropic_page_reader_does_not_start_without_a_key(
+    environment: dict[str, str],
+) -> None:
+    with pytest.raises(ConfigurationError):
+        _ = page_reader_from(environment)
 
 
 def test_the_anthropic_recogniser_takes_its_models_from_the_environment() -> None:

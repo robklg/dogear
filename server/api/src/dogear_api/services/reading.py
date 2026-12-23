@@ -119,7 +119,11 @@ class ReadingSessions(ReadingService[Account]):
         if content is None:
             return refused("page_photo_malformed")
         scan = await self.use_cases.scan(
-            principal.id, ReadingSessionId(readingSessionId), ScanId(scanId), content
+            principal.id,
+            ReadingSessionId(readingSessionId),
+            ScanId(scanId),
+            content,
+            body.takenAt,
         )
         if isinstance(scan, Rejected):
             return refused(scan.code)

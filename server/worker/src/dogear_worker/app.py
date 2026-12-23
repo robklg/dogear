@@ -14,6 +14,10 @@ from starlette.exceptions import HTTPException
 from dogear_logs.requests import RequestLog
 from dogear_worker.page_reading import read_pages
 from dogear_worker.ports import LlmProvider, PageReader, ProviderUnavailable, Recogniser
+from dogear_worker.providers.anthropic_page_reader import (
+    DEFAULT_PAGE_MODEL,
+    AnthropicPageReader,
+)
 from dogear_worker.providers.anthropic_recogniser import (
     DEFAULT_PHOTO_MODEL,
     DEFAULT_TEXT_MODEL,
@@ -51,6 +55,7 @@ RECOGNISER_VARIABLE = "DOGEAR_RECOGNISER"
 PHOTO_MODEL_VARIABLE = "DOGEAR_PHOTO_MODEL"
 TEXT_MODEL_VARIABLE = "DOGEAR_TEXT_MODEL"
 PAGE_READER_VARIABLE = "DOGEAR_PAGE_READER"
+PAGE_MODEL_VARIABLE = "DOGEAR_PAGE_MODEL"
 ANTHROPIC_KEY_VARIABLE = "ANTHROPIC_API_KEY"
 SERVICE_UNAVAILABLE = 503
 NOT_FOUND = 404
@@ -190,6 +195,13 @@ def provider_from(environment: Mapping[str, str]) -> LlmProvider:
             )
 
 
+def anthropic_key(environment: Mapping[str, str], asked_by: str) -> str:
+    key = environment.get(ANTHROPIC_KEY_VARIABLE, "")
+    if not key:
+        raise ConfigurationError(f"{asked_by} is anthropic, and {ANTHROPIC_KEY_VARIABLE} is empty")
+    return key
+
+
 def recogniser_from(environment: Mapping[str, str]) -> Recogniser:
     """A worker reaches Anthropic only where its configuration asks for it."""
     name = environment.get(RECOGNISER_VARIABLE, "")
@@ -199,13 +211,8 @@ def recogniser_from(environment: Mapping[str, str]) -> Recogniser:
         case "none":
             return NoRecogniser()
         case "anthropic":
-            key = environment.get(ANTHROPIC_KEY_VARIABLE, "")
-            if not key:
-                raise ConfigurationError(
-                    f"{RECOGNISER_VARIABLE} is anthropic, and {ANTHROPIC_KEY_VARIABLE} is empty"
-                )
             return AnthropicRecogniser(
-                api_key=key,
+                api_key=anthropic_key(environment, RECOGNISER_VARIABLE),
                 photo_model=environment.get(PHOTO_MODEL_VARIABLE) or DEFAULT_PHOTO_MODEL,
                 text_model=environment.get(TEXT_MODEL_VARIABLE) or DEFAULT_TEXT_MODEL,
             )
@@ -221,6 +228,11 @@ def page_reader_from(environment: Mapping[str, str]) -> PageReader:
             return FixedPageReader()
         case "none":
             return NoPageReader()
+        case "anthropic":
+            return AnthropicPageReader(
+                api_key=anthropic_key(environment, PAGE_READER_VARIABLE),
+                model=environment.get(PAGE_MODEL_VARIABLE) or DEFAULT_PAGE_MODEL,
+            )
         case _:
             raise ConfigurationError(f"{PAGE_READER_VARIABLE} names no known page reader: {name!r}")
 

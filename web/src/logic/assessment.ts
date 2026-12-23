@@ -79,7 +79,8 @@ function assessmentOf(read: ReadState, readingSession: RecordedReadingSession | 
   if (read.kind === "refused" || (read.kind === "loaded" && readingSession?.state !== "completed")) {
     return ABSENT;
   }
-  const score = read.kind === "loaded" ? readingSession?.assessment?.score : undefined;
+  // A score stays while the reading session is asked for again, also in vain.
+  const score = readingSession?.assessment?.score;
   return score === undefined ? AWAITED : { kind: "arrived", score };
 }
 

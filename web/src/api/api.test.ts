@@ -107,7 +107,12 @@ const requests = [
     "put",
     "*/reading-sessions/:id/scans/:scanId",
     async () =>
-      scanPages(readingSessionId, readingSessionId, { bytes: new Uint8Array([255, 216, 255]), mediaType: "image/jpeg" }),
+      scanPages(
+        readingSessionId,
+        readingSessionId,
+        { bytes: new Uint8Array([255, 216, 255]), mediaType: "image/jpeg" },
+        "2026-03-14T16:21:00.000Z",
+      ),
   ],
   [
     "finishBook",

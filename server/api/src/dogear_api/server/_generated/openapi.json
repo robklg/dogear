@@ -1969,7 +1969,8 @@
     "additionalProperties": false,
     "required": [
      "photo",
-     "mediaType"
+     "mediaType",
+     "takenAt"
     ],
     "properties": {
      "photo": {
@@ -1981,6 +1982,12 @@
       "type": "string",
       "description": "The format of the photo, one of image/jpeg, image/png and image/webp. The core server holds the bound.",
       "example": "image/jpeg"
+     },
+     "takenAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the device took the photo. The pages of a reading session are kept in this order.",
+      "example": "2026-03-14T16:21:00Z"
      }
     }
    },

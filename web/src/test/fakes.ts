@@ -307,7 +307,7 @@ export function fakeCoreServer(
     rejectNextScan: (code) => {
       scanRejection = code;
     },
-    scanPages: async (readingSessionId, scanId, photo) => {
+    scanPages: async (readingSessionId, scanId, photo, takenAt) => {
       scans.push({ readingSessionId, scanId });
       return answer((sender) =>
         injected(
@@ -321,6 +321,7 @@ export function fakeCoreServer(
             core.scanPages(account, readingSessionId, scanId, {
               photo: base64Of(photo.bytes),
               mediaType: photo.mediaType,
+              takenAt,
             }),
         ),
       );

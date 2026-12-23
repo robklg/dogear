@@ -103,7 +103,7 @@ SCANNED = Scan(
     id=ScanId(UUID(int=7)),
     session=READING.id,
     stopped_at=AWAITING.stopped_at,
-    scanned_at=NOW + 21 * MINUTE,
+    taken_at=NOW + 21 * MINUTE,
     model="model-p",
     pages=(
         Page(number=12, words=2, digest=PageDigest("a" * 64), text=PageText("A fox.")),
@@ -451,6 +451,21 @@ class PageContract:
         assert added
         assert (found, missing, count) == (SCANNED, None, 1)
         assert (list(history), list(of_another)) == ([SCANNED], [])
+
+    @pytest.mark.requirement("SCAN-009")
+    async def test_scans_are_listed_in_the_order_in_which_their_photos_were_taken(
+        self, database: Database
+    ) -> None:
+        await store_completed_session(database)
+        taken_before = replace(SCANNED, id=ScanId(UUID(int=8)), taken_at=NOW + 20 * MINUTE)
+        async with database.begin() as work:
+            _ = await work.pages.add(SCANNED)
+            _ = await work.pages.add(taken_before)
+
+        async with database.begin() as work:
+            history = await work.pages.history(ACCOUNT.id, BOOK.id)
+
+        assert list(history) == [taken_before, SCANNED]
 
     @pytest.mark.requirement("SCAN-004")
     async def test_an_identifier_in_use_keeps_its_scan(self, database: Database) -> None:

@@ -54,8 +54,14 @@ says so.
 ## Decisions
 
 - A page reader is a class in `providers/` that implements the `PageReader`
-  port. `app.py` chooses one by the name in `DOGEAR_PAGE_READER`: `fixed` or
-  `none`.
+  port. `app.py` chooses one by the name in `DOGEAR_PAGE_READER`: `fixed`,
+  `none` or `anthropic`. The `anthropic` page reader needs `ANTHROPIC_API_KEY`
+  and reads with `DOGEAR_PAGE_MODEL`.
+- One request holds one photo. Reason: the photos of a reading session are
+  read at the same time, so the wait does not grow with their number.
+- The page reader asks with effort `low` and leaves `thinking` unset. Reason:
+  on photos of real pages a higher effort was slower and no more accurate, and
+  without thinking the model read pieces of neighbouring pages.
 - An LLM provider is a class in `providers/` that implements the port in
   `ports.py`. `app.py` chooses one by the name in `DOGEAR_LLM_PROVIDER`.
 - A recogniser is a class in `providers/` that implements the `Recogniser`

@@ -5,7 +5,7 @@ import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import type { MessageKey } from "../messages";
 import type { DeviceReadingSession, PendingWrite } from "./device-record";
 import { rejectionMessage } from "./message-keys";
-import type { PhotoScaler, RejectionCode, ScanApi, ScannedPage, UuidSource } from "./ports";
+import type { Clock, PhotoScaler, RejectionCode, ScanApi, ScannedPage, UuidSource } from "./ports";
 
 export interface PagePhoto {
   /** The identifier under which the core server records the photo. */
@@ -26,6 +26,8 @@ export interface Scanning {
   readonly words: ReadonlySignal<number>;
   /** Whether a photo waits for its answer. */
   readonly sending: ReadonlySignal<boolean>;
+  /** How many photos of the device were read. It never goes down. */
+  readonly answered: ReadonlySignal<number>;
   /** What the way on to the summary says: skip, while no photo was taken. */
   readonly leaveLabel: ReadonlySignal<MessageKey>;
   readonly add: (image: Blob) => void;
@@ -43,6 +45,9 @@ export interface ScanningPorts {
   /** Send the pending writes now. */
   readonly flush: () => Promise<void>;
   readonly newId: UuidSource;
+  readonly clock: Clock;
+  /** The account whose state the device shows, or null. A photo belongs to it. */
+  readonly account: ReadonlySignal<string | null>;
   /** The account whose sign-in the core server confirmed, or null. */
   readonly sender: ReadonlySignal<string | null>;
   readonly onNotSignedIn: () => void;
@@ -57,6 +62,10 @@ type Outcome =
 interface Taken {
   readonly id: string;
   readonly sessionId: string;
+  /** The account of the reading session: it is sent under no other sign-in. */
+  readonly accountId: string;
+  /** When it was taken: the core server keeps the pages in this order. */
+  readonly takenAt: string;
   /** Kept until the core server has read it. */
   readonly image: Blob | null;
   readonly outcome: Outcome;
@@ -116,7 +125,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
 
   async function read(photo: Taken, image: Blob): Promise<Outcome> {
     await ports.flush();
-    if (ports.sender.peek() === null || stopIsUnsent(photo.sessionId)) {
+    if (ports.sender.peek() !== photo.accountId || stopIsUnsent(photo.sessionId)) {
       return NOT_SENT;
     }
     const scaled = await ports.photos.scale(image);
@@ -124,7 +133,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
       return { kind: "refused", code: "page_photo_malformed" };
     }
     const signIn = signIns;
-    const answer = await ports.api.scanPages(photo.sessionId, photo.id, scaled);
+    const answer = await ports.api.scanPages(photo.sessionId, photo.id, scaled, photo.takenAt);
     switch (answer.kind) {
       case "confirmed":
         return { kind: "read", pages: answer.data.pages };
@@ -152,9 +161,10 @@ export function createScanning(ports: ScanningPorts): Scanning {
     void send({ ...photo, outcome: SENDING });
   }
 
+  // Also a photo of an earlier reading session: the reader may have started the next one.
   function wake(): void {
-    for (const photo of ofSession.peek()) {
-      if (photo.outcome.kind === "notSent") {
+    for (const photo of taken.peek()) {
+      if (photo.accountId === ports.sender.peek() && photo.outcome.kind === "notSent") {
         resend(photo);
       }
     }
@@ -174,12 +184,15 @@ export function createScanning(ports: ScanningPorts): Scanning {
     words: computed(() => total(ofSession.value)),
     sending: computed(() => ofSession.value.some((photo) => photo.outcome.kind === "sending")),
     leaveLabel: computed(() => (ofSession.value.length === 0 ? "skipScanAction" : "scanDoneAction")),
+    answered: computed(() => taken.value.filter((photo) => photo.outcome.kind === "read").length),
     add: (image) => {
       const id = sessionId.peek();
-      if (id === null) {
+      const accountId = ports.account.peek();
+      if (id === null || accountId === null) {
         return;
       }
-      const photo: Taken = { id: ports.newId(), sessionId: id, image, outcome: SENDING };
+      const takenAt = new Date(ports.clock.now()).toISOString();
+      const photo: Taken = { id: ports.newId(), sessionId: id, accountId, takenAt, image, outcome: SENDING };
       taken.value = [...taken.peek(), photo];
       void send(photo);
     },

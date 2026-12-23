@@ -193,6 +193,8 @@ export function createLogic(ports: LogicPorts): Logic {
     pendingWrites: reading.pendingWrites,
     flush: reading.flush,
     newId,
+    clock: ports.clock,
+    account: computed(() => owner.value?.accountId ?? null),
     sender: computed(() => (owner.value?.maySend === true ? owner.value.accountId : null)),
     onNotSignedIn: signIn.expire,
   });
@@ -204,12 +206,13 @@ export function createLogic(ports: LogicPorts): Logic {
     onNotSignedIn: signIn.expire,
   });
   // A photo that is answered late adds words to a reading session that was asked for before.
-  let wasSending = false;
+  let answeredBefore = 0;
   scanning.sending.subscribe((sending) => {
-    if (wasSending && !sending) {
+    const answered = scanning.answered.peek();
+    if (!sending && answered > answeredBefore) {
+      answeredBefore = answered;
       void assessment.refresh();
     }
-    wasSending = sending;
   });
   const progress = createProgress({
     recorded: assessment.recorded,

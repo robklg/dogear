@@ -260,11 +260,13 @@ run-server:
 
 # A local worker calls no model by default: the fixed provider gives every
 # summary the same score, the fixed recogniser reads one invented book and the
-# fixed page reader one invented page. With RECOGNISER=anthropic it reads photos with the real model, and takes
-# ANTHROPIC_API_KEY from the shell; it refuses to start without it.
+# fixed page reader one invented page. With RECOGNISER=anthropic it reads photos
+# of books, and with PAGE_READER=anthropic photos of pages, with a real model. It
+# then takes ANTHROPIC_API_KEY from the shell and refuses to start without it.
 RECOGNISER ?= fixed
+PAGE_READER ?= fixed
 run-worker:
-	DOGEAR_LLM_PROVIDER=fixed DOGEAR_RECOGNISER=$(RECOGNISER) DOGEAR_PAGE_READER=fixed $(UV) python -m dogear_worker.serve --reload --port 8001
+	DOGEAR_LLM_PROVIDER=fixed DOGEAR_RECOGNISER=$(RECOGNISER) DOGEAR_PAGE_READER=$(PAGE_READER) $(UV) python -m dogear_worker.serve --reload --port 8001
 
 account: db-migrate ## Create an account: make account NAME=bookworm ROLE=reader
 	@$(UV) python -m dogear_api.cli create-account "$(NAME)" "$(ROLE)"

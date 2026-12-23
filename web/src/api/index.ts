@@ -312,6 +312,7 @@ export async function scanPages(
   readingSessionId: string,
   scanId: string,
   { bytes, mediaType }: Photo,
+  takenAt: string,
 ): Promise<Answer<ScannedPages>> {
   return answerTo(
     "scanPages",
@@ -319,7 +320,7 @@ export async function scanPages(
       client.scanPages(
         readingSessionId,
         scanId,
-        { photo: base64Of(bytes), mediaType },
+        { photo: base64Of(bytes), mediaType, takenAt },
         inTime(PAGE_TIMEOUT_MILLISECONDS),
       ),
     200,

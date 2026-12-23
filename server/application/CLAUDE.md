@@ -38,6 +38,12 @@ page that the reader scanned of it, and keep the word counts.
 Rationale: the text is needed to follow the book, and a finished book is not
 followed. The instance collects no copies of books.
 
+### SCAN-009 Pages keep their order
+The core server shall order the pages of a reading session by the time at
+which their photos were taken.
+Rationale: photos are read at the same time and answered in any order, and the
+app follows the story by its text.
+
 ### ASM-002 Every summary gets its assessment
 When a summary is stored, the core server shall make its assessment pending
 in the same unit of work.

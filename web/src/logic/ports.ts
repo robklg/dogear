@@ -125,7 +125,12 @@ export interface ScannedPages {
 
 export interface ScanApi {
   /** A repeat with the same identifier answers with the recorded pages. */
-  scanPages: (readingSessionId: string, scanId: string, photo: Photo) => Promise<Answer<ScannedPages>>;
+  scanPages: (
+    readingSessionId: string,
+    scanId: string,
+    photo: Photo,
+    takenAt: string,
+  ) => Promise<Answer<ScannedPages>>;
 }
 
 export interface Book {

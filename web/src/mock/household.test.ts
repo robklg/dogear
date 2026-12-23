@@ -16,6 +16,7 @@ const summary = { text: "A fox outwits a crow.", writtenAt };
 const notSignedIn = { kind: "notSignedIn" };
 
 const PAGE = { bytes: new Uint8Array([255, 216, 255]), mediaType: "image/jpeg" as const };
+const TAKEN = "2026-03-14T16:21:00.000Z";
 
 function rejected(code: string): { readonly kind: string; readonly code: string } {
   return { kind: "rejected", code };
@@ -82,7 +83,7 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.getReadingSession(first)).toEqual(notSignedIn);
   expect(await api.listAccounts()).toEqual(notSignedIn);
   expect(await api.setBookLanguages(first, [knownLanguage("en")])).toEqual(notSignedIn);
-  expect(await api.scanPages(first, first, PAGE)).toEqual(notSignedIn);
+  expect(await api.scanPages(first, first, PAGE, TAKEN)).toEqual(notSignedIn);
   expect(await api.finishBook(first, { finishedAt: startedAt })).toEqual(notSignedIn);
   const notAsked = handlers.filter((handler) => !handler.isUsed).map((handler) => handler.info.header);
   expect(
@@ -194,12 +195,12 @@ test("a stop again at the same moment is answered with the recorded state until 
 
 test("the pages of a stopped reading session are read once, and it then names its words", async () => {
   const { bookId } = await reading();
-  expect(await api.scanPages(first, first, PAGE)).toEqual(rejected("reading_session_not_stopped"));
+  expect(await api.scanPages(first, first, PAGE, TAKEN)).toEqual(rejected("reading_session_not_stopped"));
   await api.stopReading(first, { stoppedAt });
 
   const read = { kind: "confirmed", data: { pages: [{ number: 12, words: 11 }] } };
-  expect(await api.scanPages(first, first, PAGE)).toEqual(read);
-  expect(await api.scanPages(first, first, PAGE)).toEqual(read);
+  expect(await api.scanPages(first, first, PAGE, TAKEN)).toEqual(read);
+  expect(await api.scanPages(first, first, PAGE, TAKEN)).toEqual(read);
   expect(await recorded()).toMatchObject({ wordsRead: 11, lastPage: 12 });
   expect(await api.finishBook(bookId, { finishedAt: writtenAt })).toMatchObject({ kind: "confirmed" });
   expect(await api.finishBook(first, { finishedAt: writtenAt })).toEqual(rejected("book_unknown"));

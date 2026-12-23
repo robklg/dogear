@@ -150,14 +150,14 @@ assessments = Table(
 
 scan_id: Column[UUID] = Column("id", Uuid, primary_key=True)
 scan_session: Column[UUID] = Column("reading_session_id", ForeignKey(session_id), nullable=False)
-scan_scanned_at: Column[datetime] = Column("scanned_at", DateTime(timezone=True), nullable=False)
+scan_taken_at: Column[datetime] = Column("taken_at", DateTime(timezone=True), nullable=False)
 scan_model: Column[str] = Column("model_id", Text, nullable=False)
 scans = Table(
     "scans",
     metadata,
     scan_id,
     scan_session,
-    scan_scanned_at,
+    scan_taken_at,
     scan_model,
     Index("scans_reading_session_id_idx", scan_session),
 )

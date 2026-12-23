@@ -16,7 +16,8 @@ SESSION = "/reading-sessions/018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f"
 SCAN = SESSION + "/scans/018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2b"
 PHOTO = b"\xff\xd8\xff-a-page"
 ENCODED = base64.b64encode(PHOTO).decode()
-BODY = {"photo": ENCODED, "mediaType": "image/jpeg"}
+TAKEN = "2026-03-14T16:21:00Z"
+BODY = {"photo": ENCODED, "mediaType": "image/jpeg", "takenAt": TAKEN}
 SENTENCE = "The owl counted the stars."
 READ = ReadPages(pages=[(12, SENTENCE), (None, "The end.")], model="model-p")
 FINISHED = {"finishedAt": "2026-03-14T16:30:00Z"}
@@ -86,9 +87,9 @@ async def test_an_unknown_book_is_not_finished(reader: httpx.AsyncClient) -> Non
 @pytest.mark.parametrize(
     ("body", "code"),
     [
-        ({"photo": "not base64 !!", "mediaType": "image/jpeg"}, "page_photo_malformed"),
-        ({"photo": ENCODED, "mediaType": "image/gif"}, "page_photo_malformed"),
-        ({"photo": "", "mediaType": "image/jpeg"}, "page_photo_malformed"),
+        ({**BODY, "photo": "not base64 !!"}, "page_photo_malformed"),
+        ({**BODY, "mediaType": "image/gif"}, "page_photo_malformed"),
+        ({**BODY, "photo": ""}, "page_photo_malformed"),
     ],
 )
 async def test_a_photo_that_cannot_be_read_as_one_is_refused(
@@ -105,9 +106,25 @@ async def test_a_scan_body_over_the_cap_is_refused_before_it_is_parsed(
     _ = await stopped(reader)
     large = base64.b64encode(PHOTO + bytes(PHOTO_MAX_BYTES * 2)).decode()
 
-    response = await reader.put(SCAN, json={"photo": large, "mediaType": "image/jpeg"})
+    response = await reader.put(SCAN, json={**BODY, "photo": large})
 
     assert problem(response) == (422, "page_photo_too_large")
+    assert page_reader.read_in == []
+
+
+@pytest.mark.requirement("SCAN-009")
+@pytest.mark.parametrize(
+    "taken", [None, "2026-03-14T16:21:00", "soon"], ids=["missing", "no time zone", "no moment"]
+)
+async def test_a_photo_without_the_moment_it_was_taken_is_refused(
+    reader: httpx.AsyncClient, page_reader: ScriptedPageReader, taken: str | None
+) -> None:
+    _ = await stopped(reader)
+    body = {"photo": ENCODED, "mediaType": "image/jpeg"}
+
+    response = await reader.put(SCAN, json=body if taken is None else {**body, "takenAt": taken})
+
+    assert problem(response) == (422, "request_malformed")
     assert page_reader.read_in == []
 
 

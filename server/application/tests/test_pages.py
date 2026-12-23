@@ -21,6 +21,8 @@ SECOND_SCAN = ScanId(UUID(int=302))
 START = datetime(2026, 3, 14, 16, 0, tzinfo=UTC)
 STOP = START + timedelta(minutes=20)
 FINISHED = STOP + timedelta(hours=1)
+TAKEN = STOP + timedelta(minutes=1)
+TAKEN_AFTER = TAKEN + timedelta(seconds=5)
 PHOTO = b"\xff\xd8\xff\xe0 two pages"
 TWO_PAGES = ReadPages(pages=[(12, "A fox sees a crow."), (13, "The crow sings.")], model="a-model")
 
@@ -58,7 +60,7 @@ async def test_the_pages_of_a_photo_are_stored_with_their_words_and_the_model(
 ) -> None:
     page_reader.answer = TWO_PAGES
 
-    scan = await reading.scan(READER, SESSION, SCAN, PHOTO)
+    scan = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
 
     assert isinstance(scan, Scan)
     assert [(page.number, page.words) for page in scan.pages] == [(12, 5), (13, 3)]
@@ -83,7 +85,7 @@ async def test_no_unit_of_work_is_open_while_the_pages_are_read(
     open_units: list[int] = []
     page_reader.observe = lambda: open_units.append(database.open_units)
 
-    _ = await reading.scan(READER, SESSION, SCAN, PHOTO)
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
 
     assert open_units == [0]
 
@@ -94,10 +96,14 @@ async def test_a_photo_that_gives_no_page_stores_nothing(
     reading: ReadingUseCases, page_reader: ScriptedPageReader, database: MemoryDatabase
 ) -> None:
     # The page reader is unavailable until a test gives it an answer.
-    assert await reading.scan(READER, SESSION, SCAN, PHOTO) == Rejected("page_reading_unavailable")
+    assert await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN) == Rejected(
+        "page_reading_unavailable"
+    )
     page_reader.answer = ReadPages(pages=[], model="a-model")
 
-    assert await reading.scan(READER, SESSION, SCAN, PHOTO) == Rejected("page_not_recognised")
+    assert await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN) == Rejected(
+        "page_not_recognised"
+    )
     assert database.state.scans == {}
 
 
@@ -113,7 +119,7 @@ async def test_a_photo_outside_its_bounds_is_not_read(
     content: bytes,
     code: str,
 ) -> None:
-    assert await reading.scan(READER, SESSION, SCAN, content) == Rejected(code)
+    assert await reading.scan(READER, SESSION, SCAN, content, TAKEN) == Rejected(code)
     assert page_reader.read_in == []
 
 
@@ -123,7 +129,7 @@ async def test_a_reading_session_that_runs_is_not_read(
 ) -> None:
     _ = await reading.start(READER, SESSION, book, START)
 
-    assert await reading.scan(READER, SESSION, SCAN, PHOTO) == Rejected(
+    assert await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN) == Rejected(
         "reading_session_not_stopped"
     )
     assert page_reader.read_in == []
@@ -134,10 +140,45 @@ async def test_a_reading_session_that_runs_is_not_read(
 async def test_the_session_of_another_reader_takes_no_photo(
     reading: ReadingUseCases, page_reader: ScriptedPageReader
 ) -> None:
-    assert await reading.scan(OTHER_READER, SESSION, SCAN, PHOTO) == Rejected(
+    assert await reading.scan(OTHER_READER, SESSION, SCAN, PHOTO, TAKEN) == Rejected(
         "reading_session_unknown"
     )
     assert page_reader.read_in == []
+
+
+@pytest.mark.requirement("SCAN-009")
+async def test_pages_follow_the_order_in_which_their_photos_were_taken(
+    reading: ReadingUseCases,
+    stopped: BookId,
+    page_reader: ScriptedPageReader,
+    database: MemoryDatabase,
+) -> None:
+    # The photo that was taken later is answered first.
+    page_reader.answer = ReadPages(pages=[(None, "The end.")], model="a-model")
+    _ = await reading.scan(READER, SESSION, SECOND_SCAN, PHOTO, TAKEN_AFTER)
+    page_reader.answer = ReadPages(pages=[(None, "Once upon a time.")], model="a-model")
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+
+    async with database.begin() as work:
+        history = await work.pages.history(READER, stopped)
+
+    assert [page.text for scan in history for page in scan.pages] == [
+        "Once upon a time.",
+        "The end.",
+    ]
+
+
+@pytest.mark.requirement("SCAN-009")
+@pytest.mark.usefixtures("stopped")
+async def test_the_photo_of_a_page_that_was_taken_last_counts(
+    reading: ReadingUseCases, page_reader: ScriptedPageReader
+) -> None:
+    page_reader.answer = ReadPages(pages=[(12, "The whole of the page.")], model="a-model")
+    _ = await reading.scan(READER, SESSION, SECOND_SCAN, PHOTO, TAKEN_AFTER)
+    page_reader.answer = ReadPages(pages=[(12, "Cut off.")], model="a-model")
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+
+    assert await counts(reading, SESSION) == (5, 12)
 
 
 @pytest.mark.requirement("SCAN-004")
@@ -146,9 +187,9 @@ async def test_a_repeated_photo_is_not_read_again(
     reading: ReadingUseCases, page_reader: ScriptedPageReader
 ) -> None:
     page_reader.answer = TWO_PAGES
-    first = await reading.scan(READER, SESSION, SCAN, PHOTO)
+    first = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
 
-    repeated = await reading.scan(READER, SESSION, SCAN, PHOTO)
+    repeated = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
 
     assert repeated == first
     assert page_reader.read_in == ["nl"]
@@ -159,11 +200,11 @@ async def test_the_identifier_of_a_scan_of_another_session_is_refused(
     reading: ReadingUseCases, stopped: BookId, page_reader: ScriptedPageReader
 ) -> None:
     page_reader.answer = TWO_PAGES
-    _ = await reading.scan(READER, SESSION, SCAN, PHOTO)
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
     _ = await reading.start(READER, NEXT_SESSION, stopped, START)
     _ = await reading.stop(READER, NEXT_SESSION, STOP)
 
-    assert await reading.scan(READER, NEXT_SESSION, SCAN, PHOTO) == Rejected("scan_conflict")
+    assert await reading.scan(READER, NEXT_SESSION, SCAN, PHOTO, TAKEN) == Rejected("scan_conflict")
 
 
 @pytest.mark.requirement("SCAN-005")
@@ -174,7 +215,7 @@ async def test_finishing_a_book_removes_the_text_and_keeps_the_words(
     database: MemoryDatabase,
 ) -> None:
     page_reader.answer = TWO_PAGES
-    _ = await reading.scan(READER, SESSION, SCAN, PHOTO)
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
 
     assert await reading.finish_book(READER, stopped, FINISHED) is None
     assert await reading.finish_book(READER, stopped, FINISHED) is None
@@ -191,7 +232,7 @@ async def test_finishing_a_book_leaves_the_pages_of_another_reader(
     database: MemoryDatabase,
 ) -> None:
     page_reader.answer = TWO_PAGES
-    _ = await reading.scan(READER, SESSION, SCAN, PHOTO)
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
 
     _ = await reading.finish_book(OTHER_READER, stopped, FINISHED)
 
@@ -208,7 +249,7 @@ async def test_a_photo_that_arrives_after_the_book_is_finished_keeps_no_text(
     page_reader.answer = TWO_PAGES
     _ = await reading.finish_book(READER, stopped, FINISHED)
 
-    _ = await reading.scan(READER, SESSION, SCAN, PHOTO)
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
 
     assert texts(database) == [None, None]
 

@@ -5,15 +5,15 @@ in the shape of ``Recognition``. A log line holds a code and the classes of
 an exception, never the photo, the text or the answer (PRIV-003, PRIV-005).
 """
 
-import base64
-from typing import Literal, override
+from typing import override
 
-from anthropic import AnthropicError, APIStatusError, AsyncAnthropic, DefaultAsyncHttpxClient
-from anthropic.types import ImageBlockParam, MessageParam, TextBlockParam, ThinkingConfigParam
+from anthropic import AnthropicError, AsyncAnthropic, DefaultAsyncHttpxClient
+from anthropic.types import MessageParam, TextBlockParam, ThinkingConfigParam
 from pydantic import BaseModel
 
 from dogear_logs.events import get_logger, quiet
 from dogear_worker.ports import ProviderUnavailable, Read, Recogniser
+from dogear_worker.providers.anthropic_messages import image_block, is_defect
 
 logger = get_logger(__name__)
 # The SDK writes the whole request, photo included, to a debug line, which
@@ -27,9 +27,6 @@ PHOTO_TIMEOUT_SECONDS = 18.0
 TEXT_TIMEOUT_SECONDS = 5.0
 MAX_TOKENS = 300
 SONNET_5_5_PREFIX = "claude-sonnet-5-5"
-BAD_REQUEST = 400
-TOO_MANY_REQUESTS = 429
-INTERNAL_SERVER_ERROR = 500
 
 PHOTO_INSTRUCTIONS = (
     "The image shows a book, usually its cover or its back cover. Read the title, the author, "
@@ -75,18 +72,10 @@ class AnthropicRecogniser(Recogniser):
 
     @override
     async def read_photo(self, content: bytes, media_type: str) -> Read | ProviderUnavailable:
-        kind = _image_type(media_type)
-        if kind is None:
+        image = image_block(content, media_type)
+        if image is None:
             logger.warning("recogniser_media_type_unsupported")
             return ProviderUnavailable()
-        image: ImageBlockParam = {
-            "type": "image",
-            "source": {
-                "type": "base64",
-                "media_type": kind,
-                "data": base64.standard_b64encode(content).decode("ascii"),
-            },
-        }
         instructions: TextBlockParam = {"type": "text", "text": PHOTO_INSTRUCTIONS}
         message: MessageParam = {"role": "user", "content": [image, instructions]}
         return await self._read(message, self.photo_model, PHOTO_TIMEOUT_SECONDS)
@@ -143,21 +132,7 @@ def _thinking_of(model: str) -> ThinkingConfigParam:
 
 
 def _log_fault(error: BaseException) -> None:
-    refused = (
-        isinstance(error, APIStatusError)
-        and BAD_REQUEST <= error.status_code < INTERNAL_SERVER_ERROR
-        and error.status_code != TOO_MANY_REQUESTS
-    )
-    if refused:
-        # A wrong key, an unknown model or a rejected parameter is a defect, not an outage.
+    if is_defect(error):
         logger.error("recogniser_unavailable", cause=error)
     else:
         logger.warning("recogniser_unavailable", cause=error)
-
-
-def _image_type(media_type: str) -> Literal["image/jpeg", "image/png", "image/webp"] | None:
-    match media_type:
-        case "image/jpeg" | "image/png" | "image/webp":
-            return media_type
-        case _:
-            return None

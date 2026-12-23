@@ -198,7 +198,12 @@ class ReadingUseCases:
             return await view_of(work, completed)
 
     async def scan(
-        self, reader: AccountId, session_id: ReadingSessionId, scan_id: ScanId, content: bytes
+        self,
+        reader: AccountId,
+        session_id: ReadingSessionId,
+        scan_id: ScanId,
+        content: bytes,
+        taken_at: datetime,
     ) -> Scan | Rejected[NewScanRejection]:
         """Have the pages of a photo read and store what was read, never the photo.
 
@@ -220,7 +225,7 @@ class ReadingUseCases:
             book = await work.books.get(session.book)
         if book is None:
             raise LookupError(f"reading session {session_id} names no stored book")
-        scanned = await self._read(photo, book.language, scan_id, stopped)
+        scanned = await self._read(photo, book.language, scan_id, stopped, taken_at)
         if isinstance(scanned, Rejected):
             return scanned
         return await self._store(reader, session_id, scanned)
@@ -231,11 +236,12 @@ class ReadingUseCases:
         language: Language,
         scan_id: ScanId,
         session: AwaitingSummary | Completed,
+        taken_at: datetime,
     ) -> Scan | Rejected[NewScanRejection]:
         read = await self.page_reader.read(photo, language)
         if isinstance(read, Rejected):
             return read
-        return new_scan(scan_id, session, read.pages, read.model, self.clock.now())
+        return new_scan(scan_id, session, read.pages, read.model, taken_at)
 
     async def _store(
         self, reader: AccountId, session_id: ReadingSessionId, scan: Scan

@@ -480,6 +480,13 @@ class PagePhoto(ContractModel):
             examples=["image/jpeg"],
         ),
     ]
+    takenAt: Annotated[
+        AwareDatetime,
+        Field(
+            description="When the device took the photo. The pages of a reading session are kept in this order.",
+            examples=["2026-03-14T16:21:00Z"],
+        ),
+    ]
 
 
 class ScannedPage(ContractModel):

@@ -27,6 +27,7 @@ HANDLES_AN_EXPECTED_OUTCOME = {
     "worker/src/dogear_worker/page_reading.py": "pages outside the worker contract",
     "worker/src/dogear_worker/app.py": "a photo that is no base64",
     "worker/src/dogear_worker/providers/anthropic_recogniser.py": "an outage of Anthropic",
+    "worker/src/dogear_worker/providers/anthropic_page_reader.py": "an outage of Anthropic",
     "api/src/dogear_api/composition.py": "the end of background work that the server cancels",
 }
 # Each catches every exception, writes one log line at level error and goes on.

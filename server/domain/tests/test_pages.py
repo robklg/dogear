@@ -84,7 +84,7 @@ def test_a_scan_holds_each_page_with_its_words_and_the_model_that_read_it() -> N
     )
 
     assert not isinstance(scan, Rejected)
-    assert (scan.id, scan.session, scan.stopped_at, scan.scanned_at, scan.model) == (
+    assert (scan.id, scan.session, scan.stopped_at, scan.taken_at, scan.model) == (
         SCAN,
         SESSION,
         STOP,

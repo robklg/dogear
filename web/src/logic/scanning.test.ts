@@ -1,7 +1,7 @@
 import { signal } from "@preact/signals";
 import { describe, expect, test } from "vitest";
 
-import { fakePhotoScaler, fakeUuidSource, settled } from "../test/fakes";
+import { fakeClock, fakePhotoScaler, fakeUuidSource, settled } from "../test/fakes";
 import type { DeviceReadingSession, PendingWrite } from "./device-record";
 import type { Answer, ScannedPages } from "./ports";
 import { createScanning } from "./scanning";
@@ -27,14 +27,18 @@ function pages(...read: [number | undefined, number][]): Answer<ScannedPages> {
 function made(answers: Answer<ScannedPages>[], unsent: PendingWrite[] = []) {
   const session = signal<DeviceReadingSession>(SESSION);
   const sender = signal<string | null>("account-1");
+  const account = signal<string | null>("account-1");
   const pendingWrites = signal<readonly PendingWrite[]>(unsent);
   const sent: string[] = [];
+  const takenAt: string[] = [];
+  const clock = fakeClock();
   const signedOut: true[] = [];
   const meanwhile: (() => void)[] = [];
   const scanning = createScanning({
     api: {
-      scanPages: async (_session, scanId) => {
+      scanPages: async (_session, scanId, _photo, taken) => {
         sent.push(scanId);
+        takenAt.push(taken);
         meanwhile.shift()?.();
         return Promise.resolve(answers.shift() ?? { kind: "unreachable" });
       },
@@ -44,10 +48,12 @@ function made(answers: Answer<ScannedPages>[], unsent: PendingWrite[] = []) {
     pendingWrites,
     flush: async () => Promise.resolve(),
     newId: fakeUuidSource(),
+    clock,
+    account,
     sender,
     onNotSignedIn: () => signedOut.push(true),
   });
-  return { scanning, session, sender, pendingWrites, sent, signedOut, meanwhile };
+  return { scanning, session, sender, account, pendingWrites, sent, takenAt, clock, signedOut, meanwhile };
 }
 
 describe("the photos of the pages", () => {
@@ -77,6 +83,23 @@ describe("the photos of the pages", () => {
 
     expect(sent).toEqual([failed?.id, failed?.id]);
     expect(scanning.words.value).toBe(3);
+  });
+
+  test("SCAN-009 a photo is sent with the moment at which it was taken, also when sent again", async () => {
+    const { scanning, clock, takenAt } = made([{ kind: "unreachable" }, pages([1, 3]), pages([2, 3])]);
+    const first = new Date(clock.now()).toISOString();
+
+    scanning.add(PHOTO);
+    await settled();
+    clock.advance(5000);
+    scanning.add(PHOTO);
+    await settled();
+    clock.advance(5000);
+    scanning.retry(scanning.photos.value[0]?.id ?? "");
+    await settled();
+
+    const second = new Date(Date.parse(first) + 5000).toISOString();
+    expect(takenAt).toEqual([first, second, first]);
   });
 
   test("a photo that shows no page is told and can only be removed", async () => {
@@ -137,6 +160,39 @@ describe("the photos of the pages", () => {
     await settled();
 
     expect(sent).toHaveLength(1);
+  });
+
+  test("SCAN-008 a photo that was not sent is sent although the next reading session has started", async () => {
+    const { scanning, session, sent } = made([{ kind: "unreachable" }, pages([1, 3])]);
+    scanning.add(PHOTO);
+    await settled();
+
+    session.value = { ...SESSION, id: "session-2" };
+    scanning.wake();
+    await settled();
+
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toBe(sent[0]);
+    // The photo belongs to the session before, so this one lists none.
+    expect(scanning.photos.value).toEqual([]);
+  });
+
+  test("DEVICE-004 a photo is sent only under the sign-in of the account that took it", async () => {
+    const { scanning, sender, account, sent } = made([{ kind: "unreachable" }, pages([1, 3])]);
+    scanning.add(PHOTO);
+    await settled();
+
+    account.value = "account-2";
+    sender.value = "account-2";
+    scanning.wake();
+    await settled();
+    expect(sent).toHaveLength(1);
+
+    account.value = "account-1";
+    sender.value = "account-1";
+    scanning.wake();
+    await settled();
+    expect(sent).toHaveLength(2);
   });
 
   test("DEVICE-004 a late answer of an ended sign-in signs nobody out", async () => {
