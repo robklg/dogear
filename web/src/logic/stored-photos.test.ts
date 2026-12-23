@@ -22,6 +22,7 @@ describe("what the device stored of photos", () => {
       REMOVAL,
       { ...PHOTO, id: "photo-3", outcome: { kind: "notSent" } },
       { ...PHOTO, id: "photo-4", outcome: { kind: "refused", code: "page_not_recognised" } },
+      { ...PHOTO, id: "photo-5", retakeOf: "photo-1", isFine: true },
     ];
 
     expect(parseStoredPhotos(stored)).toEqual(stored);
@@ -33,6 +34,8 @@ describe("what the device stored of photos", () => {
       null,
       { ...PHOTO, kind: "other" },
       { ...PHOTO, id: 1 },
+      { ...PHOTO, retakeOf: 1 },
+      { ...PHOTO, isFine: "yes" },
       { ...PHOTO, photo: { bytes: "page", mediaType: "image/jpeg" } },
       { ...PHOTO, outcome: { kind: "read", pages: [{ words: "5" }] } },
       { ...PHOTO, outcome: { kind: "refused", code: "a_code_of_a_later_version" } },

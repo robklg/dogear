@@ -7,6 +7,32 @@ import { Button } from "./ui/Button";
 import { focusScreenHeading } from "./ui/ScreenFrame";
 import { usePicture } from "./usePicture";
 
+/** Why the photo is better taken again, and what the reader can do about it. */
+function Retake({ logic, photo }: { readonly logic: Logic; readonly photo: PagePhoto }): JSX.Element | null {
+  const text = messages.value;
+  return photo.mark === null ? null : (
+    <>
+      <p>{text[photo.mark]}</p>
+      <div class="page-actions">
+        <Button
+          press={() => {
+            logic.scanning.retake(photo.id);
+          }}
+        >
+          {text.retakeAction}
+        </Button>
+        <Button
+          press={() => {
+            logic.scanning.accept(photo.id);
+          }}
+        >
+          {text.acceptPhotoAction}
+        </Button>
+      </div>
+    </>
+  );
+}
+
 /**
  * One photo across the screen with what was read of it, in a native dialog as
  * a cover is shown. The focus returns to the thumbnail when it goes, and to
@@ -61,6 +87,7 @@ export function PageDetails({ logic, photo }: { readonly logic: Logic; readonly 
       <img src={url} alt="" />
       {photo.pagesLine === null ? null : <p>{fill(text[photo.pagesLine], { numbers: photo.numbers })}</p>}
       <p class={photo.failed ? "alert" : undefined}>{fill(text[photo.message], { words: photo.words })}</p>
+      <Retake logic={logic} photo={photo} />
       <div class="page-actions">
         <Button
           press={() => {

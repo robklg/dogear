@@ -58,6 +58,11 @@ afterwards, and keep counting it among the photos of the session.
 Rationale: a reader takes a wrong or blurred photo, also one whose answer was
 lost, and the count keeps the bound of SCAN-003.
 
+### SCAN-020 A retake
+When a photo is sent as a retake, the core server shall store of which photo it
+is one, and remove nothing of that photo.
+Rationale: when the reader removes the retake, the earlier page counts again.
+
 ### ASM-002 Every summary gets its assessment
 When a summary is stored, the core server shall make its assessment pending
 in the same unit of work.

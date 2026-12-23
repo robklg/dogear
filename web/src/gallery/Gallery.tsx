@@ -75,6 +75,20 @@ function Components(): JSX.Element {
           </ScreenFrame>
         </Window>
         <Window>
+          <ScreenFrame
+            title="A warning before the primary action"
+            primary={{ label: "Hand in", act: nothing, sendsFields: true }}
+            warning={
+              <div class="notice">
+                <p>One photo is better taken again.</p>
+                <Button press={nothing}>Show photos</Button>
+              </div>
+            }
+          >
+            <TextArea label="Summary" value="A fox outwits a crow." onChange={nothing} />
+          </ScreenFrame>
+        </Window>
+        <Window>
           <ScreenFrame title="No primary action">
             <p>Every other button is a quiet button or a text button.</p>
           </ScreenFrame>
@@ -241,7 +255,44 @@ function Components(): JSX.Element {
               <span class="page-tag">!</span>
             </button>
           </li>
+          <li>
+            <button
+              type="button"
+              class="page-thumb"
+              aria-label="Photo 4: Page 44. 98 words. A part of the page is missing."
+            >
+              <img src={picture} alt="" />
+              <span class="page-tag">
+                <Icon name="again" />
+                Again?
+              </span>
+            </button>
+          </li>
         </ol>
+        <ol class="page-strip" aria-label="Photos that are not used">
+          <li>
+            <button type="button" class="page-thumb" aria-label="Photo 5: Page 44. You have a better photo of this.">
+              <img src={picture} alt="" />
+              <span class="page-tag">Not used</span>
+            </button>
+          </li>
+        </ol>
+        <div style="position: relative; height: 30rem; overflow: hidden; transform: translateZ(0)">
+          <dialog class="cover-view page-view" aria-label="Photo 4" open>
+            <img src={picture} alt="" />
+            <p>Page 44.</p>
+            <p>98 words.</p>
+            <p>A part of the page is missing.</p>
+            <div class="page-actions">
+              <Button press={nothing}>Take it again</Button>
+              <Button press={nothing}>It's fine like this</Button>
+            </div>
+            <div class="page-actions">
+              <Button press={nothing}>Remove</Button>
+              <Button press={nothing}>Close</Button>
+            </div>
+          </dialog>
+        </div>
         <ol class="page-photos">
           <li class="page-photo alert">
             <p>Photo 3: no page to read</p>

@@ -80,6 +80,7 @@ from dogear_adapters.postgres.schema import (
     reading_sessions,
     scan_handed_in_at,
     scan_model,
+    scan_retake_of,
     scan_session,
     scan_taken_at,
     scans,
@@ -391,6 +392,10 @@ def utc_if_any(moment: datetime | None) -> datetime | None:
     return None if moment is None else utc(moment)
 
 
+def scan_id_if_any(identifier: UUID | None) -> ScanId | None:
+    return None if identifier is None else ScanId(identifier)
+
+
 type StoredSession = tuple[UUID, UUID, UUID, datetime, datetime | None]
 
 
@@ -616,6 +621,7 @@ class PostgresPages(Pages):
                     scan_taken_at: scan.taken_at,
                     scan_model: scan.model,
                     scan_handed_in_at: scan.handed_in_at,
+                    scan_retake_of: scan.retake_of,
                 }
             )
             .on_conflict_do_nothing(index_elements=[scan_key])
@@ -652,6 +658,7 @@ class PostgresPages(Pages):
                 func.coalesce(scan_handed_in_at, with_summary),
                 scan_taken_at,
                 scan_model,
+                scan_retake_of,
                 page_number,
                 page_words,
                 page_digest,
@@ -667,8 +674,8 @@ class PostgresPages(Pages):
         )
         found: dict[ScanId, Scan] = {}
         for row in (await self.connection.execute(statement)).all():
-            identifier, session, stopped_at, handed_in_at, taken_at, model = row[:6]
-            stored: StoredPage = row[6:]
+            identifier, session, stopped_at, handed_in_at, taken_at, model, retake_of = row[:7]
+            stored: StoredPage = row[7:]
             if stopped_at is None:
                 raise LookupError(f"scan {identifier} belongs to a reading session that runs")
             scan = found.get(ScanId(identifier)) or Scan(
@@ -679,6 +686,7 @@ class PostgresPages(Pages):
                 taken_at=utc(taken_at),
                 model=model,
                 pages=(),
+                retake_of=scan_id_if_any(retake_of),
             )
             found[scan.id] = with_page(scan, stored)
         return list(found.values())

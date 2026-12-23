@@ -210,6 +210,20 @@ When a reader taps a thumbnail, the browser app shall show the photo with its
 page numbers and words, and let the reader remove it.
 Rationale: a reader checks a photo and takes a bad one again.
 
+### SCAN-021 A marked photo can be taken again
+While the core server names a photo to take again, the browser app shall mark
+the photo, tell the reason, say so on the summary screen beside the primary
+action, let the reader take it again or keep it as it is, and hold back no
+reader.
+Rationale: only the reader knows whether they stopped reading there, and the
+book is at hand only now.
+
+### SCAN-025 A photo that is not used says so
+While the core server names a photo as not used, the browser app shall say on
+its thumbnail that it is not used, and in its details, in place of the words
+(SCAN-012), that there is a better photo.
+Rationale: a reader sees that a bad photo does no harm and needs no repair.
+
 ## Decisions
 
 - A recognition without an ISBN searches its title and translator as text with

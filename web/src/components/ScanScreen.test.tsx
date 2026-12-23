@@ -52,7 +52,7 @@ test("SCAN-008 a reader photographs pages and goes on to the summary", async () 
     expect(photos()).toEqual(["Photo 1: Page 12. 11 words."]);
   });
 
-  expect(said().statuses).toContain("11 words so far.");
+  expect(said().statuses).toContain("11 new words so far.");
   expect(server.scans).toHaveLength(1);
   press("Done");
   expect(await heading("What did you read?")).toBeDefined();
@@ -146,7 +146,7 @@ test("SCAN-012 a tap on a thumbnail shows the photo with its page and words, and
   await waitFor(() => {
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
   });
-  expect(said().statuses).not.toContain("11 words so far.");
+  expect(said().statuses).not.toContain("11 new words so far.");
   await waitFor(async () => {
     const [sent] = server.scans;
     const recorded = await server.getReadingSession(sent?.readingSessionId ?? "");

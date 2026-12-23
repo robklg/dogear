@@ -213,6 +213,27 @@ test("the pages of a stopped reading session are read once, and it then names it
   expect(await api.finishBook(first, { finishedAt: writtenAt })).toEqual(rejected("book_unknown"));
 });
 
+test("the second photo of the pages is named to take again, until its retake or its removal", async () => {
+  await reading();
+  await api.stopReading(first, { stoppedAt });
+  const [second, third] = ["00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003"] as const;
+
+  await api.scanPages(first, first, PAGE, TAKEN);
+  expect(await recorded()).not.toHaveProperty("photosToRetake");
+  await api.scanPages(first, second, PAGE, TAKEN);
+  expect(await recorded()).toMatchObject({ photosToRetake: [{ scanId: second, reason: "cut_off" }] });
+
+  expect(await recorded()).not.toHaveProperty("photosNotUsed");
+
+  await api.scanPages(first, third, PAGE, writtenAt, second);
+  expect(await recorded()).not.toHaveProperty("photosToRetake");
+  expect(await recorded()).toMatchObject({ photosNotUsed: [second] });
+
+  await api.removeScan(first, third);
+  expect(await recorded()).toMatchObject({ photosToRetake: [{ scanId: second, reason: "cut_off" }] });
+  expect(await recorded()).not.toHaveProperty("photosNotUsed");
+});
+
 test("an unfinished reading session is listed for its account until it is discarded, and its identifier starts no other", async () => {
   const { bookId } = await reading();
   await api.stopReading(first, { stoppedAt });

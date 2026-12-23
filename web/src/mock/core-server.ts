@@ -34,6 +34,10 @@ export interface RecordedReadingSession {
   readonly readingSession: ReadingSession;
   /** The pages of each photo, by the identifier of the photo. */
   readonly scans?: Readonly<Record<string, readonly ScannedPage[]>>;
+  /** The photos that are cut off. */
+  readonly cutOff?: readonly string[];
+  /** The photo that each retake takes again, by the identifier of the retake. */
+  readonly retakes?: Readonly<Record<string, string>>;
 }
 
 /** What the core server holds, as plain data that a stand-in can keep in the browser's storage. */
@@ -125,8 +129,26 @@ function isKnownFormat(base64: string): boolean {
   );
 }
 
-/** The words and the last page of a reading session, left out while no page is read. */
-function progressOf(scans: Readonly<Record<string, readonly ScannedPage[]>>): Partial<ReadingSession> {
+/**
+ * The photos to take again and those that are not used, left out while there
+ * are none. The stand-in compares no pages: a photo is used until it is taken again.
+ */
+function photosOf({ scans = {}, cutOff = [], retakes = {} }: RecordedReadingSession): Partial<ReadingSession> {
+  const shows = (scanId: string): boolean => (scans[scanId] ?? []).length > 0;
+  const takenAgain = new Set(Object.entries(retakes).flatMap(([retake, of]) => (shows(retake) ? [of] : [])));
+  const photosNotUsed = Object.keys(scans).filter((scanId) => shows(scanId) && takenAgain.has(scanId));
+  const photosToRetake = cutOff
+    .filter((scanId) => shows(scanId) && !takenAgain.has(scanId))
+    .map((scanId) => ({ scanId, reason: "cut_off" as const }));
+  return {
+    ...(photosToRetake.length === 0 ? {} : { photosToRetake }),
+    ...(photosNotUsed.length === 0 ? {} : { photosNotUsed }),
+  };
+}
+
+/** The words, the last page and what became of the photos, left out while there are none. */
+function progressOf(found: RecordedReadingSession): Partial<ReadingSession> {
+  const { scans = {} } = found;
   const pages = Object.values(scans).flat();
   if (pages.length === 0) {
     return {};
@@ -135,6 +157,7 @@ function progressOf(scans: Readonly<Record<string, readonly ScannedPage[]>>): Pa
   const counted = new Map(pages.map((page, nth) => [page.number ?? -nth, page]));
   const numbers = pages.flatMap((page) => page.number ?? []);
   return {
+    ...photosOf(found),
     wordsRead: [...counted.values()].reduce((sum, page) => sum + page.words, 0),
     pagesRead: counted.size,
     ...(numbers.length === 0 ? {} : { lastPage: Math.max(...numbers) }),
@@ -196,6 +219,8 @@ export interface HouseholdStore {
 export interface CoreServerRules {
   /** The account that the credentials sign in, or null when the core server rejects them. */
   readonly accountOf: (credentials: Credentials) => Account | null;
+  /** Whether the nth photo of a reading session, from 1, is cut off. */
+  readonly isCutOff: (nth: number) => boolean;
 }
 
 /**
@@ -546,12 +571,13 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
     submitSummary: (sender, readingSessionId, summary) => step(sender, readingSessionId, summarize(summary)),
     getReadingSession: (sender, readingSessionId) => {
       const outcome = step(sender, readingSessionId, (readingSession) => readingSession);
-      return outcome.kind === "confirmed"
-        ? confirmed({ ...outcome.data, ...progressOf(recorded(readingSessionId)?.scans ?? {}) })
+      const found = recorded(readingSessionId);
+      return outcome.kind === "confirmed" && found !== undefined
+        ? confirmed({ ...outcome.data, ...progressOf(found) })
         : outcome;
     },
     // The order of the refusals is that of server/api and then of server/application.
-    scanPages: (sender, readingSessionId, scanId, { photo, mediaType }) => {
+    scanPages: (sender, readingSessionId, scanId, { photo, mediaType, retakeOf }) => {
       if (photo.length + mediaType.length > BODY_MAX_LENGTH) {
         return refused("page_photo_too_large");
       }
@@ -583,7 +609,14 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         if (Object.keys(scans).length >= SCAN_LIMIT) {
           return refused("scans_too_many");
         }
-        record({ ...found, scans: { ...scans, [scanId]: SCANNED } });
+        const isCutOff = rules.isCutOff(Object.keys(scans).length + 1);
+        const { cutOff = [], retakes = {} } = found;
+        record({
+          ...found,
+          scans: { ...scans, [scanId]: SCANNED },
+          cutOff: isCutOff ? [...cutOff, scanId] : cutOff,
+          retakes: retakeOf === undefined ? retakes : { ...retakes, [scanId]: retakeOf },
+        });
         return confirmed({ pages: [...SCANNED] });
       });
     },

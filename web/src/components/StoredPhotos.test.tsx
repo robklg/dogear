@@ -118,7 +118,7 @@ test("SCAN-017 after a reload the summary screen shows the count of the core ser
   const { server, close, open, forgetPhotos } = await deviceAtThePages();
   await choosePhoto();
   await waitFor(() => {
-    expect(said().statuses).toContain("11 words so far.");
+    expect(said().statuses).toContain("11 new words so far.");
   });
   press("Done");
   await heading("What did you read?");
@@ -137,7 +137,7 @@ test("SCAN-017 the words that the core server counts show although the device lo
   const { close, open, forgetPhotos } = await deviceAtThePages();
   await choosePhoto();
   await waitFor(() => {
-    expect(said().statuses).toContain("11 words so far.");
+    expect(said().statuses).toContain("11 new words so far.");
   });
   close();
   forgetPhotos();
@@ -145,7 +145,7 @@ test("SCAN-017 the words that the core server counts show although the device lo
   await open();
 
   await waitFor(() => {
-    expect(said().statuses).toContain("11 words so far.");
+    expect(said().statuses).toContain("11 new words so far.");
   });
   expect(screen.getByRole("button", { name: "Done" })).toBeDefined();
 });

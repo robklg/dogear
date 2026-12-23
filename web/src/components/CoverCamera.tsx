@@ -109,7 +109,7 @@ export interface Camera {
  * a close and a leave of the screen stop it, and so does a photo unless the
  * camera stays open for the next one.
  */
-export function useCamera(use: (photo: Blob) => void, stayOpen = false): Camera {
+export function useCamera(shutter: () => (photo: Blob | null) => void, stayOpen = false): Camera {
   const [shown, show] = useState<Shown>("closed");
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [ready, setReady] = useState(false);
@@ -157,6 +157,7 @@ export function useCamera(use: (photo: Blob) => void, stayOpen = false): Camera 
       return;
     }
     const photo = takeFrame(frame.current);
+    const use = shutter();
     if (!stayOpen) {
       close();
     }
@@ -167,9 +168,8 @@ export function useCamera(use: (photo: Blob) => void, stayOpen = false): Camera 
           close();
         }
         show("choosing");
-      } else {
-        use(blob);
       }
+      use(blob);
     });
   }
 
@@ -188,7 +188,7 @@ export function useCamera(use: (photo: Blob) => void, stayOpen = false): Camera 
       if (!stayOpen) {
         show("closed");
       }
-      use(photo);
+      shutter()(photo);
     },
   };
 }

@@ -508,6 +508,17 @@ button.page-thumb.alert {
   line-height: 1.2;
 }
 
+/* The sign to take a photo again stands before the word, on one line in every language. */
+.page-tag:has(> .icon) {
+  white-space: nowrap;
+}
+
+.page-tag > .icon {
+  width: 0.8em;
+  height: 0.8em;
+  margin-inline-end: 0.1em;
+}
+
 .alert > .page-tag {
   color: var(--alert);
   font-weight: 700;
@@ -711,6 +722,7 @@ a.account[aria-current="page"] {
 button:has(> .icon) {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-2);
 }
 
@@ -791,7 +803,22 @@ h1:focus-visible {
   font-weight: 500;
 }
 
-/* An alert with the button that dismisses it. */
+/* A warning above the primary action. What takes the focus stays clear of it too. */
+.actions > .notice {
+  margin-bottom: var(--space-3);
+}
+
+.actions > .notice > button {
+  flex: none;
+}
+
+html:has(.actions > .notice) {
+  scroll-padding-bottom: calc(
+    2 * var(--touch-large) + 4 * var(--space-4) + env(safe-area-inset-bottom, 0px) + var(--keyboard, 0px)
+  );
+}
+
+/* A notice with the button that answers it. */
 div.notice:has(> button) {
   display: flex;
   align-items: center;

@@ -146,6 +146,8 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
         role: name.toLowerCase() === "parent" ? "parent" : "reader",
         bookLanguages: [],
       }),
+      // So that a person who tries the app sees a photo to take again.
+      isCutOff: (nth) => nth === 2,
     },
   );
 

@@ -53,6 +53,8 @@ _Avoid_: excerpt, fragment, book text
 
 **Scan**: One photo of one or two pages, as the number, the text, the word count, the framing and the legibility of each page that was read on it. The photo is not stored.
 
+**Retake**: A photo of pages taken in place of an earlier one that shows a page badly.
+
 **Finished book**: The fact that a reader read a book to the end.
 
 **Summary**: What a reader writes in their own words after a reading session.

@@ -46,6 +46,17 @@ function photoOf(value: unknown): Photo | null {
   return bytes instanceof Uint8Array && mediaType === "image/jpeg" ? { bytes, mediaType } : null;
 }
 
+/** What the record says of a retake, which an older record lacks. Null: it cannot be read. */
+function retakeOf({
+  retakeOf: of,
+  isFine,
+}: Readonly<Record<string, unknown>>): { readonly retakeOf?: string; readonly isFine?: boolean } | null {
+  if (!(of === undefined || isString(of)) || !(isFine === undefined || typeof isFine === "boolean")) {
+    return null;
+  }
+  return { ...(of === undefined ? {} : { retakeOf: of }), ...(isFine === undefined ? {} : { isFine }) };
+}
+
 function storedPhotoOf(value: unknown): StoredPhoto | null {
   if (!isRecord(value)) {
     return null;
@@ -59,8 +70,9 @@ function storedPhotoOf(value: unknown): StoredPhoto | null {
   }
   const photo = photoOf(value["photo"]);
   const outcome = outcomeOf(value["outcome"]);
-  return kind === "photo" && isString(takenAt) && photo !== null && outcome !== null
-    ? { kind, id, sessionId, accountId, takenAt, photo, outcome }
+  const retake = retakeOf(value);
+  return kind === "photo" && isString(takenAt) && photo !== null && outcome !== null && retake !== null
+    ? { kind, id, sessionId, accountId, takenAt, photo, outcome, ...retake }
     : null;
 }
 

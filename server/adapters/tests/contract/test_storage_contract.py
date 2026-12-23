@@ -516,7 +516,13 @@ class PageContract:
         self, database: Database
     ) -> None:
         await store_completed_session(database)
-        taken_before = replace(SCANNED, id=ScanId(UUID(int=8)), taken_at=NOW + 20 * MINUTE)
+        # A retake of a photo that is not stored, as after a restore from a backup.
+        taken_before = replace(
+            SCANNED,
+            id=ScanId(UUID(int=8)),
+            taken_at=NOW + 20 * MINUTE,
+            retake_of=ScanId(UUID(int=99)),
+        )
         async with database.begin() as work:
             _ = await work.pages.add(SCANNED)
             _ = await work.pages.add(taken_before)

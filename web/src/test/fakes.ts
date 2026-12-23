@@ -179,6 +179,7 @@ export type WriteKind = "start" | "stop" | "summary" | "finish" | "discard";
 export interface ReceivedScan {
   readonly readingSessionId: string;
   readonly scanId: string;
+  readonly retakeOf?: string;
 }
 
 /** One write that the core server recorded, with the account whose sign-in the request carried. */
@@ -248,6 +249,8 @@ export interface FakeCoreServer
   rejectNextScan: (code: RejectionCode) => void;
   /** The next photo shows these pages, which the fake keeps no record of. */
   nextScanReads: (pages: readonly ScannedPage[]) => void;
+  /** The next photo is cut off, so the core server names it to take again. */
+  cutOffNextScan: () => void;
   /** The books of the household, in the order in which they were added. */
   readonly books: readonly Book[];
   /** The texts of the searches that reached the core server, in the order of their arrival. */
@@ -320,6 +323,7 @@ export function fakeCoreServer(
   householdBooks: readonly Book[] = [],
 ): FakeCoreServer {
   let household: Household = { ...EMPTY_HOUSEHOLD, accounts, books: householdBooks };
+  let nextScanIsCutOff = false;
   const core = createCoreServer(
     {
       read: () => household,
@@ -332,6 +336,11 @@ export function fakeCoreServer(
         credentials.password === PASSWORD
           ? (accounts.find((candidate) => candidate.name === credentials.name) ?? null)
           : null,
+      isCutOff: () => {
+        const isCutOff = nextScanIsCutOff;
+        nextScanIsCutOff = false;
+        return isCutOff;
+      },
     },
   );
   const received: ReceivedWrite[] = [];
@@ -408,8 +417,11 @@ export function fakeCoreServer(
     nextScanReads: (pages) => {
       scanReading = pages;
     },
-    scanPages: async (readingSessionId, scanId, photo, takenAt) => {
-      scans.push({ readingSessionId, scanId });
+    cutOffNextScan: () => {
+      nextScanIsCutOff = true;
+    },
+    scanPages: async (readingSessionId, scanId, photo, takenAt, retakeOf) => {
+      scans.push({ readingSessionId, scanId, ...(retakeOf === undefined ? {} : { retakeOf }) });
       if (scanReading !== null) {
         const pages = scanReading;
         scanReading = null;
@@ -431,6 +443,7 @@ export function fakeCoreServer(
               photo: base64Of(photo.bytes),
               mediaType: photo.mediaType,
               takenAt,
+              ...(retakeOf === undefined ? {} : { retakeOf }),
             }),
         ),
       );

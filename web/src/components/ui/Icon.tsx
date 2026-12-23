@@ -1,12 +1,13 @@
 import type { JSX } from "preact";
 
-export type IconName = "back" | "add" | "close";
+export type IconName = "back" | "add" | "close" | "again";
 
 // Strokes on a grid of 24, drawn with the colour of the text around them.
 const strokes: Readonly<Record<IconName, JSX.Element>> = {
   back: <path d="M15 5l-7 7 7 7" />,
   add: <path d="M12 5v14M5 12h14" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
+  again: <path d="M19 12a7 7 0 1 1-2-5M17.5 3v4.5H13" />,
 };
 
 /** A picture beside a text that says the same, so assistive technology skips it. */

@@ -8,7 +8,7 @@ import pytest
 from dogear_adapters.fakes import FixedClock, MemoryDatabase, ScriptedPageReader
 from dogear_application.books import BookUseCases
 from dogear_application.ports import ReadPages
-from dogear_application.reading import ReadingSessionView, ReadingUseCases
+from dogear_application.reading import ReadingSessionView, ReadingUseCases, Retake
 from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
 from dogear_domain.language import Language
@@ -286,6 +286,34 @@ async def test_a_removed_photo_loses_its_pages_and_their_words(
 
     assert texts(database) == ["The fox leaves."]
     assert await counts(reading, SESSION) == (3, 14)
+
+
+@pytest.mark.requirement("SCAN-019")
+@pytest.mark.requirement("SCAN-020")
+@pytest.mark.usefixtures("stopped")
+async def test_a_retake_takes_the_place_of_a_photo_and_removes_nothing_of_it(
+    reading: ReadingUseCases, page_reader: ScriptedPageReader, database: MemoryDatabase
+) -> None:
+    async def marked() -> list[tuple[ScanId, str]]:
+        view = await reading.get(READER, SESSION)
+        assert isinstance(view, ReadingSessionView)
+        return [(photo.scan, photo.reason) for photo in view.photos_to_retake]
+
+    blurred = ReadPage(number=None, text="A mist.", framing="whole", legibility="poor")
+    page_reader.answer = ReadPages(pages=[blurred], model="a-model")
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+    assert await marked() == [(SCAN, "unreadable")]
+
+    page_reader.answer = one_page(12, "A fox sees a crow.")
+    _ = await reading.scan(READER, SESSION, Retake(SECOND_SCAN, of=SCAN), PHOTO, TAKEN_AFTER)
+
+    assert database.state.scans[SECOND_SCAN].retake_of == SCAN
+    assert texts(database) == ["A mist.", "A fox sees a crow."]
+    assert await counts(reading, SESSION) == (5, 12)
+    assert await marked() == []
+
+    _ = await reading.remove_scan(READER, SESSION, SECOND_SCAN)
+    assert await marked() == [(SCAN, "unreadable")]
 
 
 @pytest.mark.requirement("SCAN-010")

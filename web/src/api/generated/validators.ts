@@ -168,7 +168,12 @@ export const ListUnfinishedReadingSessionsResponse = v.pipe(v.object({
 }), v.description('The judgement of a summary. Present once the assessment worker has answered.'))),
   wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words that count for this reading session. A page read before does not count again. Present once a page is read.'))),
   pagesRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000), v.description('The pages that add to wordsRead. Present once a page is read.'))),
-  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.')))
+  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.'))),
+  photosToRetake: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
+}), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
+  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.')))
 }), v.description('A timed period in which a reader reads one book. It ends with a summary.'))), v.description('The reading sessions, in the order in which they started.'))
 }), v.description('The unfinished reading sessions of a reader.'))
 
@@ -192,7 +197,12 @@ export const StartReadingSessionResponse = v.pipe(v.object({
 }), v.description('The judgement of a summary. Present once the assessment worker has answered.'))),
   wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words that count for this reading session. A page read before does not count again. Present once a page is read.'))),
   pagesRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000), v.description('The pages that add to wordsRead. Present once a page is read.'))),
-  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.')))
+  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.'))),
+  photosToRetake: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
+}), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
+  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.')))
 }), v.description('A timed period in which a reader reads one book. It ends with a summary.'))
 
 
@@ -214,7 +224,12 @@ export const GetReadingSessionResponse = v.pipe(v.object({
 }), v.description('The judgement of a summary. Present once the assessment worker has answered.'))),
   wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words that count for this reading session. A page read before does not count again. Present once a page is read.'))),
   pagesRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000), v.description('The pages that add to wordsRead. Present once a page is read.'))),
-  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.')))
+  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.'))),
+  photosToRetake: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
+}), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
+  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.')))
 }), v.description('A timed period in which a reader reads one book. It ends with a summary.'))
 
 
@@ -237,7 +252,12 @@ export const StopReadingResponse = v.pipe(v.object({
 }), v.description('The judgement of a summary. Present once the assessment worker has answered.'))),
   wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words that count for this reading session. A page read before does not count again. Present once a page is read.'))),
   pagesRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000), v.description('The pages that add to wordsRead. Present once a page is read.'))),
-  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.')))
+  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.'))),
+  photosToRetake: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
+}), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
+  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.')))
 }), v.description('A timed period in which a reader reads one book. It ends with a summary.'))
 
 
@@ -272,5 +292,10 @@ export const SubmitSummaryResponse = v.pipe(v.object({
 }), v.description('The judgement of a summary. Present once the assessment worker has answered.'))),
   wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words that count for this reading session. A page read before does not count again. Present once a page is read.'))),
   pagesRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000), v.description('The pages that add to wordsRead. Present once a page is read.'))),
-  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.')))
+  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.'))),
+  photosToRetake: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
+}), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
+  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.')))
 }), v.description('A timed period in which a reader reads one book. It ends with a summary.'))

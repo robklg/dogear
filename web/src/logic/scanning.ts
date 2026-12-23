@@ -11,6 +11,7 @@ import type {
   Photo,
   PhotoScaler,
   PhotoStore,
+  PhotoToRetake,
   ReadingSessionReads,
   RecordedPhoto,
   RecordedReadingSession,
@@ -47,7 +48,15 @@ export interface PagePhoto {
   readonly retry: boolean;
   /** Whether the core server gave no pages for it. */
   readonly failed: boolean;
+  /** Why it is better taken again, or null. */
+  readonly mark: MessageKey | null;
   readonly image: Blob;
+}
+
+/** That photos are better taken again. */
+export interface RetakeNotice {
+  readonly message: MessageKey;
+  readonly values: { readonly count: string };
 }
 
 export interface Scanning {
@@ -75,6 +84,23 @@ export interface Scanning {
   readonly opened: ReadonlySignal<PagePhoto | null>;
   readonly open: (id: string) => void;
   readonly close: () => void;
+  /** What to say while a photo is marked, or null. */
+  readonly retakeNotice: ReadonlySignal<RetakeNotice | null>;
+  /** The photo in place of which the next one is taken, or null. */
+  readonly retaking: ReadonlySignal<PagePhoto | null>;
+  /** Take the next photo in place of this one. */
+  readonly retake: (id: string) => void;
+  /** Take the next photo as any other. */
+  readonly stopRetaking: () => void;
+  /** Keep a marked photo as it is: its mark goes for good. */
+  readonly accept: (id: string) => void;
+  /**
+   * Take a photo, in place of the one that is taken again. What it returns adds
+   * the picture once it is encoded, whatever the reader did since. Null, when
+   * the camera gave no picture: the photo is still to be taken again.
+   */
+  readonly shutter: () => (image: Blob | null) => void;
+  /** Add a picture that is there already. */
   readonly add: (image: Blob) => void;
   readonly retry: (id: string) => void;
   /** Take the photo from the list, and have the core server remove its pages. */
@@ -124,6 +150,10 @@ interface Taken extends RecordedPhoto {
   /** The photo as it is sent and stored. Null until it is scaled, and when it cannot be. */
   readonly scaled: Photo | null;
   readonly outcome: Outcome;
+  /** The photo that it was taken in place of, or null. */
+  readonly retakeOf: string | null;
+  /** Whether the reader said that it needs no retake. */
+  readonly isFine: boolean;
 }
 
 const SENDING: Outcome = { kind: "sending" };
@@ -170,6 +200,20 @@ function numbersOf(pages: readonly ScannedPage[]): string {
   return pages.flatMap((page) => (page.number === undefined ? [] : [String(page.number)])).join("–");
 }
 
+const REASONS: Readonly<Record<PhotoToRetake["reason"], MessageKey>> = {
+  cut_off: "retakeCutOff",
+  unreadable: "retakeUnreadable",
+};
+
+function withMark(photo: PagePhoto, reason: PhotoToRetake["reason"] | undefined): PagePhoto {
+  return reason === undefined ? photo : { ...photo, tag: "retakeTag", mark: REASONS[reason] };
+}
+
+/** A photo that was read, of which no page counts. */
+function asNotUsed(photo: PagePhoto): PagePhoto {
+  return { ...photo, tag: "unusedTag", message: "photoNotUsed" };
+}
+
 function shown({ id, image, outcome }: Taken, index: number): PagePhoto {
   const unread = {
     id,
@@ -181,6 +225,7 @@ function shown({ id, image, outcome }: Taken, index: number): PagePhoto {
     name: "photoName",
     pagesLine: null,
     busy: false,
+    mark: null,
   } as const;
   const failed = { ...unread, tag: "failedTag", failed: true } as const;
   switch (outcome.kind) {
@@ -213,14 +258,22 @@ interface Count {
   readonly pages: number;
 }
 
-/** What the core server counts, or null while it counts no page of the reading session. */
+/** What the core server says of the photos of the reading session. */
 interface Counted {
+  /** Null while it counts no page. */
   readonly counted: Count | null;
+  readonly toRetake: readonly PhotoToRetake[];
+  readonly notUsed: readonly string[];
 }
 
-function countedBy({ wordsRead, pagesRead }: RecordedReadingSession): Counted {
+function countedBy(recorded: RecordedReadingSession): Counted {
+  const { wordsRead, pagesRead, photosToRetake = [], photosNotUsed = [] } = recorded;
   const counts = wordsRead === undefined || pagesRead === undefined;
-  return { counted: counts ? null : { words: wordsRead, pages: pagesRead } };
+  return {
+    counted: counts ? null : { words: wordsRead, pages: pagesRead },
+    toRetake: photosToRetake,
+    notUsed: photosNotUsed,
+  };
 }
 
 /** The pages that the photos show, a numbered page once. */
@@ -289,9 +342,9 @@ export function createScanning(ports: ScanningPorts): Scanning {
     onNotSignedIn: ports.onNotSignedIn,
   });
   // The count of the core server, unless it may still hold a removed page or cannot be asked.
+  const isRemoving = computed(() => removals.value.some((removal) => removal.sessionId === sessionId.value));
   const serverCount = computed(() => {
-    const isRemoving = removals.value.some((removal) => removal.sessionId === sessionId.value);
-    return isRemoving || counting.state.value.kind === "unreachable" ? null : (counting.value.value?.counted ?? null);
+    return isRemoving.value || counting.state.value.kind === "unreachable" ? null : (counting.value.value?.counted ?? null);
   });
 
   function ask(session: string): void {
@@ -311,7 +364,31 @@ export function createScanning(ports: ScanningPorts): Scanning {
   }
 
   const ofSession = computed(() => taken.value.filter((photo) => photo.sessionId === sessionId.value));
-  const photos = computed(() => ofSession.value.map(shown));
+  // The marks of the core server stay while it cannot be asked. Whether a retake that has no answer
+  // yet is any better is not known, so its photo is not marked meanwhile. A photo that is not read
+  // shows that, also when the core server has it and only the answer was lost.
+  const marks = computed(() => {
+    const isHidden = new Set(
+      ofSession.value.flatMap(({ id, isFine, retakeOf, outcome }) => [
+        ...(isFine || outcome.kind !== "read" ? [id] : []),
+        ...(retakeOf === null || isAnswered(outcome) ? [] : [retakeOf]),
+      ]),
+    );
+    const named = counting.value.value?.toRetake ?? [];
+    return new Map(named.flatMap(({ scanId, reason }) => (isHidden.has(scanId) ? [] : [[scanId, reason] as const])));
+  });
+  // The photo that a reader removes may be the better one, so no photo is said to be unused meanwhile.
+  const notUsed = computed(() => new Set(isRemoving.value ? [] : counting.value.value?.notUsed));
+  const photos = computed(() =>
+    ofSession.value.map((photo, index) => {
+      const view = shown(photo, index);
+      return photo.outcome.kind === "read" && notUsed.value.has(photo.id)
+        ? asNotUsed(view)
+        : withMark(view, marks.value.get(photo.id));
+    }),
+  );
+  const retakingId = signal<string | null>(null);
+  const retaking = computed(() => photos.value.find((photo) => photo.id === retakingId.value) ?? null);
   const pages = computed(() => serverCount.value?.pages ?? countedPages(ofSession.value).length);
   const counted = computed(() => ofSession.value.length > 0 || pages.value > 0);
 
@@ -319,10 +396,19 @@ export function createScanning(ports: ScanningPorts): Scanning {
     return taken.peek().find((photo) => photo.id === id);
   }
 
-  function keep({ id, sessionId: session, accountId, takenAt, scaled, outcome }: Taken): void {
+  function keep({ id, sessionId: session, accountId, takenAt, scaled, outcome, retakeOf, isFine }: Taken): void {
     if (scaled !== null) {
-      const known = outcome.kind === "sending" ? NOT_SENT : outcome;
-      void ports.store.put({ kind: "photo", id, sessionId: session, accountId, takenAt, photo: scaled, outcome: known });
+      void ports.store.put({
+        kind: "photo",
+        id,
+        sessionId: session,
+        accountId,
+        takenAt,
+        photo: scaled,
+        outcome: outcome.kind === "sending" ? NOT_SENT : outcome,
+        ...(retakeOf === null ? {} : { retakeOf }),
+        ...(isFine ? { isFine } : {}),
+      });
     }
   }
 
@@ -364,7 +450,13 @@ export function createScanning(ports: ScanningPorts): Scanning {
       return NOT_SENT;
     }
     const signIn = signIns;
-    const answer = await ports.api.scanPages(photo.sessionId, photo.id, scaled, photo.takenAt);
+    const answer = await ports.api.scanPages(
+      photo.sessionId,
+      photo.id,
+      scaled,
+      photo.takenAt,
+      photo.retakeOf ?? undefined,
+    );
     switch (answer.kind) {
       case "confirmed":
         return { kind: "read", pages: answer.data.pages };
@@ -409,7 +501,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
     // Removed, or refused for a reading session that the core server does not have. A count that
     // was asked for before may still hold the page.
     if (removal.sessionId === sessionId.peek()) {
-      counting.update(() => ({ counted: null }));
+      counting.update((known) => ({ counted: null, toRetake: known?.toRetake ?? [], notUsed: [] }));
     }
     dropRemoval(removal.id);
     planRetry();
@@ -428,7 +520,8 @@ export function createScanning(ports: ScanningPorts): Scanning {
     begin(photo.id);
     const outcome = await read(photo, scaled);
     end(photo.id);
-    if (find(photo.id) === undefined) {
+    const current = find(photo.id);
+    if (current === undefined) {
       // Removed while it was read. The core server stored nothing of a photo that it refused,
       // and is told of any other after the answer, or after the lack of one.
       if (outcome.kind === "refused") {
@@ -448,10 +541,16 @@ export function createScanning(ports: ScanningPorts): Scanning {
       return;
     }
     // Stored first: the change can delete the record of a photo that shows nowhere.
-    keep({ ...photo, outcome });
+    keep({ ...current, outcome });
     change(photo.id, { outcome });
     planRetry();
     if (outcome.kind === "read") {
+      const known = counting.value.peek();
+      if (photo.retakeOf !== null && known !== null && photo.sessionId === sessionId.peek()) {
+        // The mark that the retake answers. The core server names the photo again where it still stands.
+        const toRetake = known.toRetake.filter(({ scanId }) => scanId !== photo.retakeOf);
+        counting.update(() => ({ ...known, toRetake }));
+      }
       tell(photo.sessionId);
     }
   }
@@ -554,7 +653,17 @@ export function createScanning(ports: ScanningPorts): Scanning {
         // A build that did not send a reading session again kept such a refusal as the outcome.
         const isLack = record.outcome.kind === "refused" && lackOf(record.outcome.code) !== null;
         const outcome = isLack ? NOT_SENT : record.outcome;
-        stored.push({ id, sessionId: session, accountId, takenAt, scaled: photo, image: imageOf(photo), outcome });
+        stored.push({
+          id,
+          sessionId: session,
+          accountId,
+          takenAt,
+          scaled: photo,
+          image: imageOf(photo),
+          outcome,
+          retakeOf: record.retakeOf ?? null,
+          isFine: record.isFine ?? false,
+        });
       }
     }
     removals.value = [...removed, ...removals.peek()];
@@ -565,6 +674,52 @@ export function createScanning(ports: ScanningPorts): Scanning {
   }
 
   void ports.store.all().then(restore);
+
+  function add(image: Blob, original: Taken | undefined): void {
+    const session = sessionId.peek();
+    const accountId = ports.account.peek();
+    if (session === null || accountId === null) {
+      return;
+    }
+    // Later than the photo that it replaces, also when the clock of the device went back.
+    const earliest = original === undefined ? 0 : Date.parse(original.takenAt) + 1;
+    const takenAt = new Date(Math.max(ports.clock.now(), earliest)).toISOString();
+    const photo: Taken = {
+      id: ports.newId(),
+      sessionId: session,
+      accountId,
+      takenAt,
+      image,
+      scaled: null,
+      outcome: SENDING,
+      retakeOf: original?.id ?? null,
+      isFine: false,
+    };
+    taken.value = [...taken.peek(), photo];
+    void prepare(photo);
+  }
+
+  // Counts how often the reader chose or ended a retake, so that a late answer of the camera undoes no choice.
+  let choices = 0;
+
+  function chooseRetake(id: string | null): void {
+    choices += 1;
+    retakingId.value = id;
+  }
+
+  function shutter(): (image: Blob | null) => void {
+    const again = retaking.peek();
+    const original = again === null ? undefined : find(again.id);
+    chooseRetake(null);
+    const mine = choices;
+    return (image) => {
+      if (image !== null) {
+        add(image, original);
+      } else if (mine === choices) {
+        retakingId.value = original?.id ?? null;
+      }
+    };
+  }
 
   const unread = computed(() => {
     const account = ports.account.value;
@@ -613,29 +768,37 @@ export function createScanning(ports: ScanningPorts): Scanning {
     leaveLabel: computed(() => (counted.value ? "scanDoneAction" : "skipScanAction")),
     opened: computed(() => photos.value.find((photo) => photo.id === openedId.value) ?? null),
     open: (id) => {
+      chooseRetake(null);
       openedId.value = id;
     },
     close: () => {
       openedId.value = null;
     },
-    add: (image) => {
-      const session = sessionId.peek();
-      const accountId = ports.account.peek();
-      if (session === null || accountId === null) {
-        return;
+    retakeNotice: computed(() => {
+      const count = photos.value.filter((photo) => photo.mark !== null).length;
+      return count === 0
+        ? null
+        : { message: count === 1 ? "retakeOne" : "retakeSome", values: { count: String(count) } };
+    }),
+    retaking,
+    retake: (id) => {
+      openedId.value = null;
+      chooseRetake(id);
+    },
+    stopRetaking: () => {
+      chooseRetake(null);
+    },
+    accept: (id) => {
+      const photo = find(id);
+      openedId.value = null;
+      if (photo !== undefined) {
+        keep({ ...photo, isFine: true });
+        change(id, { isFine: true });
       }
-      const takenAt = new Date(ports.clock.now()).toISOString();
-      const photo: Taken = {
-        id: ports.newId(),
-        sessionId: session,
-        accountId,
-        takenAt,
-        image,
-        scaled: null,
-        outcome: SENDING,
-      };
-      taken.value = [...taken.peek(), photo];
-      void prepare(photo);
+    },
+    shutter,
+    add: (image) => {
+      shutter()(image);
     },
     retry: (id) => {
       const photo = find(id);

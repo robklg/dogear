@@ -11,7 +11,7 @@ from dogear_api.server import HTTPResult
 from dogear_api.server.services import ReadingService
 from dogear_api.services.photos import decoded
 from dogear_api.services.problems import ProblemCode, refused
-from dogear_application.reading import ReadingSessionView, ReadingUseCases
+from dogear_application.reading import ReadingSessionView, ReadingUseCases, Retake
 from dogear_domain.accounts import Account
 from dogear_domain.identifiers import BookId, ReadingSessionId, ScanId
 from dogear_domain.reading import AwaitingSummary, Completed, Reading, Scan
@@ -29,6 +29,13 @@ def session_model(view: ReadingSessionView) -> models.ReadingSession:
         model.pagesRead = view.pages_read
     if view.last_page is not None:
         model.lastPage = view.last_page
+    if view.photos_to_retake:
+        model.photosToRetake = [
+            models.PhotoToRetake(scanId=photo.scan, reason=photo.reason)
+            for photo in view.photos_to_retake
+        ]
+    if view.photos_not_used:
+        model.photosNotUsed = list(view.photos_not_used)
     return model
 
 
@@ -136,10 +143,11 @@ class ReadingSessions(ReadingService[Account]):
         content = decoded(body.photo, body.mediaType)
         if content is None:
             return refused("page_photo_malformed")
+        scan_id = ScanId(scanId)
         scan = await self.use_cases.scan(
             principal.id,
             ReadingSessionId(readingSessionId),
-            ScanId(scanId),
+            scan_id if body.retakeOf is None else Retake(scan_id, of=ScanId(body.retakeOf)),
             content,
             body.takenAt,
         )

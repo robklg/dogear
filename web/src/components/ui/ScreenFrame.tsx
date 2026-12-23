@@ -35,14 +35,21 @@ interface ScreenFrameProps {
   readonly later?: () => void;
   /** The frame shows it at the bottom of the window, where a thumb reaches it. */
   readonly primary?: PrimaryAction | undefined;
+  /** What a person should know before the primary action. The frame shows it above that action, always in sight. */
+  readonly warning?: ComponentChildren;
   /** The screen keeps this theme whatever the device prefers. */
   readonly theme?: "dark";
   readonly children: ComponentChildren;
 }
 
-function Action({ action }: { readonly action: PrimaryAction }): JSX.Element {
+interface ActionProps extends Pick<ScreenFrameProps, "warning"> {
+  readonly action: PrimaryAction;
+}
+
+function Action({ action, warning }: ActionProps): JSX.Element {
   return (
     <div class="actions">
+      {warning}
       <Button
         variant="primary"
         name={action.name}
@@ -85,11 +92,11 @@ function Ways({ back, later }: WaysProps): JSX.Element | null {
   );
 }
 
-interface ContentProps extends Pick<ScreenFrameProps, "primary" | "children"> {
+interface ContentProps extends Pick<ScreenFrameProps, "primary" | "warning" | "children"> {
   readonly titleId: string;
 }
 
-function Content({ titleId, primary, children }: ContentProps): JSX.Element {
+function Content({ titleId, primary, warning, children }: ContentProps): JSX.Element {
   if (primary === undefined) {
     return <>{children}</>;
   }
@@ -97,7 +104,7 @@ function Content({ titleId, primary, children }: ContentProps): JSX.Element {
     return (
       <>
         {children}
-        <Action action={primary} />
+        <Action action={primary} warning={warning} />
       </>
     );
   }
@@ -113,7 +120,7 @@ function Content({ titleId, primary, children }: ContentProps): JSX.Element {
       }}
     >
       {children}
-      <Action action={primary} />
+      <Action action={primary} warning={warning} />
     </form>
   );
 }
@@ -124,7 +131,15 @@ function Content({ titleId, primary, children }: ContentProps): JSX.Element {
  * appears takes the focus on its heading, so a keyboard and a screen reader
  * continue at the top of it.
  */
-export function ScreenFrame({ title, back, later, primary, theme, children }: ScreenFrameProps): JSX.Element {
+export function ScreenFrame({
+  title,
+  back,
+  later,
+  primary,
+  warning,
+  theme,
+  children,
+}: ScreenFrameProps): JSX.Element {
   const titleId = useId();
   // Before the browser paints, so the focus never leaves a field that a reader has entered since.
   useLayoutEffect(focusScreenHeading, []);
@@ -134,7 +149,7 @@ export function ScreenFrame({ title, back, later, primary, theme, children }: Sc
       <h1 id={titleId} ref={heading} tabIndex={-1}>
         {title}
       </h1>
-      <Content titleId={titleId} primary={primary}>
+      <Content titleId={titleId} primary={primary} warning={warning}>
         {children}
       </Content>
     </main>

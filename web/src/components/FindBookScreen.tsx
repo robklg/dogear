@@ -254,7 +254,11 @@ function SearchScreen({ logic, camera }: { readonly logic: Logic; readonly camer
 }
 
 export function FindBookScreen({ logic }: { readonly logic: Logic }): JSX.Element {
-  const camera = useCamera((photo) => void logic.books.search.searchPhoto(photo));
+  const camera = useCamera(() => (photo) => {
+    if (photo !== null) {
+      void logic.books.search.searchPhoto(photo);
+    }
+  });
   return camera.shown === "starting" || camera.shown === "viewfinder" ? (
     <CameraScreen camera={camera} />
   ) : (

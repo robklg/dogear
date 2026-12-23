@@ -401,6 +401,24 @@ describe("a confirmed request", () => {
     expect(sent).toEqual({ id: readingSessionId, body: summary });
   });
 
+  test("SCAN-021 scanPages names the photo of a retake, and none for any other photo", async () => {
+    const sent: unknown[] = [];
+    mockApi.use(
+      http.put("*/reading-sessions/:id/scans/:scanId", async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ pages: [{ words: 5 }] });
+      }),
+    );
+    const photo = { bytes: new Uint8Array([255, 216, 255]), mediaType: "image/jpeg" } as const;
+    const takenAt = summary.writtenAt;
+
+    await scanPages(readingSessionId, bookId, photo, takenAt);
+    await scanPages(readingSessionId, bookId, photo, takenAt, readingSessionId);
+
+    const body = { photo: "/9j/", mediaType: "image/jpeg", takenAt };
+    expect(sent).toEqual([body, { ...body, retakeOf: readingSessionId }]);
+  });
+
   test("getReadingSession gives the reading session with its assessment", async () => {
     mockApi.use(getGetReadingSessionMockHandler(completed));
 

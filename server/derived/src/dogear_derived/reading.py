@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from itertools import groupby
+from typing import Literal
 
 from dogear_domain.identifiers import ReadingSessionId, ScanId
 from dogear_domain.reading import AwaitingSummary, Completed, Page, Scan, text_words, word_runs
@@ -16,6 +17,7 @@ from dogear_domain.reading import AwaitingSummary, Completed, Page, Scan, text_w
 type StoppedReadingSession = AwaitingSummary | Completed
 # Gives the runs of words of a text.
 type Runs = Callable[[str], frozenset[str]]
+type RetakeReason = Literal["cut_off", "unreadable"]
 
 # Two pages that share this much of the shorter one's runs of words are one page.
 SAME_SHARE = 0.8
@@ -50,6 +52,46 @@ class Placed:
     # The photos that show the page, each with the place of the page on it.
     photos: Mapping[ScanId, int]
     page: Page
+    # The photo that gives the page.
+    given_by: ScanId
+
+
+def badness(page: Page) -> int:
+    """How little a photo gives of a page, from 0. A page of an earlier version was not judged.
+
+    An unreadable page is the worst, then one that is clipped, then one that is
+    partly legible, then one that is partial.
+    """
+    if page.legibility == "poor":
+        return 8
+    framing = {"clipped": 4, "partial": 1}.get(page.framing or "whole", 0)
+    return framing + (2 if page.legibility == "partly" else 0)
+
+
+def rank(page: Page) -> tuple[int, int]:
+    """Order the photos of one page, the best first, whatever the order in which they were taken.
+
+    Of two that lack text alike, the one with more words is better. The words of
+    an unreadable page say nothing: a model makes some up.
+    """
+    lacks_text = page.framing in ("clipped", "partial") and page.legibility != "poor"
+    return (badness(page), -page.words if lacks_text else 0)
+
+
+def flaws(placed: Sequence[Placed]) -> Sequence[tuple[Placed, RetakeReason]]:
+    """The pages to take again, in the order of the book, with the reason.
+
+    A page read in part starts or ends a passage, so a partial page there is
+    as it should be.
+    """
+    found: list[tuple[Placed, RetakeReason]] = []
+    for index, entry in enumerate(ordered(placed)):
+        in_the_middle = 0 < index < len(placed) - 1
+        if entry.page.legibility in ("poor", "partly"):
+            found.append((entry, "unreadable"))
+        elif entry.page.framing == "clipped" or (in_the_middle and entry.page.framing == "partial"):
+            found.append((entry, "cut_off"))
+    return found
 
 
 def runs_of(page: Page, runs: Runs) -> frozenset[str]:
@@ -82,32 +124,148 @@ def same_page(one: Page, other: Page, runs: Runs) -> bool:
 def placed_pages(scans: Sequence[Scan], session: ReadingSessionId, runs: Runs) -> list[Placed]:
     """The pages of a session, each once, in the order of the photos.
 
-    Of the photos of one page, the one that was taken last gives the page, and
-    a number that it lacks stays.
+    Of the photos of one page, the one that was taken last gives the page,
+    unless an earlier one is better. A number that it lacks stays.
     """
+    own = {scan.id: scan for scan in scans if scan.session == session}
     placed: list[Placed] = []
     place = 0
-    for scan in sorted(scans, key=lambda scan: (scan.taken_at, scan.id)):
-        if scan.session != session:
-            continue
+    for scan in sorted(own.values(), key=lambda scan: (scan.taken_at, scan.id)):
+        before = placed
+        unmatched: list[Placed] = []
         for position, page in enumerate(scan.pages):
             place += 1
-            earlier = [
-                entry
-                for entry in placed
-                if scan.id not in entry.photos and same_page(entry.page, page, runs)
-            ]
-            # A page without a number can match pages of several numbers. It replaces one.
-            numbers = [entry.page.number for entry in earlier if entry.page.number is not None]
-            number = page.number or (numbers[-1] if numbers else None)
-            earlier = [entry for entry in earlier if entry.page.number in (None, number)]
-            photos = {scan.id: position}
-            for entry in earlier:
-                photos.update(entry.photos)
-            first = min((entry.place for entry in earlier), default=place)
-            placed = [entry for entry in placed if entry not in earlier]
-            placed.append(Placed(first, photos, replace(page, number=number)))
+            new = Placed(place, {scan.id: position}, page, scan.id)
+            earlier = matching(placed, new, runs)
+            if earlier:
+                placed = joined(placed, earlier, new)
+            else:
+                unmatched.append(new)
+        # After all the matches, so that a page that is there already replaces no other.
+        original = taken_again(scan, own)
+        for new, earlier in retaken(placed, unmatched, original, before):
+            placed = joined(placed, earlier, new, is_linked=True)
     return sorted(placed, key=lambda entry: entry.place)
+
+
+def taken_again(retake: Scan, scans: Mapping[ScanId, Scan]) -> Scan | None:
+    """The photo that a retake takes again, or None.
+
+    A removed photo shows nothing to replace. When it was a retake itself, the
+    photo that it took again is there to repair.
+    """
+    seen: set[ScanId] = set()
+    photo = retake.retake_of
+    while photo is not None and photo in scans and photo not in seen:
+        if scans[photo].pages:
+            return scans[photo]
+        seen.add(photo)
+        photo = scans[photo].retake_of
+    return None
+
+
+def matching(placed: Sequence[Placed], new: Placed, runs: Runs) -> Sequence[Placed]:
+    """The placed pages of other photos that are the same page by number or text."""
+    earlier = [
+        entry
+        for entry in placed
+        if new.given_by not in entry.photos and same_page(entry.page, new.page, runs)
+    ]
+    # A page without a number can match pages of several numbers. It replaces one.
+    numbers = [entry.page.number for entry in earlier if entry.page.number is not None]
+    number = new.page.number or (numbers[-1] if numbers else None)
+    return [entry for entry in earlier if entry.page.number in (None, number)]
+
+
+def may_be_same(old: Page, new: Page) -> bool:
+    """Whether a short page may be the one that a retake shows, though nothing matches.
+
+    A long one is not: a few words beside the retake would take its place.
+    """
+    has_numbers = old.number is not None and new.number is not None
+    return not has_numbers and old.words < SHORT_PAGE
+
+
+def retaken(
+    placed: Sequence[Placed],
+    retake: Sequence[Placed],
+    original: Scan | None,
+    before: Sequence[Placed],
+) -> Sequence[tuple[Placed, Sequence[Placed]]]:
+    """Each page of a retake that matches no page, with the page whose place it takes, if any.
+
+    A bad photo mostly shows no number or a wrong one, and text that shares
+    nothing with the page. So the place on the photo tells the pages, where the
+    two photos show as many. A page that was not to be taken again, in the
+    pages `before` the retake, is only replaced where it may be the same one.
+    """
+    if original is None:
+        return [(new, []) for new in retake]
+    photo = original.id
+    flawed = {entry.place for entry, _ in flaws(before)}
+    left = {
+        entry.photos[photo]: entry
+        for entry in placed
+        if photo in entry.photos and all(new.given_by not in entry.photos for new in retake)
+    }
+    taken: dict[int, Placed] = {}
+    aligned = retake if shows_as_many(placed, retake, original) else ()
+    for new in aligned:
+        position = new.photos[new.given_by]
+        entry = left.get(position)
+        if entry and (entry.place in flawed or may_be_same(entry.page, new.page)):
+            taken[new.place] = left.pop(position)
+    for new in retake:
+        rest = [entry for entry in left.values() if entry.place in flawed]
+        if new.place not in taken and rest:
+            taken[new.place] = min(rest, key=lambda entry: unlikeness(entry, new, photo))
+            del left[taken[new.place].photos[photo]]
+    return [(new, [taken[new.place]] if new.place in taken else []) for new in retake]
+
+
+def shows_as_many(placed: Sequence[Placed], retake: Sequence[Placed], original: Scan) -> bool:
+    """Whether a retake shows as many pages as its photo, those that matched included."""
+    photos = {new.given_by for new in retake}
+    matched = sum(not photos.isdisjoint(entry.photos) for entry in placed)
+    return matched + len(retake) == len(original.pages)
+
+
+def unlikeness(entry: Placed, new: Placed, photo: ScanId) -> tuple[int, bool, bool, int]:
+    """Order the pages of a photo by how little they look like the page that a retake shows."""
+    has_numbers = new.page.number is not None and entry.page.number is not None
+    position = entry.photos[photo]
+    return (-badness(entry.page), has_numbers, position != new.photos[new.given_by], position)
+
+
+def joined(
+    placed: Sequence[Placed],
+    earlier: Sequence[Placed],
+    new: Placed,
+    *,
+    is_linked: bool = False,
+) -> list[Placed]:
+    """The placed pages with one page in place of the earlier ones and the new one.
+
+    Where only the link of a retake joins them, the number that an unreadable
+    page shows is not passed on: it is often wrong, and nothing confirms it.
+    """
+    # Of equals, `min` gives the first, so the new page stands before the last of the earlier ones.
+    standing = min((new, *reversed(earlier)), key=lambda entry: rank(entry.page))
+    numbers = [
+        entry.page.number
+        for entry in (*earlier, new)
+        if entry.page.number is not None and not (is_linked and entry.page.legibility == "poor")
+    ]
+    number = standing.page.number or (numbers[-1] if numbers else None)
+    photos = dict(new.photos)
+    for entry in earlier:
+        photos.update(entry.photos)
+    first = min(entry.place for entry in (*earlier, new))
+    page = replace(standing.page, number=number)
+    return [
+        *(entry for entry in placed if entry not in earlier),
+        Placed(first, photos, page, standing.given_by),
+    ]
 
 
 def passage(scans: Sequence[Scan], session: ReadingSessionId) -> Sequence[Page]:
@@ -236,15 +394,36 @@ def read_count(
 
 
 def last_page(scans: Sequence[Scan], session: ReadingSessionId) -> int | None:
-    """Return the highest page number that was read in a session."""
-    numbers = (
-        page.number
-        for scan in scans
-        if scan.session == session
-        for page in scan.pages
-        if page.number is not None
-    )
+    """Return the highest page number of the passage of a session."""
+    numbers = (page.number for page in passage(scans, session) if page.number is not None)
     return max(numbers, default=None)
+
+
+@dataclass(frozen=True, slots=True)
+class PhotoToRetake:
+    """A photo that gives a passage a page that is better taken again."""
+
+    scan: ScanId
+    reason: RetakeReason
+
+
+def photos_to_retake(scans: Sequence[Scan], session: ReadingSessionId) -> Sequence[PhotoToRetake]:
+    """Return the photos of a session to take again, in the order of the passage."""
+    reasons: dict[ScanId, RetakeReason] = {}
+    for entry, reason in flaws(placed_pages(scans, session, cache(word_runs))):
+        if reason == "unreadable":
+            reasons[entry.given_by] = reason
+        else:
+            _ = reasons.setdefault(entry.given_by, reason)
+    return [PhotoToRetake(scan, reason) for scan, reason in reasons.items()]
+
+
+def photos_not_used(scans: Sequence[Scan], session: ReadingSessionId) -> Sequence[ScanId]:
+    """Return the photos of a session with pages, none of which the passage takes from them."""
+    used = {entry.given_by for entry in placed_pages(scans, session, cache(word_runs))}
+    return [
+        scan.id for scan in scans if scan.session == session and scan.pages and scan.id not in used
+    ]
 
 
 def words_per_minute(session: StoppedReadingSession, words: int) -> int | None:

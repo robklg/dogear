@@ -361,6 +361,27 @@ export interface Assessment {
 }
 
 /**
+ * What is wrong with the page. A part of it is missing, or its words cannot be read.
+ */
+export type PhotoToRetakeReason = typeof PhotoToRetakeReason[keyof typeof PhotoToRetakeReason];
+
+
+export const PhotoToRetakeReason = {
+  cut_off: 'cut_off',
+  unreadable: 'unreadable',
+} as const;
+
+/**
+ * A photo with a page that is better taken again.
+ */
+export interface PhotoToRetake {
+  /** The identifier of the photo. */
+  scanId: string;
+  /** What is wrong with the page. A part of it is missing, or its words cannot be read. */
+  reason: PhotoToRetakeReason;
+}
+
+/**
  * A timed period in which a reader reads one book. It ends with a summary.
  */
 export interface ReadingSession {
@@ -394,6 +415,16 @@ export interface ReadingSession {
      * @maximum 100000
      */
   lastPage?: number;
+  /**
+     * The photos with a page that is better taken again. Present while there is one.
+     * @maxItems 60
+     */
+  photosToRetake?: PhotoToRetake[];
+  /**
+     * The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.
+     * @maxItems 60
+     */
+  photosNotUsed?: string[];
 }
 
 /**
@@ -412,8 +443,10 @@ export interface PagePhoto {
   photo: string;
   /** The format of the photo, one of image/jpeg, image/png and image/webp. The core server holds the bound. */
   mediaType: string;
-  /** When the device took the photo. Of two photos of one page, the one taken last counts. */
+  /** When the device took the photo. Of two photos that show one page equally well, the one taken last counts. */
   takenAt: string;
+  /** The identifier of the photo of the same reading session that this one is taken in place of. Its pages take the place of the bad pages of that photo. */
+  retakeOf?: string;
 }
 
 /**

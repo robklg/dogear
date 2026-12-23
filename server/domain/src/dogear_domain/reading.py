@@ -129,6 +129,8 @@ class Scan:
     taken_at: datetime
     model: str
     pages: Sequence[Page]
+    # The photo that this one was taken in place of. It may be unknown, or of another session.
+    retake_of: ScanId | None = None
 
 
 @dataclass(frozen=True, slots=True)

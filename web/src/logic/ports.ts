@@ -198,6 +198,8 @@ export interface ScanApi {
     scanId: string,
     photo: Photo,
     takenAt: string,
+    /** The photo that this one was taken in place of. */
+    retakeOf?: string,
   ) => Promise<Answer<ScannedPages, CodeOf<"scanPages">>>;
   /** Remove the pages of a photo. A repeat, and a photo that was never stored, change nothing. */
   removeScan: (readingSessionId: string, scanId: string) => Promise<Answer<undefined, CodeOf<"removeScan">>>;
@@ -311,6 +313,10 @@ export type StoredPhoto =
       /** The photo as it is sent. */
       readonly photo: Photo;
       readonly outcome: StoredOutcome;
+      /** The photo that this one was taken in place of. */
+      readonly retakeOf?: string;
+      /** The reader said that the photo needs no retake. */
+      readonly isFine?: boolean;
     })
   /** A photo that the reader removed, until the core server has answered. */
   | (RecordedPhoto & { readonly kind: "removal" });
@@ -365,6 +371,16 @@ export interface RecordedReadingSession {
   readonly wordsRead?: number;
   readonly pagesRead?: number;
   readonly lastPage?: number;
+  /** Present while a photo is better taken again. */
+  readonly photosToRetake?: readonly PhotoToRetake[];
+  /** Present while other photos show every page of a photo better. */
+  readonly photosNotUsed?: readonly string[];
+}
+
+/** A photo with a page that is better taken again. */
+export interface PhotoToRetake {
+  readonly scanId: string;
+  readonly reason: "cut_off" | "unreadable";
 }
 
 export interface ReadingSessionReads {

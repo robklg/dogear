@@ -7,15 +7,6 @@ nothing about people.
 
 ## Next
 
-- **Take a page again.** Mark only `clipped` and `poor` pages, and a `partial`
-  page in the middle of a passage; a page read in part is normal use. Decide
-  first how to treat a page of which only the lower lines are missing: the page
-  reader mostly calls it `clipped`, and it sometimes reads a piece of a
-  neighbouring page as a clipped page. A blurred page that it calls `partly`
-  can hold invented text (`evals/results.md`). The
-  newest reading wins unless it is `clipped` or `poor` and an earlier one is
-  not. A photo taken from the mark wins and replaces that page only, and
-  removes nothing.
 - **Missing page numbers.** Say where a gap of one or two numbers is, ignore
   stray numbers, let the reader add the page or go on, and never block. A later
   step is told of the gap: nothing is invented for it, and a statement about it

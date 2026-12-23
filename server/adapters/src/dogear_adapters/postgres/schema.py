@@ -160,6 +160,8 @@ scan_model: Column[str] = Column("model_id", Text, nullable=False)
 scan_handed_in_at: Column[datetime | None] = Column(
     "handed_in_at", DateTime(timezone=True), nullable=True
 )
+# The photo that this one was taken in place of. It may be missing, so it is no foreign key.
+scan_retake_of: Column[UUID] = Column("retake_of", Uuid, nullable=True)
 scans = Table(
     "scans",
     metadata,
@@ -168,6 +170,7 @@ scans = Table(
     scan_taken_at,
     scan_model,
     scan_handed_in_at,
+    scan_retake_of,
     Index("scans_reading_session_id_idx", scan_session),
 )
 

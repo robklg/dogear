@@ -65,6 +65,57 @@ async def test_a_scan_answers_the_pages_and_the_session_names_the_progress(
     assert session.json()["pagesRead"] == 2
 
 
+@pytest.mark.requirement("SCAN-019")
+@pytest.mark.requirement("SCAN-020")
+async def test_a_session_names_the_photos_to_retake_until_they_are_taken_again(
+    reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    _ = await stopped(reader)
+    page_reader.answer = READ
+    _ = await reader.put(SCAN, json=BODY)
+
+    marked = await reader.get(SESSION)
+    page = ReadPage(number=13, text="The end of it.", framing="whole", legibility="clear")
+    page_reader.answer = ReadPages(pages=[page], model="model-p")
+    first = SCAN.rpartition("/")[2]
+    retake = {**BODY, "takenAt": "2026-03-14T16:22:00Z", "retakeOf": first}
+    response = await reader.put(f"{SESSION}/scans/{UUID(int=9)}", json=retake)
+    repaired = await reader.get(SESSION)
+
+    assert marked.json()["photosToRetake"] == [{"scanId": first, "reason": "unreadable"}]
+    assert response.status_code == httpx.codes.OK
+    assert "photosToRetake" not in repaired.json()
+    # The photo still gives its page 12.
+    assert "photosNotUsed" not in repaired.json()
+    assert repaired.json()["pagesRead"] == 2
+
+
+@pytest.mark.requirement("SCAN-024")
+async def test_a_session_names_the_photos_that_are_not_used(
+    reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    _ = await stopped(reader)
+    page = ReadPage(number=13, text="The end of it.", framing="whole", legibility="clear")
+    page_reader.answer = ReadPages(pages=[page], model="model-p")
+    _ = await reader.put(SCAN, json=BODY)
+    again = {**BODY, "takenAt": "2026-03-14T16:22:00Z"}
+    _ = await reader.put(f"{SESSION}/scans/{UUID(int=9)}", json=again)
+
+    session = await reader.get(SESSION)
+
+    assert session.json()["photosNotUsed"] == [SCAN.rpartition("/")[2]]
+
+
+async def test_a_retake_of_something_that_is_no_identifier_is_refused(
+    reader: httpx.AsyncClient,
+) -> None:
+    _ = await stopped(reader)
+
+    response = await reader.put(SCAN, json={**BODY, "retakeOf": "the last one"})
+
+    assert problem(response) == (422, "request_malformed")
+
+
 async def test_a_session_without_pages_names_no_progress(reader: httpx.AsyncClient) -> None:
     _ = await stopped(reader)
 

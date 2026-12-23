@@ -362,6 +362,7 @@ export async function scanPages(
   scanId: string,
   { bytes, mediaType }: Photo,
   takenAt: string,
+  retakeOf?: string,
 ): Promise<Answer<ScannedPages, CodeOf<"scanPages">>> {
   return answerToSession(
     "scanPages",
@@ -369,7 +370,7 @@ export async function scanPages(
       client.scanPages(
         readingSessionId,
         scanId,
-        { photo: base64Of(bytes), mediaType, takenAt },
+        { photo: base64Of(bytes), mediaType, takenAt, ...(retakeOf === undefined ? {} : { retakeOf }) },
         inTime(PAGE_TIMEOUT_MILLISECONDS),
       ),
     200,

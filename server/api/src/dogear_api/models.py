@@ -464,6 +464,26 @@ class ReadingStop(ContractModel):
     ]
 
 
+class PhotoToRetake(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    scanId: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the photo.",
+            examples=["018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2b"],
+        ),
+    ]
+    reason: Annotated[
+        Literal["cut_off", "unreadable"],
+        Field(
+            description="What is wrong with the page. A part of it is missing, or its words cannot be read.",
+            examples=["cut_off"],
+        ),
+    ]
+
+
 class PagePhoto(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -485,10 +505,17 @@ class PagePhoto(ContractModel):
     takenAt: Annotated[
         AwareDatetime,
         Field(
-            description="When the device took the photo. Of two photos of one page, the one taken last counts.",
+            description="When the device took the photo. Of two photos that show one page equally well, the one taken last counts.",
             examples=["2026-03-14T16:21:00Z"],
         ),
     ]
+    retakeOf: Annotated[
+        UUID | None,
+        Field(
+            description="The identifier of the photo of the same reading session that this one is taken in place of. Its pages take the place of the bad pages of that photo.",
+            examples=["018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2b"],
+        ),
+    ] = None
 
 
 class ScannedPage(ContractModel):
@@ -688,6 +715,22 @@ class ReadingSession(ContractModel):
             examples=[13],
             ge=1,
             le=100000,
+        ),
+    ] = None
+    photosToRetake: Annotated[
+        list[PhotoToRetake] | None,
+        Field(
+            description="The photos with a page that is better taken again. Present while there is one.",
+            examples=[[{"scanId": "018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2b", "reason": "cut_off"}]],
+            max_length=60,
+        ),
+    ] = None
+    photosNotUsed: Annotated[
+        list[UUID] | None,
+        Field(
+            description="The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.",
+            examples=[["018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2c"]],
+            max_length=60,
         ),
     ] = None
 

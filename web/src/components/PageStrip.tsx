@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 
 import type { Logic, PagePhoto } from "../logic";
 import { fill, messages } from "../messages";
+import { Icon } from "./ui/Icon";
 import { usePicture } from "./usePicture";
 
 /** What the thumbnail shows of the photo: that it is read, what was read, or that it failed. */
@@ -11,14 +12,20 @@ function Tag({ photo }: { readonly photo: PagePhoto }): JSX.Element {
     return <span class="spinner" />;
   }
   const { words, numbers } = photo;
-  return <span class="page-tag">{fill(messages.value[photo.tag], { words, numbers })}</span>;
+  return (
+    <span class="page-tag">
+      {photo.mark === null ? null : <Icon name="again" />}
+      {fill(messages.value[photo.tag], { words, numbers })}
+    </span>
+  );
 }
 
 /** What the thumbnail says, for a reader who does not see it. */
 function nameOf(photo: PagePhoto): string {
   const text = messages.value;
   const state = fill(text[photo.message], { words: photo.words });
-  return fill(text[photo.name], { number: photo.nth, numbers: photo.numbers, state });
+  const name = fill(text[photo.name], { number: photo.nth, numbers: photo.numbers, state });
+  return photo.mark === null ? name : fill(text.photoNameMarked, { name, reason: text[photo.mark] });
 }
 
 function Thumbnail({ logic, photo }: { readonly logic: Logic; readonly photo: PagePhoto }): JSX.Element {

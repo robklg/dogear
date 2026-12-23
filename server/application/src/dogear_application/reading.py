@@ -18,7 +18,13 @@ from dogear_application.ports import (
     PageReaderRejection,
     UnitOfWork,
 )
-from dogear_derived.reading import last_page, read_count
+from dogear_derived.reading import (
+    PhotoToRetake,
+    last_page,
+    photos_not_used,
+    photos_to_retake,
+    read_count,
+)
 from dogear_domain.assessment import Assessment
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId, SummaryId
 from dogear_domain.language import Language
@@ -72,6 +78,8 @@ class ReadingSessionView:
     words_read: int | None = None
     pages_read: int | None = None
     last_page: int | None = None
+    photos_to_retake: Sequence[PhotoToRetake] = ()
+    photos_not_used: Sequence[ScanId] = ()
 
 
 async def owned_session(
@@ -107,6 +115,8 @@ async def view_of(work: UnitOfWork, session: ReadingSession) -> ReadingSessionVi
         words_read=count.words,
         pages_read=count.pages,
         last_page=last_page(scans, session.id),
+        photos_to_retake=photos_to_retake(scans, session.id),
+        photos_not_used=photos_not_used(scans, session.id),
     )
 
 
@@ -123,6 +133,17 @@ def page_photo_rejection(fault: PhotoFault) -> PagePhotoRejection:
 def recorded_scan(scan: Scan, session_id: ReadingSessionId) -> Scan | Rejected[NewScanRejection]:
     """A repeat gets the recorded scan; an identifier of another session is a conflict."""
     return scan if scan.session == session_id else Rejected("scan_conflict")
+
+
+@dataclass(frozen=True, slots=True)
+class Retake:
+    """The identifier of a new photo, and that of the photo that it is taken in place of.
+
+    Where that photo is missing, the new one is a photo like any other.
+    """
+
+    scan: ScanId
+    of: ScanId
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,7 +242,7 @@ class ReadingUseCases:
         self,
         reader: AccountId,
         session_id: ReadingSessionId,
-        scan_id: ScanId,
+        new: ScanId | Retake,
         content: bytes,
         taken_at: datetime,
     ) -> Scan | Rejected[NewScanRejection]:
@@ -229,6 +250,7 @@ class ReadingUseCases:
 
         No unit of work is open while the page reader is asked.
         """
+        scan_id, retake_of = (new.scan, new.of) if isinstance(new, Retake) else (new, None)
         photo = parse_photo(content)
         if isinstance(photo, Rejected):
             return Rejected(page_photo_rejection(photo.code))
@@ -248,7 +270,7 @@ class ReadingUseCases:
         scanned = await self._read(photo, book.language, scan_id, stopped, taken_at)
         if isinstance(scanned, Rejected):
             return scanned
-        return await self._store(reader, session_id, scanned)
+        return await self._store(reader, session_id, replace(scanned, retake_of=retake_of))
 
     async def _read(
         self,
