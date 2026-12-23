@@ -79,28 +79,11 @@ language, the page counts and the cover, and say whether a next page exists.
 Rationale: nobody has to copy the properties of a book by hand, and a book that
 is not among the first candidates can still be found.
 
-### BOOK-008 A search in one language
-Where a search names a language, the core server shall answer only with
-candidates in that language.
-Rationale: a reader reads a book in one language, and its title, page count and
-cover differ per language.
-
-### BOOK-009 A search for one author
-Where a search names an author, the core server shall answer only with books of
-that author that the catalogue finds.
-Rationale: a common title gives many books, and the author tells them apart.
-
 ### BOOK-010 A book is read from a photo
 When a reader or a parent sends a photo of a book, the core server shall
 answer with the title, the author, the translator, the ISBN and the language
 that the LLM reads in it, where it reads them.
 Rationale: nobody has to type a title or an ISBN off a cover.
-
-### BOOK-015 An edition is named
-Where the catalogue names them, the core server shall give each candidate the
-publisher and the year of its edition.
-Rationale: editions of one work share a title, and a person tells them apart
-by publisher and year.
 
 ### BOOK-011 A book is read from a search text
 When a reader or a parent sends a search text, the core server shall answer
@@ -111,11 +94,6 @@ Rationale: a text that mixes a title and an author still finds the book.
 If the LLM names no title and no ISBN, then the core server shall answer with
 the code `book_not_recognised`.
 Rationale: an empty recognition starts no search.
-
-### BOOK-013 A search the catalogue cannot answer goes to the fallback
-When the catalogue finds nothing for a page of a search, the core server shall
-answer that page from the fallback catalogue, where the instance has one.
-Rationale: one catalogue does not hold every book.
 
 ### BOOK-005 A book keeps the cover of its candidate
 When a book is added with the cover of a candidate, the core server shall

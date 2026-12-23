@@ -28,6 +28,28 @@ core server shall answer a search with status 503 and the code
 Rationale: a person who knows that the search does not work adds the book by
 hand.
 
+### BOOK-008 A search in one language
+Where a search names a language, the core server shall answer only with
+candidates in that language.
+Rationale: a reader reads a book in one language, and its title, page count and
+cover differ per language.
+
+### BOOK-009 A search for one author
+Where a search names an author, the core server shall answer only with books of
+that author that the catalogue finds.
+Rationale: a common title gives many books, and the author tells them apart.
+
+### BOOK-013 A search the catalogue cannot answer goes to the fallback
+When the catalogue finds nothing for a page of a search, the core server shall
+answer that page from the fallback catalogue, where the instance has one.
+Rationale: one catalogue does not hold every book.
+
+### BOOK-015 An edition is named
+Where the catalogue names them, the core server shall give each candidate the
+publisher and the year of its edition.
+Rationale: editions of one work share a title, and a person tells them apart
+by publisher and year.
+
 ### PRIV-004 The catalogue learns the search and nothing else
 The core server shall send to a catalogue, the fallback catalogue included, only
 the text, the language, the author and the page of a search, identifiers that
