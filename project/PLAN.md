@@ -7,10 +7,6 @@ nothing about people.
 
 ## Next
 
-- **The app opens without the core server or a network.** A service worker
-  keeps the app shell, the device keeps the list of books with title and cover,
-  and a reader can start a reading session from it. It needs HTTPS, which each
-  installation provides.
 - **Open reading sessions.** Opening a book from the books screen shows its
   unfinished reading sessions, to go on with or to abandon after a warning that
   this deletes it. An unfinished reading session plays no part until handed in:

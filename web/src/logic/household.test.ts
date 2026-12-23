@@ -4,7 +4,7 @@ import { knownLanguage } from "../mock/language";
 import {
   fakeClock,
   fakeCoreServer,
-  fakeCovers, fakePhotoScaler, fakePhotoStore,
+  fakeCovers, fakeCoverStore, fakePhotoScaler, fakePhotoStore,
   fakeHistory,
   fakeScheduler,
   fakeStorage,
@@ -39,16 +39,16 @@ interface Device {
   readonly history: FakeHistory;
 }
 
-/** A household of a parent and a reader, with the app open on the path, after the sign-in of the named account. */
-async function openAs(account: Account, path: string): Promise<Device> {
-  const server = fakeCoreServer([parent, child]);
+/** The app open on the path, before it has asked the core server anything. */
+function open(server: FakeCoreServer, path: string, storage = fakeStorage()): Device {
   const history = fakeHistory(path);
   const logic = createLogic({
     api: server,
     covers: fakeCovers,
         photos: fakePhotoScaler(),
-        photoStore: fakePhotoStore(),
-    storage: fakeStorage(),
+    photoStore: fakePhotoStore(),
+    coverStore: fakeCoverStore(),
+    storage,
     history,
     clock: fakeClock(),
     scheduler: fakeScheduler(),
@@ -57,10 +57,46 @@ async function openAs(account: Account, path: string): Promise<Device> {
     reload: () => undefined,
   });
   history.onMove(logic.navigation.follow);
-  await logic.signIn.signIn({ name: account.name, password: PASSWORD });
-  await settled();
   return { server, logic, history };
 }
+
+/** A household of a parent and a reader, with the app open on the path, after the sign-in of the named account. */
+async function openAs(account: Account, path: string): Promise<Device> {
+  const device = open(fakeCoreServer([parent, child]), path);
+  await device.logic.signIn.signIn({ name: account.name, password: PASSWORD });
+  await settled();
+  return device;
+}
+
+test("SCREEN-028 the household screen asks for the accounts only once the sign-in is confirmed", async () => {
+  const server = fakeCoreServer([parent, child]);
+  let asked = 0;
+  const counting: FakeCoreServer = {
+    ...server,
+    listAccounts: async () => {
+      asked += 1;
+      return server.listAccounts();
+    },
+  };
+  const storage = fakeStorage();
+  storage.setItem("dogear.account", JSON.stringify(parent));
+  server.holdSignIn(parent);
+  server.goDown();
+  const { logic } = open(counting, "/household", storage);
+  expect(logic.view.screen.value).toBe("household");
+  expect(logic.household.notice.value).toBe("householdLoading");
+
+  await logic.wake();
+  expect(logic.household.notice.value).toBe("householdUnreachable");
+  expect(asked).toBe(0);
+
+  server.comeUp();
+  await logic.wake();
+  await settled();
+  expect(asked).toBe(1);
+  expect(logic.household.members.value).toHaveLength(2);
+  expect(logic.household.notice.value).toBeNull();
+});
 
 test("SCREEN-015 the household screen loads the accounts, ordered by name, when a parent opens it", async () => {
   const { logic } = await openAs(parent, "/household");

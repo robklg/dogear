@@ -13,9 +13,9 @@ top of the new screen.
 
 ### SCREEN-002 An outage does not stop a reading session
 While the core server is unreachable, the browser app shall let a reader
-stop reading, write the summary and submit it.
+start reading a book on the device, stop, write the summary and submit it.
 Rationale: an outage costs a reader no reading time and no typed text
-(DEVICE-001, DEVICE-003).
+(DEVICE-001, DEVICE-003, DEVICE-010).
 
 ### SCREEN-003 A waiting write is told
 While a write of a reading session waits on the device after a failed attempt,
@@ -172,6 +172,13 @@ for a refused one offer to send it again, or to change its summary where that
 helps, and to discard it after a warning.
 Rationale: a reader sees that a reading session is not lost, and can go on
 with one that is stuck.
+
+### SCREEN-028 The books show before the sign-in is confirmed
+While the core server has not said who is signed in, the browser app shall
+show the screens of the account that signed in last, with the books on the
+device, and say when the core server cannot be reached.
+Rationale: a reader who opens the app without a connection can start reading,
+and knows why a new book does not come.
 
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, the browser app shall let the

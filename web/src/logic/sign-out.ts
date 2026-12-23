@@ -6,7 +6,7 @@ import type { SignIn } from "./sign-in";
 
 // The functions are properties, so a component can pass one on as a handler.
 export interface SignOut {
-  /** The name of the account whose sign-in the core server confirmed, or null. */
+  /** The name of the account whose screens the app shows: the one that is signed in, or signed in last. Or null. */
   readonly accountName: ReadonlySignal<string | null>;
   /** The first letter of that name, in capitals, or null. */
   readonly accountInitial: ReadonlySignal<string | null>;
@@ -23,7 +23,14 @@ export function createSignOut(
   const failure = signal<MessageKey | null>(null);
   const accountName = computed(() => {
     const state = signIn.state.value;
-    return state.kind === "signedIn" ? state.account.name : null;
+    switch (state.kind) {
+      case "signedIn":
+        return state.account.name;
+      case "unknown":
+        return state.lastAccount?.name ?? null;
+      case "signedOut":
+        return null;
+    }
   });
   const accountInitial = computed(() => {
     const first = Array.from(accountName.value ?? "")[0];

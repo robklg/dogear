@@ -22,6 +22,7 @@ export const en = {
   booksTitle: "Books",
   booksLoading: "Getting the books…",
   booksUnreachable: "The app cannot get the books right now. It keeps trying.",
+  booksOffline: "The app cannot reach its server. You can still start reading.",
   booksNone: "There are no books yet. Add the book you are reading.",
   booksEmptyQuestion: "Which book are you reading?",
   addFirstBookAction: "Add your book",

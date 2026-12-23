@@ -23,6 +23,8 @@ export default defineConfig({
     // One fixed locale: the tests name the elements in English.
     locale: "en",
     colorScheme: "light",
+    // Playwright intercepts no request that a service worker answers. A flow test about the copy of the app allows it.
+    serviceWorkers: "block",
     // What a failed test leaves in test-results/ for a person to inspect.
     trace: "retain-on-failure",
   },

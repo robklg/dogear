@@ -47,7 +47,12 @@ export function createBookLanguagesEditor({
 
   async function change(next: readonly LanguageCode[]): Promise<void> {
     const id = accountId();
-    if (pending.peek() || id === null) {
+    if (pending.peek()) {
+      return;
+    }
+    if (id === null) {
+      // Nothing is sent before the core server has confirmed the sign-in.
+      failure.value = "tryAgainLater";
       return;
     }
     failure.value = null;

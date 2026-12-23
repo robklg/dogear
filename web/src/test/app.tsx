@@ -9,7 +9,7 @@ import {
   fakeBookId,
   fakeClock,
   fakeCoreServer,
-  fakeCovers, fakePhotoScaler, fakePhotoStore,
+  fakeCovers, fakeCoverStore, fakePhotoScaler, fakePhotoStore,
   fakeHistory,
   fakeScheduler,
   fakeStorage,
@@ -61,6 +61,7 @@ export function device(householdBooks: readonly Book[] = [fox]): Device {
   const newId = fakeUuidSource();
   const history = fakeHistory("/");
   const photoStore = fakePhotoStore();
+  const coverStore = fakeCoverStore();
   return {
     server,
     clock,
@@ -77,6 +78,7 @@ export function device(householdBooks: readonly Book[] = [fox]): Device {
         covers: fakeCovers,
         photos: fakePhotoScaler(),
         photoStore,
+        coverStore,
         storage,
         history,
         clock,

@@ -5,7 +5,7 @@ import { reportFault, takeFaults, type Account, type Fault } from "./logic";
 import { locale } from "./messages";
 import { startApp, type BrowserTimers, type StartedApp } from "./start";
 import { bookworm, follow, fox, heading, openFindBook, press, said } from "./test/app";
-import { fakeClock, fakeCoreServer, fakeCovers, fakePhotoScaler, fakePhotoStore, fakeHistory, fakeStorage, fakeUuidSource, settled, type FakeCoreServer, type FakeHistory } from "./test/fakes";
+import { fakeClock, fakeCoreServer, fakeCoverStore, fakeCovers, fakePhotoScaler, fakePhotoStore, fakeHistory, fakeStorage, fakeUuidSource, settled, type FakeCoreServer, type FakeHistory } from "./test/fakes";
 
 interface FakeTimers extends BrowserTimers {
   /** The waits of the tasks that run once, in the order in which they were set. */
@@ -96,6 +96,7 @@ function start(
     covers: fakeCovers,
         photos: fakePhotoScaler(),
     photoStore: fakePhotoStore(),
+    coverStore: fakeCoverStore(),
     events: window,
     timers,
     storage: fakeStorage(),
@@ -255,6 +256,7 @@ test("a document without the element for the app is refused", () => {
       covers: fakeCovers,
         photos: fakePhotoScaler(),
       photoStore: fakePhotoStore(),
+      coverStore: fakeCoverStore(),
       events: window,
       timers: fakeTimers(),
       storage: fakeStorage(),

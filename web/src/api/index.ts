@@ -295,6 +295,21 @@ export async function recogniseText(text: string): Promise<Answer<Recognition>> 
   return answerTo("recogniseText", async () => client.recogniseText({ text }, inTime(TEXT_TIMEOUT_MILLISECONDS)), 200, shaped(recognitionSchema));
 }
 
+/** The picture of the cover of a book of the household. */
+export async function getBookCover(bookId: string): Promise<Answer<Blob>> {
+  return answerTo(
+    "getBookCover",
+    async () => {
+      const { status, data }: HttpAnswer = await client.getBookCover(bookId, inTime());
+      // The client gives every answer as a file. One that is no picture is the JSON of a refusal.
+      const isJson = data instanceof Blob && !data.type.startsWith("image/");
+      return { status, data: isJson ? (JSON.parse(await data.text()) as unknown) : data };
+    },
+    200,
+    (data): data is Blob => data instanceof Blob,
+  );
+}
+
 /** The address of the cover of a book of the household. */
 export function bookCoverUrl(bookId: string): string {
   return client.getGetBookCoverUrl(bookId);

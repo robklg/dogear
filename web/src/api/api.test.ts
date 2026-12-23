@@ -24,6 +24,7 @@ import {
   bookCoverUrl,
   catalogueCoverUrl,
   getAccount,
+  getBookCover,
   listAccounts,
   setBookLanguages,
   getReadingSession,
@@ -81,6 +82,7 @@ const requests = [
   ],
   ["listBooks", "get", "*/books", async () => listBooks()],
   ["addBook", "post", "*/books", async () => addBook({ title: book.title, language: book.language })],
+  ["getBookCover", "get", "*/books/:id/cover", async () => getBookCover(bookId)],
   ["searchBooks", "post", "*/book-searches", async () => searchBooks({ text: "The Fox and the Crow", page: 1 })],
   [
     "recognisePhoto",
@@ -311,6 +313,17 @@ describe("a confirmed request", () => {
 
     expect(await addBook(added)).toMatchObject({ kind: "confirmed", data: { author: "Aesop", hasCover: true } });
     expect(sent).toEqual(added);
+  });
+
+  test("getBookCover gives the picture, and the code of a book without one", async () => {
+    mockApi.use(
+      http.get("*/books/:id/cover", () => new HttpResponse("a cover", { headers: { "Content-Type": "image/jpeg" } }), { once: true }),
+    );
+    const answer = await getBookCover(bookId);
+    expect(answer.kind === "confirmed" ? await answer.data.text() : answer).toBe("a cover");
+
+    mockApi.use(http.get("*/books/:id/cover", () => HttpResponse.json({ code: "book_cover_unknown" }, { status: 404 })));
+    expect(await getBookCover(bookId)).toEqual({ kind: "rejected", code: "book_cover_unknown" });
   });
 
   test("the address of the cover of a book and of a candidate is that of the HTTP contract", () => {

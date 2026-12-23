@@ -330,6 +330,22 @@ export interface BookApi {
   recogniseText: (text: string) => Promise<Answer<Recognition>>;
 }
 
+export interface CoverApi {
+  /** The picture of the cover of a book of the household. */
+  getBookCover: (bookId: string) => Promise<Answer<Blob>>;
+}
+
+/**
+ * The covers that the device keeps for use without the core server. No call
+ * fails: without a store, or when it refuses, a book shows its plain cover.
+ */
+export interface CoverStore {
+  /** The books whose cover is kept, or null where the browser has no store for them. */
+  readonly kept: () => Promise<readonly string[] | null>;
+  readonly put: (bookId: string, cover: Blob) => Promise<void>;
+  readonly remove: (bookId: string) => Promise<void>;
+}
+
 /** What the logic reads of a reading session that the core server recorded. */
 export interface RecordedReadingSession {
   readonly state: "reading" | "awaiting_summary" | "completed";
@@ -346,7 +362,7 @@ export interface ReadingSessionReads {
 }
 
 /** Every operation of the core server that the logic uses. */
-export type Api = AccountApi & ReadingSessionWrites & BookApi & ReadingSessionReads & ScanApi;
+export type Api = AccountApi & ReadingSessionWrites & BookApi & CoverApi & ReadingSessionReads & ScanApi;
 
 export type Operation = keyof Api;
 

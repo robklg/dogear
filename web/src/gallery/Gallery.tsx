@@ -126,6 +126,7 @@ function Components(): JSX.Element {
       <Samples of="Notices">
         <Status message="unsentUnreachable" />
         <Status message="unsentFailed" />
+        <Status message="booksOffline" />
         <Button variant="text" press={nothing}>
           Send now
         </Button>

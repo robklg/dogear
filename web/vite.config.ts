@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vitest/config";
 
+import { serviceWorker } from "./service-worker-plugin";
+
 // The core server, as `make run` starts it. A run of the flow tests names its own.
 const coreServer = process.env["DOGEAR_CORE_SERVER_URL"] ?? "http://localhost:8000";
 
@@ -20,6 +22,7 @@ const lan = lanTlsDir
   : {};
 
 export default defineConfig({
+  plugins: [serviceWorker()],
   // `vite preview`, which serves the built app to the flow tests, uses the same proxy.
   server: { proxy: { "/api": coreServer }, ...lan },
   test: {

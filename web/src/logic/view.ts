@@ -1,4 +1,4 @@
-import { computed, signal, type ReadonlySignal } from "@preact/signals";
+import { computed, type ReadonlySignal } from "@preact/signals";
 
 import { locale, type MessageKey } from "../messages";
 import type { Books } from "./books";
@@ -44,6 +44,8 @@ export interface View {
   readonly summarySaved: ReadonlySignal<boolean>;
   /** That writes stay on the device after a failed attempt, and why, or null. */
   readonly unsentNotice: ReadonlySignal<MessageKey | null>;
+  /** What the books screen says of its books: why it has none, or that they come from the device in an outage, or null. */
+  readonly booksNotice: ReadonlySignal<MessageKey | null>;
   /** Whether something waits on the device that another attempt can deliver, so the reader can send it now. */
   readonly offersSendNow: ReadonlySignal<boolean>;
   /**
@@ -61,7 +63,7 @@ export interface ViewPorts {
     Reading,
     "session" | "sessions" | "elapsedMilliseconds" | "waitingWrites" | "waitingCauses" | "leaveSubmitted"
   >;
-  readonly books: Pick<Books, "titleOf" | "coverOf">;
+  readonly books: Pick<Books, "titleOf" | "coverOf" | "notice" | "fromDevice">;
   readonly navigation: Pick<Navigation, "route" | "home">;
   readonly scanning: Pick<Scanning, "pages" | "sending" | "waiting" | "unread">;
 }
@@ -100,22 +102,13 @@ function isParent(state: SignInState): boolean {
 
 export function createView({ signIn, reading, books, navigation, scanning }: ViewPorts): View {
   const { session } = reading;
-  // The account whose sign-in the core server confirmed last in this page.
-  const confirmedAccountId = signal<string | null>(null);
-  signIn.state.subscribe((state) => {
-    if (state.kind === "signedIn") {
-      confirmedAccountId.value = state.account.id;
-    } else if (state.kind === "signedOut") {
-      confirmedAccountId.value = null;
-    }
-  });
 
   // Only a parent sees the household. A reader who opens its path lands on the account.
   const route = computed<Route>(() =>
     navigation.route.value === "household" && !isParent(signIn.state.value) ? "account" : navigation.route.value,
   );
 
-  const screen = computed(() => screenFor(signIn.state.value, session.value, confirmedAccountId.value, route.value));
+  const screen = computed(() => screenFor(signIn.state.value, session.value, route.value));
   const draft = computed(() => draftOf(session.value));
   const room = computed(() => roomFor(draft.value));
 
@@ -161,6 +154,11 @@ export function createView({ signIn, reading, books, navigation, scanning }: Vie
     summary: computed(() => summaryOf(session.value)),
     summarySaved: computed(() => summaryIsSaved(session.value, reading.sessions.value)),
     unsentNotice,
+    booksNotice: computed(() => {
+      // The notice of the unsent writes says already that the core server is out of reach.
+      const tellsOutage = books.fromDevice.value && unsentNotice.value === null;
+      return books.notice.value ?? (tellsOutage ? "booksOffline" : null);
+    }),
     offersSendNow: computed(() => reading.waitingWrites.value.length > 0 || scanning.waiting.value),
     showBooks: () => {
       reading.leaveSubmitted();

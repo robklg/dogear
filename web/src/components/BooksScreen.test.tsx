@@ -39,6 +39,39 @@ test("SCREEN-010 the book added last is large with the one action to start it, a
   expect(said().statuses).toEqual([]);
 });
 
+test("SCREEN-002 SCREEN-028 a reader who opens the app in an outage sees the books, is told so and starts reading", async () => {
+  const { server, open, close } = await deviceOfBookworm([fox, owl]);
+  close();
+  server.goDown();
+
+  await open();
+
+  await heading("Books");
+  expect(screen.getByRole("button", { name: "Choose The Fox and the Crow" })).toBeDefined();
+  expect(said().statuses).toEqual(["The app cannot reach its server. You can still start reading."]);
+  expect(screen.getByRole("link", { name: "Your account" })).toBeDefined();
+  press("Start reading The Owl and the Pussycat");
+  await heading("You are reading");
+  expect(screen.getByRole("main").textContent).toContain("The Owl and the Pussycat");
+});
+
+test("SCREEN-028 in an outage each screen has its way back to the books", async () => {
+  const { server, open, close } = await deviceOfBookworm();
+  close();
+  server.goDown();
+  await open();
+  await openCheckBook();
+
+  press("Back");
+  await heading("Find your book");
+  press("Back");
+  await heading("Books");
+  follow("Your account");
+  await heading("Your account");
+  press("Back");
+  await heading("Books");
+});
+
 test("SCREEN-010 a cover that a reader chooses becomes the large book, and starts nothing", async () => {
   await deviceOfBookworm([fox, hare, owl]);
 

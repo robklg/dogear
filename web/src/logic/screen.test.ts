@@ -34,28 +34,26 @@ test.each([
   ["the photos of the pages after the reader stopped", signedIn, stoppedNow, "scan"],
   ["the summary after the photos of the pages", signedIn, awaitingSummary, "summary"],
   ["the submitted summary after the reader submitted it", signedIn, submitted, "submitted"],
+  ["the books after the reader left the submitted summary", signedIn, left, "books"],
   ["the running reading session before the sign-in is confirmed", unconfirmed, reading, "reading"],
   ["the summary draft before the sign-in is confirmed", unconfirmed, awaitingSummary, "summary"],
   ["the submitted summary before the sign-in is confirmed", unconfirmed, submitted, "submitted"],
-  ["the check of the sign-in when the device holds no reading session", unconfirmed, none, "checkingSignIn"],
 ] as const)("the app shows %s", (_name, signIn, session, screen) => {
-  expect(screenFor(signIn, session, null, "books")).toBe(screen);
+  expect(screenFor(signIn, session, "books")).toBe(screen);
 });
 
 test.each([
-  ["the books", none, "books"],
-  ["the running reading session", reading, "reading"],
-] as const)(
-  "the app goes on showing %s while the core server confirms the same account once more",
-  (_name, session, screen) => {
-    expect(screenFor(unconfirmed, session, bookworm.id, "books")).toBe(screen);
-  },
-);
+  ["without a reading session", none],
+  ["after the reader left the submitted summary", left],
+] as const)("SCREEN-028 before the sign-in is confirmed the last account sees its books %s", (_name, session) => {
+  expect(screenFor(unconfirmed, session, "books")).toBe("books");
+});
 
-test.each(["findBook", "checkBook", "account"] as const)(
+test.each(["findBook", "checkBook", "account", "household"] as const)(
   "the app shows the screen %s that the reader chose, when the reader has no reading session",
   (route) => {
-    expect(screenFor(signedIn, none, bookworm.id, route)).toBe(route);
+    expect(screenFor(signedIn, none, route)).toBe(route);
+    expect(screenFor(unconfirmed, none, route)).toBe(route);
   },
 );
 
@@ -65,23 +63,7 @@ test.each([
   ["the summary", signedIn, awaitingSummary, "summary"],
   ["the check of the sign-in", firstVisit, none, "checkingSignIn"],
 ] as const)("the app shows %s whatever screen the reader chose", (_name, signIn, session, screen) => {
-  expect(screenFor(signIn, session, null, "account")).toBe(screen);
-});
-
-test("the app checks the sign-in when the device holds another account than the one that was confirmed", () => {
-  expect(screenFor(unconfirmed, none, "00000000-0000-4000-8000-00000000000c", "books")).toBe("checkingSignIn");
-});
-
-test("the app shows the books after the reader left the submitted summary", () => {
-  expect(screenFor(signedIn, left, bookworm.id, "books")).toBe("books");
-});
-
-test("the app checks the sign-in after the reader left the submitted summary without a confirmed sign-in", () => {
-  expect(screenFor(unconfirmed, left, null, "books")).toBe("checkingSignIn");
-});
-
-test("the app shows the submitted summary that the reader has not left", () => {
-  expect(screenFor(signedIn, submitted, bookworm.id, "books")).toBe("submitted");
+  expect(screenFor(signIn, session, "account")).toBe(screen);
 });
 
 test("the draft, the summary and the book come from the reading session on the device", () => {

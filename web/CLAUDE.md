@@ -65,6 +65,12 @@ While a write of a reading session has no answer, the browser app shall send
 the writes and photos of every other reading session.
 Rationale: one reading session that cannot be saved stops no other.
 
+### DEVICE-010 The books are kept on the device
+The browser app shall keep the list of books that the core server answered
+last, with their covers, for the account that signed in last, until that
+account is signed out.
+Rationale: a reader can choose a book without the core server.
+
 ### FAULT-001 A fault is recorded and told
 If the browser app meets an error that no code handles, an answer outside
 the HTTP contract, a stored value that it cannot read or a storage that
@@ -85,12 +91,31 @@ the colour of the paper, that opens it as a standalone app at its start.
 Rationale: a reader opens the app from the home screen, like any other app,
 without the browser's bar.
 
+### SHELL-002 The app opens without a network
+When a person opens the browser app on a device that holds a copy of it, the
+browser app shall start from that copy. Where the connection is secure, it
+shall keep a copy at the first visit.
+Rationale: a reader reads where there is no network, and a weak one makes
+nobody wait.
+
+### SHELL-003 A version is kept whole
+When a new version is published, the browser app shall replace the copy on
+the device only once it holds every file of the new version, and start it at
+the next opening.
+Rationale: a page of one version with the script of another does not start.
+
 ## Decisions
 
 - Until the core server has said who is signed in, the browser app shows the
-  stored state of the account that signed in last on the device, and sends
-  nothing. Reason: after a reload during an outage of the core server a
-  reader sees the running reading session.
+  screens, the books and the stored state of the account that signed in last
+  on the device, and sends nothing. Reason: a reader who opens the app during
+  an outage goes on reading, or starts.
+- The service worker of `src/service-worker` answers for the core server only
+  with the cover of a book, which never changes. Reason: an old answer looks
+  like a new one, and `src/logic` knows which data comes from the device.
+- Every build serves `/sw.js`. To end the copies on the devices, serve one
+  there that removes its caches and its registration. Reason: a device whose
+  update finds no file goes on opening its copy.
 - An expected outcome is a value. A fault is reported with `reportFault` of
   `src/logic/faults.ts`, or thrown to the fault boundary of `src/start.tsx`.
   Only `src/api/index.ts`, `src/logic/stored.ts` and the mock API of

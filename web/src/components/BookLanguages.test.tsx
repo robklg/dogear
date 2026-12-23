@@ -7,7 +7,7 @@ import { choose, follow, heading, press } from "../test/app";
 import {
   fakeClock,
   fakeCoreServer,
-  fakeCovers, fakePhotoScaler, fakePhotoStore,
+  fakeCovers, fakeCoverStore, fakePhotoScaler, fakePhotoStore,
   fakeHistory,
   fakeScheduler,
   fakeStorage,
@@ -48,7 +48,8 @@ async function openAs(account: Account, path = "/account"): Promise<void> {
     api: server,
     covers: fakeCovers,
         photos: fakePhotoScaler(),
-        photoStore: fakePhotoStore(),
+    photoStore: fakePhotoStore(),
+    coverStore: fakeCoverStore(),
     storage: fakeStorage(),
     history,
     clock: fakeClock(),

@@ -11,7 +11,7 @@ interface Request {
 }
 
 /** A read of a text per key, on a core server whose answers a test gives one at a time. */
-function reader(options: Partial<Pick<ReadPorts<string, string>, "isFinal">> = {}) {
+function reader(options: Partial<Pick<ReadPorts<string, string>, "isFinal" | "kept">> = {}) {
   const scheduler = fakeScheduler();
   const key = signal<string | null>("first");
   const maySend = signal(true);
@@ -66,6 +66,60 @@ test("a read asks for its key and holds the value that the core server confirms"
 
   expect(read.state.value).toEqual({ kind: "loaded" });
   expect(read.value.value).toBe("a value");
+});
+
+/** What the device keeps for a read, by its key. */
+function keptValues(start: Readonly<Record<string, string>>) {
+  const values = new Map(Object.entries(start));
+  const kept = {
+    read: (key: string) => values.get(key) ?? null,
+    write: (key: string, data: string) => {
+      values.set(key, data);
+    },
+  };
+  return { values, kept };
+}
+
+test("DEVICE-010 a read starts with the value that the device kept, and keeps what the core server confirms", async () => {
+  const { values, kept } = keptValues({ first: "kept" });
+  const { read, last } = reader({ kept });
+  expect(read.value.value).toBe("kept");
+  expect(read.state.value).toEqual({ kind: "loading" });
+
+  await last().answer(unreachable);
+  expect(read.value.value).toBe("kept");
+  expect(read.state.value).toEqual({ kind: "unreachable" });
+
+  void read.refresh();
+  await last().answer(confirmed("a later value"));
+  expect(values.get("first")).toBe("a later value");
+});
+
+test("DEVICE-010 another key has its own kept value, and an answer for the key before is not kept under it", async () => {
+  const { values, kept } = keptValues({ second: "kept for the second" });
+  const { read, key, last } = reader({ kept });
+  const before = last();
+
+  key.value = "second";
+  expect(read.value.value).toBe("kept for the second");
+  await before.answer(confirmed("for the first"));
+
+  expect(values.get("second")).toBe("kept for the second");
+});
+
+test("DEVICE-010 a change of a value is kept, and a change without a value is not", async () => {
+  const { values, kept } = keptValues({});
+  const { read, last } = reader({ kept });
+  read.update(() => "a part");
+  read.update((value) => `${value ?? ""} and another`);
+  expect(read.value.value).toBe("a part and another");
+  expect(values.size).toBe(0);
+
+  await last().answer(confirmed("whole"));
+  await last().answer(confirmed("whole"));
+  read.update((value) => `${value ?? ""} and changed`);
+
+  expect(values.get("first")).toBe("whole and changed");
 });
 
 test("a read sends nothing without a key or while it may not send", async () => {

@@ -2,8 +2,10 @@ import { render } from "preact";
 
 import * as api from "./api";
 import "./app.css";
+import { browserCoverStore } from "./cover-store";
 import { uuidSource } from "./logic";
 import { browserHistory } from "./history";
+import { keepOfflineCopy } from "./offline-copy";
 import { browserPhotoScaler } from "./photo-scaler";
 import { browserPhotoStore } from "./photo-store";
 import { startApp } from "./start";
@@ -33,6 +35,8 @@ async function start(): Promise<void> {
       urls: URL,
     }),
     photoStore: browserPhotoStore(() => indexedDB),
+    // Over plain HTTP the window has no caches, whatever its type says.
+    coverStore: browserCoverStore(() => (window as Partial<Window & typeof globalThis>).caches, api.bookCoverUrl),
     events: window,
     timers: window,
     // A browser that blocks its storage refuses each call, and the app tells it.
@@ -60,6 +64,7 @@ async function start(): Promise<void> {
       location.reload();
     },
   });
+  await keepOfflineCopy((navigator as Partial<Navigator>).serviceWorker, import.meta.env);
 }
 
 void start();

@@ -21,6 +21,7 @@ export const nl: Messages = {
   booksTitle: "Boeken",
   booksLoading: "De boeken worden opgehaald…",
   booksUnreachable: "De app kan de boeken nu niet ophalen. De app blijft het proberen.",
+  booksOffline: "De app kan de server niet bereiken. Je kunt wel gaan lezen.",
   booksNone: "Er zijn nog geen boeken. Voeg het boek toe dat je leest.",
   booksEmptyQuestion: "Welk boek lees je?",
   addFirstBookAction: "Voeg je boek toe",

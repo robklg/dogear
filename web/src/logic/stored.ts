@@ -1,7 +1,7 @@
 // Values in the browser's storage. Storage can be full, switched off or
 // changed by hand. No call throws: a refusal and a value that cannot be read
 // are reported as faults, and the caller gets null or false.
-import { errorName, reportFault, type StoredValueName } from "./faults";
+import { errorName, faultOf, reportFault, type StoredValueName } from "./faults";
 import type { KeyValueStorage } from "./ports";
 
 function readText(storage: KeyValueStorage, key: string): string | null {
@@ -45,6 +45,38 @@ export async function attemptStorage<Value>(
       return attemptStorage(action, call, reset, otherwise, false);
     }
     reportFault({ kind: "storageRefused", action, error: errorName(error) });
+    return otherwise;
+  }
+}
+
+// How a browser refuses what the app works without: it has no such store, a
+// private window or a setting forbids it, or it is full.
+const EXPECTED_REFUSALS: readonly string[] = [
+  "AbortError",
+  "InvalidStateError",
+  "NetworkError",
+  "NotSupportedError",
+  "QuotaExceededError",
+  "SecurityError",
+  "UnknownError",
+];
+
+/**
+ * What a call gives that makes the app better and that it works without, such
+ * as keeping a cover. A refusal gives `otherwise`, and is no fault to tell a
+ * person of. Any other error is a defect, apart from the names in `alsoExpected`.
+ */
+export async function attemptOptional<Value>(
+  call: () => Promise<Value>,
+  otherwise: Value,
+  alsoExpected: readonly string[] = [],
+): Promise<Value> {
+  try {
+    return await call();
+  } catch (error) {
+    if (![...EXPECTED_REFUSALS, ...alsoExpected].includes(errorName(error))) {
+      reportFault(faultOf(error));
+    }
     return otherwise;
   }
 }

@@ -7,6 +7,7 @@ import { createCurrentBook } from "./current-book";
 import type { LanguageCode } from "./languages";
 import type { Book, BookApi, Candidate, Clock, Covers, KeyValueStorage, NewBook, PhotoScaler, Scheduler } from "./ports";
 import { createRead, type ReadState } from "./read";
+import { forgetBooks, keepBooks, storedBooks } from "./stored-books";
 
 // The functions are properties, so a component can pass one on as a handler.
 export interface BookForm {
@@ -64,6 +65,8 @@ export interface Books {
   readonly list: ReadonlySignal<readonly Book[]>;
   /** What to say where the list has no books to show and the household is not known to have none, or null. */
   readonly notice: ReadonlySignal<MessageKey | null>;
+  /** Whether the list shows the books that the device kept, because the core server gives no answer. */
+  readonly fromDevice: ReadonlySignal<boolean>;
   /** Whether the core server answered that the household has no books. */
   readonly empty: ReadonlySignal<boolean>;
   /** The book that the books screen offers to start, or null while the list has no books. */
@@ -78,7 +81,10 @@ export interface Books {
   readonly added: ReadonlySignal<MessageKey | null>;
   /** Forget that a book was added. */
   readonly clearAdded: () => void;
-  /** Where the browser finds the cover of a book of the list, or null when the book has none or the list lacks it. */
+  /**
+   * Where the browser finds the cover of a book of the list. Null when the book has none, the list lacks it, or only
+   * the core server has it and the sign-in is not confirmed.
+   */
   readonly coverOf: (bookId: string | null) => string | null;
   /** The title of a book of the list, or null while the list does not hold the book. */
   readonly titleOf: (bookId: string | null) => string | null;
@@ -98,8 +104,16 @@ export interface BooksPorts {
   /** Dates the search that the device keeps. */
   readonly clock: Clock;
   readonly scheduler: Scheduler;
-  /** The account whose sign-in the core server confirmed, or null. */
+  /** The account whose sign-in the core server confirmed, or null. Requests leave under it. */
   readonly accountId: ReadonlySignal<string | null>;
+  /** The account whose books the app shows: the one that is signed in, or signed in last while the app does not know. */
+  readonly shownAccountId: ReadonlySignal<string | null>;
+  /** Whether the core server left the check of the sign-in unanswered. */
+  readonly unanswered: ReadonlySignal<boolean>;
+  /** Called with the books whose cover the device keeps from here on. */
+  readonly keepCovers: (bookIds: readonly string[]) => void;
+  /** The books whose cover the device holds. */
+  readonly keptCovers: ReadonlySignal<ReadonlySet<string>>;
   /** Whether the core server confirmed that nobody is signed in. A sign-in that is asked about again is no sign-out. */
   readonly signedOut: ReadonlySignal<boolean>;
   /** The language of the app. The form offers it while the account has no book languages. */
@@ -186,9 +200,13 @@ export function createBooks({
   clock,
   scheduler,
   accountId,
+  shownAccountId,
+  unanswered,
   signedOut,
   formLanguage,
   bookLanguages,
+  keepCovers,
+  keptCovers,
   onNotSignedIn,
   onCandidateChosen,
   onBookAdded,
@@ -216,7 +234,7 @@ export function createBooks({
   const failure = signal<MessageKey | null>(null);
   const success = signal<MessageKey | null>(null);
   const added = signal<MessageKey | null>(null);
-  // The account that the list and the form belong to: the one that signed in last.
+  // The account that the list and the form belong to: the one that the app showed last.
   const owner = signal<string | null>(null);
   // Counts the changes of the sign-in. An answer "not signed in" to a request
   // of an earlier sign-in says nothing about the sign-in of now.
@@ -227,8 +245,20 @@ export function createBooks({
     maySend: computed(() => accountId.value !== null),
     request: async () => api.listBooks(),
     onNotSignedIn,
+    kept: {
+      read: (account) => storedBooks(storage, account),
+      write: (account, books) => {
+        // A book whose answer comes after the sign-out puts nothing back on the device.
+        if (signedOut.peek()) {
+          return;
+        }
+        keepBooks(storage, account, books);
+        keepCovers(books.flatMap(({ id, hasCover }) => (hasCover ? [id] : [])));
+      },
+    },
   });
   const list = computed(() => read.value.value ?? []);
+  const outOfReach = computed(() => unanswered.value || read.state.value.kind === "unreachable");
   const currentBook = createCurrentBook({ storage, accountId: owner, list });
 
   function clearMessages(): void {
@@ -368,19 +398,35 @@ export function createBooks({
     firstLanguage = first;
   });
 
-  accountId.subscribe((signedIn) => {
+  accountId.subscribe(() => {
     signIns += 1;
-    if (signedIn !== null && signedIn !== owner.peek()) {
-      owner.value = signedIn;
+  });
+  shownAccountId.subscribe((shown) => {
+    if (shown !== null && shown !== owner.peek()) {
+      owner.value = shown;
       clearMessages();
       added.value = null;
       emptyForm();
     }
   });
+  // A sign-out takes the books and their covers off the device.
+  signedOut.subscribe((out) => {
+    const account = owner.peek();
+    if (out && account !== null) {
+      forgetBooks(storage, account);
+      keepCovers([]);
+    }
+  });
 
   return {
     list,
-    notice: computed(() => (list.value.length > 0 ? null : listNotice[read.state.value.kind])),
+    notice: computed(() => {
+      if (list.value.length > 0) {
+        return null;
+      }
+      return outOfReach.value ? "booksUnreachable" : listNotice[read.state.value.kind];
+    }),
+    fromDevice: computed(() => list.value.length > 0 && outOfReach.value),
     empty: computed(() => list.value.length === 0 && read.state.value.kind === "loaded"),
     current: currentBook.current,
     others: currentBook.others,
@@ -430,7 +476,12 @@ export function createBooks({
     },
     coverOf: (bookId) => {
       const book = list.value.find((other) => other.id === bookId);
-      return book?.hasCover === true ? covers.ofBook(book.id) : null;
+      if (book?.hasCover !== true) {
+        return null;
+      }
+      // Before the sign-in is confirmed a picture is asked of the device only. The
+      // address that appears with the confirmation then loads the others.
+      return accountId.value !== null || keptCovers.value.has(book.id) ? covers.ofBook(book.id) : null;
     },
     titleOf: (bookId) => list.value.find((book) => book.id === bookId)?.title ?? null,
     pageCountOf: (bookId) => list.value.find((book) => book.id === bookId)?.pageCount ?? null,

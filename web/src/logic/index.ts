@@ -6,6 +6,7 @@ import { createBookLanguagesEditor, type BookLanguagesEditor } from "./book-lang
 import { createBooks, type Books } from "./books";
 import { createFaultNotices, type FaultNotices } from "./faults";
 import { createHousehold, type Household } from "./household";
+import { createKeptCovers } from "./kept-covers";
 import type { LanguageCode } from "./languages";
 import { createNavigation, type Navigation } from "./navigation";
 import { createProgress, type Progress } from "./progress";
@@ -15,6 +16,7 @@ import type {
   Api,
   BrowserHistory,
   Clock,
+  CoverStore,
   Covers,
   KeyValueStorage,
   PhotoScaler,
@@ -34,7 +36,7 @@ export type { Assessment, AssessmentState } from "./assessment";
 export type { BookForm, Books } from "./books";
 export type { AuthorChip, BookSearch, CandidateChoice } from "./book-search";
 export { faultOf, faults, reportFault, takeFaults } from "./faults";
-export { attemptStorage } from "./stored";
+export { attemptOptional, attemptStorage } from "./stored";
 export type { Fault, FaultNotices } from "./faults";
 export type { DeviceReadingSession, PendingWrite, Rejection } from "./device-record";
 export { flagOf } from "./flags";
@@ -54,6 +56,7 @@ export type {
   Candidate,
   CandidatePage,
   Clock,
+  CoverStore,
   Covers,
   Credentials,
   HistoryEntry,
@@ -91,6 +94,8 @@ export interface LogicPorts {
   readonly photos: PhotoScaler;
   /** Keeps the photos of pages across a reload. */
   readonly photoStore: PhotoStore;
+  /** Keeps the covers of the books for use without the core server. */
+  readonly coverStore: CoverStore;
   readonly storage: KeyValueStorage;
   /** The history of the browser, where the screens that a person chose have their paths. */
   readonly history: BrowserHistory;
@@ -173,6 +178,8 @@ export function createLogic(ports: LogicPorts): Logic {
     const state = signIn.state.value;
     return state.kind === "signedIn" ? state.account : null;
   });
+  const signedInAccountId = computed(() => signedInAccount.value?.id ?? null);
+  const keptCovers = createKeptCovers({ api, store: ports.coverStore });
   // While the core server confirms the sign-in once more, the form keeps the languages of the account of the device.
   const bookLanguagesOfAccount = computed(() => {
     const state = signIn.state.value;
@@ -188,7 +195,11 @@ export function createLogic(ports: LogicPorts): Logic {
     scheduler,
     formLanguage: ports.bookLanguage,
     bookLanguages: bookLanguagesOfAccount,
-    accountId: computed(() => signedInAccount.value?.id ?? null),
+    accountId: signedInAccountId,
+    shownAccountId: computed(() => owner.value?.accountId ?? null),
+    unanswered: signIn.unanswered,
+    keepCovers: (bookIds) => void keptCovers.keep(bookIds),
+    keptCovers: keptCovers.held,
     signedOut: computed(() => signIn.state.value.kind === "signedOut"),
     onNotSignedIn: signIn.expire,
     onCandidateChosen: () => {
@@ -284,6 +295,7 @@ export function createLogic(ports: LogicPorts): Logic {
   });
   const household = createHousehold({
     api,
+    unanswered: signIn.unanswered,
     fallback: ports.bookLanguage,
     onConfirmed: signIn.accountChanged,
     onNotSignedIn: signIn.expire,
@@ -314,7 +326,11 @@ export function createLogic(ports: LogicPorts): Logic {
     if (screen !== "signIn") {
       signInForm.clear();
     }
-    if (screen === "household") {
+  });
+  // The household screen can open before the sign-in is confirmed, and asks for the accounts once it is.
+  const showsHousehold = computed(() => view.screen.value === "household" && signedInAccountId.value !== null);
+  showsHousehold.subscribe((shows) => {
+    if (shows) {
       void household.load();
     }
   });

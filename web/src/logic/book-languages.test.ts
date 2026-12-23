@@ -139,6 +139,26 @@ test("an answer of not signed in is passed on", async () => {
   expect(editor.languages.value).toEqual([english, german]);
 });
 
+test("SCREEN-028 before the sign-in is confirmed a change is not sent, and the editor says why", async () => {
+  const server = fakeCoreServer([reader]);
+  server.holdSignIn(reader);
+  const confirmed: Account[] = [];
+  const editor = createBookLanguagesEditor({
+    api: server,
+    accountId: () => null,
+    held: signal([english]),
+    fallback: dutch,
+    onConfirmed: (account) => confirmed.push(account),
+    onNotSignedIn: () => undefined,
+  });
+
+  await editor.add(dutch);
+
+  expect(editor.languages.value).toEqual([english]);
+  expect(editor.failure.value).toBe("tryAgainLater");
+  expect(confirmed).toEqual([]);
+});
+
 test("a refusal of a reader for another account is told as not a parent", async () => {
   const other: Account = { ...reader, id: "00000000-0000-4000-8000-00000000000b", name: "other" };
   const server = fakeCoreServer([reader, other]);

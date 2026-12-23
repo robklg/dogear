@@ -1,4 +1,4 @@
-import { signal, type ReadonlySignal } from "@preact/signals";
+import { computed, signal, type ReadonlySignal } from "@preact/signals";
 
 import type { MessageKey } from "../messages";
 import { createBookLanguagesEditor, type BookLanguagesEditor } from "./book-languages";
@@ -25,6 +25,8 @@ export interface Household {
 
 export interface HouseholdPorts {
   readonly api: Pick<AccountApi, "listAccounts" | "setBookLanguages">;
+  /** Whether the core server left the check of the sign-in unanswered. */
+  readonly unanswered: ReadonlySignal<boolean>;
   /** The language of the app, which stands for an account without book languages. */
   readonly fallback: LanguageCode;
   /** Called with an account as the core server holds it after a change. */
@@ -33,7 +35,7 @@ export interface HouseholdPorts {
   readonly onNotSignedIn: () => void;
 }
 
-export function createHousehold({ api, fallback, onConfirmed, onNotSignedIn }: HouseholdPorts): Household {
+export function createHousehold({ api, unanswered, fallback, onConfirmed, onNotSignedIn }: HouseholdPorts): Household {
   const members = signal<readonly Member[]>([]);
   const notice = signal<MessageKey | null>("householdLoading");
   // Counts the requests, so that an answer to an earlier one is not shown.
@@ -61,7 +63,10 @@ export function createHousehold({ api, fallback, onConfirmed, onNotSignedIn }: H
 
   return {
     members,
-    notice,
+    // Without a confirmed sign-in nothing is asked for, so nothing is loading.
+    notice: computed(() =>
+      notice.value === "householdLoading" && unanswered.value ? "householdUnreachable" : notice.value,
+    ),
     load: async () => {
       asked += 1;
       const mine = asked;

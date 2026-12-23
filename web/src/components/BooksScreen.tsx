@@ -112,7 +112,7 @@ function Books({ logic }: { readonly logic: Logic }): JSX.Element {
         };
   return (
     <ScreenFrame title={text.booksTitle} primary={primary}>
-      <Status message={logic.books.notice.value} />
+      <Status message={logic.view.booksNotice.value} />
       <UnsavedSessions logic={logic} />
       {book === null ? <Placeholder /> : <CurrentBook logic={logic} book={book} />}
       {book === null ? null : <FinishBook key={book.id} logic={logic} bookId={book.id} />}

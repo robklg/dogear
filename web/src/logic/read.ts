@@ -47,6 +47,11 @@ export interface ReadPorts<Key, Data> {
    * again when the read may send again.
    */
   readonly isFinal?: (data: Data) => boolean;
+  /** Where the device keeps the value of a key. The read starts with the kept value, before and without an answer. */
+  readonly kept?: {
+    readonly read: (key: Key) => Data | null;
+    readonly write: (key: Key, data: Data) => void;
+  };
 }
 
 const IDLE: ReadState = { kind: "idle" };
@@ -55,12 +60,15 @@ const LOADED: ReadState = { kind: "loaded" };
 const UNREACHABLE: ReadState = { kind: "unreachable" };
 
 export function createRead<Key, Data>(ports: ReadPorts<Key, Data>): Read<Data> {
-  const { key, maySend, request, onNotSignedIn, isFinal } = ports;
+  const { key, maySend, request, onNotSignedIn, isFinal, kept } = ports;
   const state = signal<ReadState>(IDLE);
   const value = signal<Data | null>(null);
   const retry = createBackoff(ports.scheduler);
   // The key that the state and the value are about.
   let shownKey: Key | null = null;
+  // Whether the value comes from the core server or the device. One that only this
+  // page's own changes made is a part of it, and the device keeps no part.
+  let isWhole = false;
   // Counts the changes after which an answer under way counts for nothing:
   // another key, a sign-in that changed, a value that this page changed.
   let changes = 0;
@@ -75,10 +83,18 @@ export function createRead<Key, Data>(ports: ReadPorts<Key, Data>): Read<Data> {
     );
   }
 
+  function show(data: Data): void {
+    value.value = data;
+    if (shownKey !== null && isWhole) {
+      kept?.write(shownKey, data);
+    }
+  }
+
   function apply(answer: Answer<Data>): void {
     switch (answer.kind) {
       case "confirmed":
-        value.value = answer.data;
+        isWhole = true;
+        show(answer.data);
         state.value = LOADED;
         if (isFinal === undefined || isFinal(answer.data)) {
           retry.reset();
@@ -130,7 +146,8 @@ export function createRead<Key, Data>(ports: ReadPorts<Key, Data>): Read<Data> {
     retry.reset();
     if (current !== shownKey) {
       shownKey = current;
-      value.value = null;
+      value.value = current === null ? null : (kept?.read(current) ?? null);
+      isWhole = value.peek() !== null;
       state.value = IDLE;
     }
     if (current !== null && maySendNow && !isSettled()) {
@@ -154,7 +171,7 @@ export function createRead<Key, Data>(ports: ReadPorts<Key, Data>): Read<Data> {
     },
     update: (change) => {
       changes += 1;
-      value.value = change(value.peek());
+      show(change(value.peek()));
     },
   };
 }

@@ -8,6 +8,8 @@ import type {
   BookApi,
   BrowserHistory,
   Clock,
+  CoverApi,
+  CoverStore,
   HistoryEntry,
   Covers,
   KeyValueStorage,
@@ -82,6 +84,34 @@ export function fakePhotoStore(): FakePhotoStore {
       return Promise.resolve();
     },
     all: async () => Promise.resolve([...records.values()]),
+  };
+}
+
+export interface FakeCoverStore extends CoverStore {
+  /** The covers that the store holds, by the identifier of their book. */
+  readonly covers: ReadonlyMap<string, Blob>;
+  /** From now on the browser has no store for covers. */
+  readonly switchOff: () => void;
+}
+
+/** A store of covers that outlives the page, as the caches of a browser do. */
+export function fakeCoverStore(): FakeCoverStore {
+  const covers = new Map<string, Blob>();
+  let on = true;
+  return {
+    covers,
+    switchOff: () => {
+      on = false;
+    },
+    kept: async () => Promise.resolve(on ? [...covers.keys()] : null),
+    put: async (bookId, cover) => {
+      covers.set(bookId, cover);
+      return Promise.resolve();
+    },
+    remove: async (bookId) => {
+      covers.delete(bookId);
+      return Promise.resolve();
+    },
   };
 }
 
@@ -202,7 +232,7 @@ function recognitionOf(read: ContractRecognition): Recognition {
   };
 }
 
-export interface FakeCoreServer extends AccountApi, ReadingSessionWrites, BookApi, ReadingSessionReads, ScanApi {
+export interface FakeCoreServer extends AccountApi, ReadingSessionWrites, BookApi, CoverApi, ReadingSessionReads, ScanApi {
   readonly received: readonly ReceivedWrite[];
   /** The photos of pages that reached the core server, in the order of their arrival. */
   readonly scans: readonly ReceivedScan[];
@@ -414,6 +444,10 @@ export function fakeCoreServer(
       return household.books;
     },
     listBooks: async () => answer(core.listBooks),
+    getBookCover: async (bookId) => {
+      const cover = await answer((sender) => core.getBookCover(sender, bookId));
+      return cover.kind === "confirmed" ? { kind: "confirmed", data: new Blob([Uint8Array.from(cover.data)]) } : cover;
+    },
     addBook: async (newBook) =>
       answer((sender) =>
         injected(

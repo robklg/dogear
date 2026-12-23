@@ -26,7 +26,7 @@ export type Fault =
   | { readonly kind: "uncaught"; readonly error: string; readonly frames: readonly string[] };
 
 /** The values that the app keeps in the browser's storage. */
-export type StoredValueName = "account" | "readingSession" | "currentBook" | "searchLanguage" | "bookSearch" | "pagePhoto";
+export type StoredValueName = "account" | "books" | "readingSession" | "currentBook" | "searchLanguage" | "bookSearch" | "pagePhoto";
 
 const MOST_FAULTS = 20;
 // The place of a frame of a stack, in the notation of each browser engine.
