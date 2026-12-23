@@ -145,6 +145,7 @@ export const en = {
 
   noticesLabel: "Messages",
   unsentNotice: "Saved on this device. The app sends it as soon as it can.",
+  sendNowAction: "Send now",
   dismissAction: "OK",
   faultDefect: "Something went wrong in the app.",
   faultStorage: "This device cannot save what you do right now. Keep this page open.",

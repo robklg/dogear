@@ -222,6 +222,43 @@ export interface PhotoScaler {
   readonly scale: (image: Blob) => Promise<Photo | null>;
 }
 
+/** What became of a photo of pages, as far as the core server has said. */
+export type StoredOutcome =
+  | { readonly kind: "read"; readonly pages: readonly ScannedPage[] }
+  | { readonly kind: "notSent" }
+  | { readonly kind: "refused"; readonly code: RejectionCode };
+
+/** What the core server knows a photo by, and under whose sign-in it may be told of it. */
+export interface RecordedPhoto {
+  readonly id: string;
+  readonly sessionId: string;
+  /** The account of the reading session: it is sent under no other sign-in. */
+  readonly accountId: string;
+}
+
+export type StoredPhoto =
+  | (RecordedPhoto & {
+      readonly kind: "photo";
+      readonly takenAt: string;
+      /** The photo as it is sent. */
+      readonly photo: Photo;
+      readonly outcome: StoredOutcome;
+    })
+  /** A photo that the reader removed, until the core server has answered. */
+  | (RecordedPhoto & { readonly kind: "removal" });
+
+/**
+ * The photos of pages that the device keeps. No call fails: a store that
+ * refuses reports a fault, and `all` then gives what it could read.
+ */
+export interface PhotoStore {
+  /** Keep the record in place of any record of its identifier. Calls take effect in the order in which they are made. */
+  readonly put: (record: StoredPhoto) => Promise<void>;
+  readonly delete: (id: string) => Promise<void>;
+  /** Every record, of every account, as the store holds it: `parseStoredPhotos` checks them. */
+  readonly all: () => Promise<readonly unknown[]>;
+}
+
 export interface BookApi {
   /** The books of the household, in the order in which they were added. */
   listBooks: () => Promise<Answer<readonly Book[]>>;

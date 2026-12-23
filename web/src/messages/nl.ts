@@ -144,6 +144,7 @@ export const nl: Messages = {
 
   noticesLabel: "Berichten",
   unsentNotice: "Opgeslagen op dit apparaat. De app verstuurt het zodra dat kan.",
+  sendNowAction: "Nu versturen",
   dismissAction: "Oké",
   faultDefect: "Er ging iets mis in de app.",
   faultStorage: "Dit apparaat kan nu niet opslaan wat je doet. Houd deze pagina open.",

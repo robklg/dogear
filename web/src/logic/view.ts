@@ -37,6 +37,8 @@ export interface View {
   readonly summarySaved: ReadonlySignal<boolean>;
   /** That writes stay on the device for now, or null. */
   readonly unsentNotice: ReadonlySignal<MessageKey | null>;
+  /** Whether something waits on the device that another attempt can deliver, so the reader can send it now. */
+  readonly offersSendNow: ReadonlySignal<boolean>;
   /** Leave the screen of the submitted reading session, for the books. */
   readonly showBooks: () => void;
 }
@@ -46,7 +48,7 @@ export interface ViewPorts {
   readonly reading: Pick<Reading, "session" | "elapsedMilliseconds" | "waitingWrites" | "rejections" | "leaveSubmitted">;
   readonly books: Pick<Books, "titleOf" | "coverOf">;
   readonly navigation: Pick<Navigation, "route" | "home">;
-  readonly scanning: Pick<Scanning, "pages" | "sending">;
+  readonly scanning: Pick<Scanning, "pages" | "sending" | "waiting">;
 }
 
 // The sentence by the number of pages: none read on the device, one, or more.
@@ -110,6 +112,7 @@ export function createView({ signIn, reading, books, navigation, scanning }: Vie
     summary: computed(() => summaryOf(session.value)),
     summarySaved: computed(() => summaryIsSaved(session.value, reading.rejections.value)),
     unsentNotice: computed(() => (reading.waitingWrites.value.length > 0 ? "unsentNotice" : null)),
+    offersSendNow: computed(() => reading.waitingWrites.value.length > 0 || scanning.waiting.value),
     showBooks: () => {
       reading.leaveSubmitted();
       // The reader leaves a screen of the history too, wherever it stands.

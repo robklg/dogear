@@ -4,7 +4,7 @@ import { knownLanguage } from "../mock/language";
 import {
   fakeClock,
   fakeCoreServer,
-  fakeCovers, fakePhotoScaler,
+  fakeCovers, fakePhotoScaler, fakePhotoStore,
   fakeHistory,
   fakeScheduler,
   fakeStorage,
@@ -47,6 +47,7 @@ async function openAs(account: Account, path: string): Promise<Device> {
     api: server,
     covers: fakeCovers,
         photos: fakePhotoScaler(),
+        photoStore: fakePhotoStore(),
     storage: fakeStorage(),
     history,
     clock: fakeClock(),

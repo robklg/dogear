@@ -116,6 +116,9 @@ function Components(): JSX.Element {
       </Samples>
       <Samples of="Notices">
         <Status message="unsentNotice" />
+        <Button variant="text" press={nothing}>
+          Send now
+        </Button>
         <Alert message="tryAgainLater" />
         <AlertToDismiss message="rejectionSummaryTooLong" dismiss={nothing} />
       </Samples>

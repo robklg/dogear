@@ -24,6 +24,31 @@ function writeText(storage: KeyValueStorage, key: string, text: string): boolean
   }
 }
 
+/**
+ * What an asynchronous call of the browser's storage gives. A refusal is
+ * reported and gives `otherwise`, after `reset` has dropped what the failure
+ * may have broken. A call on a connection that the browser closed is first
+ * made once more.
+ */
+export async function attemptStorage<Value>(
+  action: "read" | "write" | "remove",
+  call: () => Promise<Value>,
+  reset: () => void,
+  otherwise: Value,
+  again = true,
+): Promise<Value> {
+  try {
+    return await call();
+  } catch (error) {
+    reset();
+    if (again && errorName(error) === "InvalidStateError") {
+      return attemptStorage(action, call, reset, otherwise, false);
+    }
+    reportFault({ kind: "storageRefused", action, error: errorName(error) });
+    return otherwise;
+  }
+}
+
 /** The value that the text holds as JSON, or undefined when it holds none. */
 function jsonOf(text: string): unknown {
   try {

@@ -7,6 +7,28 @@ nothing about people.
 
 ## Next
 
+- **Work is never lost or stuck.** The browser app sends what it holds and the
+  core server does not know: after `reading_session_unknown` it queues every
+  fact of that reading session again (start, stop, summary, photos), so writes
+  and stored photos carry the session's book and moments. Once per write, not
+  spent by a second tab, not after a changed sign-in, and "Try again" allows it
+  anew; a repeated stop refused as not reading counts as confirmed. Every
+  refused summary that the summary screen does not show again, a too long one
+  too, stays readable until accepted or discarded after a warning, also when
+  its code is unknown to the build. A write that gets no answer holds back no
+  write or photo of another reading session. The core server wins on what it
+  has recorded; the device keeps the rest until the reader discards it. A
+  refused start keeps the reading session and its time on the device. A flow
+  test reloads at each step of a reading session.
+- **The app opens without the core server or a network.** A service worker
+  keeps the app shell, the device keeps the list of books with title and cover,
+  and a reader can start a reading session from it. It needs HTTPS, which each
+  installation provides.
+- **Open reading sessions.** Opening a book from the books screen shows its
+  unfinished reading sessions, to go on with or to abandon after a warning that
+  this deletes it. An unfinished reading session plays no part until handed in:
+  no words, no pages already read (changes SCAN-002), no part in following the
+  story. Nothing deletes one by itself.
 - **Grades of a page.** The page reader grades each page: `framing` (`whole`,
   `partial`, `clipped`) and `legibility` (`clear`, `partly`, `poor`). Grades
   are stored per page and nothing shows. Measure the false alarms on real
@@ -20,11 +42,13 @@ nothing about people.
   stray numbers, let the reader add the page or go on, and never block. A later
   step is told of the gap: nothing is invented for it, and a statement about it
   is never a mistake.
-- **Follow the book.** From the passage and the earlier key points, never from
-  a summary, a model writes the key points and a short retelling, each point
-  with a page and a literal quote, and prepares questions. It runs in the
-  background from the moment the reader leaves the scan screen. The browser app
-  says when no photo is pending. In books without page numbers, a check of the
+- **Follow the book.** From the whole passage and the earlier key points, never
+  from a summary, `claude-haiku-5-5` writes the key points, each with a page and
+  a literal quote. The core server runs it in the background, 5 s after the
+  last change of the photos; `DOGEAR_PAGE_READER` chooses the writer. Only new
+  reading sessions get key points. What happened before comes from handed-in
+  reading sessions, in the order of the page numbers, by date without them; a
+  gap counts as missing pages. In books without page numbers, a check of the
   page breaks, if the evaluation shows that it works. The evaluation of
   `evals/` then runs the instructions of the worker.
 - **Tiers.** The account holds a birth date. Named tiers with adjustable age
@@ -50,8 +74,9 @@ nothing about people.
   computes the score: stars for the younger tiers, points from 12. A wrong
   answer points to the page. The output of the model is checked against its
   format and asked again. While the questions of a quiz without a summary are
-  made, the reader sees the words they read count up. The flow then becomes a
-  core flow.
+  made, the reader sees the words they read count up, and "still processing" up
+  to a time limit, then a button to try again; the reader can always go on. A
+  score can be found again after Done. The flow then becomes a core flow.
 - **Automatic photos of pages**, and reading speed on a parent's screen.
 - **A limit on sign-in attempts.** The core server checks every password
   it is sent, so whoever reaches an instance can guess passwords without
@@ -75,9 +100,6 @@ nothing about people.
 - **Preview environments.** A pull request gets an instance of its own, to
   try a change before it reaches `main`: a namespace and a database per pull
   request, made and removed by the pull-request generator of Argo CD.
-- **The app loads without the network.** A service worker keeps the app
-  shell, so an installed app opens during an outage. It needs HTTPS, which
-  each installation provides.
 - **Faults of the browser app reach the core server.** The browser app
   records a fault only in the browser's console, so a defect on a reader's
   device stays unseen. Add an operation `POST /faults` to

@@ -149,6 +149,12 @@ When a person taps the cover of a candidate, the find-book screen shall show
 that cover across the screen.
 Rationale: a cover is how a person recognises a copy.
 
+### SCREEN-025 What waits can be sent now
+While a write, a removal or a photo that another attempt can deliver waits on
+the device, the browser app shall offer to send it now.
+Rationale: a reader who knows that the connection is back does not wait for
+the next retry.
+
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, the browser app shall let the
 reader photograph pages and go on to the summary at any moment.

@@ -34,6 +34,8 @@ export interface Owner {
 
 // The functions are properties, so a component can pass one on as a handler.
 export interface Reading {
+  /** The account whose record the device shows, or null. It changes together with `session`. */
+  readonly accountId: ReadonlySignal<string | null>;
   /** The reading session of the account that the device shows. */
   readonly session: ReadonlySignal<DeviceReadingSession>;
   /** Reading time of the session, from its stored moments and the clock as `tick` last read it. */
@@ -227,6 +229,7 @@ export function createReading(ports: ReadingPorts): Reading {
   const staysOnDevice = computed(() => unanswered.value || owner.value?.maySend !== true);
 
   return {
+    accountId: computed(() => record.value?.accountId ?? null),
     session,
     elapsedMilliseconds: computed(() => elapsedMilliseconds(session.value, now.value)),
     canStart: computed(() => record.value !== null && canStart(session.value)),

@@ -1,22 +1,27 @@
-// The photos of the pages of a reading session. They stay in memory: a reload
-// loses those not yet answered, and the pictures of those already read.
-import { computed, signal, type ReadonlySignal } from "@preact/signals";
+// The photos of the pages of a reading session. The device keeps each photo,
+// what became of it and each removal in its store, so that a reload loses none.
+import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
 
 import type { MessageKey } from "../messages";
 import type { DeviceReadingSession, PendingWrite } from "./device-record";
 import { rejectionMessage } from "./message-keys";
 import type {
   Clock,
+  Photo,
   PhotoScaler,
+  PhotoStore,
   ReadingSessionReads,
+  RecordedPhoto,
   RecordedReadingSession,
   RejectionCode,
   ScanApi,
   ScannedPage,
   Scheduler,
+  StoredOutcome,
   UuidSource,
 } from "./ports";
 import { createRead } from "./read";
+import { parseStoredPhotos } from "./stored-photos";
 
 export interface PagePhoto {
   /** The identifier under which the core server records the photo. */
@@ -50,11 +55,15 @@ export interface Scanning {
   readonly words: ReadonlySignal<number>;
   /** The pages read so far, counted as the words are. */
   readonly pages: ReadonlySignal<number>;
+  /** Whether there is something to count: a photo on the device, or a page that the core server counts. */
+  readonly counted: ReadonlySignal<boolean>;
   /** Whether a photo waits for its answer. */
   readonly sending: ReadonlySignal<boolean>;
+  /** Whether a photo or a removal waits that another attempt can deliver. */
+  readonly waiting: ReadonlySignal<boolean>;
   /** How often the core server has gained or lost pages. It never goes down. */
   readonly changes: ReadonlySignal<number>;
-  /** What the way on to the summary says: skip, while no photo was taken. */
+  /** What the way on to the summary says: skip, while there is nothing to count. */
   readonly leaveLabel: ReadonlySignal<MessageKey>;
   /** The photo that the reader looks at, or null. */
   readonly opened: ReadonlySignal<PagePhoto | null>;
@@ -64,7 +73,9 @@ export interface Scanning {
   readonly retry: (id: string) => void;
   /** Take the photo from the list, and have the core server remove its pages. */
   readonly remove: (id: string) => void;
-  /** Send what was not sent: when the network returns. */
+  /** Ask the core server for its count: the device may hold none of the photos that it counts. */
+  readonly recount: () => void;
+  /** Send what waits: when the network returns, or when the reader asks. */
   readonly wake: () => void;
 }
 
@@ -72,44 +83,53 @@ export interface ScanningPorts {
   readonly api: ScanApi & ReadingSessionReads;
   readonly scheduler: Scheduler;
   readonly photos: PhotoScaler;
+  readonly store: PhotoStore;
   readonly session: ReadonlySignal<DeviceReadingSession>;
   readonly pendingWrites: ReadonlySignal<readonly PendingWrite[]>;
   /** Send the pending writes now. */
   readonly flush: () => Promise<void>;
   readonly newId: UuidSource;
   readonly clock: Clock;
-  /** The account whose state the device shows, or null. A photo belongs to it. */
+  /**
+   * The account of the reading session that the device shows, or null. A photo
+   * belongs to it. It changes together with `session`.
+   */
   readonly account: ReadonlySignal<string | null>;
   /** The account whose sign-in the core server confirmed, or null. */
   readonly sender: ReadonlySignal<string | null>;
   readonly onNotSignedIn: () => void;
 }
 
-type Outcome =
-  | { readonly kind: "sending" }
-  | { readonly kind: "read"; readonly pages: readonly ScannedPage[] }
-  | { readonly kind: "notSent" }
-  | { readonly kind: "refused"; readonly code: RejectionCode };
+type Outcome = StoredOutcome | { readonly kind: "sending" };
 
-/** What the core server knows a photo by, and under whose sign-in it may be told of it. */
-interface Recorded {
-  readonly id: string;
-  readonly sessionId: string;
-  /** The account of the reading session: it is sent under no other sign-in. */
-  readonly accountId: string;
-}
-
-interface Taken extends Recorded {
+interface Taken extends RecordedPhoto {
   /** When it was taken: of the photos of one page, the core server keeps the last. */
   readonly takenAt: string;
   readonly image: Blob;
+  /** The photo as it is sent and stored. Null until it is scaled, and when it cannot be. */
+  readonly scaled: Photo | null;
   readonly outcome: Outcome;
 }
 
 const SENDING: Outcome = { kind: "sending" };
-const NOT_SENT: Outcome = { kind: "notSent" };
+const NOT_SENT: StoredOutcome = { kind: "notSent" };
 // The refusals that another attempt with the same photo can overcome.
 const PASSING: readonly RejectionCode[] = ["page_reading_unavailable", "reading_session_not_stopped"];
+
+/** Whether another attempt with the same photo can succeed. */
+function canDeliver(outcome: Outcome): boolean {
+  return outcome.kind === "notSent" || (outcome.kind === "refused" && PASSING.includes(outcome.code));
+}
+
+/** Whether the core server has said what became of the photo, for good. */
+function isAnswered(outcome: Outcome): boolean {
+  return outcome.kind !== "sending" && !canDeliver(outcome);
+}
+
+function imageOf({ bytes, mediaType }: Photo): Blob {
+  // A copy, because a Blob takes no view of a shared buffer.
+  return new Blob([new Uint8Array(bytes)], { type: mediaType });
+}
 
 function wordsOf(pages: readonly ScannedPage[]): number {
   return pages.reduce((sum, page) => sum + page.words, 0);
@@ -153,7 +173,7 @@ function shown({ id, image, outcome }: Taken, index: number): PagePhoto {
     case "notSent":
       return { ...failed, message: "pageNotSent", retry: true };
     case "refused":
-      return { ...failed, message: rejectionMessage[outcome.code], retry: PASSING.includes(outcome.code) };
+      return { ...failed, message: rejectionMessage[outcome.code], retry: canDeliver(outcome) };
   }
 }
 
@@ -184,15 +204,31 @@ export function createScanning(ports: ScanningPorts): Scanning {
   const changes = signal(0);
   const openedId = signal<string | null>(null);
   // The photos that the reader removed, until the core server has answered for each.
-  const removals = signal<readonly Recorded[]>([]);
-  const removing = new Set<string>();
+  const removals = signal<readonly RecordedPhoto[]>([]);
+  // The photos and removals of which a request is under way.
+  const underWay = signal<ReadonlySet<string>>(new Set());
+
+  function begin(id: string): void {
+    underWay.value = new Set([...underWay.peek(), id]);
+  }
+
+  function end(id: string): void {
+    underWay.value = new Set([...underWay.peek()].filter((other) => other !== id));
+  }
 
   const sessionId = computed(() => (ports.session.value.kind === "none" ? null : ports.session.value.id));
-  // The reading session whose pages the core server has gained or lost, so that it has a count.
+  // The reading session whose count is asked for.
   const countedSession = signal<string | null>(null);
+  // The core server takes photos of a reading session, and counts them, once it knows that it is stopped.
+  function stopIsUnsent(id: string, writes: readonly PendingWrite[]): boolean {
+    return writes.some((write) => (write.kind === "start" || write.kind === "stop") && write.readingSessionId === id);
+  }
   const counting = createRead<string, Counted>({
     scheduler: ports.scheduler,
-    key: computed(() => (countedSession.value === sessionId.value ? sessionId.value : null)),
+    key: computed(() => {
+      const id = sessionId.value;
+      return id === null || countedSession.value !== id || stopIsUnsent(id, ports.pendingWrites.value) ? null : id;
+    }),
     maySend: computed(() => ports.sender.value !== null),
     request: async (id) => {
       const answer = await ports.api.getReadingSession(id);
@@ -206,11 +242,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
     return isRemoving || counting.state.value.kind === "unreachable" ? null : (counting.value.value?.counted ?? null);
   });
 
-  function tell(session: string): void {
-    changes.value += 1;
-    if (session !== sessionId.peek()) {
-      return;
-    }
+  function ask(session: string): void {
     if (countedSession.peek() === session) {
       void counting.refresh();
     } else {
@@ -218,18 +250,32 @@ export function createScanning(ports: ScanningPorts): Scanning {
       countedSession.value = session;
     }
   }
-  const ofSession = computed(() => taken.value.filter((photo) => photo.sessionId === sessionId.value));
-  const photos = computed(() => ofSession.value.map(shown));
 
-  function put(id: string, outcome: Outcome): void {
-    taken.value = taken.peek().map((photo) => (photo.id === id ? { ...photo, outcome } : photo));
+  function tell(session: string): void {
+    changes.value += 1;
+    if (session === sessionId.peek()) {
+      ask(session);
+    }
   }
 
-  // The core server takes photos of a reading session once it knows that it is stopped.
-  function stopIsUnsent(id: string): boolean {
-    return ports.pendingWrites
-      .peek()
-      .some((write) => (write.kind === "start" || write.kind === "stop") && write.readingSessionId === id);
+  const ofSession = computed(() => taken.value.filter((photo) => photo.sessionId === sessionId.value));
+  const photos = computed(() => ofSession.value.map(shown));
+  const pages = computed(() => serverCount.value?.pages ?? countedPages(ofSession.value).length);
+  const counted = computed(() => ofSession.value.length > 0 || pages.value > 0);
+
+  function find(id: string): Taken | undefined {
+    return taken.peek().find((photo) => photo.id === id);
+  }
+
+  function keep({ id, sessionId: session, accountId, takenAt, scaled, outcome }: Taken): void {
+    if (scaled !== null) {
+      const known = outcome.kind === "sending" ? NOT_SENT : outcome;
+      void ports.store.put({ kind: "photo", id, sessionId: session, accountId, takenAt, photo: scaled, outcome: known });
+    }
+  }
+
+  function change(id: string, changed: Partial<Taken>): void {
+    taken.value = taken.peek().map((photo) => (photo.id === id ? { ...photo, ...changed } : photo));
   }
 
   // Counts the changes of the sign-in: an answer of an ended one says nothing about the one of now.
@@ -244,14 +290,10 @@ export function createScanning(ports: ScanningPorts): Scanning {
     }
   }
 
-  async function read(photo: Taken): Promise<Outcome> {
+  async function read(photo: Taken, scaled: Photo): Promise<StoredOutcome> {
     await ports.flush();
-    if (ports.sender.peek() !== photo.accountId || stopIsUnsent(photo.sessionId)) {
+    if (ports.sender.peek() !== photo.accountId || stopIsUnsent(photo.sessionId, ports.pendingWrites.peek())) {
       return NOT_SENT;
-    }
-    const scaled = await ports.photos.scale(photo.image);
-    if (scaled === null) {
-      return { kind: "refused", code: "page_photo_malformed" };
     }
     const signIn = signIns;
     const answer = await ports.api.scanPages(photo.sessionId, photo.id, scaled, photo.takenAt);
@@ -268,11 +310,16 @@ export function createScanning(ports: ScanningPorts): Scanning {
     }
   }
 
-  async function sendRemoval(removal: Recorded): Promise<void> {
-    removing.add(removal.id);
+  function dropRemoval(id: string): void {
+    removals.value = removals.peek().filter((other) => other.id !== id);
+    void ports.store.delete(id);
+  }
+
+  async function sendRemoval(removal: RecordedPhoto): Promise<void> {
+    begin(removal.id);
     const signIn = signIns;
     const answer = await ports.api.removeScan(removal.sessionId, removal.id);
-    removing.delete(removal.id);
+    end(removal.id);
     if (answer.kind === "unreachable") {
       return;
     }
@@ -285,49 +332,74 @@ export function createScanning(ports: ScanningPorts): Scanning {
     if (removal.sessionId === sessionId.peek()) {
       counting.update(() => ({ counted: null }));
     }
-    removals.value = removals.peek().filter((other) => other.id !== removal.id);
+    dropRemoval(removal.id);
     tell(removal.sessionId);
   }
 
   function sendRemovals(): void {
     for (const removal of removals.peek()) {
-      if (removal.accountId === ports.sender.peek() && !removing.has(removal.id)) {
+      if (removal.accountId === ports.sender.peek() && !underWay.peek().has(removal.id)) {
         void sendRemoval(removal);
       }
     }
   }
 
-  function forget(photo: Recorded, outcome: Outcome): void {
-    // The core server stored nothing of a photo that it refused.
-    if (outcome.kind === "refused") {
+  async function send(photo: Taken, scaled: Photo): Promise<void> {
+    begin(photo.id);
+    const outcome = await read(photo, scaled);
+    end(photo.id);
+    if (find(photo.id) === undefined) {
+      // Removed while it was read. The core server stored nothing of a photo that it refused,
+      // and is told of any other after the answer, or after the lack of one.
+      if (outcome.kind === "refused") {
+        dropRemoval(photo.id);
+      } else {
+        sendRemovals();
+      }
       return;
     }
-    removals.value = [...removals.peek(), { id: photo.id, sessionId: photo.sessionId, accountId: photo.accountId }];
-    sendRemovals();
-  }
-
-  async function send(photo: Taken): Promise<void> {
-    const outcome = await read(photo);
-    if (!taken.peek().some((other) => other.id === photo.id)) {
-      // Removed while it was read: the core server is told after the answer, or after the lack of one.
-      forget(photo, outcome);
+    // The core server answers a repeated photo that was removed, as another tab can, with no page.
+    if (outcome.kind === "read" && outcome.pages.length === 0) {
+      taken.value = taken.peek().filter((other) => other.id !== photo.id);
+      void ports.store.delete(photo.id);
+      tell(photo.sessionId);
       return;
     }
-    put(photo.id, outcome);
+    // Stored first: the change can delete the record of a photo that shows nowhere.
+    keep({ ...photo, outcome });
+    change(photo.id, { outcome });
     if (outcome.kind === "read") {
       tell(photo.sessionId);
     }
   }
 
+  // A photo is scaled once, when it is taken, so that what waits on the device is small.
+  async function prepare(photo: Taken): Promise<void> {
+    const scaled = await ports.photos.scale(photo.image);
+    if (find(photo.id) === undefined) {
+      return;
+    }
+    if (scaled === null) {
+      change(photo.id, { outcome: { kind: "refused", code: "page_photo_malformed" } });
+      return;
+    }
+    const ready: Taken = { ...photo, scaled, image: imageOf(scaled) };
+    change(photo.id, ready);
+    keep(ready);
+    await send(ready, scaled);
+  }
+
   function resend(photo: Taken): void {
-    put(photo.id, SENDING);
-    void send({ ...photo, outcome: SENDING });
+    if (photo.scaled !== null) {
+      change(photo.id, { outcome: SENDING });
+      void send({ ...photo, outcome: SENDING }, photo.scaled);
+    }
   }
 
   // Also a photo of an earlier reading session: the reader may have started the next one.
   function wake(): void {
     for (const photo of taken.peek()) {
-      if (photo.accountId === ports.sender.peek() && photo.outcome.kind === "notSent") {
+      if (photo.accountId === ports.sender.peek() && canDeliver(photo.outcome)) {
         resend(photo);
       }
     }
@@ -343,14 +415,65 @@ export function createScanning(ports: ScanningPorts): Scanning {
     }
   });
 
+  // An answered photo of a reading session that the reader has left shows nowhere. Done leaves a submitted
+  // reading session on the device, marked as left.
+  effect(() => {
+    const account = ports.account.value;
+    const session = ports.session.value;
+    const current = session.kind === "submitted" && session.left ? null : sessionId.value;
+    const left = taken.value.filter(
+      (photo) => photo.accountId === account && photo.sessionId !== current && isAnswered(photo.outcome),
+    );
+    if (left.length > 0) {
+      taken.value = taken.peek().filter((photo) => !left.includes(photo));
+      for (const photo of left) {
+        void ports.store.delete(photo.id);
+      }
+    }
+  });
+
+  /** Put the stored photos and removals before those of this page. */
+  function restore(stored: readonly unknown[]): void {
+    const held = new Set([...taken.peek(), ...removals.peek()].map(({ id }) => id));
+    const restored: Taken[] = [];
+    const removed: RecordedPhoto[] = [];
+    for (const record of parseStoredPhotos(stored)) {
+      if (held.has(record.id)) {
+        continue;
+      }
+      if (record.kind === "removal") {
+        removed.push(record);
+      } else {
+        const { id, sessionId: session, accountId, takenAt, photo, outcome } = record;
+        restored.push({ id, sessionId: session, accountId, takenAt, scaled: photo, image: imageOf(photo), outcome });
+      }
+    }
+    removals.value = [...removed, ...removals.peek()];
+    // The moments are ISO 8601 in UTC, so they sort as text.
+    taken.value = [...restored, ...taken.peek()].sort((one, other) => one.takenAt.localeCompare(other.takenAt));
+    if (ready.peek()) {
+      wake();
+    }
+  }
+
+  void ports.store.all().then(restore);
+
   return {
     wake,
     photos,
     changes,
     words: computed(() => serverCount.value?.words ?? wordsOf(countedPages(ofSession.value))),
-    pages: computed(() => serverCount.value?.pages ?? countedPages(ofSession.value).length),
+    pages,
+    counted,
     sending: computed(() => ofSession.value.some((photo) => photo.outcome.kind === "sending")),
-    leaveLabel: computed(() => (ofSession.value.length === 0 ? "skipScanAction" : "scanDoneAction")),
+    waiting: computed(() => {
+      const account = ports.account.value;
+      return (
+        taken.value.some((photo) => photo.accountId === account && canDeliver(photo.outcome)) ||
+        removals.value.some((removal) => removal.accountId === account && !underWay.value.has(removal.id))
+      );
+    }),
+    leaveLabel: computed(() => (counted.value ? "scanDoneAction" : "skipScanAction")),
     opened: computed(() => photos.value.find((photo) => photo.id === openedId.value) ?? null),
     open: (id) => {
       openedId.value = id;
@@ -359,35 +482,56 @@ export function createScanning(ports: ScanningPorts): Scanning {
       openedId.value = null;
     },
     add: (image) => {
-      const id = sessionId.peek();
+      const session = sessionId.peek();
       const accountId = ports.account.peek();
-      if (id === null || accountId === null) {
+      if (session === null || accountId === null) {
         return;
       }
       const takenAt = new Date(ports.clock.now()).toISOString();
-      const photo: Taken = { id: ports.newId(), sessionId: id, accountId, takenAt, image, outcome: SENDING };
-      // A photo of an earlier reading session shows nowhere: it is kept only while it is still sent.
-      const kept = taken
-        .peek()
-        .filter((other) => other.sessionId === id || other.outcome.kind === "sending" || other.outcome.kind === "notSent");
-      taken.value = [...kept, photo];
-      void send(photo);
+      const photo: Taken = {
+        id: ports.newId(),
+        sessionId: session,
+        accountId,
+        takenAt,
+        image,
+        scaled: null,
+        outcome: SENDING,
+      };
+      taken.value = [...taken.peek(), photo];
+      void prepare(photo);
     },
     retry: (id) => {
-      const photo = taken.peek().find((other) => other.id === id);
+      const photo = find(id);
       if (photo !== undefined && photo.outcome.kind !== "sending") {
         resend(photo);
       }
     },
     remove: (id) => {
-      const photo = taken.peek().find((other) => other.id === id);
+      const photo = find(id);
       if (photo === undefined) {
         return;
       }
       openedId.value = null;
       taken.value = taken.peek().filter((other) => other.id !== id);
-      if (photo.outcome.kind !== "sending") {
-        forget(photo, photo.outcome);
+      // A photo that was never scaled was never sent or stored.
+      if (photo.scaled === null) {
+        return;
+      }
+      if (photo.outcome.kind === "refused") {
+        void ports.store.delete(id);
+        return;
+      }
+      // One write turns the record into a removal, so a reload neither brings
+      // the photo back nor leaves its pages on the core server.
+      const removal: RecordedPhoto = { id, sessionId: photo.sessionId, accountId: photo.accountId };
+      removals.value = [...removals.peek(), removal];
+      void ports.store.put({ kind: "removal", ...removal });
+      sendRemovals();
+    },
+    recount: () => {
+      const session = sessionId.peek();
+      if (session !== null) {
+        ask(session);
       }
     },
   };

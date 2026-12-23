@@ -54,7 +54,6 @@ export function ScanScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   };
   // The camera is on when the screen shows, so a page is one tap.
   useLayoutEffect(used.open, []);
-  const photos = logic.scanning.photos.value;
   const opened = logic.scanning.opened.value;
   return (
     <ScreenFrame
@@ -74,7 +73,7 @@ export function ScanScreen({ logic }: { readonly logic: Logic }): JSX.Element {
         </Button>
       ) : null}
       <p role="status">
-        {photos.length === 0 ? "" : fill(text.wordsSoFar, { words: String(logic.scanning.words.value) })}
+        {logic.scanning.counted.value ?fill(text.wordsSoFar, { words: String(logic.scanning.words.value) }) : ""}
       </p>
       {opened === null ? null : <PageDetails key={opened.id} logic={logic} photo={opened} />}
     </ScreenFrame>

@@ -10,6 +10,7 @@ import {
 } from "../logic";
 import { messages, type MessageKey } from "../messages";
 import { ReloadButton } from "./FaultBoundary";
+import { Button } from "./ui/Button";
 import { AlertToDismiss, Status } from "./ui/Notice";
 import { focusScreenHeading } from "./ui/ScreenFrame";
 
@@ -78,6 +79,18 @@ export function Notices({ logic }: { readonly logic: Logic }): JSX.Element {
     <section class="notices" aria-label={messages.value.noticesLabel}>
       <Faults faults={logic.faults} />
       <Status message={logic.view.unsentNotice.value} />
+      {logic.view.offersSendNow.value ? (
+        <Button
+          variant="text"
+          press={() => {
+            void logic.wake();
+            // The button leaves the page, and the focus would fall to the body.
+            focusScreenHeading();
+          }}
+        >
+          {messages.value.sendNowAction}
+        </Button>
+      ) : null}
       <Status message={logic.books.added.value} />
       <Status message={logic.progress.notice.value} />
       <Status message={assessmentNotice(logic)} values={{ score: logic.assessment.score.value }} />

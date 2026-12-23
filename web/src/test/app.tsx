@@ -9,7 +9,7 @@ import {
   fakeBookId,
   fakeClock,
   fakeCoreServer,
-  fakeCovers, fakePhotoScaler,
+  fakeCovers, fakePhotoScaler, fakePhotoStore,
   fakeHistory,
   fakeScheduler,
   fakeStorage,
@@ -47,6 +47,8 @@ export interface Device {
   readonly clock: FakeClock;
   /** The history of the browser: the page that the next `open` shows, and its moves. */
   readonly history: FakeHistory;
+  /** Empty the store of photos, as a browser does that needs the space. */
+  readonly forgetPhotos: () => void;
   /** Open the browser app on the device and let it ask who is signed in: a first visit or a reload. */
   readonly open: () => Promise<OpenApp>;
 }
@@ -58,16 +60,23 @@ export function device(householdBooks: readonly Book[] = [fox]): Device {
   const clock = fakeClock();
   const newId = fakeUuidSource();
   const history = fakeHistory("/");
+  const photoStore = fakePhotoStore();
   return {
     server,
     clock,
     history,
+    forgetPhotos: () => {
+      for (const id of [...photoStore.records.keys()]) {
+        void photoStore.delete(id);
+      }
+    },
     open: async () => {
       const scheduler = fakeScheduler();
       const logic = createLogic({
         api: server,
         covers: fakeCovers,
         photos: fakePhotoScaler(),
+        photoStore,
         storage,
         history,
         clock,

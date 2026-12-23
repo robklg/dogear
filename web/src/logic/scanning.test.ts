@@ -1,7 +1,7 @@
 import { signal } from "@preact/signals";
 import { describe, expect, test } from "vitest";
 
-import { fakeClock, fakePhotoScaler, fakeScheduler, fakeUuidSource, settled } from "../test/fakes";
+import { fakeClock, fakePhotoScaler, fakePhotoStore,fakeScheduler, fakeUuidSource, settled } from "../test/fakes";
 import type { DeviceReadingSession, PendingWrite } from "./device-record";
 import type { Answer, RecordedReadingSession, ScannedPages } from "./ports";
 import { createScanning } from "./scanning";
@@ -58,6 +58,7 @@ function made(answers: Answer<ScannedPages>[], unsent: PendingWrite[] = []) {
       },
     },
     photos: fakePhotoScaler(),
+    store: fakePhotoStore(),
     session,
     pendingWrites,
     flush: async () => Promise.resolve(),

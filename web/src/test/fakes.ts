@@ -13,6 +13,7 @@ import type {
   KeyValueStorage,
   Photo,
   PhotoScaler,
+  PhotoStore,
   ReadingSessionReads,
   ReadingSessionWrites,
   RejectionCode,
@@ -21,6 +22,7 @@ import type {
   Recognition,
   Scheduler,
   SearchRequest,
+  StoredPhoto,
   UuidSource,
 } from "../logic/ports";
 import { base64Of } from "../logic/base64";
@@ -57,6 +59,28 @@ export function fakeStorage(): FakeStorage {
     refuseWrites: () => {
       refusing = true;
     },
+  };
+}
+
+export interface FakePhotoStore extends PhotoStore {
+  /** The records that the store holds, by their identifier. */
+  readonly records: ReadonlyMap<string, StoredPhoto>;
+}
+
+/** A store of photos that outlives the page, as the database of a browser does. */
+export function fakePhotoStore(): FakePhotoStore {
+  const records = new Map<string, StoredPhoto>();
+  return {
+    records,
+    put: async (record) => {
+      records.set(record.id, record);
+      return Promise.resolve();
+    },
+    delete: async (id) => {
+      records.delete(id);
+      return Promise.resolve();
+    },
+    all: async () => Promise.resolve([...records.values()]),
   };
 }
 

@@ -33,6 +33,19 @@ account's sign-in.
 Rationale: the readers of a household share a device, and the core server
 records a write for the account whose sign-in carries it.
 
+### DEVICE-005 Photos of pages are stored on the device
+The browser app shall keep each photo of pages, with what became of it, and
+each removal of a photo, in the browser's storage, and restore them when it
+starts, until the reader has left the submitted reading session and the core
+server has answered.
+Rationale: a reload loses no photo, and brings no removed one back.
+
+### DEVICE-008 A photo without an answer is sent again
+When the browser app starts with a photo without an answer, the browser app
+shall send it again under its identifier.
+Rationale: a reader does not photograph a page twice, and the core server
+stores a repeated photo once (SCAN-004).
+
 ### FAULT-001 A fault is recorded and told
 If the browser app meets an error that no code handles, an answer outside
 the HTTP contract, a stored value that it cannot read or a storage that

@@ -11,7 +11,7 @@ import { createNavigation, type Navigation } from "./navigation";
 import { createProgress, type Progress } from "./progress";
 import { createScanning, type Scanning } from "./scanning";
 import { bookIdOf } from "./screen";
-import type { Api, BrowserHistory, Clock, Covers, KeyValueStorage, PhotoScaler, Scheduler, UuidSource } from "./ports";
+import type { Api, BrowserHistory, Clock, Covers, KeyValueStorage, PhotoScaler, PhotoStore, Scheduler, UuidSource } from "./ports";
 import { createReading, recordKey, type Owner, type Reading } from "./reading";
 import { ACCOUNT_KEY, createSignIn, type SignIn } from "./sign-in";
 import { createSignInForm, type SignInForm } from "./sign-in-form";
@@ -23,6 +23,7 @@ export type { BookForm, Books } from "./books";
 export type { AuthorChip, BookSearch, CandidateChoice } from "./book-search";
 export { rejectionKey } from "./device-record";
 export { faultOf, faults, reportFault, takeFaults } from "./faults";
+export { attemptStorage } from "./stored";
 export type { Fault, FaultNotices } from "./faults";
 export type { DeviceReadingSession, PendingWrite, Rejection } from "./device-record";
 export { flagOf } from "./flags";
@@ -49,6 +50,7 @@ export type {
   NewBook,
   Photo,
   PhotoScaler,
+  PhotoStore,
   Recognition,
   ProblemCode,
   ReadingSessionReads,
@@ -75,6 +77,8 @@ export interface LogicPorts {
   readonly covers: Covers;
   /** Scales the photo of a cover before it is sent. */
   readonly photos: PhotoScaler;
+  /** Keeps the photos of pages across a reload. */
+  readonly photoStore: PhotoStore;
   readonly storage: KeyValueStorage;
   /** The history of the browser, where the screens that a person chose have their paths. */
   readonly history: BrowserHistory;
@@ -190,12 +194,13 @@ export function createLogic(ports: LogicPorts): Logic {
     api,
     scheduler,
     photos: ports.photos,
+    store: ports.photoStore,
     session: reading.session,
     pendingWrites: reading.pendingWrites,
     flush: reading.flush,
     newId,
     clock: ports.clock,
-    account: computed(() => owner.value?.accountId ?? null),
+    account: reading.accountId,
     sender: computed(() => (owner.value?.maySend === true ? owner.value.accountId : null)),
     onNotSignedIn: signIn.expire,
   });
@@ -241,6 +246,10 @@ export function createLogic(ports: LogicPorts): Logic {
   // What a form says belongs to the visit of its screen, and the sign-in form
   // holds a password. What a person typed stays for the way back.
   view.screen.subscribe((screen) => {
+    // Each screen of a stopped reading session shows the count of the core server, also after a reload.
+    if (screen === "scan" || screen === "summary" || screen === "submitted") {
+      scanning.recount();
+    }
     if (screen !== "checkBook") {
       books.form.clearMessages();
     }

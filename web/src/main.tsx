@@ -5,6 +5,7 @@ import "./app.css";
 import { uuidSource } from "./logic";
 import { browserHistory } from "./history";
 import { browserPhotoScaler } from "./photo-scaler";
+import { browserPhotoStore } from "./photo-store";
 import { startApp } from "./start";
 import { followKeyboard } from "./viewport";
 
@@ -31,6 +32,7 @@ async function start(): Promise<void> {
       createCanvas: () => document.createElement("canvas"),
       urls: URL,
     }),
+    photoStore: browserPhotoStore(() => indexedDB),
     events: window,
     timers: window,
     // A browser that blocks its storage refuses each call, and the app tells it.

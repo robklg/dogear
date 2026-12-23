@@ -34,6 +34,7 @@ export interface Browser {
   readonly covers: LogicPorts["covers"];
   /** Scales the photo of a cover. */
   readonly photos: LogicPorts["photos"];
+  readonly photoStore: LogicPorts["photoStore"];
   /** The window, for its events. */
   readonly events: Pick<Window, "addEventListener">;
   readonly timers: BrowserTimers;
@@ -95,6 +96,7 @@ export function startApp(browser: Browser): StartedApp {
     api: browser.api,
     covers: browser.covers,
     photos: browser.photos,
+    photoStore: browser.photoStore,
     storage: browser.storage,
     history: browser.history,
     clock: { now: browser.now },
