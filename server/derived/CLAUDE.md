@@ -14,7 +14,26 @@ Rationale: every derived value that counts time read gets it from one
 calculation, and the time zone of a device does not change it.
 
 ### SCAN-002 A page is counted once
-The core server shall count the words of a page number once for each reader
-and book since the reader last finished the book.
-Rationale: a page that is photographed twice, or that ends one reading session
-and starts the next, is read once.
+The core server shall count the words of a page that it has not counted before
+for the reader and the book since the reader last finished it.
+Rationale: a page photographed twice, or across two sessions, is read once and
+its rest still counts. Two readings differ slightly, so fewer than three new
+words in a row on a known page do not count.
+
+### SCAN-009 Pages keep the order of the book
+The core server shall order the pages of a passage by their numbers, and keep a
+page without a number beside the page that it was photographed with or after.
+Rationale: the app follows the story by its text, and photos are taken and
+answered in any order.
+
+### SCAN-013 One page on two photos
+The core server shall take as one page two pages of different photos of a
+reading session that have the same number or, where one has no number, that
+have equal text or, from 30 words each, share at least 80 % of the runs of
+three words of the shorter one.
+Rationale: a reader takes a photo again, and two readings of one page differ.
+
+### SCAN-014 The last photo of a page
+When a reading session has several photos of one page, the core server shall
+keep the one that was taken last.
+Rationale: a reader takes a page again because the earlier photo was not good.

@@ -375,11 +375,17 @@ export interface ReadingSession {
   summary?: Summary;
   assessment?: Assessment;
   /**
-     * The words on the pages of this reading session. Present once a page is read.
+     * The words that count for this reading session. A page read before does not count again. Present once a page is read.
      * @minimum 0
      * @maximum 1000000
      */
   wordsRead?: number;
+  /**
+     * The pages that add to wordsRead. Present once a page is read.
+     * @minimum 0
+     * @maximum 1000
+     */
+  pagesRead?: number;
   /**
      * The highest page number read in this reading session, where a page prints one.
      * @minimum 1
@@ -396,7 +402,7 @@ export interface PagePhoto {
   photo: string;
   /** The format of the photo, one of image/jpeg, image/png and image/webp. The core server holds the bound. */
   mediaType: string;
-  /** When the device took the photo. The pages of a reading session are kept in this order. */
+  /** When the device took the photo. Of two photos of one page, the one taken last counts. */
   takenAt: string;
 }
 

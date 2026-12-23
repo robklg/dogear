@@ -498,8 +498,7 @@ class PageContract:
         assert found == replace(SCANNED, pages=())
         assert (kept, count) == (other, 2)
 
-    @pytest.mark.requirement("SCAN-005")
-    async def test_a_finish_is_recorded_once_and_removes_the_text(self, database: Database) -> None:
+    async def test_a_finish_is_recorded_once_and_keeps_the_pages(self, database: Database) -> None:
         await store_completed_session(database)
         finished = FinishedBook(reader=ACCOUNT.id, book=BOOK.id, finished_at=NOW + 60 * MINUTE)
         async with database.begin() as work:
@@ -512,12 +511,9 @@ class PageContract:
             found = await work.pages.scan(SCANNED.id)
 
         assert list(finishes) == [finished.finished_at]
-        assert found == replace(
-            SCANNED, pages=tuple(replace(page, text=None) for page in SCANNED.pages)
-        )
+        assert found == SCANNED
 
-    @pytest.mark.requirement("SCAN-005")
-    async def test_a_finish_leaves_the_pages_of_another_reader(self, database: Database) -> None:
+    async def test_a_finish_is_of_one_reader(self, database: Database) -> None:
         await store_completed_session(database)
         other = Account(id=AccountId(UUID(int=9)), name=AccountName("Anna"), role="reader")
         async with database.begin() as work:

@@ -37,10 +37,12 @@ _Avoid_: user, login
 **Reading session**: A timed period in which a reader reads one book. It ends with a summary.
 _Avoid_: sitting, reading block
 
-**Passage**: The text a reader read during one reading session, as the pages of its scans. It is stored until the reader finishes the book.
+**Passage**: The text a reader read during one reading session, as the pages of its scans, each page once, in order.
 _Avoid_: excerpt, fragment, book text
 
 **Page**: One page of a book, with its number where it prints one.
+
+**Spread**: Two facing pages of an open book.
 
 **Scan**: One photo of one or two pages, as the number, the text and the word count of each page that was read on it. The photo is not stored.
 

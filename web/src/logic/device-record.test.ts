@@ -94,7 +94,7 @@ describe("the states of a reading session on the device", () => {
     expect(parsed?.readingSession).toHaveProperty("scanned", true);
   });
 
-  test("SCAN-005 a finished book is queued and survives a reload", () => {
+  test("a finished book is queued and survives a reload", () => {
     const finished = finishBook(none, bookId, t0);
 
     expect(finished.outbox).toEqual([{ kind: "finish", bookId, finishedAt: startedAt }]);

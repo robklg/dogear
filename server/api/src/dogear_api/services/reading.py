@@ -25,6 +25,8 @@ def session_model(view: ReadingSessionView) -> models.ReadingSession:
     model = state_model(view)
     if view.words_read is not None:
         model.wordsRead = view.words_read
+    if view.pages_read is not None:
+        model.pagesRead = view.pages_read
     if view.last_page is not None:
         model.lastPage = view.last_page
     return model

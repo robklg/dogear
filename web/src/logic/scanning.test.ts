@@ -1,9 +1,9 @@
 import { signal } from "@preact/signals";
 import { describe, expect, test } from "vitest";
 
-import { fakeClock, fakePhotoScaler, fakeUuidSource, settled } from "../test/fakes";
+import { fakeClock, fakePhotoScaler, fakeScheduler, fakeUuidSource, settled } from "../test/fakes";
 import type { DeviceReadingSession, PendingWrite } from "./device-record";
-import type { Answer, ScannedPages } from "./ports";
+import type { Answer, RecordedReadingSession, ScannedPages } from "./ports";
 import { createScanning } from "./scanning";
 
 const SESSION: DeviceReadingSession = {
@@ -24,6 +24,10 @@ function pages(...read: [number | undefined, number][]): Answer<ScannedPages> {
   };
 }
 
+function counted(wordsRead: number, pagesRead: number): Answer<RecordedReadingSession> {
+  return { kind: "confirmed", data: { state: "awaiting_summary", wordsRead, pagesRead } };
+}
+
 function made(answers: Answer<ScannedPages>[], unsent: PendingWrite[] = []) {
   const session = signal<DeviceReadingSession>(SESSION);
   const sender = signal<string | null>("account-1");
@@ -36,8 +40,12 @@ function made(answers: Answer<ScannedPages>[], unsent: PendingWrite[] = []) {
   const removed: string[] = [];
   const removals: Answer<undefined>[] = [];
   const meanwhile: (() => void)[] = [];
+  const counts: Answer<RecordedReadingSession>[] = [];
+  const scheduler = fakeScheduler();
   const scanning = createScanning({
+    scheduler,
     api: {
+      getReadingSession: async () => Promise.resolve(counts.shift() ?? { kind: "unreachable" }),
       scanPages: async (_session, scanId, _photo, taken) => {
         sent.push(scanId);
         takenAt.push(taken);
@@ -59,7 +67,7 @@ function made(answers: Answer<ScannedPages>[], unsent: PendingWrite[] = []) {
     sender,
     onNotSignedIn: () => signedOut.push(true),
   });
-  return { scanning, session, sender, account, pendingWrites, sent, takenAt, clock, signedOut, meanwhile, removed, removals };
+  return { scanning, session, sender, account, pendingWrites, sent, takenAt, clock, signedOut, meanwhile, removed, removals, counts, scheduler };
 }
 
 /** The identifier of the photo at the place in the list. */
@@ -321,6 +329,50 @@ describe("the photos of the pages", () => {
     await settled();
 
     expect(signedOut).toEqual([true]);
+  });
+
+  test("SCAN-017 the words and pages are those that the core server counts", async () => {
+    const { scanning, counts } = made([pages([12, 200]), pages([13, 100])]);
+    counts.push(counted(250, 2), counted(260, 2));
+
+    scanning.add(PHOTO);
+    await settled();
+    expect([scanning.words.value, scanning.pages.value]).toEqual([250, 2]);
+
+    scanning.add(PHOTO);
+    await settled();
+    expect([scanning.words.value, scanning.pages.value]).toEqual([260, 2]);
+  });
+
+  test("SCAN-017 the device counts itself while the core server does not answer", async () => {
+    const { scanning, counts, scheduler } = made([pages([12, 200])]);
+
+    scanning.add(PHOTO);
+    await settled();
+    expect([scanning.words.value, scanning.pages.value]).toEqual([200, 1]);
+
+    counts.push(counted(150, 1));
+    scheduler.runNext();
+    await settled();
+    expect([scanning.words.value, scanning.pages.value]).toEqual([150, 1]);
+  });
+
+  test("SCAN-017 a removed photo leaves the count before the core server answers", async () => {
+    const { scanning, counts, removals } = made([pages([12, 200]), pages([13, 100])]);
+    counts.push(counted(300, 2), counted(300, 2));
+    scanning.add(PHOTO);
+    scanning.add(PHOTO);
+    await settled();
+    removals.push({ kind: "unreachable" });
+
+    scanning.remove(idOf({ photos: scanning.photos }));
+    await settled();
+    expect([scanning.words.value, scanning.pages.value]).toEqual([100, 1]);
+
+    counts.push(counted(90, 1));
+    scanning.wake();
+    await settled();
+    expect([scanning.words.value, scanning.pages.value]).toEqual([90, 1]);
   });
 
   test("the photos of another reading session are not shown", async () => {

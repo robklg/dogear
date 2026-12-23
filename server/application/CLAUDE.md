@@ -32,17 +32,11 @@ server shall answer with the recorded pages and read nothing.
 Rationale: the answer to a photo can be lost, and a second reading costs money
 and can differ.
 
-### SCAN-005 A finished book keeps no text
-When a reader finishes a book, the core server shall remove the text of every
-page that the reader scanned of it, and keep the word counts.
-Rationale: the text is needed to follow the book, and a finished book is not
-followed. The instance collects no copies of books.
-
-### SCAN-009 Pages keep their order
-The core server shall order the pages of a reading session by the time at
-which their photos were taken.
-Rationale: photos are read at the same time and answered in any order, and the
-app follows the story by its text.
+### SCAN-017 The counts of a reading session
+When a reader asks for a reading session, the core server shall answer with
+the number of words and of pages that it counts for it.
+Rationale: the screens show one count, and only the core server knows which
+pages were read before.
 
 ### SCAN-010 A removed photo
 When a reader removes a photo of a reading session, the core server shall

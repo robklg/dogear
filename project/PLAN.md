@@ -7,18 +7,46 @@ nothing about people.
 
 ## Next
 
-- **Follow the book.** From the passage and a bounded summary of the story so
-  far, a model notes what matters in the passage, each point with a page and
-  a literal quote, before it reads the summary. It runs in the background from
-  the moment the reader leaves the scan screen.
+- **An evaluation set for the models.** Passages of public-domain and newly
+  written texts in several languages and levels, with essential points tied to
+  spans and short faulty summaries, run with `make eval`, to compare models,
+  providers and the order of the steps. The rule that decides is fixed before
+  the first run, and a run has a bound on its cost.
+- **Grades of a page.** The page reader grades each page: `framing` (`whole`,
+  `partial`, `clipped`) and `legibility` (`clear`, `partly`, `poor`). Grades
+  are stored per page and nothing shows. Measure the false alarms on real
+  photos.
+- **Take a page again.** Mark only `clipped` and `poor` pages, and a `partial`
+  page in the middle of a passage; a page read in part is normal use. The
+  newest reading wins unless it is `clipped` or `poor` and an earlier one is
+  not. A photo taken from the mark wins and replaces that page only, and
+  removes nothing.
+- **Missing page numbers.** Say where a gap of one or two numbers is, ignore
+  stray numbers, let the reader add the page or go on, and never block. A later
+  step is told of the gap: nothing is invented for it, and a statement about it
+  is never a mistake.
+- **Follow the book.** From the passage and the earlier key points, never from
+  a summary, a model writes the key points and a short retelling, each point
+  with a page and a literal quote, and prepares questions. It runs in the
+  background from the moment the reader leaves the scan screen. The browser app
+  says when no photo is pending. In books without page numbers, a check of the
+  page breaks, if the evaluation shows that it works.
 - **Tiers.** The account holds a birth date. Named tiers with adjustable age
   limits decide what a reader is asked, and a parent can give a reader a
   higher tier. Default: under 12 a quiz only, from 12 a summary first.
-- **The language of an answer.** The summary, the quiz and the feedback are
-  in the reader's own language, which can be set for each book language.
-  Quotes stay in the language of the book.
-- **Check and reward.** The summary is checked against what matters in the
-  passage. A reader can hand in while photos are still being read or unsent,
+- **The language of an answer.** Pages are never translated. A parent sets a
+  mode per reader and book language, and a reader may choose a harder one: Own
+  (the summary, the quiz and the feedback in the reader's own language), Mixed
+  (answer options in the language of the book) or Book (all in the language of
+  the book). An account needs its own language. Quotes stay in the language of
+  the book.
+- **A screen per book,** after "Follow the book". For a book read in before,
+  tapping it or "Start reading" opens a screen with the last page, the words,
+  the reading sessions and a short retelling under "Last time" in the language
+  of the mode, shown only after the summary or quiz of that session. Reading
+  starts from there. A book never read starts at once.
+- **Check and reward.** The summary is checked against the passage and the key
+  points, with new questions where it shows a misunderstanding. A reader can hand in while photos are still being read or unsent,
   so the check waits for the pages: the core server has to learn which photos
   are still to come, and what to judge when one never arrives. Three
   multiple-choice questions cover what was missed; under 12 they are always

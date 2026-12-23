@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from hashlib import sha256
 from typing import Literal, NewType, assert_never
+from unicodedata import normalize
 
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId, SummaryId
 from dogear_domain.rejection import Rejected
@@ -30,7 +31,7 @@ PAGE_NUMBER_MAX = 100_000
 HYPHENATION = re.compile(r"(?<=\w)-\n\s*(?=\w)")
 
 PageText = NewType("PageText", str)
-# Tells apart two pages without a number, also after their text is removed.
+# Tells apart two pages without a number, also where the text is absent.
 PageDigest = NewType("PageDigest", str)
 type ScanRejection = Literal["reading_session_not_stopped", "scans_too_many"]
 type PageRejection = Literal["page_not_recognised"]
@@ -83,7 +84,7 @@ type ReadingSession = Reading | AwaitingSummary | Completed
 
 @dataclass(frozen=True, slots=True)
 class Page:
-    """One page as a model read it. The text is gone once the reader has finished the book."""
+    """One page as a model read it. An earlier version removed the text of some pages."""
 
     number: int | None
     words: int
@@ -118,6 +119,22 @@ def count_words(text: str) -> int:
     """The runs between spaces that hold a letter or a digit. A divided word counts once."""
     joined = HYPHENATION.sub("", text)
     return sum(1 for run in joined.split() if any(letter.isalnum() for letter in run))
+
+
+def text_words(text: str) -> Sequence[str]:
+    """The words of a text in order. Case, punctuation and line breaks do not change them."""
+    joined = HYPHENATION.sub("", normalize("NFC", text))
+    return [
+        word
+        for run in joined.split()
+        if (word := "".join(letter for letter in run.casefold() if letter.isalnum()))
+    ]
+
+
+def word_runs(text: str) -> frozenset[str]:
+    """The runs of three words of a text."""
+    words = text_words(text)
+    return frozenset(" ".join(words[start : start + 3]) for start in range(len(words) - 2))
 
 
 def may_scan(

@@ -242,6 +242,7 @@ export interface RecordedReadingSession {
   readonly assessment?: { readonly score: number };
   /** Present once a page is read. */
   readonly wordsRead?: number;
+  readonly pagesRead?: number;
   readonly lastPage?: number;
 }
 

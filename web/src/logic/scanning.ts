@@ -5,7 +5,18 @@ import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import type { MessageKey } from "../messages";
 import type { DeviceReadingSession, PendingWrite } from "./device-record";
 import { rejectionMessage } from "./message-keys";
-import type { Clock, PhotoScaler, RejectionCode, ScanApi, ScannedPage, UuidSource } from "./ports";
+import type {
+  Clock,
+  PhotoScaler,
+  ReadingSessionReads,
+  RecordedReadingSession,
+  RejectionCode,
+  ScanApi,
+  ScannedPage,
+  Scheduler,
+  UuidSource,
+} from "./ports";
+import { createRead } from "./read";
 
 export interface PagePhoto {
   /** The identifier under which the core server records the photo. */
@@ -35,7 +46,7 @@ export interface PagePhoto {
 export interface Scanning {
   /** The photos of the reading session on the device, in the order in which they were taken. */
   readonly photos: ReadonlySignal<readonly PagePhoto[]>;
-  /** The words read so far. A numbered page counts once. */
+  /** The words read so far, as the core server counts them. The device counts them while it has no count. */
   readonly words: ReadonlySignal<number>;
   /** The pages read so far, counted as the words are. */
   readonly pages: ReadonlySignal<number>;
@@ -58,7 +69,8 @@ export interface Scanning {
 }
 
 export interface ScanningPorts {
-  readonly api: ScanApi;
+  readonly api: ScanApi & ReadingSessionReads;
+  readonly scheduler: Scheduler;
   readonly photos: PhotoScaler;
   readonly session: ReadonlySignal<DeviceReadingSession>;
   readonly pendingWrites: ReadonlySignal<readonly PendingWrite[]>;
@@ -88,7 +100,7 @@ interface Recorded {
 }
 
 interface Taken extends Recorded {
-  /** When it was taken: the core server keeps the pages in this order. */
+  /** When it was taken: of the photos of one page, the core server keeps the last. */
   readonly takenAt: string;
   readonly image: Blob;
   readonly outcome: Outcome;
@@ -145,6 +157,21 @@ function shown({ id, image, outcome }: Taken, index: number): PagePhoto {
   }
 }
 
+interface Count {
+  readonly words: number;
+  readonly pages: number;
+}
+
+/** What the core server counts, or null while it counts no page of the reading session. */
+interface Counted {
+  readonly counted: Count | null;
+}
+
+function countedBy({ wordsRead, pagesRead }: RecordedReadingSession): Counted {
+  const counts = wordsRead === undefined || pagesRead === undefined;
+  return { counted: counts ? null : { words: wordsRead, pages: pagesRead } };
+}
+
 /** The pages that the photos show, a numbered page once. */
 function countedPages(taken: readonly Taken[]): readonly ScannedPage[] {
   const read = taken.flatMap(({ outcome }) => (outcome.kind === "read" ? outcome.pages : []));
@@ -157,10 +184,40 @@ export function createScanning(ports: ScanningPorts): Scanning {
   const changes = signal(0);
   const openedId = signal<string | null>(null);
   // The photos that the reader removed, until the core server has answered for each.
-  let removals: readonly Recorded[] = [];
+  const removals = signal<readonly Recorded[]>([]);
   const removing = new Set<string>();
 
   const sessionId = computed(() => (ports.session.value.kind === "none" ? null : ports.session.value.id));
+  // The reading session whose pages the core server has gained or lost, so that it has a count.
+  const countedSession = signal<string | null>(null);
+  const counting = createRead<string, Counted>({
+    scheduler: ports.scheduler,
+    key: computed(() => (countedSession.value === sessionId.value ? sessionId.value : null)),
+    maySend: computed(() => ports.sender.value !== null),
+    request: async (id) => {
+      const answer = await ports.api.getReadingSession(id);
+      return answer.kind === "confirmed" ? { kind: "confirmed", data: countedBy(answer.data) } : answer;
+    },
+    onNotSignedIn: ports.onNotSignedIn,
+  });
+  // The count of the core server, unless it may still hold a removed page or cannot be asked.
+  const serverCount = computed(() => {
+    const isRemoving = removals.value.some((removal) => removal.sessionId === sessionId.value);
+    return isRemoving || counting.state.value.kind === "unreachable" ? null : (counting.value.value?.counted ?? null);
+  });
+
+  function tell(session: string): void {
+    changes.value += 1;
+    if (session !== sessionId.peek()) {
+      return;
+    }
+    if (countedSession.peek() === session) {
+      void counting.refresh();
+    } else {
+      // The new key is asked for.
+      countedSession.value = session;
+    }
+  }
   const ofSession = computed(() => taken.value.filter((photo) => photo.sessionId === sessionId.value));
   const photos = computed(() => ofSession.value.map(shown));
 
@@ -223,13 +280,17 @@ export function createScanning(ports: ScanningPorts): Scanning {
       expired(signIn);
       return;
     }
-    // Removed, or refused for a reading session that the core server does not have.
-    removals = removals.filter((other) => other.id !== removal.id);
-    changes.value += 1;
+    // Removed, or refused for a reading session that the core server does not have. A count that
+    // was asked for before may still hold the page.
+    if (removal.sessionId === sessionId.peek()) {
+      counting.update(() => ({ counted: null }));
+    }
+    removals.value = removals.peek().filter((other) => other.id !== removal.id);
+    tell(removal.sessionId);
   }
 
   function sendRemovals(): void {
-    for (const removal of removals) {
+    for (const removal of removals.peek()) {
       if (removal.accountId === ports.sender.peek() && !removing.has(removal.id)) {
         void sendRemoval(removal);
       }
@@ -241,7 +302,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
     if (outcome.kind === "refused") {
       return;
     }
-    removals = [...removals, { id: photo.id, sessionId: photo.sessionId, accountId: photo.accountId }];
+    removals.value = [...removals.peek(), { id: photo.id, sessionId: photo.sessionId, accountId: photo.accountId }];
     sendRemovals();
   }
 
@@ -254,7 +315,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
     }
     put(photo.id, outcome);
     if (outcome.kind === "read") {
-      changes.value += 1;
+      tell(photo.sessionId);
     }
   }
 
@@ -271,6 +332,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
       }
     }
     sendRemovals();
+    void counting.wake();
   }
 
   // A photo waits for the sign-in and for the writes of the device, such as the stop.
@@ -285,8 +347,8 @@ export function createScanning(ports: ScanningPorts): Scanning {
     wake,
     photos,
     changes,
-    words: computed(() => wordsOf(countedPages(ofSession.value))),
-    pages: computed(() => countedPages(ofSession.value).length),
+    words: computed(() => serverCount.value?.words ?? wordsOf(countedPages(ofSession.value))),
+    pages: computed(() => serverCount.value?.pages ?? countedPages(ofSession.value).length),
     sending: computed(() => ofSession.value.some((photo) => photo.outcome.kind === "sending")),
     leaveLabel: computed(() => (ofSession.value.length === 0 ? "skipScanAction" : "scanDoneAction")),
     opened: computed(() => photos.value.find((photo) => photo.id === openedId.value) ?? null),

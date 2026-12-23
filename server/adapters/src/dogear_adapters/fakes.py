@@ -428,9 +428,6 @@ class MemoryPages(Pages):
     @override
     async def finish(self, finished: FinishedBook) -> None:
         self.state.finished.add(finished)
-        for scan in await self.history(finished.reader, finished.book):
-            pages = tuple(replace(page, text=None) for page in scan.pages)
-            self.state.scans[scan.id] = replace(scan, pages=pages)
 
 
 @dataclass(frozen=True, slots=True)

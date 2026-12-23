@@ -128,6 +128,7 @@ function progressOf(scans: Readonly<Record<string, readonly ScannedPage[]>>): Pa
   const numbers = pages.flatMap((page) => page.number ?? []);
   return {
     wordsRead: [...counted.values()].reduce((sum, page) => sum + page.words, 0),
+    pagesRead: counted.size,
     ...(numbers.length === 0 ? {} : { lastPage: Math.max(...numbers) }),
   };
 }

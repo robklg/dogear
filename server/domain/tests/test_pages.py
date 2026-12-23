@@ -17,6 +17,7 @@ from dogear_domain.reading import (
     count_words,
     may_scan,
     new_scan,
+    word_runs,
 )
 from dogear_domain.rejection import Rejected
 
@@ -104,6 +105,12 @@ def test_pages_of_the_same_text_have_the_same_digest() -> None:
     first, second = scan.pages
     assert first.digest == second.digest
     assert first == Page(number=None, words=2, digest=first.digest, text=PageText("A fox."))
+
+
+@pytest.mark.requirement("SCAN-013")
+def test_the_runs_of_three_words_ignore_case_punctuation_and_line_breaks() -> None:
+    assert word_runs("The hun-\ngry fox, SEES.") == {"the hungry fox", "hungry fox sees"}
+    assert word_runs("one two") == set()
 
 
 @pytest.mark.parametrize("number", [0, -1, 100_001])

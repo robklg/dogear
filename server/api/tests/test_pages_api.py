@@ -55,6 +55,7 @@ async def test_a_scan_answers_the_pages_and_the_session_names_the_progress(
     assert response.status_code == httpx.codes.OK
     assert response.json() == {"pages": [{"number": 12, "words": 5}, {"words": 2}]}
     assert (session.json()["wordsRead"], session.json()["lastPage"]) == (7, 12)
+    assert session.json()["pagesRead"] == 2
 
 
 async def test_a_session_without_pages_names_no_progress(reader: httpx.AsyncClient) -> None:
@@ -64,9 +65,9 @@ async def test_a_session_without_pages_names_no_progress(reader: httpx.AsyncClie
 
     assert "wordsRead" not in session.text
     assert "lastPage" not in session.text
+    assert "pagesRead" not in session.text
 
 
-@pytest.mark.requirement("SCAN-005")
 async def test_a_finished_book_is_recorded_as_often_as_it_is_told(
     reader: httpx.AsyncClient,
 ) -> None:

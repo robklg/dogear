@@ -172,7 +172,34 @@ async def test_pages_follow_the_order_in_which_their_photos_were_taken(
     ]
 
 
-@pytest.mark.requirement("SCAN-009")
+@pytest.mark.requirement("SCAN-017")
+@pytest.mark.usefixtures("stopped")
+async def test_a_reading_session_tells_its_words_and_pages_until_and_after_its_summary(
+    reading: ReadingUseCases, page_reader: ScriptedPageReader
+) -> None:
+    page_reader.answer = TWO_PAGES
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+    # The same two pages, photographed again.
+    _ = await reading.scan(READER, SESSION, SECOND_SCAN, PHOTO, TAKEN_AFTER)
+
+    awaiting = await reading.get(READER, SESSION)
+    completed = await reading.submit_summary(READER, SESSION, "A fox.", FINISHED)
+
+    for view in (awaiting, completed):
+        assert isinstance(view, ReadingSessionView)
+        assert (view.words_read, view.pages_read) == (8, 2)
+
+
+@pytest.mark.requirement("SCAN-017")
+@pytest.mark.usefixtures("stopped")
+async def test_a_reading_session_without_pages_tells_no_count(reading: ReadingUseCases) -> None:
+    view = await reading.get(READER, SESSION)
+
+    assert isinstance(view, ReadingSessionView)
+    assert (view.words_read, view.pages_read) == (None, None)
+
+
+@pytest.mark.requirement("SCAN-014")
 @pytest.mark.usefixtures("stopped")
 async def test_the_photo_of_a_page_that_was_taken_last_counts(
     reading: ReadingUseCases, page_reader: ScriptedPageReader
@@ -211,8 +238,7 @@ async def test_the_identifier_of_a_scan_of_another_session_is_refused(
     assert await reading.scan(READER, NEXT_SESSION, SCAN, PHOTO, TAKEN) == Rejected("scan_conflict")
 
 
-@pytest.mark.requirement("SCAN-005")
-async def test_finishing_a_book_removes_the_text_and_keeps_the_words(
+async def test_finishing_a_book_keeps_the_text_and_the_words(
     reading: ReadingUseCases,
     stopped: BookId,
     page_reader: ScriptedPageReader,
@@ -223,39 +249,9 @@ async def test_finishing_a_book_removes_the_text_and_keeps_the_words(
 
     assert await reading.finish_book(READER, stopped, FINISHED) is None
     assert await reading.finish_book(READER, stopped, FINISHED) is None
-
-    assert texts(database) == [None, None]
-    assert await counts(reading, SESSION) == (8, 13)
-
-
-@pytest.mark.requirement("SCAN-005")
-async def test_finishing_a_book_leaves_the_pages_of_another_reader(
-    reading: ReadingUseCases,
-    stopped: BookId,
-    page_reader: ScriptedPageReader,
-    database: MemoryDatabase,
-) -> None:
-    page_reader.answer = TWO_PAGES
-    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
-
-    _ = await reading.finish_book(OTHER_READER, stopped, FINISHED)
 
     assert None not in texts(database)
-
-
-@pytest.mark.requirement("SCAN-005")
-async def test_a_photo_that_arrives_after_the_book_is_finished_keeps_no_text(
-    reading: ReadingUseCases,
-    stopped: BookId,
-    page_reader: ScriptedPageReader,
-    database: MemoryDatabase,
-) -> None:
-    page_reader.answer = TWO_PAGES
-    _ = await reading.finish_book(READER, stopped, FINISHED)
-
-    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
-
-    assert texts(database) == [None, None]
+    assert await counts(reading, SESSION) == (8, 13)
 
 
 @pytest.mark.requirement("SCAN-010")

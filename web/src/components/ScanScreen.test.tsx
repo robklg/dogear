@@ -316,7 +316,7 @@ test("SCREEN-001 the focus follows the question about a finished book, and does 
   });
 });
 
-test("SCAN-005 the books screen asks before it records a finished book", async () => {
+test("the books screen asks before it records a finished book", async () => {
   const { server } = await deviceOfBookworm();
   press("I finished this book");
   press("Not yet");

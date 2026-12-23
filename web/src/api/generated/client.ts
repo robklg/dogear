@@ -1301,7 +1301,7 @@ export const getFinishBookUrl = (bookId: string,) => {
 }
 
 /**
- * The core server removes the text of every page that the account scanned of the book, and keeps the word counts. A repeat changes nothing.
+ * A page of the book that the account reads after this counts again. A repeat changes nothing.
  * @summary Record that the account that is signed in read a book to the end
  */
 export const finishBook = async (bookId: string,

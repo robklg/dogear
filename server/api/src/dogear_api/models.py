@@ -483,7 +483,7 @@ class PagePhoto(ContractModel):
     takenAt: Annotated[
         AwareDatetime,
         Field(
-            description="When the device took the photo. The pages of a reading session are kept in this order.",
+            description="When the device took the photo. Of two photos of one page, the one taken last counts.",
             examples=["2026-03-14T16:21:00Z"],
         ),
     ]
@@ -664,10 +664,19 @@ class ReadingSession(ContractModel):
     wordsRead: Annotated[
         int | None,
         Field(
-            description="The words on the pages of this reading session. Present once a page is read.",
+            description="The words that count for this reading session. A page read before does not count again. Present once a page is read.",
             examples=[412],
             ge=0,
             le=1000000,
+        ),
+    ] = None
+    pagesRead: Annotated[
+        int | None,
+        Field(
+            description="The pages that add to wordsRead. Present once a page is read.",
+            examples=[2],
+            ge=0,
+            le=1000,
         ),
     ] = None
     lastPage: Annotated[

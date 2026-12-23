@@ -399,7 +399,7 @@ def _add_finish_book(
         operation_id="finishBook",
         tags=["reading"],
         summary="Record that the account that is signed in read a book to the end",
-        description="The core server removes the text of every page that the account scanned of the book, and keeps the word counts. A repeat changes nothing.",
+        description="A page of the book that the account reads after this counts again. A repeat changes nothing.",
         response_description="The finished book is recorded.",
         dependencies=wiring.dependencies.get("finish_book"),
     )

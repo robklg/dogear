@@ -167,7 +167,7 @@ page_position: Column[int] = Column("position", Integer, primary_key=True)
 page_number: Column[int | None] = Column("number", Integer, nullable=True)
 page_words: Column[int] = Column("words", Integer, nullable=False)
 page_digest: Column[str] = Column("digest", Text, nullable=False)
-# Removed once the reader has finished the book.
+# Absent for a page whose text an earlier version removed.
 page_text: Column[str | None] = Column("text", Text, nullable=True)
 pages = Table(
     "pages",

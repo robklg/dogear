@@ -1001,7 +1001,7 @@
    "put": {
     "operationId": "finishBook",
     "summary": "Record that the account that is signed in read a book to the end",
-    "description": "The core server removes the text of every page that the account scanned of the book, and keeps the word counts. A repeat changes nothing.",
+    "description": "A page of the book that the account reads after this counts again. A repeat changes nothing.",
     "tags": [
      "reading"
     ],
@@ -1988,8 +1988,16 @@
       "format": "int32",
       "minimum": 0,
       "maximum": 1000000,
-      "description": "The words on the pages of this reading session. Present once a page is read.",
+      "description": "The words that count for this reading session. A page read before does not count again. Present once a page is read.",
       "example": 412
+     },
+     "pagesRead": {
+      "type": "integer",
+      "format": "int32",
+      "minimum": 0,
+      "maximum": 1000,
+      "description": "The pages that add to wordsRead. Present once a page is read.",
+      "example": 2
      },
      "lastPage": {
       "type": "integer",
@@ -2024,7 +2032,7 @@
      "takenAt": {
       "type": "string",
       "format": "date-time",
-      "description": "When the device took the photo. The pages of a reading session are kept in this order.",
+      "description": "When the device took the photo. Of two photos of one page, the one taken last counts.",
       "example": "2026-03-14T16:21:00Z"
      }
     }

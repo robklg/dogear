@@ -633,10 +633,6 @@ class PostgresPages(Pages):
 
     @override
     async def finish(self, finished: FinishedBook) -> None:
-        of_reader = (session_reader == finished.reader, session_book == finished.book)
-        # A scan holds its reading session while it is stored, so none arrives meanwhile.
-        held = select(session_key).where(*of_reader).with_for_update()
-        _ = await self.connection.execute(held)
         record = insert(finished_books).values(
             {
                 finished_reader: finished.reader,
@@ -645,13 +641,6 @@ class PostgresPages(Pages):
             }
         )
         _ = await self.connection.execute(record.on_conflict_do_nothing())
-        of_the_book = (
-            select(scan_key)
-            .join_from(scans, reading_sessions, scan_session == session_key)
-            .where(*of_reader)
-        )
-        removal = update(pages).where(page_scan.in_(of_the_book)).values({page_text: None})
-        _ = await self.connection.execute(removal)
 
 
 def with_page(scan: Scan, stored: StoredPage) -> Scan:

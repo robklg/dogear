@@ -297,12 +297,7 @@ class Pages(Protocol):
         ...
 
     async def finish(self, finished: FinishedBook) -> None:
-        """Record that the reader finished the book and remove the text of their pages of it.
-
-        It holds the reading sessions of the reader and the book until the unit
-        of work ends, so no scan of them is stored meanwhile. A repeat changes
-        nothing.
-        """
+        """Record that the reader finished the book. A repeat changes nothing."""
         ...
 
 

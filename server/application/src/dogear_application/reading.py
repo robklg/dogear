@@ -5,7 +5,7 @@ is confirmed. Every use case therefore answers a repeat with the recorded
 state, and stores a fact once.
 """
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, assert_never
 
@@ -17,7 +17,7 @@ from dogear_application.ports import (
     PageReaderRejection,
     UnitOfWork,
 )
-from dogear_derived.reading import last_page, words_read
+from dogear_derived.reading import last_page, read_count
 from dogear_domain.assessment import Assessment
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId, SummaryId
 from dogear_domain.language import Language
@@ -65,6 +65,7 @@ class ReadingSessionView:
     session: ReadingSession
     assessment: Assessment | None
     words_read: int | None = None
+    pages_read: int | None = None
     last_page: int | None = None
 
 
@@ -94,10 +95,12 @@ async def view_of(work: UnitOfWork, session: ReadingSession) -> ReadingSessionVi
     if not any(scan.session == session.id and scan.pages for scan in scans):
         return ReadingSessionView(session, assessment)
     finishes = await work.pages.finishes(session.reader, session.book)
+    count = read_count(scans, finishes, session.id)
     return ReadingSessionView(
         session,
         assessment,
-        words_read=words_read(scans, finishes, session.id),
+        words_read=count.words,
+        pages_read=count.pages,
         last_page=last_page(scans, session.id),
     )
 
@@ -112,25 +115,9 @@ def page_photo_rejection(fault: PhotoFault) -> PagePhotoRejection:
             assert_never(fault)
 
 
-def without_text(scan: Scan) -> Scan:
-    return replace(scan, pages=tuple(replace(page, text=None) for page in scan.pages))
-
-
 def recorded_scan(scan: Scan, session_id: ReadingSessionId) -> Scan | Rejected[NewScanRejection]:
     """A repeat gets the recorded scan; an identifier of another session is a conflict."""
     return scan if scan.session == session_id else Rejected("scan_conflict")
-
-
-async def add_scan(
-    work: UnitOfWork, reader: AccountId, book: BookId, scan: Scan
-) -> Scan | Rejected[NewScanRejection]:
-    """Store a new scan, without its text where the reader has finished the book since."""
-    finishes = await work.pages.finishes(reader, book)
-    if any(finished >= scan.stopped_at for finished in finishes):
-        scan = without_text(scan)
-    if not await work.pages.add(scan):
-        return Rejected("scan_conflict")
-    return scan
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,7 +234,7 @@ class ReadingUseCases:
         self, reader: AccountId, session_id: ReadingSessionId, scan: Scan
     ) -> Scan | Rejected[NewScanRejection]:
         async with self.database.begin() as work:
-            # The hold makes two photos of one session, and a finished book, take turns.
+            # The hold makes two photos of one session take turns.
             session = await owned_session(work, reader, session_id)
             if isinstance(session, Rejected):
                 return session
@@ -257,7 +244,9 @@ class ReadingUseCases:
             stopped = may_scan(session, await work.pages.count(session_id))
             if isinstance(stopped, Rejected):
                 return stopped
-            return await add_scan(work, reader, session.book, scan)
+            if not await work.pages.add(scan):
+                return Rejected("scan_conflict")
+            return scan
 
     async def remove_scan(
         self, reader: AccountId, session_id: ReadingSessionId, scan_id: ScanId
@@ -292,7 +281,7 @@ class ReadingUseCases:
     async def finish_book(
         self, reader: AccountId, book: BookId, at: datetime
     ) -> Rejected[Literal["book_unknown"]] | None:
-        """Record that the reader finished the book. The text of its pages is removed."""
+        """Record that the reader finished the book."""
         async with self.database.begin() as work:
             if await work.books.get(book) is None:
                 return Rejected("book_unknown")

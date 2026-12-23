@@ -188,6 +188,7 @@ export function createLogic(ports: LogicPorts): Logic {
   });
   const scanning = createScanning({
     api,
+    scheduler,
     photos: ports.photos,
     session: reading.session,
     pendingWrites: reading.pendingWrites,
