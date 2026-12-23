@@ -130,6 +130,17 @@ class ReadingSessions(ReadingService[Account]):
         return scan_model(scan)
 
     @override
+    async def remove_scan(
+        self, *, principal: Account, readingSessionId: UUID, scanId: UUID
+    ) -> HTTPResult[models.Problem] | Response | None:
+        removed = await self.use_cases.remove_scan(
+            principal.id, ReadingSessionId(readingSessionId), ScanId(scanId)
+        )
+        if isinstance(removed, Rejected):
+            return refused(removed.code)
+        return None
+
+    @override
     async def finish_book(
         self, *, principal: Account, bookId: UUID, body: models.BookFinished
     ) -> HTTPResult[models.Problem] | Response | None:

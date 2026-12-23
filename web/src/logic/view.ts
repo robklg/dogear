@@ -5,6 +5,7 @@ import type { Books } from "./books";
 import { formatElapsed, readingTimeInWords } from "./format";
 import type { Navigation, Route } from "./navigation";
 import type { Reading } from "./reading";
+import type { Scanning } from "./scanning";
 import { bookIdOf, draftOf, screenFor, summaryIsSaved, summaryOf, type Screen } from "./screen";
 import type { SignIn, SignInState } from "./sign-in";
 
@@ -23,7 +24,10 @@ export interface View {
   readonly bookId: ReadonlySignal<string | null>;
   /** The elapsed reading time, as a reader reads it. */
   readonly elapsed: ReadonlySignal<string>;
-  /** How long the reader read, as a message and its values: in words, rounded down to whole minutes. */
+  /**
+   * How long the reader read, in words rounded down to whole minutes, with the number of pages where the device read
+   * any: a message and its values.
+   */
   readonly readFor: ReadonlySignal<{ readonly message: MessageKey; readonly values: Readonly<Record<string, string>> }>;
   /** The hint under the question of the summary. The one place that chooses it, for a hint per age range later. */
   readonly summaryHint: ReadonlySignal<MessageKey>;
@@ -42,6 +46,23 @@ export interface ViewPorts {
   readonly reading: Pick<Reading, "session" | "elapsedMilliseconds" | "waitingWrites" | "rejections" | "leaveSubmitted">;
   readonly books: Pick<Books, "titleOf" | "coverOf">;
   readonly navigation: Pick<Navigation, "route" | "home">;
+  readonly scanning: Pick<Scanning, "pages" | "sending">;
+}
+
+// The sentence by the number of pages: none read on the device, one, or more.
+const READ_FOR = {
+  none: { timed: "readFor", underMinute: "readForUnderMinute" },
+  one: { timed: "readPageFor", underMinute: "readPageForUnderMinute" },
+  many: { timed: "readPagesFor", underMinute: "readPagesForUnderMinute" },
+} as const;
+
+// The number is null while a photo is read, and an ellipsis stands in its place.
+function readForOf(pages: number | null, time: string | null) {
+  const sentences = READ_FOR[pages === 0 ? "none" : pages === 1 ? "one" : "many"];
+  const count: Record<string, string> = pages === 0 || pages === 1 ? {} : { pages: String(pages ?? "…") };
+  return time === null
+    ? { message: sentences.underMinute, values: count }
+    : { message: sentences.timed, values: { ...count, time } };
 }
 
 function isParent(state: SignInState): boolean {
@@ -55,7 +76,7 @@ function isParent(state: SignInState): boolean {
   }
 }
 
-export function createView({ signIn, reading, books, navigation }: ViewPorts): View {
+export function createView({ signIn, reading, books, navigation, scanning }: ViewPorts): View {
   const { session } = reading;
   // The account whose sign-in the core server confirmed last in this page.
   const confirmedAccountId = signal<string | null>(null);
@@ -82,7 +103,7 @@ export function createView({ signIn, reading, books, navigation }: ViewPorts): V
     elapsed: computed(() => formatElapsed(reading.elapsedMilliseconds.value)),
     readFor: computed(() => {
       const time = readingTimeInWords(reading.elapsedMilliseconds.value, locale.value);
-      return time === null ? { message: "readForUnderMinute", values: {} } : { message: "readFor", values: { time } };
+      return readForOf(scanning.sending.value ? null : scanning.pages.value, time);
     }),
     summaryHint: computed(() => "summaryHint"),
     draft: computed(() => draftOf(session.value)),

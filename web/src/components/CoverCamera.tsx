@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { startCamera, stopCamera, takeFrame } from "../camera";
@@ -55,10 +55,13 @@ export function ChoosePhoto({
 export function Viewfinder({
   camera,
   label,
+  children,
 }: {
   readonly camera: Camera;
   /** The accessible name of the picture. */
   readonly label: string;
+  /** What lies over the picture. */
+  readonly children?: ComponentChildren;
 }): JSX.Element {
   const text = messages.value;
   const { stream, frame } = camera;
@@ -77,6 +80,7 @@ export function Viewfinder({
           onLoadedData={camera.framed}
         />
       )}
+      {children}
       <button type="button" class="close-camera" aria-label={text.closeCameraIcon} onClick={camera.close}>
         <Icon name="close" />
       </button>

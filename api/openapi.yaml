@@ -602,6 +602,34 @@ paths:
                 $ref: "#/components/schemas/Problem"
               example:
                 code: page_reading_unavailable
+    delete:
+      operationId: removeScan
+      summary: Remove a photo of a reading session
+      description: >-
+        The core server removes the pages of the photo, with their text and
+        words. The photo still counts among the photos of the reading session,
+        and its identifier stays in use. A repeat, and an identifier that no
+        photo has, change nothing.
+      tags: [reading]
+      responses:
+        "204":
+          description: No page of the photo is stored.
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/ReadingSessionUnknown"
+        "409":
+          description: The identifier belongs to a photo of another reading session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: scan_conflict
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
   /books/{bookId}/finished:
     parameters:
       - $ref: "#/components/parameters/BookId"

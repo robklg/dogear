@@ -279,6 +279,16 @@ export const getScanPagesMockHandler = (overrideResponse?: Scan | ((info: Parame
   }, options)
 }
 
+export const getRemoveScanMockHandler = (overrideResponse?: void | ((info: Parameters<HttpResponseResolver<{ readingSessionId: string; scanId: string }>>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.delete<{ readingSessionId: string; scanId: string }>('*/reading-sessions/:readingSessionId/scans/:scanId', async (info: Parameters<HttpResponseResolver<{ readingSessionId: string; scanId: string }>>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
+      })
+  }, options)
+}
+
 export const getFinishBookMockHandler = (overrideResponse?: void | ((info: Parameters<HttpResponseResolver<{ bookId: string }, BookFinished>>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
   return http.put<{ bookId: string }, BookFinished>('*/books/:bookId/finished', async (info: Parameters<HttpResponseResolver<{ bookId: string }, BookFinished>>[0]) => {
   if (typeof overrideResponse === 'function') {await overrideResponse(info); }
@@ -319,5 +329,6 @@ export const getDogearMock = () => [
   getGetReadingSessionMockHandler(),
   getStopReadingMockHandler(),
   getScanPagesMockHandler(),
+  getRemoveScanMockHandler(),
   getFinishBookMockHandler(),
   getSubmitSummaryMockHandler()]

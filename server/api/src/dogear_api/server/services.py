@@ -252,6 +252,18 @@ class ReadingService(Protocol[PrincipalT_contra]):
         """
 
     @abstractmethod
+    async def remove_scan(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        readingSessionId: UUID,
+        scanId: UUID,
+    ) -> None | HTTPResult[models.Problem | models.Fault] | Response:
+        """
+        Handle DELETE /reading-sessions/{readingSessionId}/scans/{scanId}.
+        """
+
+    @abstractmethod
     async def finish_book(
         self,
         *,

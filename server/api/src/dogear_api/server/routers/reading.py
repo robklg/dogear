@@ -281,6 +281,74 @@ def _add_scan_pages(
     )
 
 
+def _add_remove_scan(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    remove_scan_handler = checked(
+        reading.remove_scan,
+        "The reading.remove_scan method of DELETE /reading-sessions/{readingSessionId}/scans/{scanId}",
+        ("principal", "readingSessionId", "scanId"),
+        asynchronous=True,
+    )
+
+    remove_scan_authorize = wiring.authorizer()
+
+    async def remove_scan_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            remove_scan_authorize,
+            "APIKey",
+        )
+
+    async def remove_scan(
+        *,
+        principal: Annotated[PrincipalT, Depends(remove_scan_principal)],
+        readingSessionId: Annotated[
+            UUID,
+            Path(
+                alias="readingSessionId",
+                description="The identifier of a reading session. The browser app chooses it.",
+            ),
+        ],
+        scanId: Annotated[
+            UUID,
+            Path(
+                alias="scanId",
+                description="The identifier of a photo of pages. The browser app chooses it.",
+            ),
+        ],
+    ) -> object:
+        return dispatch(
+            await remove_scan_handler(
+                principal=principal,
+                readingSessionId=readingSessionId,
+                scanId=scanId,
+            ),
+            contract.RemoveScan.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/reading-sessions/{readingSessionId}/scans/{scanId}",
+        remove_scan,
+        methods=["DELETE"],
+        status_code=204,
+        response_model=None,
+        response_class=Response,
+        operation_id="removeScan",
+        tags=["reading"],
+        summary="Remove a photo of a reading session",
+        description="The core server removes the pages of the photo, with their text and words. The photo still counts among the photos of the reading session, and its identifier stays in use. A repeat, and an identifier that no photo has, change nothing.",
+        response_description="No page of the photo is stored.",
+        dependencies=wiring.dependencies.get("remove_scan"),
+    )
+
+
 def _add_finish_book(
     router: APIRouter,
     wiring: Wiring[Services[PrincipalT], PrincipalT],
@@ -406,6 +474,7 @@ TEMPLATED_ROUTES: Final = (
     ("get_reading_session", _add_get_reading_session),
     ("stop_reading", _add_stop_reading),
     ("scan_pages", _add_scan_pages),
+    ("remove_scan", _add_remove_scan),
     ("finish_book", _add_finish_book),
     ("submit_summary", _add_submit_summary),
 )

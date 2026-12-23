@@ -33,6 +33,8 @@ function made(answers: Answer<ScannedPages>[], unsent: PendingWrite[] = []) {
   const takenAt: string[] = [];
   const clock = fakeClock();
   const signedOut: true[] = [];
+  const removed: string[] = [];
+  const removals: Answer<undefined>[] = [];
   const meanwhile: (() => void)[] = [];
   const scanning = createScanning({
     api: {
@@ -41,6 +43,10 @@ function made(answers: Answer<ScannedPages>[], unsent: PendingWrite[] = []) {
         takenAt.push(taken);
         meanwhile.shift()?.();
         return Promise.resolve(answers.shift() ?? { kind: "unreachable" });
+      },
+      removeScan: async (_session, scanId) => {
+        removed.push(scanId);
+        return Promise.resolve(removals.shift() ?? { kind: "confirmed", data: undefined });
       },
     },
     photos: fakePhotoScaler(),
@@ -53,8 +59,109 @@ function made(answers: Answer<ScannedPages>[], unsent: PendingWrite[] = []) {
     sender,
     onNotSignedIn: () => signedOut.push(true),
   });
-  return { scanning, session, sender, account, pendingWrites, sent, takenAt, clock, signedOut, meanwhile };
+  return { scanning, session, sender, account, pendingWrites, sent, takenAt, clock, signedOut, meanwhile, removed, removals };
 }
+
+/** The identifier of the photo at the place in the list. */
+function idOf(made: { readonly photos: { readonly value: readonly { readonly id: string }[] } }, place = 0): string {
+  return made.photos.value[place]?.id ?? "";
+}
+
+describe("the photos that were taken", () => {
+  test("SCAN-012 a photo tells its page numbers and words, and can be opened", async () => {
+    const { scanning } = made([pages([12, 200], [13, 100]), pages([undefined, 5])]);
+    scanning.add(PHOTO);
+    scanning.add(PHOTO);
+    expect(scanning.photos.value.map((photo) => photo.busy)).toEqual([true, true]);
+    await settled();
+
+    expect(scanning.photos.value.map(({ numbers, words, busy }) => [numbers, words, busy])).toEqual([
+      ["12–13", "300", false],
+      ["", "5", false],
+    ]);
+    expect(scanning.opened.value).toBeNull();
+    scanning.open(idOf(scanning, 1));
+    expect(scanning.opened.value).toMatchObject({ words: "5", image: PHOTO });
+    scanning.close();
+    expect(scanning.opened.value).toBeNull();
+  });
+
+  test("SCAN-010 a removed photo leaves the list and the words, and the core server is told", async () => {
+    const { scanning, removed } = made([pages([12, 200]), pages([13, 100])]);
+    scanning.add(PHOTO);
+    scanning.add(PHOTO);
+    await settled();
+    const id = idOf(scanning);
+    scanning.open(id);
+    const changes = scanning.changes.value;
+
+    scanning.remove(id);
+    expect(scanning.opened.value).toBeNull();
+    expect(scanning.words.value).toBe(100);
+    await settled();
+
+    expect(removed).toEqual([id]);
+    expect(scanning.changes.value).toBeGreaterThan(changes);
+  });
+
+  test("SCAN-010 a photo that the core server refused is removed without telling it", async () => {
+    const { scanning, removed } = made([{ kind: "rejected", code: "page_not_recognised" }]);
+    scanning.add(PHOTO);
+    await settled();
+
+    scanning.remove(idOf(scanning));
+    await settled();
+
+    expect(scanning.photos.value).toEqual([]);
+    expect(removed).toEqual([]);
+  });
+
+  test("SCAN-010 a photo that is removed while it is read is removed after its answer", async () => {
+    const { scanning, removed, sent, meanwhile } = made([pages([12, 200])]);
+    meanwhile.push(() => {
+      scanning.remove(idOf(scanning));
+      expect(removed).toEqual([]);
+    });
+    scanning.add(PHOTO);
+    await settled();
+
+    expect(removed).toEqual(sent);
+    expect(scanning.photos.value).toEqual([]);
+    expect(scanning.words.value).toBe(0);
+  });
+
+  test("SCAN-010 a removal that was not answered is sent again when the network returns", async () => {
+    const { scanning, removed, removals } = made([pages([12, 200])]);
+    removals.push({ kind: "unreachable" });
+    scanning.add(PHOTO);
+    await settled();
+    scanning.remove(idOf(scanning));
+    await settled();
+    expect(scanning.photos.value).toEqual([]);
+
+    scanning.wake();
+    await settled();
+    scanning.wake();
+    await settled();
+
+    expect(removed).toHaveLength(2);
+  });
+
+  test("DEVICE-004 a removal is sent only under the account that took the photo", async () => {
+    const { scanning, sender, removed, removals } = made([pages([12, 200])]);
+    removals.push({ kind: "unreachable" });
+    scanning.add(PHOTO);
+    await settled();
+    scanning.remove(idOf(scanning));
+    await settled();
+
+    sender.value = "account-2";
+    scanning.wake();
+    await settled();
+
+    expect(removed).toHaveLength(1);
+  });
+});
 
 describe("the photos of the pages", () => {
   test("SCAN-008 each photo is sent and the words are counted", async () => {

@@ -29,6 +29,11 @@ for (const [name, method] of Object.entries(dialogMethods)) {
   }
 }
 
+// The object URLs of Node take no file of jsdom. A picture gets an address that no test loads.
+let pictures = 0;
+URL.createObjectURL = () => `blob:test/${String((pictures += 1))}`;
+URL.revokeObjectURL = () => undefined;
+
 // The browser resolves a relative address against the page; Node does not.
 const nodeFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) =>

@@ -235,6 +235,8 @@ export interface CoreServer {
     scanId: string,
     photo: PagePhoto,
   ) => Outcome<Scan>;
+  /** The pages of a photo are gone. The photo still counts. */
+  readonly removeScan: (sender: Account | null, readingSessionId: string, scanId: string) => Outcome<null>;
   readonly finishBook: (sender: Account | null, bookId: string, finished: BookFinished) => Outcome<null>;
   /** The assessment worker answers: every completed reading session gets its assessment. */
   readonly assessSummaries: () => void;
@@ -569,6 +571,24 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         return confirmed({ pages: [...SCANNED] });
       });
     },
+    removeScan: (sender, readingSessionId, scanId) =>
+      asSignedIn(sender, (account) => {
+        const found = recorded(readingSessionId);
+        if (found?.accountId !== account.id) {
+          return refused("reading_session_unknown");
+        }
+        const scans = found.scans ?? {};
+        if (scans[scanId] !== undefined) {
+          record({ ...found, scans: { ...scans, [scanId]: [] } });
+          return confirmed(null);
+        }
+        if (store.read().readingSessions.some((other) => other.scans?.[scanId] !== undefined)) {
+          return refused("scan_conflict");
+        }
+        // The photo may still arrive: a recorded scan without pages keeps them out.
+        record({ ...found, scans: { ...scans, [scanId]: [] } });
+        return confirmed(null);
+      }),
     finishBook: (sender, bookId) =>
       asSignedIn(sender, () =>
         store.read().books.some((book) => book.id === bookId) ? confirmed(null) : refused("book_unknown"),

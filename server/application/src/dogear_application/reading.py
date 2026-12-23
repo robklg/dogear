@@ -91,7 +91,7 @@ async def view_of(work: UnitOfWork, session: ReadingSession) -> ReadingSessionVi
     if isinstance(session, Completed):
         assessment = await work.assessments.by_summary(session.summary.id)
     scans = await work.pages.history(session.reader, session.book)
-    if not any(scan.session == session.id for scan in scans):
+    if not any(scan.session == session.id and scan.pages for scan in scans):
         return ReadingSessionView(session, assessment)
     finishes = await work.pages.finishes(session.reader, session.book)
     return ReadingSessionView(
@@ -258,6 +258,36 @@ class ReadingUseCases:
             if isinstance(stopped, Rejected):
                 return stopped
             return await add_scan(work, reader, session.book, scan)
+
+    async def remove_scan(
+        self, reader: AccountId, session_id: ReadingSessionId, scan_id: ScanId
+    ) -> Rejected[Unknown | Literal["scan_conflict"]] | None:
+        """Remove the pages of a photo. The photo still counts among those of its session."""
+        async with self.database.begin() as work:
+            # The hold makes the removal and the storing of a photo take turns.
+            session = await owned_session(work, reader, session_id)
+            if isinstance(session, Rejected):
+                return session
+            recorded = await work.pages.scan(scan_id)
+            if recorded is None:
+                # The photo may still be read. A recorded scan without pages keeps them out. Past
+                # the bound of SCAN-003 no page of it is stored anyway.
+                stopped = may_scan(session, await work.pages.count(session_id))
+                if not isinstance(stopped, Rejected):
+                    removed = Scan(
+                        id=scan_id,
+                        session=session_id,
+                        stopped_at=stopped.stopped_at,
+                        taken_at=self.clock.now(),
+                        model="",
+                        pages=(),
+                    )
+                    _ = await work.pages.add(removed)
+                return None
+            if recorded.session != session_id:
+                return Rejected("scan_conflict")
+            await work.pages.clear(scan_id)
+            return None
 
     async def finish_book(
         self, reader: AccountId, book: BookId, at: datetime

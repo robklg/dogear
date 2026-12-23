@@ -328,6 +328,10 @@ export async function scanPages(
   );
 }
 
+export async function removeScan(readingSessionId: string, scanId: string): Promise<Answer<undefined>> {
+  return answerTo("removeScan", async () => client.removeScan(readingSessionId, scanId, inTime()), 204, isNoContent);
+}
+
 export async function finishBook(bookId: string, finished: BookFinished): Promise<Answer<undefined>> {
   return answerTo("finishBook", async () => client.finishBook(bookId, finished, inTime()), 204, isNoContent);
 }

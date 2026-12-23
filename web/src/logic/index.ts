@@ -205,12 +205,13 @@ export function createLogic(ports: LogicPorts): Logic {
     maySend: computed(() => owner.value?.maySend === true),
     onNotSignedIn: signIn.expire,
   });
-  // A photo that is answered late adds words to a reading session that was asked for before.
-  let answeredBefore = 0;
-  scanning.sending.subscribe((sending) => {
-    const answered = scanning.answered.peek();
-    if (!sending && answered > answeredBefore) {
-      answeredBefore = answered;
+  // A photo that is answered or removed late changes the words of a reading session that was asked
+  // for before. While photos are read the reading session waits: one request then tells all of them.
+  const changesToTell = computed(() => (scanning.sending.value ? null : scanning.changes.value));
+  let told = 0;
+  changesToTell.subscribe((changes) => {
+    if (changes !== null && changes > told) {
+      told = changes;
       void assessment.refresh();
     }
   });
@@ -235,7 +236,7 @@ export function createLogic(ports: LogicPorts): Logic {
     onNotSignedIn: signIn.expire,
   });
   const signInForm = createSignInForm(signIn);
-  const view = createView({ signIn, reading, books, navigation });
+  const view = createView({ signIn, reading, books, navigation, scanning });
   // What a form says belongs to the visit of its screen, and the sign-in form
   // holds a password. What a person typed stays for the way back.
   view.screen.subscribe((screen) => {

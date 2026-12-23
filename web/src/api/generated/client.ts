@@ -1190,6 +1190,79 @@ export const scanPages = async (readingSessionId: string,
 
 
 
+export type removeScanResponse204 = {
+  data: void
+  status: 204
+}
+
+export type removeScanResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type removeScanResponse404 = {
+  data: ReadingSessionUnknownResponse
+  status: 404
+}
+
+export type removeScanResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type removeScanResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type removeScanResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type removeScanResponseSuccess = (removeScanResponse204) & {
+  headers: Headers;
+};
+export type removeScanResponseError = (removeScanResponse401 | removeScanResponse404 | removeScanResponse409 | removeScanResponse422 | removeScanResponse500) & {
+  headers: Headers;
+};
+
+export type removeScanResponse = (removeScanResponseSuccess | removeScanResponseError)
+
+export const getRemoveScanUrl = (readingSessionId: string,
+    scanId: string,) => {
+
+
+
+
+  return `/api/reading-sessions/${readingSessionId}/scans/${scanId}`
+}
+
+/**
+ * The core server removes the pages of the photo, with their text and words. The photo still counts among the photos of the reading session, and its identifier stays in use. A repeat, and an identifier that no photo has, change nothing.
+ * @summary Remove a photo of a reading session
+ */
+export const removeScan = async (readingSessionId: string,
+    scanId: string, options?: RequestInit): Promise<removeScanResponse> => {
+
+  const res = await fetch(getRemoveScanUrl(readingSessionId,scanId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: removeScanResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as removeScanResponse
+}
+
+
+
 export type finishBookResponse204 = {
   data: void
   status: 204

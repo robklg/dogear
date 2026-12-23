@@ -32,6 +32,7 @@ OperationDependencies = TypedDict(
         "get_reading_session": Sequence[params.Depends],
         "stop_reading": Sequence[params.Depends],
         "scan_pages": Sequence[params.Depends],
+        "remove_scan": Sequence[params.Depends],
         "finish_book": Sequence[params.Depends],
         "submit_summary": Sequence[params.Depends],
     },
@@ -282,6 +283,22 @@ class ScanPages:
             "500": Declared(media_type="application/json", model=models.Fault),
             "503": Declared(media_type="application/json", model=models.Problem),
         },
+    )
+
+
+class RemoveScan:
+    """Plans of the remove_scan operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "204": Declared(),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "409": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+        primary=204,
     )
 
 

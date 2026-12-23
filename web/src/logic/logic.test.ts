@@ -13,6 +13,7 @@ import {
   SCORE,
   fakeBookId,
   fakeUuid,
+  pagePhoto,
   settled,
   type FakeClock,
   type FakeHistory,
@@ -963,6 +964,28 @@ describe("what the screens show", () => {
     expect(logic.view.readFor.value).toEqual({ message: "readFor", values: { time: "23 minuten" } });
     locale.value = "en";
     expect(logic.view.summaryHint.value).toBe("summaryHint");
+  });
+
+  test("the reading time is told with the number of pages that were read", async () => {
+    const { clock, logic, server } = await deviceOfBookworm();
+    await settled();
+    logic.reading.start(bookId);
+    clock.advance(30_000);
+    logic.reading.stop();
+    await settled();
+
+    server.nextScanReads([{ number: 12, words: 11 }]);
+    logic.scanning.add(pagePhoto());
+    // The number is not final while a photo is read.
+    expect(logic.view.readFor.value).toEqual({ message: "readPagesForUnderMinute", values: { pages: "…" } });
+    await settled();
+    expect(logic.view.readFor.value).toEqual({ message: "readPageForUnderMinute", values: {} });
+
+    // A numbered page counts once, and each page without a number counts.
+    server.nextScanReads([{ number: 12, words: 11 }, { words: 5 }]);
+    logic.scanning.add(pagePhoto());
+    await settled();
+    expect(logic.view.readFor.value).toEqual({ message: "readPagesForUnderMinute", values: { pages: "2" } });
   });
 
   test("the screen is the one that the reader chose, until a reading session or a sign-out takes over", async () => {

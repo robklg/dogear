@@ -204,6 +204,10 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
           server.scanPages(server.signedIn(), params.readingSessionId, params.scanId, await request.json()),
         ),
     ),
+    http.delete<ScanPath>("*/reading-sessions/:readingSessionId/scans/:scanId", ({ params }) => {
+      const removed = server.removeScan(server.signedIn(), params.readingSessionId, params.scanId);
+      return removed.kind === "confirmed" ? new HttpResponse(null, { status: 204 }) : respond(removed);
+    }),
     http.put<BookPath, BookFinished>("*/books/:bookId/finished", async ({ params, request }) => {
       const finished = server.finishBook(server.signedIn(), params.bookId, await request.json());
       return finished.kind === "confirmed" ? new HttpResponse(null, { status: 204 }) : respond(finished);

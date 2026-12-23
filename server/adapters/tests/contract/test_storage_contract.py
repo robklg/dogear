@@ -480,6 +480,24 @@ class PageContract:
         assert not added
         assert stored == SCANNED
 
+    @pytest.mark.requirement("SCAN-010")
+    async def test_a_cleared_scan_keeps_no_page_and_still_counts(self, database: Database) -> None:
+        await store_completed_session(database)
+        other = replace(SCANNED, id=ScanId(UUID(int=8)))
+        async with database.begin() as work:
+            _ = await work.pages.add(SCANNED)
+            _ = await work.pages.add(other)
+
+        async with database.begin() as work:
+            await work.pages.clear(SCANNED.id)
+            await work.pages.clear(SCANNED.id)
+            found = await work.pages.scan(SCANNED.id)
+            kept = await work.pages.scan(other.id)
+            count = await work.pages.count(READING.id)
+
+        assert found == replace(SCANNED, pages=())
+        assert (kept, count) == (other, 2)
+
     @pytest.mark.requirement("SCAN-005")
     async def test_a_finish_is_recorded_once_and_removes_the_text(self, database: Database) -> None:
         await store_completed_session(database)

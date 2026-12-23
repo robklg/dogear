@@ -406,6 +406,12 @@ class MemoryPages(Pages):
         }
 
     @override
+    async def clear(self, scan_id: ScanId) -> None:
+        scan = self.state.scans.get(scan_id)
+        if scan is not None:
+            self.state.scans[scan_id] = replace(scan, pages=())
+
+    @override
     async def history(self, reader: AccountId, book: BookId) -> Sequence[Scan]:
         sessions = self.of(reader, book)
         scans = (scan for scan in self.state.scans.values() if scan.session in sessions)

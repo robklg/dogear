@@ -3,7 +3,6 @@ import type { JSX } from "preact";
 import type { Logic } from "../logic";
 import { messages } from "../messages";
 import { ReadFor, SessionBook } from "./SessionBook";
-import { Button } from "./ui/Button";
 import { TextArea } from "./ui/Field";
 import { ScreenFrame } from "./ui/ScreenFrame";
 
@@ -12,6 +11,10 @@ export function SummaryScreen({ logic }: { readonly logic: Logic }): JSX.Element
   return (
     <ScreenFrame
       title={text.summaryTitle}
+      // Back to the camera: the pages can be photographed until the summary is handed in.
+      back={() => {
+        logic.reading.markScanned(false);
+      }}
       primary={{ label: text.submitSummaryAction, act: logic.reading.submit, sendsFields: true }}
     >
       <div>
@@ -25,14 +28,6 @@ export function SummaryScreen({ logic }: { readonly logic: Logic }): JSX.Element
         value={logic.view.draft.value}
         onChange={logic.reading.changeDraft}
       />
-      <Button
-        variant="text"
-        press={() => {
-          logic.reading.markScanned(false);
-        }}
-      >
-        {text.scanPagesAction}
-      </Button>
     </ScreenFrame>
   );
 }

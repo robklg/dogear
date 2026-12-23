@@ -18,8 +18,11 @@ nothing about people.
   in the reader's own language, which can be set for each book language.
   Quotes stay in the language of the book.
 - **Check and reward.** The summary is checked against what matters in the
-  passage. Three multiple-choice questions cover what was missed; under 12
-  they are always asked. A complete summary gets the full score at once. Code
+  passage. A reader can hand in while photos are still being read or unsent,
+  so the check waits for the pages: the core server has to learn which photos
+  are still to come, and what to judge when one never arrives. Three
+  multiple-choice questions cover what was missed; under 12 they are always
+  asked. A complete summary gets the full score at once. Code
   computes the score: stars for the younger tiers, points from 12. A wrong
   answer points to the page. The output of the model is checked against its
   format and asked again. While the questions of a quiz without a summary are

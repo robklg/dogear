@@ -31,6 +31,7 @@
   --on-accent: light-dark(#1c1b1a, #1c1b1a);
   --alert: light-dark(#8f1d1d, #ffb4a8);
   --focus: light-dark(#b3470a, #ffb86b);
+  --flash: light-dark(#ffffff, #ffffff);
 }
 
 :root {
@@ -451,16 +452,118 @@ button.chip[aria-pressed="true"] {
   gap: var(--space-2);
 }
 
-/* The camera for the pages stays open above the list of its photos. */
-.page-camera {
+/* The thumbnails of the pages, in one row that keeps its place while it is empty. */
+.page-strip {
   display: flex;
-  flex-direction: column;
   gap: var(--space-2);
+  overflow-x: auto;
+  padding: var(--border);
+  list-style: none;
 }
 
-.page-camera .viewfinder {
+main:has(> .viewfinder) > .page-strip {
   flex: none;
-  height: 50dvh;
+  min-height: 5.5rem;
+  margin-block: var(--space-2) 0;
+}
+
+.page-strip > li {
+  flex: none;
+}
+
+button.page-thumb {
+  position: relative;
+  width: 6.25rem;
+  height: 5.5rem;
+  padding: 0;
+  overflow: hidden;
+  background: var(--soft);
+}
+
+button.page-thumb.alert {
+  border-color: var(--alert);
+}
+
+.page-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.page-tag {
+  position: absolute;
+  inset: auto 0 0;
+  background: var(--paper);
+  font-size: var(--text-small);
+  line-height: 1.2;
+}
+
+.alert > .page-tag {
+  color: var(--alert);
+  font-weight: 700;
+}
+
+.spinner {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 2rem;
+  height: 2rem;
+  margin: auto;
+  border: 0.25rem solid var(--ink);
+  border-top-color: var(--paper);
+  border-radius: 999px;
+  background: transparent;
+}
+
+/* One line of help over the picture, where the title is hidden to the eye. */
+.viewfinder-note {
+  position: absolute;
+  inset: auto var(--space-2) var(--space-2);
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  background: var(--paper);
+  font-size: var(--text-small);
+  text-align: center;
+  pointer-events: none;
+}
+
+/* The white of a photo that was taken. It shows only where motion is allowed. */
+.flash {
+  position: absolute;
+  inset: 0;
+  background: var(--flash);
+  opacity: 0;
+  pointer-events: none;
+}
+
+main:has(> .page-strip) > button.quiet {
+  align-self: stretch;
+}
+
+/* A number that is not final yet. */
+.dots::after {
+  content: "...";
+}
+
+/* The details of a photo: the picture takes the room that the words leave. */
+dialog.page-view {
+  margin: 0;
+}
+
+.page-view p {
+  margin: 0;
+}
+
+.page-view img {
+  flex: 1;
+  width: 100%;
+}
+
+.page-actions {
+  display: flex;
+  gap: var(--space-2);
 }
 
 .page-photos {
@@ -856,7 +959,8 @@ a.tile {
 
 /* --- Motion --------------------------------------------------------------- */
 
-/* Motion marks a change of screen and nothing else. A device that asks for reduced motion gets none. */
+/* Motion marks a change of screen, a photo that is taken and a photo that is read, and nothing else.
+   A device that asks for reduced motion gets none. */
 @media (prefers-reduced-motion: no-preference) {
   /* A screen rises when it appears. Its text keeps its colour at every moment, so a check of
      contrast that runs while it enters reads the colours of the finished screen. */
@@ -872,6 +976,47 @@ a.tile {
      a transition that is off when the screen appears does not start when the view one ends. */
   :root:active-view-transition main {
     transition: none;
+  }
+
+  /* A photo flashes once, and its thumbnail turns while it is read. */
+  .flash {
+    animation: flash 250ms ease-out;
+  }
+
+  .spinner {
+    animation: turn 1s linear infinite;
+  }
+
+  @keyframes flash {
+    from {
+      opacity: 1;
+    }
+  }
+
+  /* One dot, two, three. They keep their room, so the sentence stays where it is. */
+  .dots::after {
+    display: inline-block;
+    animation: dots 1.2s step-end infinite;
+  }
+
+  @keyframes dots {
+    0% {
+      clip-path: inset(0 66% 0 0);
+    }
+
+    33% {
+      clip-path: inset(0 33% 0 0);
+    }
+
+    66% {
+      clip-path: inset(0);
+    }
+  }
+
+  @keyframes turn {
+    to {
+      transform: rotate(1turn);
+    }
   }
 
   .current-book .cover,

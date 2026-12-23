@@ -177,14 +177,47 @@ function Components(): JSX.Element {
         </ul>
       </Samples>
       <Samples of="Photos of pages">
-        <div class="page-camera" />
+        <div style="position: relative; display: flex; height: 16rem">
+          <div class="viewfinder" style="flex: 1">
+            <p class="viewfinder-note">Photograph each page you read.</p>
+          </div>
+        </div>
+        {/* A transform makes the frame the containing block of the fixed dialog. */}
+        <div style="position: relative; height: 24rem; overflow: hidden; transform: translateZ(0)">
+          <dialog class="cover-view page-view" aria-label="Photo 2" open>
+            <img src={picture} alt="" />
+            <p>Page 42–43.</p>
+            <p>214 words.</p>
+            <div class="page-actions">
+              <Button press={nothing}>Remove</Button>
+              <Button press={nothing}>Close</Button>
+            </div>
+          </dialog>
+        </div>
+        <p class="hint">
+          You read <span class="dots" /> pages for 20 minutes.
+        </p>
+        <ol class="page-strip">
+          <li>
+            <button type="button" class="page-thumb" aria-label="Photo 1: reading…">
+              <img src={picture} alt="" />
+              <span class="spinner" />
+            </button>
+          </li>
+          <li>
+            <button type="button" class="page-thumb" aria-label="Photo 2: Page 42–43. 214 words.">
+              <img src={picture} alt="" />
+              <span class="page-tag">p. 42–43</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="page-thumb alert" aria-label="Photo 3: no page to read">
+              <img src={picture} alt="" />
+              <span class="page-tag">!</span>
+            </button>
+          </li>
+        </ol>
         <ol class="page-photos">
-          <li class="page-photo">
-            <p>Photo 1: reading…</p>
-          </li>
-          <li class="page-photo">
-            <p>Photo 2: 214 words</p>
-          </li>
           <li class="page-photo alert">
             <p>Photo 3: no page to read</p>
             <Button press={nothing}>Send again</Button>

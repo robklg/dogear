@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 
 import type { Logic } from "../logic";
-import { fill, messages } from "../messages";
+import { around, fill, messages } from "../messages";
 import { Cover } from "./ui/Cover";
 
 /** The book of the reading session: its cover, or a plain cover with its title, and its title. */
@@ -15,8 +15,19 @@ export function SessionBook({ logic }: { readonly logic: Logic }): JSX.Element {
   );
 }
 
-/** How long the reader read, in words. */
+/** How long the reader read, in words. Dots that come and go stand for a number of pages that is not final. */
 export function ReadFor({ logic }: { readonly logic: Logic }): JSX.Element {
   const { message, values } = logic.view.readFor.value;
-  return <p class="hint">{fill(messages.value[message], values)}</p>;
+  const text = messages.value[message];
+  if (!logic.scanning.sending.value) {
+    return <p class="hint">{fill(text, values)}</p>;
+  }
+  const { before, after } = around(text, "pages");
+  return (
+    <p class="hint">
+      {fill(before, values)}
+      <span class="dots" />
+      {fill(after, values)}
+    </p>
+  );
 }

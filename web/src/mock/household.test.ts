@@ -84,6 +84,7 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.listAccounts()).toEqual(notSignedIn);
   expect(await api.setBookLanguages(first, [knownLanguage("en")])).toEqual(notSignedIn);
   expect(await api.scanPages(first, first, PAGE, TAKEN)).toEqual(notSignedIn);
+  expect(await api.removeScan(first, first)).toEqual(notSignedIn);
   expect(await api.finishBook(first, { finishedAt: startedAt })).toEqual(notSignedIn);
   const notAsked = handlers.filter((handler) => !handler.isUsed).map((handler) => handler.info.header);
   expect(
@@ -202,6 +203,10 @@ test("the pages of a stopped reading session are read once, and it then names it
   expect(await api.scanPages(first, first, PAGE, TAKEN)).toEqual(read);
   expect(await api.scanPages(first, first, PAGE, TAKEN)).toEqual(read);
   expect(await recorded()).toMatchObject({ wordsRead: 11, lastPage: 12 });
+  expect(await api.removeScan(first, first)).toMatchObject({ kind: "confirmed" });
+  expect(await api.removeScan(first, first)).toMatchObject({ kind: "confirmed" });
+  expect(await recorded()).not.toHaveProperty("wordsRead");
+  expect(await api.scanPages(first, first, PAGE, TAKEN)).toEqual({ kind: "confirmed", data: { pages: [] } });
   expect(await api.finishBook(bookId, { finishedAt: writtenAt })).toMatchObject({ kind: "confirmed" });
   expect(await api.finishBook(first, { finishedAt: writtenAt })).toEqual(rejected("book_unknown"));
 });

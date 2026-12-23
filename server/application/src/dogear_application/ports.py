@@ -280,6 +280,10 @@ class Pages(Protocol):
 
     async def scan(self, scan_id: ScanId) -> Scan | None: ...
 
+    async def clear(self, scan_id: ScanId) -> None:
+        """Remove the pages of the scan and keep the scan, so it still counts."""
+        ...
+
     async def count(self, session_id: ReadingSessionId) -> int:
         """Return the number of scans of a reading session."""
         ...

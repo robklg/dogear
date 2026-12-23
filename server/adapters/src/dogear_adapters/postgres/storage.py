@@ -610,6 +610,10 @@ class PostgresPages(Pages):
         return found[0] if found else None
 
     @override
+    async def clear(self, scan_id: ScanId) -> None:
+        _ = await self.connection.execute(delete(pages).where(page_scan == scan_id))
+
+    @override
     async def count(self, session_id: ReadingSessionId) -> int:
         statement = select(func.count()).select_from(scans).where(scan_session == session_id)
         return (await self.connection.execute(statement)).scalar_one()

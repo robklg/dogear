@@ -1,4 +1,6 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import override
 from uuid import UUID
 
 import pytest
@@ -9,6 +11,8 @@ from dogear_application.ports import ReadPages
 from dogear_application.reading import ReadingSessionView, ReadingUseCases
 from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
+from dogear_domain.language import Language
+from dogear_domain.photo import Photo
 from dogear_domain.reading import Scan
 from dogear_domain.rejection import Rejected
 
@@ -252,6 +256,119 @@ async def test_a_photo_that_arrives_after_the_book_is_finished_keeps_no_text(
     _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
 
     assert texts(database) == [None, None]
+
+
+@pytest.mark.requirement("SCAN-010")
+@pytest.mark.usefixtures("stopped")
+async def test_a_removed_photo_loses_its_pages_and_their_words(
+    reading: ReadingUseCases, page_reader: ScriptedPageReader, database: MemoryDatabase
+) -> None:
+    page_reader.answer = TWO_PAGES
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+    page_reader.answer = ReadPages(pages=[(14, "The fox leaves.")], model="a-model")
+    _ = await reading.scan(READER, SESSION, SECOND_SCAN, PHOTO, TAKEN_AFTER)
+
+    assert await reading.remove_scan(READER, SESSION, SCAN) is None
+    assert await reading.remove_scan(READER, SESSION, SCAN) is None
+
+    assert texts(database) == ["The fox leaves."]
+    assert await counts(reading, SESSION) == (3, 14)
+
+
+@pytest.mark.requirement("SCAN-010")
+@pytest.mark.usefixtures("stopped")
+async def test_a_reading_session_whose_photos_are_all_removed_tells_no_words(
+    reading: ReadingUseCases, page_reader: ScriptedPageReader
+) -> None:
+    page_reader.answer = TWO_PAGES
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+
+    _ = await reading.remove_scan(READER, SESSION, SCAN)
+
+    assert await counts(reading, SESSION) == (None, None)
+
+
+@pytest.mark.requirement("SCAN-010")
+@pytest.mark.usefixtures("stopped")
+async def test_a_removed_photo_still_counts_and_is_not_read_again(
+    reading: ReadingUseCases, page_reader: ScriptedPageReader, database: MemoryDatabase
+) -> None:
+    page_reader.answer = TWO_PAGES
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+    _ = await reading.remove_scan(READER, SESSION, SCAN)
+
+    repeated = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+
+    assert isinstance(repeated, Scan)
+    assert repeated.pages == ()
+    assert len(page_reader.read_in) == 1
+    async with database.begin() as work:
+        assert await work.pages.count(SESSION) == 1
+
+
+@pytest.mark.requirement("SCAN-010")
+@pytest.mark.usefixtures("stopped")
+async def test_a_photo_that_was_never_stored_is_removed_without_a_fault(
+    reading: ReadingUseCases,
+) -> None:
+    assert await reading.remove_scan(READER, SESSION, SCAN) is None
+
+
+@pytest.mark.requirement("SCAN-010")
+@pytest.mark.usefixtures("stopped")
+async def test_a_photo_that_is_removed_before_it_arrives_is_not_read(
+    reading: ReadingUseCases, page_reader: ScriptedPageReader, database: MemoryDatabase
+) -> None:
+    page_reader.answer = TWO_PAGES
+    _ = await reading.remove_scan(READER, SESSION, SCAN)
+
+    scanned = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+
+    assert isinstance(scanned, Scan)
+    assert scanned.pages == ()
+    assert page_reader.read_in == []
+    assert await counts(reading, SESSION) == (None, None)
+    async with database.begin() as work:
+        assert await work.pages.count(SESSION) == 1
+
+
+@pytest.mark.requirement("SCAN-010")
+@pytest.mark.usefixtures("stopped")
+async def test_a_photo_that_is_removed_while_it_is_read_stores_no_page(
+    reading: ReadingUseCases, database: MemoryDatabase
+) -> None:
+    class RemovedMeanwhile(ScriptedPageReader):
+        @override
+        async def read(self, photo: Photo, language: Language) -> ReadPages:
+            _ = await reading.remove_scan(READER, SESSION, SCAN)
+            return TWO_PAGES
+
+    scanned = await replace(reading, page_reader=RemovedMeanwhile()).scan(
+        READER, SESSION, SCAN, PHOTO, TAKEN
+    )
+
+    assert isinstance(scanned, Scan)
+    assert scanned.pages == ()
+    assert texts(database) == []
+
+
+@pytest.mark.requirement("SCAN-010")
+async def test_a_photo_is_removed_only_through_its_own_reading_session(
+    reading: ReadingUseCases,
+    stopped: BookId,
+    page_reader: ScriptedPageReader,
+    database: MemoryDatabase,
+) -> None:
+    page_reader.answer = TWO_PAGES
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+    _ = await reading.start(READER, NEXT_SESSION, stopped, START)
+
+    assert await reading.remove_scan(READER, NEXT_SESSION, SCAN) == Rejected("scan_conflict")
+    assert await reading.remove_scan(OTHER_READER, SESSION, SCAN) == Rejected(
+        "reading_session_unknown"
+    )
+    assert None not in texts(database)
+    assert len(texts(database)) == 2
 
 
 async def test_an_unknown_book_cannot_be_finished(reading: ReadingUseCases) -> None:

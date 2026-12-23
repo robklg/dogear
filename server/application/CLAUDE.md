@@ -44,6 +44,13 @@ which their photos were taken.
 Rationale: photos are read at the same time and answered in any order, and the
 app follows the story by its text.
 
+### SCAN-010 A removed photo
+When a reader removes a photo of a reading session, the core server shall
+remove its pages with their text and words, store no page of it that is read
+afterwards, and keep counting it among the photos of the session.
+Rationale: a reader takes a wrong or blurred photo, also one whose answer was
+lost, and the count keeps the bound of SCAN-003.
+
 ### ASM-002 Every summary gets its assessment
 When a summary is stored, the core server shall make its assessment pending
 in the same unit of work.

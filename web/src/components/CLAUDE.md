@@ -155,6 +155,17 @@ reader photograph pages and go on to the summary at any moment.
 Rationale: the pages tell what was read, and a reader who cannot or will not
 photograph them still finishes.
 
+### SCAN-011 The camera for pages fits one window
+While the camera for pages is open, the browser app shall show its picture, a
+thumbnail of each photo with what became of it, and the way on together in one
+window.
+Rationale: a reader sees that each photo was taken without scrolling.
+
+### SCAN-012 A photo can be looked at and removed
+When a reader taps a thumbnail, the browser app shall show the photo with its
+page numbers and words, and let the reader remove it.
+Rationale: a reader checks a photo and takes a bad one again.
+
 ## Decisions
 
 - A recognition without an ISBN searches its title and translator as text with
@@ -176,5 +187,6 @@ photograph them still finishes.
 - A chosen screen has a path in `src/logic/navigation.ts`; a reading session
   and a sign-out override it. Reason: Back and a reload work as on any page,
   and never leave a reading session.
-- Motion marks only a change of screen, in 300 ms at most. Reason: nothing
-  moves while a reader reads or writes (SCREEN-008).
+- Motion marks only a change of screen, in 300 ms at most, a photo taken and
+  a photo being read. Reason: nothing moves while a reader reads or writes
+  (SCREEN-008).

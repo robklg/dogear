@@ -36,6 +36,7 @@ import {
   startReadingSession,
   stopReading,
   submitSummary,
+  removeScan,
   scanPages,
   finishBook,
 } from ".";
@@ -113,6 +114,12 @@ const requests = [
         { bytes: new Uint8Array([255, 216, 255]), mediaType: "image/jpeg" },
         "2026-03-14T16:21:00.000Z",
       ),
+  ],
+  [
+    "removeScan",
+    "delete",
+    "*/reading-sessions/:id/scans/:scanId",
+    async () => removeScan(readingSessionId, readingSessionId),
   ],
   [
     "finishBook",

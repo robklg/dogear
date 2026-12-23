@@ -131,6 +131,8 @@ export interface ScanApi {
     photo: Photo,
     takenAt: string,
   ) => Promise<Answer<ScannedPages>>;
+  /** Remove the pages of a photo. A repeat, and a photo that was never stored, change nothing. */
+  removeScan: (readingSessionId: string, scanId: string) => Promise<Answer<undefined>>;
 }
 
 export interface Book {

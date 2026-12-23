@@ -141,6 +141,27 @@ async def test_a_refusal_of_a_scan_has_its_status(
     assert problem(await reader.put(SCAN, json=BODY)) == (422, "page_not_recognised")
 
 
+@pytest.mark.requirement("SCAN-010")
+async def test_a_removed_photo_is_gone_from_the_session(
+    reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    _ = await stopped(reader)
+    page_reader.answer = READ
+    _ = await reader.put(SCAN, json=BODY)
+
+    first = await reader.delete(SCAN)
+    again = await reader.delete(SCAN)
+
+    assert (first.status_code, again.status_code) == (204, 204)
+    session = models.ReadingSession.model_validate_json((await reader.get(SESSION)).content)
+    assert session.wordsRead is None
+
+
+@pytest.mark.requirement("SES-004")
+async def test_a_photo_of_an_unknown_session_is_not_removed(reader: httpx.AsyncClient) -> None:
+    assert problem(await reader.delete(SCAN)) == (404, "reading_session_unknown")
+
+
 @pytest.mark.requirement("SES-004")
 async def test_another_account_scans_nothing_of_the_session(
     reader: httpx.AsyncClient, wiring: Wiring, page_reader: ScriptedPageReader

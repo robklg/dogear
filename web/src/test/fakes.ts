@@ -17,6 +17,7 @@ import type {
   ReadingSessionWrites,
   RejectionCode,
   ScanApi,
+  ScannedPage,
   Recognition,
   Scheduler,
   SearchRequest,
@@ -181,6 +182,8 @@ export interface FakeCoreServer extends AccountApi, ReadingSessionWrites, BookAp
   /** The photos of pages that reached the core server, in the order of their arrival. */
   readonly scans: readonly ReceivedScan[];
   rejectNextScan: (code: RejectionCode) => void;
+  /** The next photo shows these pages, which the fake keeps no record of. */
+  nextScanReads: (pages: readonly ScannedPage[]) => void;
   /** The books of the household, in the order in which they were added. */
   readonly books: readonly Book[];
   /** The texts of the searches that reached the core server, in the order of their arrival. */
@@ -248,6 +251,7 @@ export function fakeCoreServer(
   const received: ReceivedWrite[] = [];
   const scans: ReceivedScan[] = [];
   let scanRejection: RejectionCode | null = null;
+  let scanReading: readonly ScannedPage[] | null = null;
   const searches: string[] = [];
   const searchRequests: SearchRequest[] = [];
   const recognisedPhotos: Photo[] = [];
@@ -307,8 +311,16 @@ export function fakeCoreServer(
     rejectNextScan: (code) => {
       scanRejection = code;
     },
+    nextScanReads: (pages) => {
+      scanReading = pages;
+    },
     scanPages: async (readingSessionId, scanId, photo, takenAt) => {
       scans.push({ readingSessionId, scanId });
+      if (scanReading !== null) {
+        const pages = scanReading;
+        scanReading = null;
+        return { kind: "confirmed", data: { pages } };
+      }
       return answer((sender) =>
         injected(
           sender,
@@ -325,6 +337,10 @@ export function fakeCoreServer(
             }),
         ),
       );
+    },
+    removeScan: async (readingSessionId, scanId) => {
+      const removed = await answer((sender) => core.removeScan(sender, readingSessionId, scanId));
+      return removed.kind === "confirmed" ? { kind: "confirmed", data: undefined } : removed;
     },
     finishBook: async (bookId, finished) => write("finish", bookId, finished, core.finishBook),
     searches,
