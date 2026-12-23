@@ -86,6 +86,8 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.scanPages(first, first, PAGE, TAKEN)).toEqual(notSignedIn);
   expect(await api.removeScan(first, first)).toEqual(notSignedIn);
   expect(await api.finishBook(first, { finishedAt: startedAt })).toEqual(notSignedIn);
+  expect(await api.listUnfinishedReadingSessions()).toEqual(notSignedIn);
+  expect(await api.discardReadingSession(first)).toEqual(notSignedIn);
   const notAsked = handlers.filter((handler) => !handler.isUsed).map((handler) => handler.info.header);
   expect(
     notAsked,
@@ -209,6 +211,32 @@ test("the pages of a stopped reading session are read once, and it then names it
   expect(await api.scanPages(first, first, PAGE, TAKEN)).toEqual({ kind: "confirmed", data: { pages: [] } });
   expect(await api.finishBook(bookId, { finishedAt: writtenAt })).toMatchObject({ kind: "confirmed" });
   expect(await api.finishBook(first, { finishedAt: writtenAt })).toEqual(rejected("book_unknown"));
+});
+
+test("an unfinished reading session is listed for its account until it is discarded, and its identifier starts no other", async () => {
+  const { bookId } = await reading();
+  await api.stopReading(first, { stoppedAt });
+
+  expect(await api.listUnfinishedReadingSessions()).toMatchObject({ kind: "confirmed", data: [{ id: first }] });
+  await signIn("Storyteller");
+  expect(await api.listUnfinishedReadingSessions()).toEqual({ kind: "confirmed", data: [] });
+  expect(await api.discardReadingSession(first)).toEqual(rejected("reading_session_unknown"));
+
+  await signIn("Bookworm");
+  expect(await api.discardReadingSession(first)).toMatchObject({ kind: "confirmed" });
+  expect(await api.discardReadingSession(first)).toMatchObject({ kind: "confirmed" });
+  expect(await api.listUnfinishedReadingSessions()).toEqual({ kind: "confirmed", data: [] });
+  expect(await api.startReadingSession(first, { bookId, startedAt })).toEqual(rejected("reading_session_discarded"));
+});
+
+test("a completed reading session is neither listed nor discarded", async () => {
+  await reading();
+  await api.stopReading(first, { stoppedAt });
+  await api.submitSummary(first, summary);
+
+  expect(await api.listUnfinishedReadingSessions()).toEqual({ kind: "confirmed", data: [] });
+  expect(await api.discardReadingSession(first)).toEqual(rejected("reading_session_completed"));
+  expect(await recorded()).toMatchObject({ state: "completed" });
 });
 
 test("a summary of a reading session that is not stopped is rejected", async () => {

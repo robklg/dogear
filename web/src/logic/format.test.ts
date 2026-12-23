@@ -1,10 +1,27 @@
 import { expect, test } from "vitest";
 
-import { formatElapsed, readingTimeInWords } from "./format";
+import { formatElapsed, momentInWords, readingTimeInWords, startOfText } from "./format";
 
 const second = 1_000;
 const minute = 60 * second;
 const hour = 60 * minute;
+
+test.each([
+  ["en", /^Saturday, March 14 at 4:05\sPM$/],
+  ["nl", /^zaterdag 14 maart om 16:05$/],
+])("a moment reads in %s by the clock of the device", (locale, words) => {
+  // Without a time zone the moment is one of the device, wherever the test runs.
+  expect(momentInWords("2026-03-14T16:05:00", locale)).toMatch(words);
+});
+
+test.each([
+  ["a text of 120 characters whole", "a".repeat(120), "a".repeat(120)],
+  ["a longer one with an ellipsis", "a".repeat(121), `${"a".repeat(120)}…`],
+  ["no space before the ellipsis", `${"a".repeat(119)} b`, `${"a".repeat(119)}…`],
+  ["a blank one as nothing", "  \n", ""],
+])("the start of a text shows %s", (_, text, start) => {
+  expect(startOfText(text)).toBe(start);
+});
 
 test.each([
   [0, "0:00"],

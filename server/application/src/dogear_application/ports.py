@@ -35,6 +35,7 @@ from dogear_domain.reading import (
     ReadingSession,
     Scan,
     SummaryText,
+    UnfinishedReadingSession,
 )
 from dogear_domain.rejection import Rejected
 
@@ -221,6 +222,19 @@ class ReadingSessions(Protocol):
 
     async def record_summary(self, session: Completed) -> None: ...
 
+    async def unfinished(self, reader: AccountId) -> Sequence[UnfinishedReadingSession]:
+        """Return the reader's sessions without a summary, in the order in which they started."""
+        ...
+
+    async def discard(self, session_id: ReadingSessionId) -> None:
+        """Delete the session, which has no summary, with its scans and pages, if it is stored.
+
+        The identifier is remembered. A repeat changes nothing.
+        """
+        ...
+
+    async def is_discarded(self, session_id: ReadingSessionId) -> bool: ...
+
 
 @dataclass(frozen=True, slots=True)
 class PendingAssessment:
@@ -282,6 +296,10 @@ class Pages(Protocol):
 
     async def clear(self, scan_id: ScanId) -> None:
         """Remove the pages of the scan and keep the scan, so it still counts."""
+        ...
+
+    async def hand_in(self, session_id: ReadingSessionId, at: datetime) -> None:
+        """Record the moment for each scan of the reading session that has none."""
         ...
 
     async def count(self, session_id: ReadingSessionId) -> int:

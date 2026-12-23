@@ -118,10 +118,10 @@ def passage(scans: Sequence[Scan], session: ReadingSessionId) -> Sequence[Page]:
     else beside the one after it. Without any number the order of the photos
     holds.
     """
-    return ordered(placed_pages(scans, session, cache(word_runs)))
+    return [entry.page for entry in ordered(placed_pages(scans, session, cache(word_runs)))]
 
 
-def ordered(placed: Sequence[Placed]) -> Sequence[Page]:
+def ordered(placed: Sequence[Placed]) -> Sequence[Placed]:
     """The placed pages in the order of the book."""
     numbered = [(index, entry) for index, entry in enumerate(placed) if entry.page.number]
 
@@ -141,7 +141,7 @@ def ordered(placed: Sequence[Placed]) -> Sequence[Page]:
         anchor_index, anchor = before[-1] if before else numbered[0]
         return (anchor.page.number or 0, anchor_index, 1 if before else -1, index)
 
-    return [entry.page for _, entry in sorted(enumerate(placed), key=key)]
+    return [entry for _, entry in sorted(enumerate(placed), key=key)]
 
 
 def uncovered_words(words: Sequence[str], known: frozenset[str]) -> int:
@@ -167,27 +167,56 @@ def new_words(page: Page, before: Sequence[Page], runs: Runs) -> int:
     return uncovered_words(text_words(page.text), known)
 
 
+def handed_in_at(entry: Placed, scans: Mapping[ScanId, Scan]) -> datetime | None:
+    """When the first photo of a page was handed in, or None while the session is unfinished."""
+    moments = [scans[photo].handed_in_at for photo in entry.photos]
+    return min((moment for moment in moments if moment is not None), default=None)
+
+
 def counted_words(
     scans: Sequence[Scan], finishes: Sequence[datetime], session: ReadingSessionId
 ) -> Sequence[int]:
     """Return the words that each page of a session adds.
 
     A page counts once between two finishes of the book, so a page that ends
-    one session and starts the next adds only what was not read of it.
+    one session and starts the next adds only what was not read of it. What
+    was handed in before counts first, and what is unfinished counts for no
+    other session. So a session that is handed in later, or a photo that
+    arrives later, changes no count that a reader has seen.
     """
     # The runs of each text are worked out once for one calculation.
     runs = cache(word_runs)
-    stops = {scan.session: scan.stopped_at for scan in scans}
-    before: dict[int, list[Page]] = {}
-    for other in sorted(stops, key=lambda other: (stops[other], other)):
-        read_through = sum(finished < stops[other] for finished in finishes)
-        earlier = before.setdefault(read_through, [])
-        # The pages of one session are each there once, so they are compared with earlier ones.
-        pages = ordered(placed_pages(scans, other, runs))
-        if other == session:
-            return [new_words(page, earlier, runs) for page in pages]
-        earlier.extend(pages)
-    return []
+    by_id = {scan.id: scan for scan in scans}
+
+    def read_through(stopped_at: datetime) -> int:
+        return sum(finished < stopped_at for finished in finishes)
+
+    # Every scan of a session has the stop of that session.
+    own = {read_through(scan.stopped_at) for scan in scans if scan.session == session}
+    others = [
+        scan for scan in scans if scan.session != session and read_through(scan.stopped_at) in own
+    ]
+
+    @cache
+    def pages_before(moment: datetime | None) -> Sequence[Page]:
+        """The pages of the other sessions that were handed in before the moment, or at all."""
+        before = [
+            scan
+            for scan in others
+            if scan.handed_in_at is not None
+            and (moment is None or (scan.handed_in_at, scan.session) < (moment, session))
+        ]
+        return [
+            entry.page
+            for other in dict.fromkeys(scan.session for scan in before)
+            for entry in ordered(placed_pages(before, other, runs))
+        ]
+
+    # The pages of one session are each there once, so they are compared with those of others only.
+    return [
+        new_words(entry.page, pages_before(handed_in_at(entry, by_id)), runs)
+        for entry in ordered(placed_pages(scans, session, runs))
+    ]
 
 
 @dataclass(frozen=True, slots=True)

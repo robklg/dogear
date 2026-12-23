@@ -58,6 +58,7 @@ export function ScanScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   return (
     <ScreenFrame
       title={text.scanTitle}
+      later={logic.view.finishLater}
       primary={{
         label: text[logic.scanning.leaveLabel.value],
         act: () => {

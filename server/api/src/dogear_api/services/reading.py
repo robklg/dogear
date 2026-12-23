@@ -104,6 +104,22 @@ class ReadingSessions(ReadingService[Account]):
         return answer(await self.use_cases.get(principal.id, ReadingSessionId(readingSessionId)))
 
     @override
+    async def list_unfinished_reading_sessions(
+        self, *, principal: Account
+    ) -> models.ReadingSessionList:
+        views = await self.use_cases.unfinished(principal.id)
+        return models.ReadingSessionList(readingSessions=[session_model(view) for view in views])
+
+    @override
+    async def discard_reading_session(
+        self, *, principal: Account, readingSessionId: UUID
+    ) -> HTTPResult[models.Problem] | Response | None:
+        discarded = await self.use_cases.discard(principal.id, ReadingSessionId(readingSessionId))
+        if isinstance(discarded, Rejected):
+            return refused(discarded.code)
+        return None
+
+    @override
     async def stop_reading(
         self, *, principal: Account, readingSessionId: UUID, body: models.ReadingStop
     ) -> Answer:

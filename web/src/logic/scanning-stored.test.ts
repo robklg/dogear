@@ -62,6 +62,7 @@ function made(
     photos: scaler,
     store,
     session,
+    aside: signal(new Set<string>()),
     unstopped,
     flush: async () => Promise.resolve(),
     sendAgain: () => false,

@@ -25,6 +25,13 @@ const recoveries: Recoveries = {
     request_malformed: "keep",
     book_unknown: "wait",
     reading_session_conflict: "keep",
+    reading_session_discarded: "keep",
+  },
+  // The core server holds no unfinished reading session that is left to delete.
+  discardReadingSession: {
+    request_malformed: "done",
+    reading_session_unknown: "done",
+    reading_session_completed: "done",
   },
   stopReading: {
     request_malformed: "keep",

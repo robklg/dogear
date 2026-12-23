@@ -18,6 +18,7 @@ import type {
   CoverResponse,
   Health,
   ReadingSession,
+  ReadingSessionList,
   RecognisedResponse,
   Scan
 } from './client.schemas';
@@ -48,6 +49,8 @@ export const getRecogniseBookPhotoResponseMock = (overrideResponse: Partial<Extr
 export const getRecogniseTextResponseMock = (overrideResponse: Partial<Extract<RecognisedResponse, object>> = {}): RecognisedResponse => ({...(faker.datatype.boolean() ? {title: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...(faker.datatype.boolean() ? {author: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...(faker.datatype.boolean() ? {translator: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...(faker.datatype.boolean() ? {isbn: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...(faker.datatype.boolean() ? {language: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...overrideResponse})
 
 export const getGetCatalogueCoverResponseMock = (): CoverResponse => (new Blob([new Uint8Array(faker.number.int({ min: 1, max: 64 }))]))
+
+export const getListUnfinishedReadingSessionsResponseMock = (overrideResponse: Partial<Extract<ReadingSessionList, object>> = {}): ReadingSessionList => ({readingSessions: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({id: faker.string.uuid(), bookId: faker.string.uuid(), state: faker.helpers.arrayElement(['reading','awaiting_summary','completed'] as const), startedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', ...(faker.datatype.boolean() ? {stoppedAt: faker.date.past().toISOString().slice(0, 19) + 'Z'} : {}), ...(faker.datatype.boolean() ? {summary: {text: faker.string.alpha({length: {min: 10, max: 20}}), writtenAt: faker.date.past().toISOString().slice(0, 19) + 'Z'}} : {}), ...(faker.datatype.boolean() ? {assessment: {score: faker.number.int({min: 0, max: 100})}} : {}), ...(faker.datatype.boolean() ? {wordsRead: faker.number.int({min: 0, max: 1000000})} : {}), ...(faker.datatype.boolean() ? {pagesRead: faker.number.int({min: 0, max: 1000})} : {}), ...(faker.datatype.boolean() ? {lastPage: faker.number.int({min: 1, max: 100000})} : {})})), ...overrideResponse})
 
 export const getStartReadingSessionResponseMock = (overrideResponse: Partial<Extract<ReadingSession, object>> = {}): ReadingSession => ({id: faker.string.uuid(), bookId: faker.string.uuid(), state: faker.helpers.arrayElement(['reading','awaiting_summary','completed'] as const), startedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', ...(faker.datatype.boolean() ? {stoppedAt: faker.date.past().toISOString().slice(0, 19) + 'Z'} : {}), ...(faker.datatype.boolean() ? {summary: {text: faker.string.alpha({length: {min: 10, max: 20}}), writtenAt: faker.date.past().toISOString().slice(0, 19) + 'Z'}} : {}), ...(faker.datatype.boolean() ? {assessment: {score: faker.number.int({min: 0, max: 100})}} : {}), ...(faker.datatype.boolean() ? {wordsRead: faker.number.int({min: 0, max: 1000000})} : {}), ...(faker.datatype.boolean() ? {pagesRead: faker.number.int({min: 0, max: 1000})} : {}), ...(faker.datatype.boolean() ? {lastPage: faker.number.int({min: 1, max: 100000})} : {}), ...overrideResponse})
 

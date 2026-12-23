@@ -56,6 +56,8 @@ export const ProblemCode = {
   book_languages_repeated: 'book_languages_repeated',
   reading_session_unknown: 'reading_session_unknown',
   reading_session_conflict: 'reading_session_conflict',
+  reading_session_discarded: 'reading_session_discarded',
+  reading_session_completed: 'reading_session_completed',
   reading_session_not_reading: 'reading_session_not_reading',
   reading_session_not_awaiting_summary: 'reading_session_not_awaiting_summary',
   reading_session_stopped_before_start: 'reading_session_stopped_before_start',
@@ -392,6 +394,14 @@ export interface ReadingSession {
      * @maximum 100000
      */
   lastPage?: number;
+}
+
+/**
+ * The unfinished reading sessions of a reader.
+ */
+export interface ReadingSessionList {
+  /** The reading sessions, in the order in which they started. */
+  readingSessions: ReadingSession[];
 }
 
 /**

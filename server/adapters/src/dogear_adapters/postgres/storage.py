@@ -17,6 +17,7 @@ from sqlalchemy import (
     ColumnElement,
     NullPool,
     Text,
+    case,
     collate,
     delete,
     exists,
@@ -57,6 +58,8 @@ from dogear_adapters.postgres.schema import (
     books,
     cover_book,
     cover_image,
+    discarded_reading_sessions,
+    discarded_session,
     finished_at,
     finished_book,
     finished_books,
@@ -73,6 +76,7 @@ from dogear_adapters.postgres.schema import (
     pending_due_at,
     pending_summary,
     reading_sessions,
+    scan_handed_in_at,
     scan_model,
     scan_session,
     scan_taken_at,
@@ -131,6 +135,7 @@ from dogear_domain.reading import (
     Scan,
     Summary,
     SummaryText,
+    UnfinishedReadingSession,
 )
 from dogear_domain.rejection import Rejected
 from dogear_logs.events import get_logger
@@ -362,6 +367,33 @@ class PostgresBooks(Books):
         return None if stored is None else Cover(stored)
 
 
+def utc_if_any(moment: datetime | None) -> datetime | None:
+    return None if moment is None else utc(moment)
+
+
+type StoredSession = tuple[UUID, UUID, UUID, datetime, datetime | None]
+
+
+def without_summary(stored: StoredSession) -> UnfinishedReadingSession:
+    """The session of a row, as it is without a summary."""
+    identifier, reader, book, started_at, stopped_at = stored
+    reading = Reading(
+        id=ReadingSessionId(identifier),
+        reader=AccountId(reader),
+        book=BookId(book),
+        started_at=utc(started_at),
+    )
+    if stopped_at is None:
+        return reading
+    return AwaitingSummary(
+        id=reading.id,
+        reader=reading.reader,
+        book=reading.book,
+        started_at=reading.started_at,
+        stopped_at=utc(stopped_at),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class PostgresReadingSessions(ReadingSessions):
     connection: AsyncConnection
@@ -401,19 +433,9 @@ class PostgresReadingSessions(ReadingSessions):
         row = (await self.connection.execute(started)).one_or_none()
         if row is None:
             return None
-        reader, book, started_at, stopped_at = row
-        reading = Reading(
-            id=session_id, reader=AccountId(reader), book=BookId(book), started_at=utc(started_at)
-        )
-        if stopped_at is None:
-            return reading
-        awaiting = AwaitingSummary(
-            id=reading.id,
-            reader=reading.reader,
-            book=reading.book,
-            started_at=reading.started_at,
-            stopped_at=utc(stopped_at),
-        )
+        awaiting = without_summary((session_id, *row))
+        if isinstance(awaiting, Reading):
+            return awaiting
         written = select(summary_id, summary_text, summary_written_at).where(
             summary_session == session_id
         )
@@ -452,6 +474,32 @@ class PostgresReadingSessions(ReadingSessions):
             }
         )
         _ = await self.connection.execute(statement)
+
+    @override
+    async def unfinished(self, reader: AccountId) -> Sequence[UnfinishedReadingSession]:
+        statement = (
+            select(
+                session_key, session_reader, session_book, session_started_at, session_stopped_at
+            )
+            .where(session_reader == reader, ~exists().where(summary_session == session_key))
+            .order_by(session_started_at, session_key)
+        )
+        rows = (await self.connection.execute(statement)).all()
+        return [without_summary((*row,)) for row in rows]
+
+    @override
+    async def discard(self, session_id: ReadingSessionId) -> None:
+        remembered = insert(discarded_reading_sessions).values({discarded_session: session_id})
+        _ = await self.connection.execute(remembered.on_conflict_do_nothing())
+        of_session = select(scan_key).where(scan_session == session_id)
+        _ = await self.connection.execute(delete(pages).where(page_scan.in_(of_session)))
+        _ = await self.connection.execute(delete(scans).where(scan_session == session_id))
+        _ = await self.connection.execute(delete(reading_sessions).where(session_key == session_id))
+
+    @override
+    async def is_discarded(self, session_id: ReadingSessionId) -> bool:
+        statement = select(discarded_session).where(discarded_session == session_id)
+        return (await self.connection.execute(statement)).one_or_none() is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -547,6 +595,7 @@ class PostgresPages(Pages):
                     scan_session: scan.session,
                     scan_taken_at: scan.taken_at,
                     scan_model: scan.model,
+                    scan_handed_in_at: scan.handed_in_at,
                 }
             )
             .on_conflict_do_nothing(index_elements=[scan_key])
@@ -571,11 +620,14 @@ class PostgresPages(Pages):
 
     async def stored(self, *conditions: ColumnElement[bool]) -> Sequence[Scan]:
         """The scans that meet the conditions, with their pages, in one query."""
+        # An earlier version recorded no moment, and counted pages in the order of the stops.
+        with_summary = case((summary_session.is_not(None), session_stopped_at))
         statement = (
             select(
                 scan_key,
                 scan_session,
                 session_stopped_at,
+                func.coalesce(scan_handed_in_at, with_summary),
                 scan_taken_at,
                 scan_model,
                 page_number,
@@ -584,19 +636,22 @@ class PostgresPages(Pages):
                 page_text,
             )
             .join_from(scans, reading_sessions, scan_session == session_key)
+            .join(summaries, summary_session == session_key, isouter=True)
             .join(pages, page_scan == scan_key, isouter=True)
             .where(*conditions)
             .order_by(scan_taken_at, scan_key, page_position)
         )
         found: dict[ScanId, Scan] = {}
         for row in (await self.connection.execute(statement)).all():
-            identifier, session, stopped_at, taken_at, model, number, words, digest, text = row
+            identifier, session, stopped_at, handed_in_at, taken_at, model = row[:6]
+            number, words, digest, text = row[6:]
             if stopped_at is None:
                 raise LookupError(f"scan {identifier} belongs to a reading session that runs")
             scan = found.get(ScanId(identifier)) or Scan(
                 id=ScanId(identifier),
                 session=ReadingSessionId(session),
                 stopped_at=utc(stopped_at),
+                handed_in_at=utc_if_any(handed_in_at),
                 taken_at=utc(taken_at),
                 model=model,
                 pages=(),
@@ -612,6 +667,15 @@ class PostgresPages(Pages):
     @override
     async def clear(self, scan_id: ScanId) -> None:
         _ = await self.connection.execute(delete(pages).where(page_scan == scan_id))
+
+    @override
+    async def hand_in(self, session_id: ReadingSessionId, at: datetime) -> None:
+        statement = (
+            update(scans)
+            .where(scan_session == session_id, scan_handed_in_at.is_(None))
+            .values({scan_handed_in_at: at})
+        )
+        _ = await self.connection.execute(statement)
 
     @override
     async def count(self, session_id: ReadingSessionId) -> int:

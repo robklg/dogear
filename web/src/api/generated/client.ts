@@ -29,6 +29,7 @@ import type {
   PagePhoto,
   Problem,
   ReadingSession,
+  ReadingSessionList,
   ReadingSessionUnknownResponse,
   ReadingStart,
   ReadingStop,
@@ -913,6 +914,62 @@ export const getCatalogueCover = async (coverId: string, options?: RequestInit):
 
 
 
+export type listUnfinishedReadingSessionsResponse200 = {
+  data: ReadingSessionList
+  status: 200
+}
+
+export type listUnfinishedReadingSessionsResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type listUnfinishedReadingSessionsResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type listUnfinishedReadingSessionsResponseSuccess = (listUnfinishedReadingSessionsResponse200) & {
+  headers: Headers;
+};
+export type listUnfinishedReadingSessionsResponseError = (listUnfinishedReadingSessionsResponse401 | listUnfinishedReadingSessionsResponse500) & {
+  headers: Headers;
+};
+
+export type listUnfinishedReadingSessionsResponse = (listUnfinishedReadingSessionsResponseSuccess | listUnfinishedReadingSessionsResponseError)
+
+export const getListUnfinishedReadingSessionsUrl = () => {
+
+
+
+
+  return `/api/reading-sessions`
+}
+
+/**
+ * The list tells no words and no pages. A request for one reading session does.
+ * @summary List the reading sessions without a summary of the account that is signed in
+ */
+export const listUnfinishedReadingSessions = async ( options?: RequestInit): Promise<listUnfinishedReadingSessionsResponse> => {
+
+  const res = await fetch(getListUnfinishedReadingSessionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listUnfinishedReadingSessionsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listUnfinishedReadingSessionsResponse
+}
+
+
+
 export type startReadingSessionResponse200 = {
   data: ReadingSession
   status: 200
@@ -1039,6 +1096,77 @@ export const getReadingSession = async (readingSessionId: string, options?: Requ
 
   const data: getReadingSessionResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getReadingSessionResponse
+}
+
+
+
+export type discardReadingSessionResponse204 = {
+  data: void
+  status: 204
+}
+
+export type discardReadingSessionResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type discardReadingSessionResponse404 = {
+  data: ReadingSessionUnknownResponse
+  status: 404
+}
+
+export type discardReadingSessionResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type discardReadingSessionResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type discardReadingSessionResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type discardReadingSessionResponseSuccess = (discardReadingSessionResponse204) & {
+  headers: Headers;
+};
+export type discardReadingSessionResponseError = (discardReadingSessionResponse401 | discardReadingSessionResponse404 | discardReadingSessionResponse409 | discardReadingSessionResponse422 | discardReadingSessionResponse500) & {
+  headers: Headers;
+};
+
+export type discardReadingSessionResponse = (discardReadingSessionResponseSuccess | discardReadingSessionResponseError)
+
+export const getDiscardReadingSessionUrl = (readingSessionId: string,) => {
+
+
+
+
+  return `/api/reading-sessions/${readingSessionId}`
+}
+
+/**
+ * The core server deletes the reading session with its pages, and refuses a later start with its identifier. A repeat, and an identifier that no reading session has, give the same answer.
+ * @summary Discard an unfinished reading session
+ */
+export const discardReadingSession = async (readingSessionId: string, options?: RequestInit): Promise<discardReadingSessionResponse> => {
+
+  const res = await fetch(getDiscardReadingSessionUrl(readingSessionId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: discardReadingSessionResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as discardReadingSessionResponse
 }
 
 

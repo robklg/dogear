@@ -1,3 +1,5 @@
+import type { MessageKey } from "../messages";
+
 const SECOND = 1_000;
 
 function twoDigits(value: number): string {
@@ -37,4 +39,35 @@ export function readingTimeInWords(milliseconds: number, locale: string): string
     ...(minutes % 60 > 0 ? [unitOf("minute", minutes % 60, locale)] : []),
   ];
   return new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(parts);
+}
+
+/** A message and its values. */
+export interface ReadFor {
+  readonly message: MessageKey;
+  readonly values: Readonly<Record<string, string>>;
+}
+
+/** How long a reader read between two moments. */
+export function readForOf(startedAt: string, stoppedAt: string, locale: string): ReadFor {
+  const time = readingTimeInWords(Date.parse(stoppedAt) - Date.parse(startedAt), locale);
+  return time === null ? { message: "readForUnderMinute", values: {} } : { message: "readFor", values: { time } };
+}
+
+/** A moment by the calendar and the clock of the device: "Saturday, March 14 at 4:00 PM". */
+export function momentInWords(moment: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(Date.parse(moment));
+}
+
+const TEXT_START = 120;
+
+/** The first characters of a text, with an ellipsis where it goes on. */
+export function startOfText(text: string): string {
+  const characters = Array.from(text.trim());
+  return characters.length <= TEXT_START ? characters.join("") : `${characters.slice(0, TEXT_START).join("").trimEnd()}…`;
 }

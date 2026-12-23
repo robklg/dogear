@@ -65,8 +65,9 @@ Rationale: a reader who goes back to check something does not type it again.
 
 ### SCREEN-010 The books screen offers the current book
 While the household has books, the books screen shall show the current book
-large with the action to start reading it, and the other books as covers
-that each make their book the current book.
+large, with the action to start reading it or to go on with its unfinished
+reading session on the cover and the primary action, and the other books as
+covers that each make their book the current book and tell whether it has one.
 Rationale: a reader starts reading with one tap, most often in the book they
 read last.
 
@@ -168,7 +169,7 @@ off.
 ### SCREEN-027 Unsaved reading sessions are listed
 While a reading session waits after a failed attempt or is refused, the books
 screen shall list it with its book, reading time, summary and the reason, and
-for a refused one offer to send it again, or to change its summary where that
+for a refused one offer to send it again, or to change its summary, where that
 helps, and to discard it after a warning.
 Rationale: a reader sees that a reading session is not lost, and can go on
 with one that is stuck.
@@ -179,6 +180,18 @@ show the screens of the account that signed in last, with the books on the
 device, and say when the core server cannot be reached.
 Rationale: a reader who opens the app without a connection can start reading,
 and knows why a new book does not come.
+
+### SCREEN-029 A reader can finish later
+While a reading session awaits its summary, the browser app shall offer to
+finish it later, which shows the books and keeps its photos and text.
+Rationale: a reader who cannot finish now is not stuck, and loses nothing.
+
+### SCREEN-030 An unfinished reading session is offered
+When a reader opens a book that has an unfinished reading session, the browser
+app shall offer only to go on with it, or to discard it after a warning and
+start a new one.
+Rationale: a reading session is finished or given up by the choice of the
+reader, and never by accident.
 
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, the browser app shall let the
@@ -215,8 +228,8 @@ Rationale: a reader checks a photo and takes a bad one again.
   session. A reload, a restart and another tab show the screen that the
   reader chose. Reason: Done means the reader is finished with the reading
   session, and a reload shows the page the reader was on.
-- A chosen screen has a path in `src/logic/navigation.ts`; a reading session
-  and a sign-out override it. Reason: Back and a reload work as on any page,
+- A chosen screen has a path in `src/logic/navigation.ts`; a sign-out and a
+  reading session that is not left for later override it. Reason: Back and a reload work as on any page,
   and never leave a reading session.
 - Motion marks only a change of screen, in 300 ms at most, a photo taken and
   a photo being read. Reason: nothing moves while a reader reads or writes

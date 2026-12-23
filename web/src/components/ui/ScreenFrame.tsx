@@ -31,6 +31,8 @@ interface ScreenFrameProps {
   readonly title: string;
   /** The way back to the screen before this one. The frame shows it at the top. */
   readonly back?: () => void;
+  /** Leave the reading session for the books, and finish it later. The frame shows it at the top too. */
+  readonly later?: () => void;
   /** The frame shows it at the bottom of the window, where a thumb reaches it. */
   readonly primary?: PrimaryAction | undefined;
   /** The screen keeps this theme whatever the device prefers. */
@@ -51,6 +53,34 @@ function Action({ action }: { readonly action: PrimaryAction }): JSX.Element {
       >
         {action.label}
       </Button>
+    </div>
+  );
+}
+
+interface WaysProps {
+  readonly back: (() => void) | undefined;
+  readonly later: (() => void) | undefined;
+}
+
+function Later({ later }: Pick<WaysProps, "later">): JSX.Element | null {
+  return later === undefined ? null : (
+    <Button variant="text" press={later}>
+      {messages.value.finishLaterAction}
+    </Button>
+  );
+}
+
+/** The ways out of the screen that are not its primary action. */
+function Ways({ back, later }: WaysProps): JSX.Element | null {
+  return back === undefined && later === undefined ? null : (
+    <div class="ways">
+      {back === undefined ? null : (
+        <Button variant="text" press={back}>
+          <Icon name="back" />
+          {messages.value.backAction}
+        </Button>
+      )}
+      <Later later={later} />
     </div>
   );
 }
@@ -94,18 +124,13 @@ function Content({ titleId, primary, children }: ContentProps): JSX.Element {
  * appears takes the focus on its heading, so a keyboard and a screen reader
  * continue at the top of it.
  */
-export function ScreenFrame({ title, back, primary, theme, children }: ScreenFrameProps): JSX.Element {
+export function ScreenFrame({ title, back, later, primary, theme, children }: ScreenFrameProps): JSX.Element {
   const titleId = useId();
   // Before the browser paints, so the focus never leaves a field that a reader has entered since.
   useLayoutEffect(focusScreenHeading, []);
   return (
     <main data-theme={theme}>
-      {back === undefined ? null : (
-        <Button variant="text" press={back}>
-          <Icon name="back" />
-          {messages.value.backAction}
-        </Button>
-      )}
+      <Ways back={back} later={later} />
       <h1 id={titleId} ref={heading} tabIndex={-1}>
         {title}
       </h1>

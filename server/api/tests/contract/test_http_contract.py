@@ -82,6 +82,18 @@ NOTHING = 0
 # identifier. In the last kind the operation succeeds.
 PREPARED: dict[str, tuple[State | None, State, State, State]] = {
     "GET /reading-sessions/{readingSessionId}": (None, "reading", "awaiting_summary", "assessed"),
+    "DELETE /reading-sessions/{readingSessionId}": (
+        None,
+        "assessed",
+        "reading",
+        "awaiting_summary",
+    ),
+    "DELETE /reading-sessions/{readingSessionId}/scans/{scanId}": (
+        None,
+        "reading",
+        "awaiting_summary",
+        "awaiting_summary",
+    ),
     "PUT /reading-sessions/{readingSessionId}/stop": (
         None,
         "awaiting_summary",

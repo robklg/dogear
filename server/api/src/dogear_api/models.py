@@ -48,6 +48,8 @@ class Problem(ContractModel):
             "book_languages_repeated",
             "reading_session_unknown",
             "reading_session_conflict",
+            "reading_session_discarded",
+            "reading_session_completed",
             "reading_session_not_reading",
             "reading_session_not_awaiting_summary",
             "reading_session_stopped_before_start",
@@ -688,6 +690,28 @@ class ReadingSession(ContractModel):
             le=100000,
         ),
     ] = None
+
+
+class ReadingSessionList(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    readingSessions: Annotated[
+        list[ReadingSession],
+        Field(
+            description="The reading sessions, in the order in which they started.",
+            examples=[
+                [
+                    {
+                        "id": "018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f",
+                        "bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+                        "state": "reading",
+                        "startedAt": "2026-03-14T16:00:00Z",
+                    }
+                ]
+            ],
+        ),
+    ]
 
 
 class Scan(ContractModel):

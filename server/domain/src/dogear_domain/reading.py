@@ -35,6 +35,7 @@ PageText = NewType("PageText", str)
 PageDigest = NewType("PageDigest", str)
 type ScanRejection = Literal["reading_session_not_stopped", "scans_too_many"]
 type PageRejection = Literal["page_not_recognised"]
+type DiscardRejection = Literal["reading_session_completed"]
 
 SummaryText = NewType("SummaryText", str)
 type StopRejection = Literal["reading_session_not_reading", "reading_session_stopped_before_start"]
@@ -79,7 +80,8 @@ class Completed:
     summary: Summary
 
 
-type ReadingSession = Reading | AwaitingSummary | Completed
+type UnfinishedReadingSession = Reading | AwaitingSummary
+type ReadingSession = UnfinishedReadingSession | Completed
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +102,9 @@ class Scan:
     session: ReadingSessionId
     # The stop of the reading session, which places the scan before or after a finished book.
     stopped_at: datetime
+    # Since when the core server holds both the scan and the summary of its reading session, or None
+    # while it lacks the summary. By its own clock: a device can hand in long after it wrote.
+    handed_in_at: datetime | None
     # When the device took the photo: answers arrive in any order.
     taken_at: datetime
     model: str
@@ -137,6 +142,16 @@ def word_runs(text: str) -> frozenset[str]:
     return frozenset(" ".join(words[start : start + 3]) for start in range(len(words) - 2))
 
 
+def may_discard(session: ReadingSession) -> UnfinishedReadingSession | Rejected[DiscardRejection]:
+    match session:
+        case Reading() | AwaitingSummary():
+            return session
+        case Completed():
+            return Rejected("reading_session_completed")
+        case _:
+            assert_never(session)
+
+
 def may_scan(
     session: ReadingSession, scans_so_far: int
 ) -> AwaitingSummary | Completed | Rejected[ScanRejection]:
@@ -169,7 +184,7 @@ def new_scan(
     model: str,
     taken_at: datetime,
 ) -> Scan | Rejected[PageRejection]:
-    """The scan of the pages that a model read, as numbers and texts."""
+    """The scan of the pages that a model read, as numbers and texts, before it is handed in."""
     pages = tuple(page for number, text in read if (page := new_page(number, text)) is not None)
     if not pages:
         return Rejected("page_not_recognised")
@@ -177,6 +192,7 @@ def new_scan(
         id=scan_id,
         session=session.id,
         stopped_at=session.stopped_at,
+        handed_in_at=None,
         taken_at=taken_at,
         model=model,
         pages=pages,

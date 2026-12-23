@@ -24,6 +24,59 @@ class Services(TypedDict, Generic[PrincipalT]):
     reading: ReadingService[PrincipalT]
 
 
+def _add_list_unfinished_reading_sessions(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    list_unfinished_reading_sessions_handler = checked(
+        reading.list_unfinished_reading_sessions,
+        "The reading.list_unfinished_reading_sessions method of GET /reading-sessions",
+        ("principal",),
+        asynchronous=True,
+    )
+
+    list_unfinished_reading_sessions_authorize = wiring.authorizer()
+
+    async def list_unfinished_reading_sessions_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            list_unfinished_reading_sessions_authorize,
+            "APIKey",
+        )
+
+    async def list_unfinished_reading_sessions(
+        *,
+        principal: Annotated[PrincipalT, Depends(list_unfinished_reading_sessions_principal)],
+    ) -> object:
+        return dispatch(
+            await list_unfinished_reading_sessions_handler(
+                principal=principal,
+            ),
+            contract.ListUnfinishedReadingSessions.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/reading-sessions",
+        list_unfinished_reading_sessions,
+        methods=["GET"],
+        status_code=200,
+        response_model=models.ReadingSessionList,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="listUnfinishedReadingSessions",
+        tags=["reading"],
+        summary="List the reading sessions without a summary of the account that is signed in",
+        description="The list tells no words and no pages. A request for one reading session does.",
+        response_description="The unfinished reading sessions, in the order in which they started.",
+        dependencies=wiring.dependencies.get("list_unfinished_reading_sessions"),
+    )
+
+
 def _add_start_reading_session(
     router: APIRouter,
     wiring: Wiring[Services[PrincipalT], PrincipalT],
@@ -144,6 +197,66 @@ def _add_get_reading_session(
         summary="Return one reading session of the account that is signed in",
         response_description="The reading session.",
         dependencies=wiring.dependencies.get("get_reading_session"),
+    )
+
+
+def _add_discard_reading_session(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    discard_reading_session_handler = checked(
+        reading.discard_reading_session,
+        "The reading.discard_reading_session method of DELETE /reading-sessions/{readingSessionId}",
+        ("principal", "readingSessionId"),
+        asynchronous=True,
+    )
+
+    discard_reading_session_authorize = wiring.authorizer()
+
+    async def discard_reading_session_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            discard_reading_session_authorize,
+            "APIKey",
+        )
+
+    async def discard_reading_session(
+        *,
+        principal: Annotated[PrincipalT, Depends(discard_reading_session_principal)],
+        readingSessionId: Annotated[
+            UUID,
+            Path(
+                alias="readingSessionId",
+                description="The identifier of a reading session. The browser app chooses it.",
+            ),
+        ],
+    ) -> object:
+        return dispatch(
+            await discard_reading_session_handler(
+                principal=principal,
+                readingSessionId=readingSessionId,
+            ),
+            contract.DiscardReadingSession.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/reading-sessions/{readingSessionId}",
+        discard_reading_session,
+        methods=["DELETE"],
+        status_code=204,
+        response_model=None,
+        response_class=Response,
+        operation_id="discardReadingSession",
+        tags=["reading"],
+        summary="Discard an unfinished reading session",
+        description="The core server deletes the reading session with its pages, and refuses a later start with its identifier. A repeat, and an identifier that no reading session has, give the same answer.",
+        response_description="No reading session with this identifier is stored.",
+        dependencies=wiring.dependencies.get("discard_reading_session"),
     )
 
 
@@ -468,10 +581,13 @@ def _add_submit_summary(
     )
 
 
-LITERAL_ROUTES: Final = ()
+LITERAL_ROUTES: Final = (
+    ("list_unfinished_reading_sessions", _add_list_unfinished_reading_sessions),
+)
 TEMPLATED_ROUTES: Final = (
     ("start_reading_session", _add_start_reading_session),
     ("get_reading_session", _add_get_reading_session),
+    ("discard_reading_session", _add_discard_reading_session),
     ("stop_reading", _add_stop_reading),
     ("scan_pages", _add_scan_pages),
     ("remove_scan", _add_remove_scan),

@@ -56,7 +56,17 @@ function writeOf(value: unknown): Write | null {
 }
 
 function heldOf(id: string, facts: Facts, confirmed: Confirmed): HeldSession {
-  return { id, ...facts, draft: "", scanned: true, left: true, confirmed, stopPassed: false, refusal: null };
+  return {
+    id,
+    ...facts,
+    draft: "",
+    scanned: true,
+    left: true,
+    setAside: false,
+    confirmed,
+    stopPassed: false,
+    refusal: null,
+  };
 }
 
 /** The reading session that the device showed, or undefined when it cannot be read. Null: it showed none. */

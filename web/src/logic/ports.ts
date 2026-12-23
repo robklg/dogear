@@ -30,6 +30,8 @@ export const problemCodes = [
   "account_not_found",
   "reading_session_unknown",
   "reading_session_conflict",
+  "reading_session_discarded",
+  "reading_session_completed",
   "reading_session_not_reading",
   "reading_session_not_awaiting_summary",
   "reading_session_stopped_before_start",
@@ -78,7 +80,13 @@ export type Answer<Data, Code extends RejectionCode = RejectionCode> =
  * list does not compile without its recovery.
  */
 export const codesOfOperation = {
-  startReadingSession: ["request_malformed", "book_unknown", "reading_session_conflict"],
+  startReadingSession: [
+    "request_malformed",
+    "book_unknown",
+    "reading_session_conflict",
+    "reading_session_discarded",
+  ],
+  discardReadingSession: ["request_malformed", "reading_session_unknown", "reading_session_completed"],
   stopReading: [
     "request_malformed",
     "reading_session_unknown",
@@ -168,6 +176,8 @@ export interface ReadingSessionWrites {
     bookId: string,
     finished: { readonly finishedAt: string },
   ) => Promise<Answer<unknown, CodeOf<"finishBook">>>;
+  /** Delete a reading session that has no summary. A later start with its identifier is refused. */
+  discardReadingSession: (readingSessionId: string) => Promise<Answer<unknown, CodeOf<"discardReadingSession">>>;
 }
 
 /** One page that was read on a photo. */
@@ -361,8 +371,28 @@ export interface ReadingSessionReads {
   getReadingSession: (readingSessionId: string) => Promise<Answer<RecordedReadingSession>>;
 }
 
+/** A reading session without a summary, as the core server lists it. */
+export interface UnfinishedReadingSession {
+  readonly id: string;
+  readonly bookId: string;
+  readonly startedAt: string;
+  /** Missing while the reader reads. */
+  readonly stoppedAt?: string;
+}
+
+export interface UnfinishedReadingSessionApi {
+  /** Those of the signed-in account, in the order in which they started. */
+  listUnfinishedReadingSessions: () => Promise<Answer<readonly UnfinishedReadingSession[]>>;
+}
+
 /** Every operation of the core server that the logic uses. */
-export type Api = AccountApi & ReadingSessionWrites & BookApi & CoverApi & ReadingSessionReads & ScanApi;
+export type Api = AccountApi &
+  ReadingSessionWrites &
+  BookApi &
+  CoverApi &
+  ReadingSessionReads &
+  UnfinishedReadingSessionApi &
+  ScanApi;
 
 export type Operation = keyof Api;
 

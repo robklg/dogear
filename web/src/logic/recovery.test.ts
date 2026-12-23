@@ -4,7 +4,17 @@ import { codesOfOperation, type SessionOperation } from "./ports";
 import { recoveryOf, type Recovery } from "./recovery";
 
 const table: Readonly<Record<SessionOperation, Readonly<Record<string, Recovery>>>> = {
-  startReadingSession: { request_malformed: "keep", book_unknown: "wait", reading_session_conflict: "keep" },
+  startReadingSession: {
+    request_malformed: "keep",
+    book_unknown: "wait",
+    reading_session_conflict: "keep",
+    reading_session_discarded: "keep",
+  },
+  discardReadingSession: {
+    request_malformed: "done",
+    reading_session_unknown: "done",
+    reading_session_completed: "done",
+  },
   stopReading: {
     request_malformed: "keep",
     reading_session_unknown: "fromStart",
@@ -36,6 +46,7 @@ const table: Readonly<Record<SessionOperation, Readonly<Record<string, Recovery>
 
 const operations: readonly SessionOperation[] = [
   "startReadingSession",
+  "discardReadingSession",
   "stopReading",
   "submitSummary",
   "finishBook",

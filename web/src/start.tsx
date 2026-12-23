@@ -43,6 +43,8 @@ export interface Browser {
   readonly history: LogicPorts["history"];
   /** The languages that the person prefers, the most preferred first. */
   readonly languages: readonly string[];
+  /** Whether the person sees the page. */
+  readonly isVisible: () => boolean;
   /** The root element of the document, which carries its language. */
   readonly page: { lang: string };
   /** The element that the app renders in. */
@@ -115,6 +117,16 @@ export function startApp(browser: Browser): StartedApp {
     reload: browser.reload,
   });
   events.addEventListener("online", () => void logic.wake(), { signal });
+  // The person returns to the app: meanwhile another device can have gone on with a reading session.
+  events.addEventListener(
+    "visibilitychange",
+    () => {
+      if (browser.isVisible()) {
+        void logic.wake();
+      }
+    },
+    { signal },
+  );
   // Fires when another tab of this browser changed the storage.
   events.addEventListener("storage", (event) => void logic.storageChanged(event.key), { signal });
   // Back and forward of the browser, and every other move through its history.

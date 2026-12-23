@@ -25,6 +25,7 @@ import type {
   Scheduler,
   SearchRequest,
   StoredPhoto,
+  UnfinishedReadingSessionApi,
   UuidSource,
 } from "../logic/ports";
 import { isCodeOf, type CodeOf, type SessionOperation } from "../logic/ports";
@@ -172,7 +173,7 @@ export function fakeUuidSource(): UuidSource {
 
 export const PASSWORD = "correct horse battery staple";
 
-export type WriteKind = "start" | "stop" | "summary" | "finish";
+export type WriteKind = "start" | "stop" | "summary" | "finish" | "discard";
 
 /** One photo of pages that reached the core server. */
 export interface ReceivedScan {
@@ -232,7 +233,15 @@ function recognitionOf(read: ContractRecognition): Recognition {
   };
 }
 
-export interface FakeCoreServer extends AccountApi, ReadingSessionWrites, BookApi, CoverApi, ReadingSessionReads, ScanApi {
+export interface FakeCoreServer
+  extends
+    AccountApi,
+    ReadingSessionWrites,
+    BookApi,
+    CoverApi,
+    ReadingSessionReads,
+    UnfinishedReadingSessionApi,
+    ScanApi {
   readonly received: readonly ReceivedWrite[];
   /** The photos of pages that reached the core server, in the order of their arrival. */
   readonly scans: readonly ReceivedScan[];
@@ -485,6 +494,12 @@ export function fakeCoreServer(
         }
         return core.getReadingSession(sender, readingSessionId);
       }),
+    listUnfinishedReadingSessions: async () => answer(core.listUnfinishedReadingSessions),
+    discardReadingSession: async (readingSessionId) =>
+      answerToSession(
+        "discardReadingSession",
+        await write("discard", readingSessionId, null, core.discardReadingSession),
+      ),
     signIn: async (credentials) => answer(() => core.signIn(credentials)),
     signOut: async () => answer(core.signOut),
     getAccount: async () => answer(core.getAccount),

@@ -28,8 +28,10 @@ OperationDependencies = TypedDict(
         "recognise_book_photo": Sequence[params.Depends],
         "recognise_text": Sequence[params.Depends],
         "get_catalogue_cover": Sequence[params.Depends],
+        "list_unfinished_reading_sessions": Sequence[params.Depends],
         "start_reading_session": Sequence[params.Depends],
         "get_reading_session": Sequence[params.Depends],
+        "discard_reading_session": Sequence[params.Depends],
         "stop_reading": Sequence[params.Depends],
         "scan_pages": Sequence[params.Depends],
         "remove_scan": Sequence[params.Depends],
@@ -227,6 +229,18 @@ class GetCatalogueCover:
     )
 
 
+class ListUnfinishedReadingSessions:
+    """Plans of the list_unfinished_reading_sessions operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.ReadingSessionList),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
 class StartReadingSession:
     """Plans of the start_reading_session operation."""
 
@@ -252,6 +266,22 @@ class GetReadingSession:
             "422": Declared(media_type="application/json", model=models.Problem),
             "500": Declared(media_type="application/json", model=models.Fault),
         },
+    )
+
+
+class DiscardReadingSession:
+    """Plans of the discard_reading_session operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "204": Declared(),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "409": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+        primary=204,
     )
 
 

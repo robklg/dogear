@@ -4,8 +4,8 @@ import { computed, signal, type ReadonlySignal } from "@preact/signals";
 
 import { locale, type MessageKey } from "../messages";
 import type { Books } from "./books";
-import { canChangeSummary, writesOf, type HeldSession } from "./device-record";
-import { readingTimeInWords } from "./format";
+import { canChangeSummary, isEnded, writesOf, type HeldSession } from "./device-record";
+import { readForOf, type ReadFor } from "./format";
 import { rejectionMessage } from "./message-keys";
 import type { Reading, WaitingCause } from "./reading";
 import type { SignIn } from "./sign-in";
@@ -16,7 +16,7 @@ export interface UnsavedSession {
   readonly title: string;
   readonly cover: string | null;
   /** How long the reader read: a message and its values. Null where the device does not know it. */
-  readonly readFor: { readonly message: MessageKey; readonly values: Readonly<Record<string, string>> } | null;
+  readonly readFor: ReadFor | null;
   /** What the reader wrote. Empty when there is nothing. */
   readonly summary: string;
   readonly reason: MessageKey;
@@ -24,6 +24,8 @@ export interface UnsavedSession {
   readonly refused: boolean;
   /** Whether a change of the summary can repair the refusal. */
   readonly canChange: boolean;
+  /** Whether sending it again can help: not where it was discarded or handed in on another device. */
+  readonly canTryAgain: boolean;
 }
 
 export interface Unsaved {
@@ -42,8 +44,10 @@ export interface Unsaved {
 
 export interface UnsavedPorts {
   readonly signIn: Pick<SignIn, "unanswered">;
-  readonly reading: Pick<Reading, "sessions" | "waitingCauses" | "tryAgain" | "reopen" | "discard">;
+  readonly reading: Pick<Reading, "sessions" | "finished" | "waitingCauses" | "tryAgain" | "reopen" | "discard">;
   readonly books: Pick<Books, "titleOf" | "coverOf">;
+  /** The reading sessions with a photo that waits, or null until the stored photos are read. */
+  readonly waitingSessions: ReadonlySignal<ReadonlySet<string> | null>;
 }
 
 const waitingReason = {
@@ -58,15 +62,7 @@ function reasonOf({ refusal }: HeldSession, cause: WaitingCause | undefined): Me
   return cause === undefined ? null : waitingReason[cause];
 }
 
-function readForOf({ startedAt, stoppedAt }: HeldSession, language: string): UnsavedSession["readFor"] {
-  if (startedAt === null || stoppedAt === null) {
-    return null;
-  }
-  const time = readingTimeInWords(Date.parse(stoppedAt) - Date.parse(startedAt), language);
-  return time === null ? { message: "readForUnderMinute", values: {} } : { message: "readFor", values: { time } };
-}
-
-export function createUnsaved({ signIn, reading, books }: UnsavedPorts): Unsaved {
+export function createUnsaved({ signIn, reading, books, waitingSessions }: UnsavedPorts): Unsaved {
   const asked = signal<string | null>(null);
 
   /** Why the last attempt failed. While the check of the sign-in gets no answer, none is made. */
@@ -75,9 +71,15 @@ export function createUnsaved({ signIn, reading, books }: UnsavedPorts): Unsaved
     return isHeldBack ? "unreachable" : reading.waitingCauses.value.get(session.id);
   }
 
+  /** The reading sessions that the device still holds of the reader. The rest it is about to forget. */
+  const needed = computed(() => {
+    const finished = reading.finished.value.filter((id) => waitingSessions.value?.has(id) !== true);
+    return reading.sessions.value.filter(({ id }) => !finished.includes(id));
+  });
+
   return {
     sessions: computed(() =>
-      reading.sessions.value.flatMap((session) => {
+      needed.value.flatMap((session) => {
         const reason = reasonOf(session, causeOf(session));
         return reason === null
           ? []
@@ -86,11 +88,15 @@ export function createUnsaved({ signIn, reading, books }: UnsavedPorts): Unsaved
                 id: session.id,
                 title: books.titleOf(session.bookId) ?? "",
                 cover: books.coverOf(session.bookId),
-                readFor: readForOf(session, locale.value),
+                readFor:
+                  session.startedAt === null || session.stoppedAt === null
+                    ? null
+                    : readForOf(session.startedAt, session.stoppedAt, locale.value),
                 summary: session.summary?.text ?? session.draft,
                 reason,
                 refused: session.refusal?.final === true,
                 canChange: canChangeSummary(session),
+                canTryAgain: !canChangeSummary(session) && !isEnded(session),
               },
             ];
       }),

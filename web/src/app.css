@@ -181,6 +181,16 @@ form > a {
   align-self: flex-start;
 }
 
+/* The ways out of the screen: back at the start, and finish later at the end. */
+.ways {
+  display: flex;
+  justify-content: space-between;
+}
+
+.ways > :only-child:not(:has(.icon)) {
+  margin-inline-start: auto;
+}
+
 /* The primary action stays at the bottom of the window while the rest scrolls
    behind it. It is wider than the column, so it covers the outline of a field too. */
 main .actions {
@@ -624,6 +634,13 @@ main:has(> .viewfinder) > h1 {
   background: var(--soft);
 }
 
+/* In a short window the picture gives up height, so everything stays in one window. */
+@media (max-height: 40rem) {
+  .viewfinder {
+    min-height: 8rem;
+  }
+}
+
 .viewfinder video {
   position: absolute;
   inset: 0;
@@ -959,6 +976,26 @@ button.tile {
   padding: 0;
   border: 0;
   border-radius: 0;
+}
+
+/* The book that the screen offers is a button of the size of its cover. */
+.current-book > button.tile {
+  width: auto;
+}
+
+/* A bookmark on the cover of a book with an unfinished reading session. */
+button.tile:has(> .bookmark) {
+  position: relative;
+}
+
+.bookmark {
+  position: absolute;
+  top: 0;
+  left: var(--space-2);
+  width: var(--space-4);
+  height: var(--space-5);
+  background: var(--accent);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
 }
 
 /* The last place of the grid adds a book. */

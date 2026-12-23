@@ -29,6 +29,8 @@ export const rejectionMessage: Readonly<Record<RejectionCode, MessageKey>> = {
   account_not_found: "rejectionAccountNotFound",
   reading_session_unknown: "rejectionReadingSessionUnknown",
   reading_session_conflict: "rejectionReadingSessionConflict",
+  reading_session_discarded: "rejectionReadingSessionDiscarded",
+  reading_session_completed: "rejectionReadingSessionCompleted",
   reading_session_not_reading: "rejectionReadingSessionNotReading",
   reading_session_not_awaiting_summary: "rejectionReadingSessionNotAwaitingSummary",
   reading_session_stopped_before_start: "rejectionStoppedBeforeStart",

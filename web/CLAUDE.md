@@ -71,6 +71,20 @@ last, with their covers, for the account that signed in last, until that
 account is signed out.
 Rationale: a reader can choose a book without the core server.
 
+### DEVICE-011 A discarded reading session is discarded everywhere
+When a reader discards a reading session, the browser app shall repeat the
+discard until the core server answers, and show that reading session no more
+meanwhile.
+Rationale: a reader who gave up a reading session does not meet it again on
+another device.
+
+### DEVICE-012 What ended on another device is forgotten
+If a reading session that is unfinished on the device was handed in or
+discarded elsewhere, then the browser app shall forget it, unless it holds
+text or unsent photos, which it keeps for the reader (DEVICE-007).
+Rationale: the reader decided already, and only their own work needs another
+decision.
+
 ### FAULT-001 A fault is recorded and told
 If the browser app meets an error that no code handles, an answer outside
 the HTTP contract, a stored value that it cannot read or a storage that

@@ -1,0 +1,232 @@
+// The unfinished reading sessions of the reader: those that the device holds,
+// and those that only the core server knows, from another device. Of one that
+// both know, the device tells: it has the text and the photos.
+import { computed, signal, type ReadonlySignal } from "@preact/signals";
+
+import { locale, type MessageKey } from "../messages";
+import type { Books } from "./books";
+import { writesOf } from "./device-record";
+import { momentInWords, readForOf, startOfText, type ReadFor } from "./format";
+import type { Navigation } from "./navigation";
+import type {
+  ReadingSessionReads,
+  Scheduler,
+  UnfinishedReadingSession,
+  UnfinishedReadingSessionApi,
+} from "./ports";
+import { createRead } from "./read";
+import type { Reading } from "./reading";
+
+export interface UnfinishedSession {
+  readonly id: string;
+  /** When it started, as a person reads it. */
+  readonly startedAt: string;
+  /** How long the reader read, or that the time still counts: a message and its values. */
+  readonly readFor: ReadFor;
+  /** The start of what the reader wrote. Empty when there is nothing. */
+  readonly text: string;
+  /** Whether only the core server knows it, so this device has no text and no unsent photos of it. */
+  readonly isElsewhere: boolean;
+}
+
+interface Counted {
+  readonly message: MessageKey;
+  readonly values: { readonly count: string };
+}
+
+// The functions are properties, so a component can pass one on as a handler.
+export interface Unfinished {
+  /** Those of the current book, in the order in which they started. */
+  readonly sessions: ReadonlySignal<readonly UnfinishedSession[]>;
+  /** The one of the current book, or null where it has none or several. */
+  readonly only: ReadonlySignal<UnfinishedSession | null>;
+  /** The books that have one. */
+  readonly bookIds: ReadonlySignal<ReadonlySet<string>>;
+  /** What the button of the current book says, and its accessible name with a place for the title. */
+  readonly action: ReadonlySignal<{ readonly label: MessageKey; readonly name: MessageKey }>;
+  /** Show those of the current book, or start to read it where it has none. */
+  readonly open: () => void;
+  /** How many the current book has. */
+  readonly told: ReadonlySignal<Counted>;
+  readonly goOn: (id: string) => void;
+  /** Whether the reader is asked to confirm that a new one replaces them. */
+  readonly asked: ReadonlySignal<boolean>;
+  readonly ask: () => void;
+  readonly cancel: () => void;
+  /** What a new one deletes. */
+  readonly question: ReadonlySignal<Counted>;
+  readonly confirmation: ReadonlySignal<MessageKey>;
+  /** Discard those of the current book and start a new one. The reader confirmed it. */
+  readonly startAgain: () => void;
+  /** Ask the core server for its list: a screen that shows it appears. */
+  readonly show: () => void;
+  /** Whether the core server has answered, or left the question unanswered. */
+  readonly settled: ReadonlySignal<boolean>;
+  /** Ask once more: when the network returns. */
+  readonly wake: () => Promise<void>;
+}
+
+export interface UnfinishedPorts {
+  readonly api: UnfinishedReadingSessionApi;
+  /** Asks for one reading session, and has the device take in what the answer tells. */
+  readonly reads: ReadingSessionReads;
+  readonly scheduler: Scheduler;
+  readonly reading: Pick<
+    Reading,
+    "accountId" | "sessions" | "unfinished" | "discards" | "start" | "startInstead" | "goOn"
+  >;
+  readonly books: Pick<Books, "current">;
+  readonly navigation: Pick<Navigation, "open" | "home">;
+  /** Whether the core server confirmed the sign-in of the account whose record the device shows. */
+  readonly maySend: ReadonlySignal<boolean>;
+  readonly onNotSignedIn: () => void;
+}
+
+interface Known {
+  readonly session: UnfinishedReadingSession;
+  readonly draft: string;
+  readonly isElsewhere: boolean;
+}
+
+function shown({ session, draft, isElsewhere }: Known, language: string): UnfinishedSession {
+  const { id, startedAt, stoppedAt } = session;
+  return {
+    id,
+    isElsewhere,
+    startedAt: momentInWords(startedAt, language),
+    readFor:
+      stoppedAt === undefined
+        ? { message: "unfinishedRunning", values: {} }
+        : readForOf(startedAt, stoppedAt, language),
+    text: startOfText(draft),
+  };
+}
+
+export function createUnfinished(ports: UnfinishedPorts): Unfinished {
+  const { api, reads, reading, books, navigation } = ports;
+  const asked = signal(false);
+  const wanted = signal(false);
+
+  /** Ask for each reading session of the device by itself that the core server lists otherwise than the device holds it. */
+  function check(listed: readonly UnfinishedReadingSession[]): void {
+    for (const held of reading.unfinished.peek()) {
+      const other = listed.find(({ id }) => id === held.id);
+      const differs = other === undefined || (other.stoppedAt === undefined && held.confirmed === "stop");
+      // What is still to send gets an answer of its own.
+      if (differs && held.confirmed !== "none" && writesOf(held).length === 0) {
+        void reads.getReadingSession(held.id);
+      }
+    }
+  }
+
+  const list = createRead<string, readonly UnfinishedReadingSession[]>({
+    scheduler: ports.scheduler,
+    key: computed(() => (wanted.value ? reading.accountId.value : null)),
+    maySend: ports.maySend,
+    request: async () => {
+      const answer = await api.listUnfinishedReadingSessions();
+      if (answer.kind === "confirmed") {
+        check(answer.data);
+      }
+      return answer;
+    },
+    onNotSignedIn: ports.onNotSignedIn,
+  });
+
+  // The device knows more of these than the list of the core server, which may be older.
+  const own = computed(() => new Set([...reading.sessions.value.map(({ id }) => id), ...reading.discards.value]));
+  let before: ReadonlySet<string> = own.peek();
+  own.subscribe((now) => {
+    const gone = [...before].filter((id) => !now.has(id));
+    before = now;
+    // What the device is done with was handed in or discarded. A list from before that still has it.
+    if (gone.length > 0) {
+      list.update((listed) => (listed ?? []).filter(({ id }) => !gone.includes(id)));
+    }
+  });
+
+  const known = computed<readonly Known[]>(() => {
+    const held = reading.unfinished.value.flatMap(({ id, bookId, startedAt, stoppedAt, draft }) =>
+      bookId === null || startedAt === null
+        ? []
+        : [
+            {
+              session: { id, bookId, startedAt, ...(stoppedAt === null ? {} : { stoppedAt }) },
+              draft,
+              isElsewhere: false,
+            },
+          ],
+    );
+    const elsewhere = (list.value.value ?? [])
+      .filter(({ id }) => !own.value.has(id))
+      .map((session) => ({ session, draft: "", isElsewhere: true }));
+    return [...held, ...elsewhere].sort(
+      (one, other) => Date.parse(one.session.startedAt) - Date.parse(other.session.startedAt),
+    );
+  });
+  const ofCurrent = computed(() => known.value.filter(({ session }) => session.bookId === books.current.value?.id));
+  const isOne = computed(() => ofCurrent.value.length === 1);
+  const values = computed(() => ({ count: String(ofCurrent.value.length) }));
+
+  const sessions = computed(() => ofCurrent.value.map((session) => shown(session, locale.value)));
+
+  return {
+    sessions,
+    only: computed(() => (isOne.value ? (sessions.value[0] ?? null) : null)),
+    bookIds: computed(() => new Set(known.value.map(({ session }) => session.bookId))),
+    action: computed(() =>
+      ofCurrent.value.length === 0
+        ? { label: "startReading", name: "startReadingBook" }
+        : { label: "goOnReading", name: "goOnReadingBook" },
+    ),
+    open: () => {
+      const book = books.current.peek();
+      if (ofCurrent.peek().length > 0) {
+        navigation.open("unfinished");
+      } else if (book !== null) {
+        reading.start(book.id);
+      }
+    },
+    told: computed(() => ({ message: isOne.value ? "unfinishedOne" : "unfinishedMany", values: values.value })),
+    goOn: (id) => {
+      const chosen = ofCurrent.peek().find(({ session }) => session.id === id);
+      if (chosen !== undefined) {
+        reading.goOn(chosen.session);
+        // Behind the reading session, so that the reader comes back to the books.
+        navigation.home();
+      }
+    },
+    asked,
+    ask: () => {
+      asked.value = true;
+    },
+    cancel: () => {
+      asked.value = false;
+    },
+    question: computed(() => ({
+      message: isOne.value ? "startAgainQuestion" : "startAgainQuestionMany",
+      values: values.value,
+    })),
+    confirmation: computed(() => (isOne.value ? "startAgainConfirm" : "startAgainConfirmMany")),
+    startAgain: () => {
+      const book = books.current.peek();
+      if (book !== null && asked.peek()) {
+        asked.value = false;
+        reading.startInstead(
+          ofCurrent.peek().map(({ session }) => session.id),
+          book.id,
+        );
+        navigation.home();
+      }
+    },
+    show: () => {
+      if (wanted.peek()) {
+        void list.refresh();
+      } else {
+        wanted.value = true;
+      }
+    },
+    settled: computed(() => list.state.value.kind !== "idle" && list.state.value.kind !== "loading"),
+    wake: async () => (list.state.peek().kind === "loaded" ? list.refresh() : list.wake()),
+  };
+}

@@ -5,7 +5,8 @@ is confirmed. Every use case therefore answers a repeat with the recorded
 state, and stores a fact once.
 """
 
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal, assert_never
 
@@ -25,6 +26,7 @@ from dogear_domain.photo import Photo, PhotoFault, parse_photo
 from dogear_domain.reading import (
     AwaitingSummary,
     Completed,
+    DiscardRejection,
     FinishedBook,
     PageRejection,
     Reading,
@@ -34,6 +36,7 @@ from dogear_domain.reading import (
     StopRejection,
     SummaryRejection,
     complete_with_summary,
+    may_discard,
     may_scan,
     new_scan,
     start_reading,
@@ -42,7 +45,9 @@ from dogear_domain.reading import (
 from dogear_domain.rejection import Rejected
 
 type Unknown = Literal["reading_session_unknown"]
-type StartRejection = Literal["book_unknown", "reading_session_conflict"]
+type StartRejection = Literal[
+    "book_unknown", "reading_session_conflict", "reading_session_discarded"
+]
 type PagePhotoRejection = Literal["page_photo_too_large", "page_photo_malformed"]
 type NewScanRejection = (
     PagePhotoRejection
@@ -132,6 +137,9 @@ class ReadingUseCases:
     ) -> ReadingSessionView | Rejected[StartRejection]:
         started = start_reading(session_id, reader, book, at)
         async with self.database.begin() as work:
+            # Told first: a device that waits for the book would wait for nothing.
+            if await work.reading_sessions.is_discarded(session_id):
+                return Rejected("reading_session_discarded")
             if await work.books.get(book) is None:
                 return Rejected("book_unknown")
             if await work.reading_sessions.add(started):
@@ -153,6 +161,29 @@ class ReadingUseCases:
             if isinstance(session, Rejected):
                 return session
             return await view_of(work, session)
+
+    async def unfinished(self, reader: AccountId) -> Sequence[ReadingSessionView]:
+        """The reading sessions of the reader without a summary, without what was read in them."""
+        async with self.database.begin() as work:
+            sessions = await work.reading_sessions.unfinished(reader)
+        return [ReadingSessionView(session, assessment=None) for session in sessions]
+
+    async def discard(
+        self, reader: AccountId, session_id: ReadingSessionId
+    ) -> Rejected[DiscardRejection | Unknown] | None:
+        """Delete an unfinished reading session. One that is not stored may still arrive."""
+        async with self.database.begin() as work:
+            # The hold makes the discard and the storing of a photo take turns.
+            session = await work.reading_sessions.get(session_id)
+            if session is not None:
+                own = owned(session, reader)
+                if isinstance(own, Rejected):
+                    return own
+                unfinished = may_discard(own)
+                if isinstance(unfinished, Rejected):
+                    return unfinished
+            await work.reading_sessions.discard(session_id)
+        return None
 
     async def stop(
         self, reader: AccountId, session_id: ReadingSessionId, at: datetime
@@ -180,8 +211,10 @@ class ReadingUseCases:
                 return completed
             if completed != session:
                 # The summary and its pending assessment are stored together or not at all.
+                now = self.clock.now()
                 await work.reading_sessions.record_summary(completed)
-                await work.assessments.enqueue(completed.summary.id, self.clock.now())
+                await work.pages.hand_in(session_id, now)
+                await work.assessments.enqueue(completed.summary.id, now)
             return await view_of(work, completed)
 
     async def scan(
@@ -244,9 +277,11 @@ class ReadingUseCases:
             stopped = may_scan(session, await work.pages.count(session_id))
             if isinstance(stopped, Rejected):
                 return stopped
-            if not await work.pages.add(scan):
+            is_handed_in = isinstance(stopped, Completed)
+            stored = replace(scan, handed_in_at=self.clock.now() if is_handed_in else None)
+            if not await work.pages.add(stored):
                 return Rejected("scan_conflict")
-            return scan
+            return stored
 
     async def remove_scan(
         self, reader: AccountId, session_id: ReadingSessionId, scan_id: ScanId
@@ -267,6 +302,7 @@ class ReadingUseCases:
                         id=scan_id,
                         session=session_id,
                         stopped_at=stopped.stopped_at,
+                        handed_in_at=None,
                         taken_at=self.clock.now(),
                         model="",
                         pages=(),

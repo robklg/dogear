@@ -25,6 +25,7 @@ import {
   getGetReadingSessionResponseMock,
   getListAccountsResponseMock,
   getListBooksResponseMock,
+  getListUnfinishedReadingSessionsResponseMock,
   getRecogniseBookPhotoResponseMock,
   getRecogniseTextResponseMock,
   getScanPagesResponseMock,
@@ -53,6 +54,7 @@ import type {
   NewSummary,
   PagePhoto,
   ReadingSession,
+  ReadingSessionList,
   ReadingStart,
   ReadingStop,
   RecognisedResponse,
@@ -60,7 +62,7 @@ import type {
   Scan
 } from './client.schemas';
 
-export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getScanPagesResponseMock, getSubmitSummaryResponseMock } from './client.faker';
+export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getListUnfinishedReadingSessionsResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getScanPagesResponseMock, getSubmitSummaryResponseMock } from './client.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -231,6 +233,18 @@ export const getGetCatalogueCoverMockHandler = (overrideResponse?: CoverResponse
   }, options)
 }
 
+export const getListUnfinishedReadingSessionsMockHandler = (overrideResponse?: ReadingSessionList | ((info: Parameters<HttpResponseResolver>[0]) => Promise<ReadingSessionList> | ReadingSessionList), options?: RequestHandlerOptions) => {
+  return http.get('*/reading-sessions', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListUnfinishedReadingSessionsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getStartReadingSessionMockHandler = (overrideResponse?: ReadingSession | ((info: Parameters<HttpResponseResolver<{ readingSessionId: string }, ReadingStart>>[0]) => Promise<ReadingSession> | ReadingSession), options?: RequestHandlerOptions) => {
   return http.put<{ readingSessionId: string }, ReadingStart>('*/reading-sessions/:readingSessionId', async (info: Parameters<HttpResponseResolver<{ readingSessionId: string }, ReadingStart>>[0]) => {
 
@@ -251,6 +265,16 @@ export const getGetReadingSessionMockHandler = (overrideResponse?: ReadingSessio
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getGetReadingSessionResponseMock(),
       { status: 200
+      })
+  }, options)
+}
+
+export const getDiscardReadingSessionMockHandler = (overrideResponse?: void | ((info: Parameters<HttpResponseResolver<{ readingSessionId: string }>>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.delete<{ readingSessionId: string }>('*/reading-sessions/:readingSessionId', async (info: Parameters<HttpResponseResolver<{ readingSessionId: string }>>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
       })
   }, options)
 }
@@ -325,8 +349,10 @@ export const getDogearMock = () => [
   getRecogniseBookPhotoMockHandler(),
   getRecogniseTextMockHandler(),
   getGetCatalogueCoverMockHandler(),
+  getListUnfinishedReadingSessionsMockHandler(),
   getStartReadingSessionMockHandler(),
   getGetReadingSessionMockHandler(),
+  getDiscardReadingSessionMockHandler(),
   getStopReadingMockHandler(),
   getScanPagesMockHandler(),
   getRemoveScanMockHandler(),

@@ -64,6 +64,7 @@ from dogear_domain.reading import (
     ReadingSession,
     Scan,
     SummaryText,
+    UnfinishedReadingSession,
 )
 from dogear_domain.rejection import Rejected
 
@@ -209,6 +210,7 @@ class State:
     books: dict[BookId, Book] = field(default_factory=dict)
     covers: dict[BookId, Cover] = field(default_factory=dict)
     sessions: dict[ReadingSessionId, ReadingSession] = field(default_factory=dict)
+    discarded: set[ReadingSessionId] = field(default_factory=set)
     pending: dict[SummaryId, Due] = field(default_factory=dict)
     assessments: dict[SummaryId, Assessment] = field(default_factory=dict)
     scans: dict[ScanId, Scan] = field(default_factory=dict)
@@ -223,6 +225,7 @@ class State:
             books=dict(self.books),
             covers=dict(self.covers),
             sessions=dict(self.sessions),
+            discarded=set(self.discarded),
             pending=dict(self.pending),
             assessments=dict(self.assessments),
             scans=dict(self.scans),
@@ -335,6 +338,26 @@ class MemoryReadingSessions(ReadingSessions):
     async def record_summary(self, session: Completed) -> None:
         self.state.sessions[session.id] = session
 
+    @override
+    async def unfinished(self, reader: AccountId) -> Sequence[UnfinishedReadingSession]:
+        found = [
+            session
+            for session in self.state.sessions.values()
+            if session.reader == reader and not isinstance(session, Completed)
+        ]
+        return sorted(found, key=lambda session: (session.started_at, session.id))
+
+    @override
+    async def discard(self, session_id: ReadingSessionId) -> None:
+        self.state.discarded.add(session_id)
+        _ = self.state.sessions.pop(session_id, None)
+        for scan in [scan for scan in self.state.scans.values() if scan.session == session_id]:
+            del self.state.scans[scan.id]
+
+    @override
+    async def is_discarded(self, session_id: ReadingSessionId) -> bool:
+        return session_id in self.state.discarded
+
 
 @dataclass(frozen=True, slots=True)
 class MemoryAssessments(Assessments):
@@ -393,6 +416,12 @@ class MemoryPages(Pages):
     @override
     async def scan(self, scan_id: ScanId) -> Scan | None:
         return self.state.scans.get(scan_id)
+
+    @override
+    async def hand_in(self, session_id: ReadingSessionId, at: datetime) -> None:
+        for scan in list(self.state.scans.values()):
+            if scan.session == session_id and scan.handed_in_at is None:
+                self.state.scans[scan.id] = replace(scan, handed_in_at=at)
 
     @override
     async def count(self, session_id: ReadingSessionId) -> int:

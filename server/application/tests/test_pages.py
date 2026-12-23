@@ -5,7 +5,7 @@ from uuid import UUID
 
 import pytest
 
-from dogear_adapters.fakes import MemoryDatabase, ScriptedPageReader
+from dogear_adapters.fakes import FixedClock, MemoryDatabase, ScriptedPageReader
 from dogear_application.books import BookUseCases
 from dogear_application.ports import ReadPages
 from dogear_application.reading import ReadingSessionView, ReadingUseCases
@@ -346,6 +346,71 @@ async def test_a_photo_that_is_removed_while_it_is_read_stores_no_page(
     assert isinstance(scanned, Scan)
     assert scanned.pages == ()
     assert texts(database) == []
+
+
+@pytest.mark.requirement("SES-007")
+@pytest.mark.usefixtures("stopped")
+async def test_a_reading_session_that_is_discarded_while_a_photo_is_read_stores_no_page(
+    reading: ReadingUseCases, database: MemoryDatabase
+) -> None:
+    class DiscardedMeanwhile(ScriptedPageReader):
+        @override
+        async def read(self, photo: Photo, language: Language) -> ReadPages:
+            _ = await reading.discard(READER, SESSION)
+            return TWO_PAGES
+
+    scanned = await replace(reading, page_reader=DiscardedMeanwhile()).scan(
+        READER, SESSION, SCAN, PHOTO, TAKEN
+    )
+
+    assert scanned == Rejected("reading_session_unknown")
+    assert database.state.scans == {}
+
+
+@pytest.mark.requirement("SCAN-002")
+async def test_an_unfinished_reading_session_takes_no_words_from_the_next(
+    reading: ReadingUseCases,
+    stopped: BookId,
+    page_reader: ScriptedPageReader,
+    clock: FixedClock,
+) -> None:
+    page_reader.answer = TWO_PAGES
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+    _ = await reading.start(READER, NEXT_SESSION, stopped, STOP)
+    _ = await reading.stop(READER, NEXT_SESSION, FINISHED)
+    _ = await reading.scan(READER, NEXT_SESSION, SECOND_SCAN, PHOTO, FINISHED)
+
+    _ = await reading.submit_summary(READER, NEXT_SESSION, "A fox.", FINISHED)
+    next_alone = await counts(reading, NEXT_SESSION)
+    clock.advance(timedelta(seconds=1))
+    # Written before the other summary, on a device that had no connection until now.
+    _ = await reading.submit_summary(READER, SESSION, "A crow.", TAKEN)
+
+    assert next_alone == (8, 13)
+    assert await counts(reading, NEXT_SESSION) == (8, 13)
+    assert await counts(reading, SESSION) == (0, 13)
+
+
+@pytest.mark.requirement("SCAN-002")
+async def test_a_photo_that_arrives_late_takes_no_words_from_a_later_reading_session(
+    reading: ReadingUseCases,
+    stopped: BookId,
+    page_reader: ScriptedPageReader,
+    clock: FixedClock,
+) -> None:
+    page_reader.answer = TWO_PAGES
+    _ = await reading.submit_summary(READER, SESSION, "A crow.", TAKEN)
+    clock.advance(timedelta(seconds=1))
+    _ = await reading.start(READER, NEXT_SESSION, stopped, STOP)
+    _ = await reading.stop(READER, NEXT_SESSION, FINISHED)
+    _ = await reading.scan(READER, NEXT_SESSION, SECOND_SCAN, PHOTO, FINISHED)
+    _ = await reading.submit_summary(READER, NEXT_SESSION, "A fox.", FINISHED)
+    clock.advance(timedelta(seconds=1))
+
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+
+    assert await counts(reading, NEXT_SESSION) == (8, 13)
+    assert await counts(reading, SESSION) == (0, 13)
 
 
 @pytest.mark.requirement("SCAN-010")

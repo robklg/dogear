@@ -422,6 +422,30 @@ paths:
           $ref: "#/components/responses/Fault"
         "503":
           $ref: "#/components/responses/CatalogueUnavailable"
+  /reading-sessions:
+    get:
+      operationId: listUnfinishedReadingSessions
+      summary: List the reading sessions without a summary of the account that is signed in
+      description: The list tells no words and no pages. A request for one reading session does.
+      tags: [reading]
+      responses:
+        "200":
+          description: The unfinished reading sessions, in the order in which they started.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadingSessionList"
+              example:
+                readingSessions:
+                  - id: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+                    bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                    state: awaiting_summary
+                    startedAt: "2026-03-14T16:00:00Z"
+                    stoppedAt: "2026-03-14T16:20:00Z"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "500":
+          $ref: "#/components/responses/Fault"
   /reading-sessions/{readingSessionId}:
     parameters:
       - $ref: "#/components/parameters/ReadingSessionId"
@@ -458,7 +482,9 @@ paths:
         "401":
           $ref: "#/components/responses/NotSignedIn"
         "409":
-          description: A reading session with this identifier exists with another book or start.
+          description: >-
+            A reading session with this identifier exists with another book or
+            start, or was discarded.
           content:
             application/json:
               schema:
@@ -495,6 +521,33 @@ paths:
           $ref: "#/components/responses/NotSignedIn"
         "404":
           $ref: "#/components/responses/ReadingSessionUnknown"
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
+    delete:
+      operationId: discardReadingSession
+      summary: Discard an unfinished reading session
+      description: >-
+        The core server deletes the reading session with its pages, and
+        refuses a later start with its identifier. A repeat, and an identifier
+        that no reading session has, give the same answer.
+      tags: [reading]
+      responses:
+        "204":
+          description: No reading session with this identifier is stored.
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/ReadingSessionUnknown"
+        "409":
+          description: The reading session has a summary, so it stays.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: reading_session_completed
         "422":
           $ref: "#/components/responses/Refused"
         "500":
@@ -912,6 +965,8 @@ components:
             - book_languages_repeated
             - reading_session_unknown
             - reading_session_conflict
+            - reading_session_discarded
+            - reading_session_completed
             - reading_session_not_reading
             - reading_session_not_awaiting_summary
             - reading_session_stopped_before_start
@@ -1330,6 +1385,22 @@ components:
           maximum: 100000
           description: The highest page number read in this reading session, where a page prints one.
           example: 13
+    ReadingSessionList:
+      type: object
+      description: The unfinished reading sessions of a reader.
+      additionalProperties: false
+      required: [readingSessions]
+      properties:
+        readingSessions:
+          type: array
+          description: The reading sessions, in the order in which they started.
+          example:
+            - id: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+              bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+              state: reading
+              startedAt: "2026-03-14T16:00:00Z"
+          items:
+            $ref: "#/components/schemas/ReadingSession"
     PagePhoto:
       type: object
       description: A photo of one or two pages of a book.

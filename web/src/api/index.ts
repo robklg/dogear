@@ -396,6 +396,29 @@ export async function finishBook(
   return answerToSession("finishBook", async () => client.finishBook(bookId, finished, inTime()), 204, isNoContent);
 }
 
+/** Delete a reading session that has no summary. A later start with its identifier is refused. */
+export async function discardReadingSession(
+  readingSessionId: string,
+): Promise<Answer<undefined, CodeOf<"discardReadingSession">>> {
+  return answerToSession(
+    "discardReadingSession",
+    async () => client.discardReadingSession(readingSessionId, inTime()),
+    204,
+    isNoContent,
+  );
+}
+
+/** The reading sessions of the signed-in account that have no summary, in the order in which they started. */
+export async function listUnfinishedReadingSessions(): Promise<Answer<readonly ReadingSession[]>> {
+  const answer = await answerTo(
+    "listUnfinishedReadingSessions",
+    async () => client.listUnfinishedReadingSessions(inTime()),
+    200,
+    shaped(contract.ListUnfinishedReadingSessionsResponse),
+  );
+  return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.readingSessions } : answer;
+}
+
 export async function getReadingSession(readingSessionId: string): Promise<Answer<ReadingSession>> {
   return answerTo(
     "getReadingSession",

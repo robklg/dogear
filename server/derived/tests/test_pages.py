@@ -5,22 +5,47 @@ from uuid import UUID
 import pytest
 
 from dogear_derived.reading import last_page, passage, read_count, words_per_minute
-from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
-from dogear_domain.reading import AwaitingSummary, Scan, new_scan
+from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId, SummaryId
+from dogear_domain.reading import (
+    AwaitingSummary,
+    Completed,
+    Scan,
+    Summary,
+    SummaryText,
+    new_scan,
+)
 
 START = datetime(2026, 3, 14, 16, 0, tzinfo=UTC)
 DAY = timedelta(days=1)
+AT_ONCE = timedelta(0)
 
 
-def session(number: int, minutes: int = 20) -> AwaitingSummary:
-    """The reading session of day `number`."""
+def session(number: int, minutes: int = 20, written_after: timedelta = AT_ONCE) -> Completed:
+    """The reading session of day `number`, handed in this long after its stop."""
     started = START + number * DAY
-    return AwaitingSummary(
+    stopped = started + timedelta(minutes=minutes)
+    return Completed(
         id=ReadingSessionId(UUID(int=number)),
         reader=AccountId(UUID(int=100)),
         book=BookId(UUID(int=200)),
         started_at=started,
-        stopped_at=started + timedelta(minutes=minutes),
+        stopped_at=stopped,
+        summary=Summary(
+            id=SummaryId(UUID(int=number)),
+            text=SummaryText("A fox outwits a crow."),
+            written_at=stopped + written_after,
+        ),
+    )
+
+
+def unfinished(of: Completed) -> AwaitingSummary:
+    """The reading session before its summary was handed in."""
+    return AwaitingSummary(
+        id=of.id,
+        reader=of.reader,
+        book=of.book,
+        started_at=of.started_at,
+        stopped_at=of.stopped_at,
     )
 
 
@@ -36,12 +61,15 @@ def pages_read(scans: list[Scan], finishes: list[datetime], of: ReadingSessionId
     return read_count(scans, finishes, of).pages
 
 
-def scan(number: int, of: AwaitingSummary, *pages: tuple[int | None, str]) -> Scan:
+def scan(number: int, of: AwaitingSummary | Completed, *pages: tuple[int | None, str]) -> Scan:
     scanned = new_scan(
         ScanId(UUID(int=number)), of, pages, "a-model", of.stopped_at + timedelta(seconds=number)
     )
     assert isinstance(scanned, Scan)
-    return scanned
+    # A device with a connection hands in the summary when it is written.
+    return replace(
+        scanned, handed_in_at=of.summary.written_at if isinstance(of, Completed) else None
+    )
 
 
 def prose(name: str, start: int, stop: int) -> str:
@@ -201,7 +229,7 @@ def test_a_page_stays_beside_a_neighbour_that_is_photographed_again(
 @pytest.mark.requirement("SCAN-002")
 @pytest.mark.parametrize("of", [FIRST, SECOND], ids=["one session", "two sessions"])
 def test_pages_with_other_numbers_count_although_their_text_is_the_same(
-    of: AwaitingSummary,
+    of: Completed,
 ) -> None:
     scans = [scan(1, FIRST, (4, PAGE)), scan(2, of, (8, PAGE))]
 
@@ -305,6 +333,80 @@ def test_after_the_book_is_finished_a_page_counts_again() -> None:
 
     assert words_read(scans, finished, FIRST.id) == 2
     assert words_read(scans, finished, SECOND.id) == 2
+
+
+@pytest.mark.requirement("SCAN-002")
+def test_an_unfinished_session_takes_no_words_from_another_and_counts_its_own_new_ones() -> None:
+    scans = [scan(1, unfinished(FIRST), (7, "a b"), (8, "c")), scan(2, SECOND, (7, "a b"))]
+
+    assert words_read(scans, [], SECOND.id) == 2
+    assert words_read(scans, [], FIRST.id) == 1
+
+
+@pytest.mark.requirement("SCAN-002")
+def test_two_unfinished_sessions_take_no_words_from_each_other() -> None:
+    scans = [
+        scan(1, unfinished(FIRST), (7, "a b")),
+        scan(2, unfinished(SECOND), (7, "a b")),
+    ]
+
+    assert words_read(scans, [], FIRST.id) == 2
+    assert words_read(scans, [], SECOND.id) == 2
+
+
+@pytest.mark.requirement("SCAN-002")
+def test_a_session_handed_in_late_leaves_the_count_of_the_one_before_it() -> None:
+    late = session(1, written_after=3 * DAY)
+    scans = [scan(1, late, (7, "a b"), (8, "c")), scan(2, SECOND, (7, "a b"))]
+
+    assert words_read(scans, [], SECOND.id) == 2
+    assert words_read(scans, [], late.id) == 1
+
+
+@pytest.mark.requirement("SCAN-002")
+@pytest.mark.parametrize("number", [7, None], ids=["with a number", "without a number"])
+def test_a_photo_that_arrives_late_counts_only_what_no_session_counted_meanwhile(
+    number: int | None,
+) -> None:
+    arrived = SECOND.summary.written_at + DAY
+    late = replace(scan(2, FIRST, (number, "a b"), (9, "d")), handed_in_at=arrived)
+    scans = [scan(1, FIRST, (8, "c")), late, scan(3, SECOND, (number, "a b"), (8, "c"))]
+
+    assert words_read(scans, [], SECOND.id) == 2
+    assert words_read(scans, [], FIRST.id) == 2
+
+
+@pytest.mark.requirement("SCAN-002")
+def test_a_page_photographed_again_after_a_later_session_still_counts() -> None:
+    again = replace(scan(2, FIRST, (7, "a b")), handed_in_at=SECOND.summary.written_at + DAY)
+    scans = [scan(1, FIRST, (7, "a b")), again, scan(3, SECOND, (7, "a b"))]
+
+    assert words_read(scans, [], FIRST.id) == 2
+    assert words_read(scans, [], SECOND.id) == 0
+
+
+@pytest.mark.requirement("SCAN-002")
+@pytest.mark.parametrize("is_handed_in", [True, False], ids=["handed in", "unfinished"])
+def test_a_session_stopped_before_the_finish_belongs_to_the_reading_before_it(
+    *, is_handed_in: bool
+) -> None:
+    late = session(1, written_after=3 * DAY)
+    finished = [late.stopped_at + timedelta(hours=1)]
+    of = late if is_handed_in else unfinished(late)
+    scans = [scan(1, of, (7, "a b")), scan(2, SECOND, (7, "a b"))]
+
+    assert words_read(scans, finished, late.id) == 2
+    assert words_read(scans, finished, SECOND.id) == 2
+
+
+@pytest.mark.requirement("SCAN-002")
+def test_of_two_sessions_handed_in_at_one_moment_one_counts_a_page() -> None:
+    first = session(1, written_after=DAY)
+    scans = [scan(1, first, (7, "a b")), scan(2, SECOND, (7, "a b"))]
+
+    assert first.summary.written_at == SECOND.summary.written_at
+    assert words_read(scans, [], first.id) == 2
+    assert words_read(scans, [], SECOND.id) == 0
 
 
 @pytest.mark.requirement("SCAN-002")

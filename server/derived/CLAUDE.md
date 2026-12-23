@@ -14,11 +14,12 @@ Rationale: every derived value that counts time read gets it from one
 calculation, and the time zone of a device does not change it.
 
 ### SCAN-002 A page is counted once
-The core server shall count the words of a page that it has not counted before
-for the reader and the book since the reader last finished it.
-Rationale: a page photographed twice, or across two sessions, is read once and
-its rest still counts. Two readings differ slightly, so fewer than three new
-words in a row on a known page do not count.
+The core server shall count the words of a page that no reading session handed
+in before it holds, for the reader and the book since the reader last finished
+it.
+Rationale: a page photographed twice is read once, and its rest counts. What
+arrives late changes no count that a reader has seen. Two readings differ
+slightly, so fewer than three new words in a row do not count.
 
 ### SCAN-009 Pages keep the order of the book
 The core server shall order the pages of a passage by their numbers, and keep a

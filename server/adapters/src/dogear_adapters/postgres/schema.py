@@ -116,6 +116,10 @@ reading_sessions = Table(
     CheckConstraint("stopped_at >= started_at", name="moments_in_order"),
 )
 
+# The identifiers of reading sessions that their readers discarded: none of them starts again.
+discarded_session: Column[UUID] = Column("reading_session_id", Uuid, primary_key=True)
+discarded_reading_sessions = Table("discarded_reading_sessions", metadata, discarded_session)
+
 summary_id: Column[UUID] = Column("id", Uuid, primary_key=True)
 summary_session: Column[UUID] = Column(
     "reading_session_id", ForeignKey(session_id), nullable=False, unique=True
@@ -152,6 +156,10 @@ scan_id: Column[UUID] = Column("id", Uuid, primary_key=True)
 scan_session: Column[UUID] = Column("reading_session_id", ForeignKey(session_id), nullable=False)
 scan_taken_at: Column[datetime] = Column("taken_at", DateTime(timezone=True), nullable=False)
 scan_model: Column[str] = Column("model_id", Text, nullable=False)
+# Absent while the reading session has no summary, and where an earlier version took the summary.
+scan_handed_in_at: Column[datetime | None] = Column(
+    "handed_in_at", DateTime(timezone=True), nullable=True
+)
 scans = Table(
     "scans",
     metadata,
@@ -159,6 +167,7 @@ scans = Table(
     scan_session,
     scan_taken_at,
     scan_model,
+    scan_handed_in_at,
     Index("scans_reading_session_id_idx", scan_session),
 )
 

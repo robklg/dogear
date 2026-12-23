@@ -192,6 +192,20 @@ class ReadingService(Protocol[PrincipalT_contra]):
     """Implement the reading operations: subclass this Protocol, or give an object its methods."""
 
     @abstractmethod
+    async def list_unfinished_reading_sessions(
+        self,
+        *,
+        principal: PrincipalT_contra,
+    ) -> (
+        models.ReadingSessionList
+        | HTTPResult[models.ReadingSessionList | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle GET /reading-sessions.
+        """
+
+    @abstractmethod
     async def start_reading_session(
         self,
         *,
@@ -220,6 +234,17 @@ class ReadingService(Protocol[PrincipalT_contra]):
     ):
         """
         Handle GET /reading-sessions/{readingSessionId}.
+        """
+
+    @abstractmethod
+    async def discard_reading_session(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        readingSessionId: UUID,
+    ) -> None | HTTPResult[models.Problem | models.Fault] | Response:
+        """
+        Handle DELETE /reading-sessions/{readingSessionId}.
         """
 
     @abstractmethod

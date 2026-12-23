@@ -78,6 +78,7 @@ const held: HeldSession = {
   scanned: true,
   summary: { text: "A fox outwits a crow.", writtenAt: "2026-03-14T16:25:00.000Z" },
   left: false,
+  setAside: false,
   confirmed: "none",
   stopPassed: false,
   refusal: null,

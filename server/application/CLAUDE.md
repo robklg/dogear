@@ -19,6 +19,19 @@ If an account asks for a reading session of another account, then the core
 server shall answer as for a reading session that does not exist.
 Rationale: an identifier of a reading session gives no access to it.
 
+### SES-006 Unfinished reading sessions are listed
+When a reader asks for them, the core server shall answer with each reading
+session of the reader that has no summary, in the order in which they started.
+Rationale: a reader goes on with a reading session that another device
+started, or that a browser lost.
+
+### SES-007 A discarded reading session is deleted
+When a reader discards a reading session that has no summary, the core server
+shall delete it with its scans and pages, and refuse a later start with its
+identifier.
+Rationale: the reader decides that it is gone, and another device that still
+holds it sends it again (DEVICE-006).
+
 ### SCAN-001 What a photo of pages shows is stored
 When a reader sends a photo of pages of a stopped reading session, the core
 server shall store the number, the text and the word count of each page that

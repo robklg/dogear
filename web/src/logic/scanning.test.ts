@@ -65,6 +65,7 @@ function made(answers: ScanAnswer[], unstoppedAtFirst: string[] = [], isHeld = t
     photos: fakePhotoScaler(),
     store,
     session,
+    aside: signal(new Set<string>()),
     unstopped,
     flush: async () => flush.run(),
     // As the logic does: the reading session is without a stop until it is sent.

@@ -70,8 +70,10 @@ interface Page {
 }
 
 let started: StartedApp | null = null;
+let visible = true;
 
 afterEach(() => {
+  visible = true;
   started?.stop();
   started = null;
 });
@@ -102,6 +104,7 @@ function start(
     storage: fakeStorage(),
     history,
     languages,
+    isVisible: () => visible,
     page,
     root,
     now: () => clock.now(),
@@ -202,6 +205,23 @@ test("the app asks who is signed in when the network returns", async () => {
   expect(await heading("Sign in")).toBeDefined();
 });
 
+test("DEVICE-012 the app asks what changed when the person returns to it, and not when they leave", async () => {
+  const { server } = start((down) => {
+    down.goDown();
+  });
+  await heading("Just a moment");
+  server.comeUp();
+
+  visible = false;
+  document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  await settled();
+  expect(screen.queryByRole("heading", { name: "Sign in" })).toBeNull();
+
+  visible = true;
+  document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  expect(await heading("Sign in")).toBeDefined();
+});
+
 test("the app takes over the sign-in that another tab stored", async () => {
   const { server } = start();
   await heading("Sign in");
@@ -262,6 +282,7 @@ test("a document without the element for the app is refused", () => {
       storage: fakeStorage(),
       history: fakeHistory("/"),
       languages: [],
+      isVisible: () => visible,
       page: { lang: "" },
       root: null,
       now: () => 0,

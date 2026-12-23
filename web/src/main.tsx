@@ -51,6 +51,7 @@ async function start(): Promise<void> {
     },
     history: browserHistory(window),
     languages: navigator.languages,
+    isVisible: () => document.visibilityState === "visible",
     page: document.documentElement,
     root,
     now: () => Date.now(),

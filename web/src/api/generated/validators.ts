@@ -149,6 +149,31 @@ export const RecogniseTextResponse = v.pipe(v.object({
 
 
 /**
+ * The list tells no words and no pages. A request for one reading session does.
+ * @summary List the reading sessions without a summary of the account that is signed in
+ */
+export const ListUnfinishedReadingSessionsResponse = v.pipe(v.object({
+  readingSessions: v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the reading session.')),
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the reader reads.')),
+  state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  summary: v.exactOptional(v.pipe(v.object({
+  text: v.pipe(v.string(), v.description('The text of the summary.')),
+  writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
+}), v.description('The summary of a completed reading session.'))),
+  assessment: v.exactOptional(v.pipe(v.object({
+  score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the summary reflects what the reader read.'))
+}), v.description('The judgement of a summary. Present once the assessment worker has answered.'))),
+  wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words that count for this reading session. A page read before does not count again. Present once a page is read.'))),
+  pagesRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000), v.description('The pages that add to wordsRead. Present once a page is read.'))),
+  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.')))
+}), v.description('A timed period in which a reader reads one book. It ends with a summary.'))), v.description('The reading sessions, in the order in which they started.'))
+}), v.description('The unfinished reading sessions of a reader.'))
+
+
+/**
  * The browser app chooses the identifier and records the moment, so it can repeat the request until the core server confirms it. A repeat with the same content returns the recorded reading session.
  * @summary Record the start of a reading session
  */

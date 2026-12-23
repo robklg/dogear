@@ -9,6 +9,7 @@ import type { Scanning } from "./scanning";
 import { bookIdOf, draftOf, screenFor, summaryIsSaved, summaryOf, type Screen } from "./screen";
 import type { SignIn, SignInState } from "./sign-in";
 import { canHandIn, roomFor, type SummaryRoom } from "./summary-room";
+import type { Unfinished } from "./unfinished";
 
 /** What the screens show of the sign-in and of the reading session on the device. */
 export interface View {
@@ -55,17 +56,20 @@ export interface View {
   readonly unreadNotice: ReadonlySignal<MessageKey | null>;
   /** Leave the screen of the submitted reading session, for the books. */
   readonly showBooks: () => void;
+  /** Leave the photos or the summary for the books, and finish the reading session later. */
+  readonly finishLater: () => void;
 }
 
 export interface ViewPorts {
   readonly signIn: Pick<SignIn, "state" | "unanswered">;
   readonly reading: Pick<
     Reading,
-    "session" | "sessions" | "elapsedMilliseconds" | "waitingWrites" | "waitingCauses" | "leaveSubmitted"
+    "session" | "sessions" | "elapsedMilliseconds" | "waitingWrites" | "waitingCauses" | "leaveSubmitted" | "setAside"
   >;
   readonly books: Pick<Books, "titleOf" | "coverOf" | "notice" | "fromDevice">;
   readonly navigation: Pick<Navigation, "route" | "home">;
   readonly scanning: Pick<Scanning, "pages" | "sending" | "waiting" | "unread">;
+  readonly unfinished: Pick<Unfinished, "sessions">;
 }
 
 // The sentence by the number of pages: none read on the device, one, or more.
@@ -100,13 +104,18 @@ function isParent(state: SignInState): boolean {
   }
 }
 
-export function createView({ signIn, reading, books, navigation, scanning }: ViewPorts): View {
+export function createView({ signIn, reading, books, navigation, scanning, unfinished }: ViewPorts): View {
   const { session } = reading;
 
-  // Only a parent sees the household. A reader who opens its path lands on the account.
-  const route = computed<Route>(() =>
-    navigation.route.value === "household" && !isParent(signIn.state.value) ? "account" : navigation.route.value,
-  );
+  const route = computed<Route>(() => {
+    const chosen = navigation.route.value;
+    // Only a parent sees the household. A reader who opens its path lands on the account.
+    if (chosen === "household" && !isParent(signIn.state.value)) {
+      return "account";
+    }
+    // A current book without an unfinished reading session has nothing to go on with.
+    return chosen === "unfinished" && unfinished.sessions.value.length === 0 ? "books" : chosen;
+  });
 
   const screen = computed(() => screenFor(signIn.state.value, session.value, route.value));
   const draft = computed(() => draftOf(session.value));
@@ -163,6 +172,10 @@ export function createView({ signIn, reading, books, navigation, scanning }: Vie
     showBooks: () => {
       reading.leaveSubmitted();
       // The reader leaves a screen of the history too, wherever it stands.
+      navigation.home();
+    },
+    finishLater: () => {
+      reading.setAside();
       navigation.home();
     },
   };

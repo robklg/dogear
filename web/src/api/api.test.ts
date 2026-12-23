@@ -40,6 +40,8 @@ import {
   removeScan,
   scanPages,
   finishBook,
+  discardReadingSession,
+  listUnfinishedReadingSessions,
 } from ".";
 import { knownLanguage } from "../mock/language";
 
@@ -129,6 +131,18 @@ const requests = [
     "*/books/:id/finished",
     async () => finishBook(book.id, { finishedAt: "2026-03-14T16:30:00Z" }),
   ],
+  [
+    "listUnfinishedReadingSessions",
+    "get",
+    "*/reading-sessions",
+    async () => listUnfinishedReadingSessions(),
+  ],
+  [
+    "discardReadingSession",
+    "delete",
+    "*/reading-sessions/:id",
+    async () => discardReadingSession(readingSessionId),
+  ],
 ] as const;
 
 const signedInRequests = requests.filter(([name]) => name !== "signIn" && name !== "signOut");
@@ -179,6 +193,17 @@ describe("a confirmed request", () => {
     mockApi.use(getGetAccountMockHandler(account));
 
     expect(await getAccount()).toEqual({ kind: "confirmed", data: account });
+  });
+
+  test("listUnfinishedReadingSessions gives the reading sessions, and discardReadingSession no data", async () => {
+    const unfinished = { id: readingSessionId, bookId, state: "reading", startedAt: "2026-03-14T16:00:00Z" };
+    mockApi.use(
+      http.get("*/reading-sessions", () => HttpResponse.json({ readingSessions: [unfinished] })),
+      http.delete("*/reading-sessions/:id", () => new HttpResponse(null, { status: 204 })),
+    );
+
+    expect(await listUnfinishedReadingSessions()).toEqual({ kind: "confirmed", data: [unfinished] });
+    expect(await discardReadingSession(readingSessionId)).toEqual({ kind: "confirmed", data: undefined });
   });
 
   test("listBooks gives the books", async () => {

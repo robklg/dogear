@@ -103,6 +103,7 @@ SCANNED = Scan(
     id=ScanId(UUID(int=7)),
     session=READING.id,
     stopped_at=AWAITING.stopped_at,
+    handed_in_at=SUMMARY.written_at,
     taken_at=NOW + 21 * MINUTE,
     model="model-p",
     pages=(
@@ -338,6 +339,49 @@ class StorageContract:
         assert not added
         assert stored == READING
 
+    @pytest.mark.requirement("SES-006")
+    async def test_the_unfinished_sessions_of_a_reader_are_listed_by_their_start(
+        self, database: Database
+    ) -> None:
+        other = Account(id=AccountId(UUID(int=9)), name=AccountName("Anna"), role="reader")
+        reads = replace(READING, id=ReadingSessionId(UUID(int=31)), started_at=NOW + 5 * MINUTE)
+        waits = replace(AWAITING, id=ReadingSessionId(UUID(int=32)), started_at=NOW + MINUTE)
+        of_other = replace(READING, id=ReadingSessionId(UUID(int=33)), reader=other.id)
+        await store_completed_session(database)
+        async with database.begin() as work:
+            _ = await work.accounts.add(other, HASH)
+            for started in (reads, replace(READING, id=waits.id, started_at=waits.started_at)):
+                _ = await work.reading_sessions.add(started)
+            _ = await work.reading_sessions.add(of_other)
+            await work.reading_sessions.record_stop(waits)
+
+        async with database.begin() as work:
+            listed = await work.reading_sessions.unfinished(ACCOUNT.id)
+            none = await work.reading_sessions.unfinished(AccountId(UUID(int=99)))
+
+        assert list(listed) == [waits, reads]
+        assert list(none) == []
+
+    @pytest.mark.requirement("SES-007")
+    async def test_a_discarded_session_is_gone_and_its_identifier_is_remembered(
+        self, database: Database
+    ) -> None:
+        async with database.begin() as work:
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            await work.books.add(BOOK, NOW)
+            _ = await work.reading_sessions.add(READING)
+            before = await work.reading_sessions.is_discarded(READING.id)
+
+        for _ in range(2):
+            async with database.begin() as work:
+                await work.reading_sessions.discard(READING.id)
+
+        async with database.begin() as work:
+            stored = await work.reading_sessions.get(READING.id)
+            after = await work.reading_sessions.is_discarded(READING.id)
+
+        assert (before, stored, after) == (False, None, True)
+
     async def test_a_pending_assessment_is_claimed_once_it_is_due(self, database: Database) -> None:
         await store_completed_session(database)
         async with database.begin() as work:
@@ -497,6 +541,50 @@ class PageContract:
 
         assert found == replace(SCANNED, pages=())
         assert (kept, count) == (other, 2)
+
+    @pytest.mark.requirement("SCAN-002")
+    async def test_the_scans_of_a_session_are_handed_in_once_and_those_of_another_are_not(
+        self, database: Database
+    ) -> None:
+        other = replace(AWAITING, id=ReadingSessionId(UUID(int=31)))
+        waiting = replace(SCANNED, id=ScanId(UUID(int=8)), handed_in_at=None)
+        of_other = replace(waiting, id=ScanId(UUID(int=9)), session=other.id)
+        await store_completed_session(database)
+        async with database.begin() as work:
+            _ = await work.reading_sessions.add(replace(READING, id=other.id))
+            await work.reading_sessions.record_stop(other)
+            for scan in (SCANNED, waiting, of_other):
+                _ = await work.pages.add(scan)
+
+        async with database.begin() as work:
+            await work.pages.hand_in(READING.id, NOW + 40 * MINUTE)
+
+        async with database.begin() as work:
+            history = await work.pages.history(ACCOUNT.id, BOOK.id)
+        handed_in = replace(waiting, handed_in_at=NOW + 40 * MINUTE)
+        assert list(history) == [SCANNED, handed_in, of_other]
+
+    @pytest.mark.requirement("SES-007")
+    async def test_a_discard_deletes_the_scans_of_its_session_only(
+        self, database: Database
+    ) -> None:
+        discarded = replace(AWAITING, id=ReadingSessionId(UUID(int=31)))
+        scan = replace(SCANNED, id=ScanId(UUID(int=8)), session=discarded.id, handed_in_at=None)
+        await store_completed_session(database)
+        async with database.begin() as work:
+            _ = await work.reading_sessions.add(replace(READING, id=discarded.id))
+            await work.reading_sessions.record_stop(discarded)
+            _ = await work.pages.add(SCANNED)
+            _ = await work.pages.add(scan)
+
+        async with database.begin() as work:
+            await work.reading_sessions.discard(discarded.id)
+
+        async with database.begin() as work:
+            history = await work.pages.history(ACCOUNT.id, BOOK.id)
+            gone = await work.pages.scan(scan.id)
+
+        assert (list(history), gone) == ([SCANNED], None)
 
     async def test_a_finish_is_recorded_once_and_keeps_the_pages(self, database: Database) -> None:
         await store_completed_session(database)

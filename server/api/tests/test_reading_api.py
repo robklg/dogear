@@ -112,6 +112,52 @@ async def test_a_parent_records_a_reading_session_too(
     assert reading.state == "reading"
 
 
+@pytest.mark.requirement("SES-006")
+async def test_the_unfinished_reading_sessions_are_listed(reader: httpx.AsyncClient) -> None:
+    async def listed() -> list[models.ReadingSession]:
+        response = await reader.get("/reading-sessions")
+        assert response.status_code == httpx.codes.OK
+        return models.ReadingSessionList.model_validate_json(response.content).readingSessions
+
+    before = await listed()
+    reading = await started(reader)
+    while_reading = await listed()
+    awaiting = session(await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP}))
+    stopped = await listed()
+    _ = await reader.put(f"{SESSION}/summary", json=SUMMARY)
+
+    assert (before, while_reading, stopped) == ([], [reading], [awaiting])
+    assert await listed() == []
+
+
+@pytest.mark.requirement("SES-007")
+async def test_a_reading_session_is_discarded_until_it_has_a_summary(
+    reader: httpx.AsyncClient,
+) -> None:
+    reading = await started(reader)
+    start = {"bookId": str(reading.bookId), "startedAt": START}
+
+    discarded = [await reader.delete(SESSION), await reader.delete(SESSION)]
+    gone = await reader.get(SESSION)
+    again = await reader.put(SESSION, json=start)
+
+    assert [response.status_code for response in discarded] == [httpx.codes.NO_CONTENT] * 2
+    assert (gone.status_code, problem(gone)) == (404, "reading_session_unknown")
+    assert (again.status_code, problem(again)) == (409, "reading_session_discarded")
+
+
+@pytest.mark.requirement("SES-007")
+async def test_a_completed_reading_session_is_not_discarded(reader: httpx.AsyncClient) -> None:
+    _ = await started(reader)
+    _ = await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP})
+    completed = session(await reader.put(f"{SESSION}/summary", json=SUMMARY))
+
+    refused = await reader.delete(SESSION)
+
+    assert (refused.status_code, problem(refused)) == (409, "reading_session_completed")
+    assert session(await reader.get(SESSION)) == completed
+
+
 @pytest.mark.requirement("SES-003")
 async def test_every_repeated_request_returns_the_recorded_reading_session(
     reader: httpx.AsyncClient,

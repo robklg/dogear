@@ -52,8 +52,9 @@ function Components(): JSX.Element {
         </Window>
         <Window>
           <ScreenFrame
-            title="A way back, and fields to send"
+            title="A way back, a way to finish later, and fields to send"
             back={nothing}
+            later={nothing}
             primary={{ label: "Hand in", act: nothing, sendsFields: true }}
           >
             <TextArea label="Summary" value="A fox outwits a crow." onChange={nothing} />
@@ -181,6 +182,16 @@ function Components(): JSX.Element {
           <li>
             <Button variant="tile" name="Choose The Owl and the Pussycat" press={nothing}>
               <Cover url={brokenPicture} title="The Owl and the Pussycat" size="tile" />
+            </Button>
+          </li>
+          <li>
+            <Button
+              variant="tile"
+              name="Choose The Lighthouse Cat, with an unfinished reading session"
+              press={nothing}
+            >
+              <Cover url={picture} title="The Lighthouse Cat" size="tile" />
+              <span class="bookmark" />
             </Button>
           </li>
           <li>

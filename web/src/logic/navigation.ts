@@ -3,10 +3,11 @@ import { signal, type ReadonlySignal } from "@preact/signals";
 import type { BrowserHistory } from "./ports";
 
 /** The screens that a person chooses. Each has a path, and Back goes to its parent. */
-export type Route = "books" | "findBook" | "checkBook" | "account" | "household";
+export type Route = "books" | "unfinished" | "findBook" | "checkBook" | "account" | "household";
 
 const table: Readonly<Record<Route, { readonly path: string; readonly parent: Route | null }>> = {
   books: { path: "/", parent: null },
+  unfinished: { path: "/books/unfinished", parent: "books" },
   findBook: { path: "/books/find", parent: "books" },
   checkBook: { path: "/books/new", parent: "findBook" },
   account: { path: "/account", parent: "books" },

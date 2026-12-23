@@ -2,14 +2,18 @@ import { computed, signal, type ReadonlySignal } from "@preact/signals";
 
 import { createBackoff } from "./backoff";
 import {
+  adopt,
   canStart,
   changeDraft,
   discard,
+  discardRecorded,
   dismiss,
   elapsedMilliseconds,
   emptyRecord,
+  endedElsewhere,
   finishBook,
   finishedWith,
+  forget,
   laneOf,
   leaveSubmitted,
   markScanned,
@@ -19,12 +23,14 @@ import {
   rejectionsOf,
   reopen,
   sendAgain,
+  setAside,
   settle,
   startReading,
   stopReading,
   storedForm,
   submitSummary,
   tryAgain,
+  unfinishedOf,
   type DeviceReadingSession,
   type DeviceRecord,
   type HeldSession,
@@ -41,6 +47,7 @@ import type {
   ReadingSessionWrites,
   RecordedReadingSession,
   Scheduler,
+  UnfinishedReadingSession,
   UuidSource,
 } from "./ports";
 import { isSetAside, readStored, removeStored, writeStored } from "./stored";
@@ -63,6 +70,12 @@ export interface Reading {
   readonly session: ReadonlySignal<DeviceReadingSession>;
   /** Every reading session that the device holds, in the order in which they started. */
   readonly sessions: ReadonlySignal<readonly HeldSession[]>;
+  /** Those of them that the reader can go on with. */
+  readonly unfinished: ReadonlySignal<readonly HeldSession[]>;
+  /** The reading sessions that the reader discarded, until the core server has answered. */
+  readonly discards: ReadonlySignal<readonly string[]>;
+  /** The reading sessions that the reader will finish later. */
+  readonly aside: ReadonlySignal<ReadonlySet<string>>;
   /** Reading time of the session, from its stored moments and the clock as `tick` last read it. */
   readonly elapsedMilliseconds: ReadonlySignal<number>;
   readonly canStart: ReadonlySignal<boolean>;
@@ -81,6 +94,12 @@ export interface Reading {
   /** The refusals of the core server, until a reader dismisses them. */
   readonly rejections: ReadonlySignal<readonly Rejection[]>;
   readonly start: (bookId: string) => void;
+  /** Discard these reading sessions, of this device or of another, and start a new one. The reader confirmed it. */
+  readonly startInstead: (readingSessionIds: readonly string[], bookId: string) => void;
+  /** Finish the stopped reading session later. All of it stays on the device. */
+  readonly setAside: () => void;
+  /** Go on with an unfinished reading session, of this device or as the core server holds it. */
+  readonly goOn: (session: UnfinishedReadingSession) => void;
   readonly stop: () => void;
   readonly changeDraft: (text: string) => void;
   readonly submit: () => void;
@@ -101,9 +120,15 @@ export interface Reading {
    * further apart each time. False: the device does not hold it either.
    */
   readonly sendAgain: (readingSessionId: string, from: Step) => boolean;
-  /** Send again what the core server lacks of a reading session that it answered with this state. */
+  /**
+   * Take in the state in which the core server holds a reading session: send again what it lacks. One that it holds
+   * as completed and the device as unfinished was handed in on another device.
+   */
   readonly compare: (readingSessionId: string, state: RecordedReadingSession["state"]) => void;
-  /** The reading sessions that are confirmed and not shown: the device needs them only for photos that wait. */
+  /**
+   * The reading sessions that are confirmed and not shown, or ended on another device without a text here: the device
+   * needs them only for photos that wait.
+   */
   readonly finished: ReadonlySignal<readonly string[]>;
   /** Forget the finished reading sessions, apart from those with photos that wait. */
   readonly forgetFinished: (withPhotos: ReadonlySet<string>) => void;
@@ -126,13 +151,14 @@ export interface ReadingPorts {
   readonly owner: ReadonlySignal<Owner | null>;
   /** Called when the core server answers a write with "not signed in". */
   readonly onNotSignedIn: () => void;
-  /** Called before the record shows that the reader discarded a reading session, in this tab or in another. */
+  /** Called before the record drops a reading session that was not handed in, in this tab or in another. */
   readonly onDiscarded: (readingSessionId: string) => void;
 }
 
 const NO_READING_SESSION: DeviceReadingSession = { kind: "none" };
 const NO_WRITES: readonly PendingWrite[] = [];
 const NO_SESSIONS: readonly HeldSession[] = [];
+const NO_DISCARDS: readonly string[] = [];
 
 /** Where the browser's storage holds the record of an account. */
 export function recordKey(accountId: string): string {
@@ -142,6 +168,11 @@ export function recordKey(accountId: string): string {
 /** Where a tab that runs an earlier build holds it. */
 export function version1Key(accountId: string): string {
   return `dogear.reading.${accountId}`;
+}
+
+/** Discard a reading session of the device, or one that only the core server holds. */
+function discardAny(record: DeviceRecord, id: string): DeviceRecord {
+  return record.sessions.some((session) => session.id === id) ? discard(record, id) : discardRecorded(record, id);
 }
 
 export function createReading(ports: ReadingPorts): Reading {
@@ -199,7 +230,8 @@ export function createReading(ports: ReadingPorts): Reading {
 
   /** Show the next record of the same account. */
   function show(next: DeviceRecord): void {
-    // A reading session leaves the record unconfirmed only when the reader discards it, here or in another tab.
+    // A reading session leaves the record unconfirmed only when the reader discards it, here or in another tab, or
+    // when it ended on another device.
     const discarded = (record.peek()?.sessions ?? []).filter(
       ({ id, confirmed }) => confirmed !== "summary" && !next.sessions.some((session) => session.id === id),
     );
@@ -256,6 +288,8 @@ export function createReading(ports: ReadingPorts): Reading {
         });
       case "finish":
         return writes.finishBook(write.bookId, { finishedAt: write.finishedAt });
+      case "discard":
+        return writes.discardReadingSession(write.readingSessionId);
     }
   }
 
@@ -389,8 +423,13 @@ export function createReading(ports: ReadingPorts): Reading {
   );
   const pendingWrites = computed(() => (record.value === null ? NO_WRITES : pendingWritesOf(record.value)));
   const sessions = computed(() => record.value?.sessions ?? NO_SESSIONS);
+  // The reader is done with what they discarded, so a discard that waits is not told as unsaved work.
+  const facts = computed(() => pendingWrites.value.filter((write) => write.kind !== "discard"));
 
   return {
+    unfinished: computed(() => (record.value === null ? NO_SESSIONS : unfinishedOf(record.value))),
+    discards: computed(() => record.value?.discards ?? NO_DISCARDS),
+    aside: computed(() => new Set(sessions.value.flatMap((held) => (held.setAside ? [held.id] : [])))),
     accountId: computed(() => record.value?.accountId ?? null),
     session,
     sessions,
@@ -399,11 +438,11 @@ export function createReading(ports: ReadingPorts): Reading {
     pendingWrites,
     waitingWrites: computed(() =>
       owner.value?.maySend === true
-        ? pendingWrites.value.filter((write) => waiting.value.has(laneOf(write)))
-        : pendingWrites.value,
+        ? facts.value.filter((write) => waiting.value.has(laneOf(write)))
+        : facts.value,
     ),
     waitingCauses: computed(() => {
-      const lanes = new Set(pendingWrites.value.map(laneOf));
+      const lanes = new Set(facts.value.map(laneOf));
       return new Map([...waiting.value].filter(([lane]) => lanes.has(lane)));
     }),
     unstopped: computed(
@@ -417,6 +456,22 @@ export function createReading(ports: ReadingPorts): Reading {
       act((current) =>
         canStart(readingSessionOf(current)) ? startReading(current, newId(), bookId, now.peek()) : current,
       );
+    },
+    startInstead: (ids, bookId) => {
+      act((current) => {
+        // Another tab may have started one: the reader sees it, and nothing is discarded.
+        if (!canStart(readingSessionOf(current))) {
+          return current;
+        }
+        return startReading(ids.reduce(discardAny, current), newId(), bookId, now.peek());
+      });
+    },
+    setAside: () => {
+      update(setAside);
+    },
+    goOn: (unfinished) => {
+      tick();
+      update((current) => adopt(current, unfinished));
     },
     stop: () => {
       act((current) => stopReading(current, now.peek()));
@@ -446,7 +501,7 @@ export function createReading(ports: ReadingPorts): Reading {
       update((current) => reopen(current, id));
     },
     discard: (id) => {
-      update((current) => discard(current, id));
+      act((current) => discard(current, id));
       setWaiting(id, null);
     },
     sendAgain: (id, from) => {
@@ -459,6 +514,10 @@ export function createReading(ports: ReadingPorts): Reading {
     compare: (id, state) => {
       const held = sessionOfLane(id);
       if (held?.refusal !== null) {
+        return;
+      }
+      if (state === "completed" && held.summary === null) {
+        update((current) => endedElsewhere(current, id));
         return;
       }
       const lacks: Step | null =
@@ -477,7 +536,7 @@ export function createReading(ports: ReadingPorts): Reading {
       if (held === null || finishedWith(held, withPhotos).length === 0) {
         return;
       }
-      update((current) => finishedWith(current, withPhotos).reduce(discard, current));
+      update((current) => finishedWith(current, withPhotos).reduce(forget, current));
     },
     tick,
     flush,

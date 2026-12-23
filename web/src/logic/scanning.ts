@@ -95,6 +95,8 @@ export interface ScanningPorts {
   readonly photos: PhotoScaler;
   readonly store: PhotoStore;
   readonly session: ReadonlySignal<DeviceReadingSession>;
+  /** The reading sessions that the reader finishes later: their photos stay. It changes together with `session`. */
+  readonly aside: ReadonlySignal<ReadonlySet<string>>;
   /** The reading sessions of which the core server has not confirmed the stop: it takes no photos of them. */
   readonly unstopped: ReadonlySignal<ReadonlySet<string>>;
   /** Send the pending writes now. */
@@ -520,8 +522,13 @@ export function createScanning(ports: ScanningPorts): Scanning {
     const account = ports.account.value;
     const session = ports.session.value;
     const current = session.kind === "submitted" && session.left ? null : sessionId.value;
+    const aside = ports.aside.value;
     const left = taken.value.filter(
-      (photo) => photo.accountId === account && photo.sessionId !== current && isAnswered(photo.outcome),
+      (photo) =>
+        photo.accountId === account &&
+        photo.sessionId !== current &&
+        !aside.has(photo.sessionId) &&
+        isAnswered(photo.outcome),
     );
     if (left.length > 0) {
       taken.value = taken.peek().filter((photo) => !left.includes(photo));

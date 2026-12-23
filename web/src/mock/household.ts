@@ -60,13 +60,15 @@ function isHousehold(value: unknown): value is Household {
   );
 }
 
-// A household that an earlier session stored has books without a cover property, and no accounts.
-function withCovers(household: Household): Household {
+// A household that an earlier session stored has books without a cover property, no accounts and no discarded
+// reading sessions.
+function completed(household: Household): Household {
   const stored: readonly (Omit<Book, "hasCover"> & { readonly hasCover?: boolean })[] = household.books;
-  const storedAccounts: { readonly accounts?: readonly Account[] } = household;
+  const earlier: { readonly accounts?: readonly Account[]; readonly discarded?: readonly string[] } = household;
   return {
     ...household,
-    accounts: storedAccounts.accounts ?? (household.signedIn === null ? [] : [household.signedIn]),
+    discarded: earlier.discarded ?? [],
+    accounts: earlier.accounts ?? (household.signedIn === null ? [] : [household.signedIn]),
     books: stored.map((book) => ({ ...book, hasCover: book.hasCover ?? false })),
   };
 }
@@ -74,7 +76,7 @@ function withCovers(household: Household): Household {
 function parse(text: string): Household {
   try {
     const value: unknown = JSON.parse(text);
-    return isHousehold(value) ? withCovers(value) : EMPTY_HOUSEHOLD;
+    return isHousehold(value) ? completed(value) : EMPTY_HOUSEHOLD;
   } catch (error) {
     if (!(error instanceof SyntaxError)) {
       throw error;
@@ -108,6 +110,8 @@ const STATUS: Partial<Readonly<Record<ProblemCode, number>>> = {
   book_recognition_unavailable: 503,
   reading_session_unknown: 404,
   reading_session_conflict: 409,
+  reading_session_discarded: 409,
+  reading_session_completed: 409,
   reading_session_not_reading: 409,
   reading_session_not_awaiting_summary: 409,
   reading_session_not_stopped: 409,
@@ -211,6 +215,16 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
     http.put<BookPath, BookFinished>("*/books/:bookId/finished", async ({ params, request }) => {
       const finished = server.finishBook(server.signedIn(), params.bookId, await request.json());
       return finished.kind === "confirmed" ? new HttpResponse(null, { status: 204 }) : respond(finished);
+    }),
+    http.get("*/reading-sessions", () => {
+      const listed = server.listUnfinishedReadingSessions(server.signedIn());
+      return respond(
+        listed.kind === "confirmed" ? { ...listed, data: { readingSessions: [...listed.data] } } : listed,
+      );
+    }),
+    http.delete<ReadingSessionPath>("*/reading-sessions/:readingSessionId", ({ params }) => {
+      const discarded = server.discardReadingSession(server.signedIn(), params.readingSessionId);
+      return discarded.kind === "confirmed" ? new HttpResponse(null, { status: 204 }) : respond(discarded);
     }),
     // The assessment worker answers after each request for a reading session:
     // the first request after the summary finds no assessment, the next does.

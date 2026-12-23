@@ -37,6 +37,9 @@ _Avoid_: user, login
 **Reading session**: A timed period in which a reader reads one book. It ends with a summary.
 _Avoid_: sitting, reading block
 
+**Unfinished reading session**: A reading session without a summary. It plays no part in a derived value of another one. A reader goes on with it or discards it.
+_Avoid_: open reading session, abandon
+
 **Passage**: The text a reader read during one reading session, as the pages of its scans, each page once, in order.
 _Avoid_: excerpt, fragment, book text
 

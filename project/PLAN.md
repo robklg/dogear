@@ -7,11 +7,6 @@ nothing about people.
 
 ## Next
 
-- **Open reading sessions.** Opening a book from the books screen shows its
-  unfinished reading sessions, to go on with or to abandon after a warning that
-  this deletes it. An unfinished reading session plays no part until handed in:
-  no words, no pages already read (changes SCAN-002), no part in following the
-  story. Nothing deletes one by itself.
 - **Grades of a page.** The page reader grades each page: `framing` (`whole`,
   `partial`, `clipped`) and `legibility` (`clear`, `partly`, `poor`). Grades
   are stored per page and nothing shows. Measure the false alarms on real

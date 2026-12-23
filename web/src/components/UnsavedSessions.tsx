@@ -1,8 +1,9 @@
 import type { JSX } from "preact";
-import { useId, useLayoutEffect, useRef } from "preact/hooks";
+import { useId } from "preact/hooks";
 
 import type { Logic, UnsavedSession } from "../logic";
 import { fill, messages } from "../messages";
+import { Question } from "./Question";
 import { Button } from "./ui/Button";
 import { Cover } from "./ui/Cover";
 import { focusScreenHeading } from "./ui/ScreenFrame";
@@ -10,33 +11,6 @@ import { focusScreenHeading } from "./ui/ScreenFrame";
 interface ItemProps {
   readonly logic: Logic;
   readonly session: UnsavedSession;
-}
-
-/** The warning takes the focus, because the button that asked for it leaves the page. */
-function Question({ logic }: { readonly logic: Logic }): JSX.Element {
-  const text = messages.value;
-  const question = useRef<HTMLParagraphElement>(null);
-  useLayoutEffect(() => {
-    question.current?.focus();
-  }, []);
-  // The answers leave the page with the warning, and the focus would fall to the body.
-  function answer(give: () => void): () => void {
-    return () => {
-      give();
-      focusScreenHeading();
-    };
-  }
-  return (
-    <>
-      <p ref={question} tabIndex={-1}>
-        {text.discardQuestion}
-      </p>
-      <Button press={answer(logic.unsaved.discard)}>{text.discardConfirm}</Button>
-      <Button variant="text" press={answer(logic.unsaved.cancel)}>
-        {text.discardCancel}
-      </Button>
-    </>
-  );
 }
 
 function Choices({ logic, session, describedBy }: ItemProps & { readonly describedBy: string }): JSX.Element {
@@ -53,7 +27,8 @@ function Choices({ logic, session, describedBy }: ItemProps & { readonly describ
         >
           {text.changeSummaryAction}
         </Button>
-      ) : (
+      ) : null}
+      {session.canTryAgain ? (
         <Button
           describedBy={describedBy}
           press={() => {
@@ -63,7 +38,7 @@ function Choices({ logic, session, describedBy }: ItemProps & { readonly describ
         >
           {text.tryAgainAction}
         </Button>
-      )}
+      ) : null}
       <Button
         variant="text"
         describedBy={describedBy}
@@ -79,10 +54,17 @@ function Choices({ logic, session, describedBy }: ItemProps & { readonly describ
 
 /** What the reader decides on a refused reading session. */
 function Decision({ logic, session, describedBy }: ItemProps & { readonly describedBy: string }): JSX.Element {
+  const text = messages.value;
   return (
     <div class="choices">
       {logic.unsaved.asked.value === session.id ? (
-        <Question logic={logic} />
+        <Question
+          warning={text.discardQuestion}
+          confirmLabel={text.discardConfirm}
+          cancelLabel={text.discardCancel}
+          confirm={logic.unsaved.discard}
+          cancel={logic.unsaved.cancel}
+        />
       ) : (
         <Choices logic={logic} session={session} describedBy={describedBy} />
       )}

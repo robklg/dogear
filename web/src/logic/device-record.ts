@@ -2,7 +2,7 @@
 // the core server has confirmed it, and the finished books. The record is one
 // value, so the browser's storage holds a reading session and what is still to
 // send of it together.
-import { isRejectionCode, type RejectionCode, type SessionOperation } from "./ports";
+import { isRejectionCode, type RejectionCode, type SessionOperation, type UnfinishedReadingSession } from "./ports";
 import { recoveryOf } from "./recovery";
 import { isRecord, isString } from "./shape";
 import { canHandIn } from "./summary-room";
@@ -39,13 +39,16 @@ export type PendingWrite =
       readonly text: string;
       readonly writtenAt: string;
     }
-  | { readonly kind: "finish"; readonly bookId: string; readonly finishedAt: string };
+  | { readonly kind: "finish"; readonly bookId: string; readonly finishedAt: string }
+  /** The reader discarded the reading session. */
+  | { readonly kind: "discard"; readonly readingSessionId: string };
 
 const operationOf = {
   start: "startReadingSession",
   stop: "stopReading",
   summary: "submitSummary",
   finish: "finishBook",
+  discard: "discardReadingSession",
 } as const satisfies Readonly<Record<PendingWrite["kind"], SessionOperation>>;
 
 /** The facts of a reading session, in the order in which the core server takes them. */
@@ -87,6 +90,8 @@ export interface HeldSession {
   readonly summary: { readonly text: string; readonly writtenAt: string } | null;
   /** Whether the reader left the screen of the submitted reading session. */
   readonly left: boolean;
+  /** Whether the reader will finish it later, so it shows no screen. */
+  readonly setAside: boolean;
   readonly confirmed: Confirmed;
   /** Whether the core server answered the stop with a reading session that is past it. */
   readonly stopPassed: boolean;
@@ -111,6 +116,8 @@ export interface DeviceRecord {
   /** In the order in which they started. */
   readonly sessions: readonly HeldSession[];
   readonly finishes: readonly HeldFinish[];
+  /** The reading sessions that the reader discarded, until the core server has answered. */
+  readonly discards: readonly string[];
 }
 
 /** The outcome of a write that the core server answered. */
@@ -128,7 +135,7 @@ export interface Rejection {
 }
 
 export function emptyRecord(accountId: string): DeviceRecord {
-  return { version: RECORD_VERSION, accountId, shownId: null, sessions: [], finishes: [] };
+  return { version: RECORD_VERSION, accountId, shownId: null, sessions: [], finishes: [], discards: [] };
 }
 
 function moment(milliseconds: number): string {
@@ -161,17 +168,21 @@ const NO_READING_SESSION: DeviceReadingSession = { kind: "none" };
 
 /**
  * The reading session that the screens show. One that is not handed in comes
- * before one that the reader has left, so none stays behind unseen.
+ * before one that the reader has left, so none stays behind unseen. One that
+ * the reader set aside shows only on the screen of unfinished reading sessions.
  */
 export function readingSessionOf({ shownId, sessions }: DeviceRecord): DeviceReadingSession {
-  const views = sessions.map(asShown).filter((view) => view !== null);
+  const views = sessions
+    .filter((session) => !session.setAside)
+    .map(asShown)
+    .filter((view) => view !== null);
   const shown = views.find((view) => view.id === shownId) ?? NO_READING_SESSION;
   const isDone = shown.kind === "none" || (shown.kind === "submitted" && shown.left);
   const open = isDone ? views.findLast((view) => view.kind !== "submitted") : undefined;
   return open ?? shown;
 }
 
-/** One reading session at a time: the next one starts after the summary is submitted. */
+/** One reading session at a time: the next one starts after the summary is submitted or the reader set it aside. */
 export function canStart(session: DeviceReadingSession): boolean {
   return session.kind === "none" || session.kind === "submitted";
 }
@@ -204,11 +215,74 @@ export function startReading(
     scanned: false,
     summary: null,
     left: false,
+    setAside: false,
     confirmed: "none",
     stopPassed: false,
     refusal: null,
   };
   return { ...record, shownId: readingSessionId, sessions: [...record.sessions, session] };
+}
+
+/** Whether the reader can go on with the reading session: it has no summary, and no refusal that is final. */
+function isUnfinished(session: HeldSession): boolean {
+  return session.summary === null && session.refusal?.final !== true && asShown(session) !== null;
+}
+
+/** The unfinished reading sessions of the device, in the order in which it holds them. */
+export function unfinishedOf({ sessions }: DeviceRecord): readonly HeldSession[] {
+  return sessions.filter(isUnfinished);
+}
+
+/** Whether a refusal asks for another text. Once the summary is the draft again, that is all it asks. */
+function asksForEdit({ step, code }: Refusal): boolean {
+  return step === "summary" && recoveryOf("submitSummary", code) === "edit";
+}
+
+/** The reader finishes the stopped reading session later. All that the device holds of it stays. */
+export function setAside(record: DeviceRecord): DeviceRecord {
+  const shown = readingSessionOf(record);
+  return shown.kind === "awaitingSummary"
+    ? changeSession({ ...record, shownId: null }, shown.id, (session) => ({
+        ...session,
+        setAside: true,
+        // The refused text is a draft, so the reading session is unfinished like any other.
+        refusal: session.refusal !== null && asksForEdit(session.refusal) ? null : session.refusal,
+      }))
+    : record;
+}
+
+/** The reader goes on with an unfinished reading session of the device, unless another one is open. */
+export function resume(record: DeviceRecord, id: string): DeviceRecord {
+  const isHeld = unfinishedOf(record).some((session) => session.id === id);
+  return isHeld && canStart(readingSessionOf(record))
+    ? changeSession({ ...record, shownId: id }, id, (session) => ({ ...session, setAside: false }))
+    : record;
+}
+
+/** The reader goes on with an unfinished reading session that the core server holds: the device takes it over. */
+export function adopt(record: DeviceRecord, recorded: UnfinishedReadingSession): DeviceRecord {
+  const { id, bookId, startedAt, stoppedAt = null } = recorded;
+  if (record.sessions.some((session) => session.id === id)) {
+    return resume(record, id);
+  }
+  if (record.discards.includes(id) || !canStart(readingSessionOf(record))) {
+    return record;
+  }
+  const session: HeldSession = {
+    id,
+    bookId,
+    startedAt,
+    stoppedAt,
+    draft: "",
+    scanned: false,
+    summary: null,
+    left: false,
+    setAside: false,
+    confirmed: stoppedAt === null ? "start" : "stop",
+    stopPassed: false,
+    refusal: null,
+  };
+  return { ...record, shownId: id, sessions: [...record.sessions, session] };
 }
 
 export function stopReading(record: DeviceRecord, now: number): DeviceRecord {
@@ -300,9 +374,10 @@ export function writesOf(session: HeldSession): readonly PendingWrite[] {
 }
 
 /** What of the record is still to send, in the order of the reading sessions. */
-export function pendingWritesOf({ sessions, finishes }: DeviceRecord): readonly PendingWrite[] {
+export function pendingWritesOf({ sessions, finishes, discards }: DeviceRecord): readonly PendingWrite[] {
   const unanswered = finishes.filter(({ refusal }) => refusal === null);
   return [
+    ...discards.map((readingSessionId) => ({ kind: "discard", readingSessionId }) as const),
     ...sessions.flatMap(writesOf),
     ...unanswered.map(({ bookId, finishedAt }) => ({ kind: "finish", bookId, finishedAt }) as const),
   ];
@@ -376,6 +451,14 @@ function settleFinish(record: DeviceRecord, write: PendingWrite, settlement: Set
   };
 }
 
+function settleDiscard(record: DeviceRecord, id: string, settlement: Settlement): DeviceRecord {
+  const isSettled =
+    settlement.kind === "confirmed" || recoveryOf(operationOf.discard, settlement.code) === "done";
+  return isSettled && record.discards.includes(id)
+    ? { ...record, discards: record.discards.filter((other) => other !== id) }
+    : record;
+}
+
 /**
  * Take the answer to a write into the record. An answer to a write that is
  * not the next one of its reading session changes nothing: another tab has
@@ -384,6 +467,9 @@ function settleFinish(record: DeviceRecord, write: PendingWrite, settlement: Set
 export function settle(record: DeviceRecord, write: PendingWrite, settlement: Settlement): DeviceRecord {
   if (write.kind === "finish") {
     return settleFinish(record, write, settlement);
+  }
+  if (write.kind === "discard") {
+    return settleDiscard(record, write.readingSessionId, settlement);
   }
   const step = write.kind;
   const isShown = record.shownId === write.readingSessionId;
@@ -435,11 +521,7 @@ export function tryAgain(record: DeviceRecord, id: string): DeviceRecord {
 export function canChangeSummary(session: HeldSession): boolean {
   const { refusal, summary } = session;
   return (
-    refusal !== null &&
-    summary !== null &&
-    refusal.step === "summary" &&
-    recoveryOf("submitSummary", refusal.code) === "edit" &&
-    asShown(session) !== null
+    refusal !== null && summary !== null && asksForEdit(refusal) && asShown(session) !== null
   );
 }
 
@@ -449,27 +531,82 @@ export function reopen(record: DeviceRecord, id: string): DeviceRecord {
   if (session === undefined || !canChangeSummary(session) || !canStart(readingSessionOf(record))) {
     return record;
   }
-  return changeSession({ ...record, shownId: id }, id, withDraftOfSummary);
+  return changeSession({ ...record, shownId: id }, id, (held) => ({ ...withDraftOfSummary(held), setAside: false }));
 }
 
-/** The reader gives up a reading session: the device forgets it. */
-export function discard(record: DeviceRecord, id: string): DeviceRecord {
+/** The device forgets a reading session. The core server is not told. */
+export function forget(record: DeviceRecord, id: string): DeviceRecord {
   const sessions = record.sessions.filter((session) => session.id !== id);
   return sessions.length === record.sessions.length
     ? record
     : { ...record, sessions, shownId: record.shownId === id ? null : record.shownId };
 }
 
-/** The reading sessions that the device needs no longer: confirmed, not shown, and without photos that wait. */
+/** The reader gives up a reading session: the device forgets it, and tells the core server until that has answered. */
+export function discardRecorded(record: DeviceRecord, id: string): DeviceRecord {
+  return record.discards.includes(id)
+    ? record
+    : { ...forget(record, id), discards: [...record.discards, id] };
+}
+
+/** The reader gives up a reading session of the device. */
+export function discard(record: DeviceRecord, id: string): DeviceRecord {
+  const held = record.sessions.find((session) => session.id === id);
+  if (held === undefined) {
+    return record;
+  }
+  // The core server holds another reading session under this identifier, and that one counts.
+  return held.refusal?.code === "reading_session_conflict" ? forget(record, id) : discardRecorded(record, id);
+}
+
+/**
+ * Whether the core server holds the reading session no longer as unfinished,
+ * because it was discarded or handed in on another device.
+ */
+export function isEnded({ refusal, summary }: HeldSession): boolean {
+  if (refusal?.final !== true) {
+    return false;
+  }
+  return (
+    refusal.code === "reading_session_discarded" ||
+    (refusal.code === "reading_session_not_awaiting_summary" && summary === null)
+  );
+}
+
+/** The core server answered that a reading session is completed. One without a summary here was handed in elsewhere. */
+export function endedElsewhere(record: DeviceRecord, id: string): DeviceRecord {
+  return changeSession(record, id, (session) =>
+    isUnfinished(session)
+      ? {
+          ...refused(session, "summary", "reading_session_not_awaiting_summary", true),
+          // It has a stop, so it still takes the photos that wait.
+          confirmed: "stop",
+          stopPassed: true,
+        }
+      : session,
+  );
+}
+
+/** Whether a reading session ended elsewhere and the device holds no text of the reader for it. */
+function isEndedWithoutText(session: HeldSession): boolean {
+  return isEnded(session) && session.summary === null && session.draft.trim() === "";
+}
+
+/**
+ * The reading sessions that the device needs no longer, because no photo of
+ * them waits: confirmed and not shown, or ended elsewhere without a text here.
+ */
 export function finishedWith({ sessions, shownId }: DeviceRecord, withPhotos: ReadonlySet<string>): readonly string[] {
   return sessions
-    .filter(({ id, confirmed }) => confirmed === "summary" && id !== shownId && !withPhotos.has(id))
-    .map(({ id }) => id);
+    .filter((session) => (session.confirmed === "summary" && session.id !== shownId) || isEndedWithoutText(session))
+    .map(({ id }) => id)
+    .filter((id) => !withPhotos.has(id));
 }
 
 /** The refusals that the reader is told of. */
 export function rejectionsOf({ sessions, finishes }: DeviceRecord): readonly Rejection[] {
-  const ofSessions = sessions.flatMap(({ id, refusal }) =>
+  const told = sessions.filter((session) => !isEndedWithoutText(session));
+  const ofSessions = told.flatMap(({ id, refusal }) =>
     refusal !== null && refusal.final && !refusal.dismissed
       ? [{ key: `${refusal.step} ${id}`, kind: refusal.step, readingSessionId: id, code: refusal.code }]
       : [],
@@ -559,6 +696,8 @@ function sessionOf(value: unknown): HeldSession | null {
     return null;
   }
   const { id, bookId, startedAt, stoppedAt, draft, scanned, left, confirmed, stopPassed } = value;
+  // An earlier build of this version stored no mark: the reader could not set a reading session aside.
+  const isAside = "setAside" in value ? value["setAside"] : false;
   const summary = summaryOf(value["summary"]);
   if (
     !isString(id) ||
@@ -568,6 +707,7 @@ function sessionOf(value: unknown): HeldSession | null {
     !isString(draft) ||
     !isBoolean(scanned) ||
     !isBoolean(left) ||
+    !isBoolean(isAside) ||
     !isConfirmed(confirmed) ||
     !isBoolean(stopPassed) ||
     summary === undefined
@@ -575,7 +715,24 @@ function sessionOf(value: unknown): HeldSession | null {
     return null;
   }
   const refusal = refusalOf(value["refusal"]);
-  return { id, bookId, startedAt, stoppedAt, draft, scanned, summary, left, confirmed, stopPassed, refusal };
+  return {
+    id,
+    bookId,
+    startedAt,
+    stoppedAt,
+    draft,
+    scanned,
+    summary,
+    left,
+    setAside: isAside,
+    confirmed,
+    stopPassed,
+    refusal,
+  };
+}
+
+function discardOf(value: unknown): string | null {
+  return isString(value) ? value : null;
 }
 
 function finishOf(value: unknown): HeldFinish | null {
@@ -630,8 +787,10 @@ function parseRecord(value: unknown, accountId: string): DeviceRecord | null {
   const { shownId } = value;
   const sessions = everyItemOf(value["sessions"], sessionOf);
   const finishes = everyItemOf(value["finishes"], finishOf);
-  if (!(shownId === null || isString(shownId)) || sessions === null || finishes === null) {
+  // An earlier build of this version stored no list.
+  const discards = everyItemOf("discards" in value ? value["discards"] : [], discardOf);
+  if (!(shownId === null || isString(shownId)) || sessions === null || finishes === null || discards === null) {
     return null;
   }
-  return { version: RECORD_VERSION, accountId, shownId, sessions, finishes };
+  return { version: RECORD_VERSION, accountId, shownId, sessions, finishes, discards };
 }

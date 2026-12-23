@@ -29,6 +29,7 @@ import { createReading, recordKey, version1Key, type Owner, type Reading } from 
 import { ACCOUNT_KEY, createSignIn, type SignIn } from "./sign-in";
 import { createSignInForm, type SignInForm } from "./sign-in-form";
 import { createSignOut, type SignOut } from "./sign-out";
+import { createUnfinished, type Unfinished } from "./unfinished";
 import { createUnsaved, type Unsaved } from "./unsaved";
 import { createView, type View } from "./view";
 
@@ -83,6 +84,7 @@ export type { SignIn, SignInState } from "./sign-in";
 export type { SignInForm } from "./sign-in-form";
 export type { SignOut } from "./sign-out";
 export { uuidSource, type RandomSource } from "./uuid";
+export type { Unfinished, UnfinishedSession } from "./unfinished";
 export type { Unsaved, UnsavedSession } from "./unsaved";
 export type { View } from "./view";
 
@@ -126,6 +128,8 @@ export interface Logic {
   readonly progress: Progress;
   /** The reading sessions that the core server has not saved. */
   readonly unsaved: Unsaved;
+  /** The reading sessions that the reader can go on with. */
+  readonly unfinished: Unfinished;
   /** What to tell the person about the faults of this page. */
   readonly faults: FaultNotices;
   readonly view: View;
@@ -241,6 +245,7 @@ export function createLogic(ports: LogicPorts): Logic {
     photos: ports.photos,
     store: ports.photoStore,
     session: reading.session,
+    aside: reading.aside,
     unstopped: reading.unstopped,
     flush: reading.flush,
     sendAgain: reading.sendAgain,
@@ -300,9 +305,19 @@ export function createLogic(ports: LogicPorts): Logic {
     onConfirmed: signIn.accountChanged,
     onNotSignedIn: signIn.expire,
   });
-  const unsaved = createUnsaved({ signIn, reading, books });
+  const unsaved = createUnsaved({ signIn, reading, books, waitingSessions: scanning.waitingSessions });
+  const unfinished = createUnfinished({
+    api,
+    reads,
+    scheduler,
+    reading,
+    books,
+    navigation,
+    maySend: computed(() => owner.value?.maySend === true),
+    onNotSignedIn: signIn.expire,
+  });
   const signInForm = createSignInForm(signIn);
-  const view = createView({ signIn, reading, books, navigation, scanning });
+  const view = createView({ signIn, reading, books, navigation, scanning, unfinished });
   // What a form says belongs to the visit of its screen, and the sign-in form
   // holds a password. What a person typed stays for the way back.
   view.screen.subscribe((screen) => {
@@ -317,6 +332,12 @@ export function createLogic(ports: LogicPorts): Logic {
       books.clearAdded();
       unsaved.cancel();
     }
+    if (screen === "books" || screen === "unfinished") {
+      unfinished.show();
+    }
+    if (screen !== "unfinished") {
+      unfinished.cancel();
+    }
     if (screen !== "findBook") {
       books.search.clearMessages();
     }
@@ -325,6 +346,27 @@ export function createLogic(ports: LogicPorts): Logic {
     }
     if (screen !== "signIn") {
       signInForm.clear();
+    }
+  });
+  // The books screen stands in for the unfinished reading sessions where there are none. Once that is
+  // known, or the reader chooses another book on it, the history follows.
+  const standIn = computed(() => ({
+    isOnRoute: navigation.route.value === "unfinished",
+    bookId: view.screen.value === "books" ? (books.current.value?.id ?? null) : null,
+    currentId: books.current.value?.id ?? null,
+    isSettled: unfinished.settled.value,
+  }));
+  let standsInFor: string | null = null;
+  // The history moves later than it is asked to, and is asked once.
+  let isLeaving = false;
+  standIn.subscribe(({ isOnRoute, bookId, currentId, isSettled }) => {
+    const isOther = standsInFor !== null && currentId !== standsInFor;
+    standsInFor = isOnRoute ? bookId : null;
+    if (!isOnRoute) {
+      isLeaving = false;
+    } else if (!isLeaving && (isOther || (bookId !== null && isSettled))) {
+      isLeaving = true;
+      navigation.back();
     }
   });
   // The household screen can open before the sign-in is confirmed, and asks for the accounts once it is.
@@ -338,7 +380,7 @@ export function createLogic(ports: LogicPorts): Logic {
   async function wake(): Promise<void> {
     await signIn.check();
     scanning.wake();
-    await Promise.all([reading.wake(), books.wake(), assessment.wake()]);
+    await Promise.all([reading.wake(), books.wake(), assessment.wake(), unfinished.wake()]);
   }
 
   return {
@@ -353,6 +395,7 @@ export function createLogic(ports: LogicPorts): Logic {
     scanning,
     progress,
     unsaved,
+    unfinished,
     faults: createFaultNotices(ports.reload),
     view,
     navigation,

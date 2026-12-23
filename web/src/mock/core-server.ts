@@ -45,9 +45,17 @@ export interface Household {
   /** In the order in which they were added. */
   readonly books: readonly Book[];
   readonly readingSessions: readonly RecordedReadingSession[];
+  /** The identifiers of the reading sessions that a reader discarded. */
+  readonly discarded: readonly string[];
 }
 
-export const EMPTY_HOUSEHOLD: Household = { signedIn: null, accounts: [], books: [], readingSessions: [] };
+export const EMPTY_HOUSEHOLD: Household = {
+  signedIn: null,
+  accounts: [],
+  books: [],
+  readingSessions: [],
+  discarded: [],
+};
 
 // The bounds of server/domain (books.py, reading.py), which the OpenAPI
 // description does not carry. tools/tests/test_repository_agreement.py fails
@@ -239,6 +247,10 @@ export interface CoreServer {
   /** The pages of a photo are gone. The photo still counts. */
   readonly removeScan: (sender: Account | null, readingSessionId: string, scanId: string) => Outcome<null>;
   readonly finishBook: (sender: Account | null, bookId: string, finished: BookFinished) => Outcome<null>;
+  /** The reading sessions of the sender without a summary, in the order in which they started. */
+  readonly listUnfinishedReadingSessions: (sender: Account | null) => Outcome<readonly ReadingSession[]>;
+  /** The reading session is gone, and its identifier starts no other. */
+  readonly discardReadingSession: (sender: Account | null, readingSessionId: string) => Outcome<null>;
   /** The assessment worker answers: every completed reading session gets its assessment. */
   readonly assessSummaries: () => void;
 }
@@ -510,6 +522,9 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       asSignedIn(sender, () => (knowsCover(coverId) ? confirmed(coverBytes()) : refused("book_cover_unknown"))),
     startReadingSession: (sender, readingSessionId, start) =>
       asSignedIn(sender, (account) => {
+        if (store.read().discarded.includes(readingSessionId)) {
+          return refused("reading_session_discarded");
+        }
         if (!store.read().books.some((book) => book.id === start.bookId)) {
           return refused("book_unknown");
         }
@@ -594,6 +609,35 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       asSignedIn(sender, () =>
         store.read().books.some((book) => book.id === bookId) ? confirmed(null) : refused("book_unknown"),
       ),
+    listUnfinishedReadingSessions: (sender) =>
+      asSignedIn(sender, (account) =>
+        confirmed(
+          store
+            .read()
+            .readingSessions.filter(
+              ({ accountId, readingSession }) => accountId === account.id && readingSession.state !== "completed",
+            )
+            .map(({ readingSession }) => readingSession)
+            .sort((one, other) => Date.parse(one.startedAt) - Date.parse(other.startedAt)),
+        ),
+      ),
+    discardReadingSession: (sender, readingSessionId) =>
+      asSignedIn(sender, (account) => {
+        const found = recorded(readingSessionId);
+        // A reading session of another account is unknown to this one.
+        if (found !== undefined && found.accountId !== account.id) {
+          return refused("reading_session_unknown");
+        }
+        if (found?.readingSession.state === "completed") {
+          return refused("reading_session_completed");
+        }
+        change((household) => ({
+          ...household,
+          readingSessions: household.readingSessions.filter((other) => other.readingSession.id !== readingSessionId),
+          discarded: [...household.discarded.filter((id) => id !== readingSessionId), readingSessionId],
+        }));
+        return confirmed(null);
+      }),
     assessSummaries: () => {
       change((household) => ({
         ...household,

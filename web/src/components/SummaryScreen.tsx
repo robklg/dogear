@@ -16,6 +16,7 @@ export function SummaryScreen({ logic }: { readonly logic: Logic }): JSX.Element
       back={() => {
         logic.reading.markScanned(false);
       }}
+      later={logic.view.finishLater}
       primary={{
         label: text.submitSummaryAction,
         act: logic.reading.submit,

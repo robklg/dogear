@@ -23,6 +23,13 @@ interface BookProps {
   readonly book: Book;
 }
 
+/** Go on with the current book, or start to read it: its cover and the primary action do the same. */
+function opening(logic: Logic): () => void {
+  return () => {
+    changeScreen(logic.unfinished.open);
+  };
+}
+
 function CurrentBook({ logic, book }: BookProps): JSX.Element {
   useLayoutEffect(() => {
     const wanted = chosen.id === book.id;
@@ -33,7 +40,9 @@ function CurrentBook({ logic, book }: BookProps): JSX.Element {
   }, [book.id]);
   return (
     <section class="current-book">
-      <Cover url={logic.books.coverOf(book.id)} title={book.title} size="large" />
+      <Button variant="tile" name={fill(messages.value.openBook, { title: book.title })} press={opening(logic)}>
+        <Cover url={logic.books.coverOf(book.id)} title={book.title} size="large" />
+      </Button>
       <h2 ref={offered} tabIndex={-1}>
         {book.title}
       </h2>
@@ -43,17 +52,20 @@ function CurrentBook({ logic, book }: BookProps): JSX.Element {
 }
 
 function Tile({ logic, book }: BookProps): JSX.Element {
+  const text = messages.value;
+  const isMarked = logic.unfinished.bookIds.value.has(book.id);
   return (
     <li>
       <Button
         variant="tile"
-        name={fill(messages.value.chooseBook, { title: book.title })}
+        name={fill(isMarked ? text.chooseUnfinishedBook : text.chooseBook, { title: book.title })}
         press={() => {
           chosen.id = book.id;
           logic.books.choose(book.id);
         }}
       >
         <Cover url={logic.books.coverOf(book.id)} title={book.title} size="tile" />
+        {isMarked ? <span class="bookmark" /> : null}
       </Button>
     </li>
   );
@@ -98,18 +110,11 @@ function Placeholder(): JSX.Element {
 function Books({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
   const book = logic.books.current.value;
+  const { label, name } = logic.unfinished.action.value;
   const primary =
     book === null
       ? undefined
-      : {
-          label: text.startReading,
-          name: fill(text.startReadingBook, { title: book.title }),
-          act: () => {
-            changeScreen(() => {
-              logic.reading.start(book.id);
-            });
-          },
-        };
+      : { label: text[label], name: fill(text[name], { title: book.title }), act: opening(logic) };
   return (
     <ScreenFrame title={text.booksTitle} primary={primary}>
       <Status message={logic.view.booksNotice.value} />

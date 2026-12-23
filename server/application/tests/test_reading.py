@@ -154,6 +154,79 @@ async def test_a_reading_session_that_was_never_started_is_unknown(
     assert await reading.get(READER, SESSION) == Rejected("reading_session_unknown")
 
 
+@pytest.mark.requirement("SES-006")
+async def test_a_reading_session_is_listed_until_it_has_a_summary(
+    reading: ReadingUseCases, book: BookId
+) -> None:
+    async def listed(reader: AccountId = READER) -> list[ReadingSessionId]:
+        return [view.session.id for view in await reading.unfinished(reader)]
+
+    before = await listed()
+    _ = await reading.start(READER, SESSION, book, START)
+    while_reading = await listed()
+    _ = await reading.stop(READER, SESSION, STOP)
+    stopped = await listed()
+    of_another = await listed(OTHER_READER)
+    _ = await reading.submit_summary(READER, SESSION, TEXT, WRITTEN)
+
+    assert (before, while_reading, stopped) == ([], [SESSION], [SESSION])
+    assert (of_another, await listed()) == ([], [])
+
+
+@pytest.mark.requirement("SES-007")
+@pytest.mark.parametrize("is_stopped", [False, True], ids=["reading", "awaiting a summary"])
+async def test_a_discarded_reading_session_does_not_come_back(
+    reading: ReadingUseCases, book: BookId, *, is_stopped: bool
+) -> None:
+    _ = await reading.start(READER, SESSION, book, START)
+    if is_stopped:
+        _ = await reading.stop(READER, SESSION, STOP)
+
+    assert await reading.discard(READER, SESSION) is None
+    assert await reading.discard(READER, SESSION) is None
+
+    assert await reading.get(READER, SESSION) == Rejected("reading_session_unknown")
+    assert await reading.unfinished(READER) == []
+    assert await reading.start(READER, SESSION, book, START) == Rejected(
+        "reading_session_discarded"
+    )
+
+
+@pytest.mark.requirement("SES-007")
+async def test_a_start_that_arrives_after_its_discard_is_refused_also_without_its_book(
+    reading: ReadingUseCases, book: BookId
+) -> None:
+    discarded = Rejected("reading_session_discarded")
+
+    assert await reading.discard(READER, SESSION) is None
+
+    assert await reading.start(READER, SESSION, book, START) == discarded
+    assert await reading.start(READER, SESSION, BookId(UUID(int=999)), START) == discarded
+
+
+@pytest.mark.requirement("SES-007")
+async def test_a_reading_session_with_a_summary_is_not_discarded(
+    reading: ReadingUseCases, book: BookId
+) -> None:
+    view = await completed(reading, book)
+
+    assert await reading.discard(READER, SESSION) == Rejected("reading_session_completed")
+
+    assert await reading.get(READER, SESSION) == view
+
+
+@pytest.mark.requirement("SES-004")
+@pytest.mark.requirement("SES-007")
+async def test_a_reading_session_of_another_account_is_not_discarded(
+    reading: ReadingUseCases, book: BookId
+) -> None:
+    started = await reading.start(READER, SESSION, book, START)
+
+    assert await reading.discard(OTHER_READER, SESSION) == Rejected("reading_session_unknown")
+
+    assert await reading.get(READER, SESSION) == started
+
+
 @pytest.mark.requirement("ASM-002")
 async def test_a_stored_summary_has_a_pending_assessment(
     reading: ReadingUseCases, book: BookId, database: MemoryDatabase
