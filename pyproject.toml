@@ -44,7 +44,7 @@ dev = [
 [tool.basedpyright]
 typeCheckingMode = "all"
 pythonVersion = "3.14"
-include = ["server", "tools", "conftest.py"]
+include = ["server", "evals", "tools", "conftest.py"]
 # Generated from api/openapi.yaml. Code that uses it is checked against it.
 exclude = ["**/__pycache__", "server/api/src/dogear_api/models.py", "server/api/src/dogear_api/server"]
 failOnWarnings = true
@@ -55,6 +55,7 @@ executionEnvironments = [
     # and its unittest classes initialise their attributes in `setUp`.
     { root = "tools", pythonVersion = "3.9", extraPaths = ["."], reportImplicitOverride = false, reportUninitializedInstanceVariable = false },
     { root = "server" },
+    { root = "evals", extraPaths = ["."] },
 ]
 
 # --- Lint ------------------------------------------------------------------
@@ -261,7 +262,7 @@ forbidden_modules = [
 # Tests are hermetic: random order, parallel runs, and no network in unit tests.
 [tool.pytest]
 minversion = "9.0"
-testpaths = ["server", "tools/tests"]
+testpaths = ["server", "evals/tests", "tools/tests"]
 # conftest.py at the root imports from tools, before a test does.
 pythonpath = ["."]
 addopts = [

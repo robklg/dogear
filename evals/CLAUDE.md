@@ -1,0 +1,38 @@
+# Evaluation
+
+Known texts with known answers, to choose the model and the order of the steps
+that check a reader's summary. `make eval` runs it with `ANTHROPIC_API_KEY`
+from the shell and costs money, so it is no part of `make check`.
+
+## Requirements
+
+### EVAL-001 A run keeps within its bound
+If the next request could take the cost of a run above its bound, then the
+evaluation shall stop and report the results that it has.
+Rationale: every request costs money, and a loop or a long answer must not
+cost more than the person allowed.
+
+### EVAL-002 No answer is not a wrong answer
+If a request gives no usable answer, then the evaluation shall report it apart
+from the scores.
+Rationale: an outage or a broken format says nothing about what a model
+understood.
+
+### EVAL-003 The rule decides
+The evaluation shall choose a configuration by the decision rule alone.
+Rationale: a rule that is fixed before the results are known cannot be bent to
+a favourite.
+
+## Decisions
+
+- Decision rule: a configuration finds at least 70 % of the planted mistakes
+  and missing events. Among those, fewer false accusations win. A difference
+  of one case is a tie, decided by needless questions, then waiting time, then
+  cost. When none reaches 70 %, none wins.
+- A choice needs two complete repetitions. A configuration takes part with two
+  answers or more on nine cases in ten, and those that take part are compared
+  on the cases that all of them answered.
+- The rule and the cases stay as they are once a full run has used them.
+- `evals/` holds the instructions for the models until the worker has its own.
+- A text is in the public domain or written for this set, and names no title
+  and no real person.

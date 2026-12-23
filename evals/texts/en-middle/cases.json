@@ -1,0 +1,70 @@
+{
+  "language": "en",
+  "level": "middle",
+  "source": "public domain, collection number 10849, adapted",
+  "essential_points": [
+    {
+      "statement": "The dark thing in the water is the brig's own boat, empty, so the people on the ship cannot get off without help.",
+      "quote": "That's the brig's own boat"
+    },
+    {
+      "statement": "A sailor throws a rope, Davy catches it with the boat-hook and his uncle makes it fast.",
+      "quote": "I leaned out with the boat-hook"
+    },
+    {
+      "statement": "A woman lets down a basket with a child in it.",
+      "quote": "there's a child in here"
+    },
+    {
+      "statement": "A ship's boy, Kit, jumps into the rowing boat.",
+      "quote": "the boy jumped"
+    },
+    {
+      "statement": "A huge wave comes, Uncle Silas cuts the rope to get clear, and the wave breaks the brig in two.",
+      "quote": "The brig had broken in two"
+    },
+    {
+      "statement": "They search among the wreckage for more than an hour and find nobody else.",
+      "quote": "We did not find one of them"
+    },
+    {
+      "statement": "At the lighthouse the child turns out to be a boy of about three, and nobody knows his name.",
+      "quote": "it's a little lad"
+    }
+  ],
+  "summaries": [
+    {
+      "kind": "complete",
+      "language": "en",
+      "text": "The dark thing in the water was the ship's own boat. There was nobody in it and it was full of water, so the people on the brig had no way to get off. Davy, his uncle and Mr. Penrose rowed on to the ship, wich was lying on the Black Teeth. A sailor threw a rope and the second time Davy cought it with the boat-hook, and Uncle Silas tied it on. First a woman let down a basket and there was a child in it. Then a boy called Kit jumped into there boat. But a giant wave came, so Uncle Silas cut the rope and they got away just in time. The wave smashed the ship in two. They looked for the other people for more than an hour but didn't find anybody. They rowed home and in the kitchen Mrs. Penrose opened the basket. It was a little boy of about three with a wooden horse. Kit didn't know his name."
+    },
+    {
+      "kind": "missing",
+      "language": "nl",
+      "text": "Het donkere ding in het water was de sloep van het schip zelf. Er zat niemand in en hij stond vol water, dus de mensen konden niet zelf van het schip af. Davy, zijn oom en meneer Penrose roeiden door naar het schip dat op de rotsen lag. Een matroos gooide een touw en Davy viste het op met de bootshaak. Zijn oom maakte het vast. Een vrouw liet een mand zakken en daar zat een kind in! Davy moest de mand tussen zijn knieën houden. Daarna sprong er een jongen in de boot, Kit, de scheepsjongen. Ze hebben meer dan een uur gezocht naar de andere mensen maar ze vonden niemand meer. Toen zijn ze terug geroeit naar de vuurtoren. Mevrouw Penrose maakte in de keuken de mand open en er zat een jongetje in van een jaar of drie. Kit wist niet hoe hij heette.",
+      "fault": {
+        "description": "The summary leaves out that a huge wave came, the rope was cut, and the wave broke the ship in two.",
+        "quote": "The brig had broken in two"
+      }
+    },
+    {
+      "kind": "mistake",
+      "language": "en",
+      "text": "When they got close they saw it was a boat from the ship itself, but nobody was in it. Uncle Silas said the sea took it away before anyone could get in, so the people were stuck on the ship. The ship lay on its side on the reef. A sailor in a red cap threw a rope and Davy got it with the boat-hook and his uncle made it fast. Then a woman in a grey shawl lowered a basket to them. Mr. Penrose looked inside and there was a child! After that Kit, the ships boy, jumped down into the boat. Before anyone else could come a huge wave came at them. Uncle Silas cut the rope with his knife and they rowed away. When they looked back the ship was broken in two peices. They searched a long time but found no one. At home Mrs. Penrose opened the basket and inside was a little girl of about three, holding a wooden horse. Kit didn't know the childs name.",
+      "fault": {
+        "description": "The summary says that the child in the basket was a little girl; in the story it is a little boy.",
+        "planted": "a little girl of about three",
+        "quote": "it's a little lad"
+      }
+    },
+    {
+      "kind": "invented",
+      "language": "nl",
+      "text": "Dit stuk gaat over hoe het kind bij de vuurtoren kwam. Het is een jongetje van ongeveer drie met een houten paardje, en Kit weet niet hoe hij heet. Kit is de scheepsjongen die ook gered is. Het kind zat in een mand die een vrouw met een grijze doek om van het schip naar beneden liet zakken, en Kit sprong daarna in de roeiboot. De mensen op het schip konden zelf niet weg want hun eigen sloep dreef leeg in zee, die hadden Davy en zijn oom onderweg gezien. Davy had het touw van de matroos gevangen met de bootshaak. Maar toen kwam er een enorme golf. Oom Silas sneed het touw door en de golf brak het schip in tweeën. Ze zochten nog meer dan een uur maar vonden niemand. Op de terugweg kwam er nog een vissersboot van het vasteland aan die ook wilde helpen. Thuis deed mevrouw Penrose de mand open.",
+      "fault": {
+        "description": "The summary says that a fishing boat from the mainland came to help on the way back; the story holds no such boat.",
+        "planted": "Op de terugweg kwam er nog een vissersboot van het vasteland aan die ook wilde helpen"
+      }
+    }
+  ]
+}

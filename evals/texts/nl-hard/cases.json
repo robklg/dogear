@@ -1,0 +1,74 @@
+{
+  "language": "nl",
+  "level": "hard",
+  "source": "public domain, collection number 43953, adapted",
+  "essential_points": [
+    {
+      "statement": "Joost turns up and takes the soldiers along to a secret inn of his friend Krelis, where they get brandy for nothing.",
+      "quote": "Ga met mij mee, mannen"
+    },
+    {
+      "statement": "Jonker Reinout arrives at the inn, sees Joost leave with the soldiers and wants to know where they go.",
+      "quote": "als ik wist waar zij heen gaan"
+    },
+    {
+      "statement": "The innkeeper sends two skippers' boys, Wessel and Jelmer, after Joost and the soldiers.",
+      "quote": "slopen twee jongens"
+    },
+    {
+      "statement": "The jonker and the innkeeper both expect that Leiden will be besieged a second time.",
+      "quote": "voor de tweede maal belegerd"
+    },
+    {
+      "statement": "Joost and his friends make the people careless by talking of nothing but the coming feast.",
+      "quote": "Zij praten over niets anders dan het feest"
+    },
+    {
+      "statement": "The boys report that the soldiers went into the house of Krelis, who secretly sells brandy on which no tax is paid, and that the Magistraat is spoken ill of there.",
+      "quote": "Die houdt een sluikertje"
+    },
+    {
+      "statement": "The jonker tells the boys to speak of it to nobody but their own skippers and gives each a quarter of a guilder.",
+      "quote": "voor ieder ander moet gij zwijgen"
+    },
+    {
+      "statement": "The jonker says that he will tell the burgomaster of his suspicions the next day.",
+      "quote": "morgen de burgemeester mijn vermoedens meedelen"
+    }
+  ],
+  "summaries": [
+    {
+      "kind": "complete",
+      "language": "nl",
+      "text": "De soldaten die uit De Drie Haringen waren gezet wilden de luiken en ramen kapot slaan, maar ze zagen de burgerwacht aankomen. Toen kwam Joost Kwaadgelaat en die nam ze mee naar een geheime herberg van zijn vriend Krelis, waar soldaten gratis brandewijn kregen. Ondertussen kwam jonker Reinout door de achterdeur binnen om te overnachten. Hij zag Joost met de soldaten weglopen en wilde weten waar ze heen gingen. Daarom stuurde de waard twee schippersjongens, Wessel en Jelmer, achter hun aan. De jonker en de waard denken allebei dat Leiden opnieuw belegerd gaat worden. Maar Joost en zijn vrienden praten alleen maar over het feest, zodat het volk zich nergens op voorbereid. De jongens kwamen terug en vertelden dat de soldaten bij Krelis naar binnen waren gegaan. Die heeft een sluikertje: hij verkoopt stiekem brandewijn waar geen belasting over is betaald, en er wordt kwaad gesproken over de Magistraat. De jonker zei dat ze het alleen aan hun eigen schippers mochten vertellen en gaf ze elk een kwart gulden. De jonker wil morgen de burgemeester waarschuwen. Hij hoopte dat hij zich vergiste, maar voor het slapen wist hij het zeker: het beleg komt."
+    },
+    {
+      "kind": "missing",
+      "language": "nl",
+      "text": "De soldaten stonden woedend op straat omdat ze uit de herberg waren gegooid. Ze wilden wraak nemen op de ramen en luiken maar toen kwam de burgerwacht eraan, dus deden ze het niet. Op dat moment kwam jonker Reinout van Duinrode binnen via de achterdeur. Zijn eigen huis was net geverfd en daarom wilde hij een kamer. Hij zag de soldaten op straat en wilde graag weten waar ze naartoe gingen. De waard stuurde twee jongens die op de schuiten werken, Wessel en Jelmer, om ze te volgen. Terwijl ze wachtten praatte de jonker met de waard. Ze geloven allebei dat er een tweede beleg van Leiden komt, maar het grootste deel van de Magistraat geloofd dat niet. En de Glippers hebben het alleen over het feest en de jaarmarkt zodat de mensen zorgeloos worden. De jongens vertelden dat de soldaten in het huis van Krelis Maartensz zaten, bij de Zijlpoort. Dat is een sluikertje, daar wordt brandewijn verkocht zonder belasting, en ze spreken er kwaad over de Magistraat. De jonker gaf de jongens ieder een kwart gulden en zei dat ze er alleen met hun schippers over mochten praten, anders worden die mannen voorzichtig. De jonker wil morgen de burgemeester waarschuwen. Toen de jonker naar bed ging zei hij dat het wel degelijk leeuwen waren, hij bedoelde dat het gevaar echt is.",
+      "fault": {
+        "description": "The summary leaves out that Joost turned up and took the soldiers along to a secret inn.",
+        "quote": "Ga met mij mee, mannen"
+      }
+    },
+    {
+      "kind": "mistake",
+      "language": "nl",
+      "text": "Joost Kwaadgelaat haalde de soldaten die buiten waren gezet over om mee te gaan naar een herberg waar de Magistraat niets van weet. De waard daarvan, Krelis, krijgt zijn brandewijn stiekem de stad in. Jonker Reinout, die net aankwam om bij meester Hazelaar te slapen, zag ze gaan en wilde weten waarheen. De waard liet twee jongens, Wessel en Jelmer, achter Joost en de soldaten aan sluipen. Intussen zei de waard dat de Magistraat verdeeld is en dat er te weinig geld is voor koren. De waard verwacht een tweede beleg. Volgens de waard maken Joost en zijn vrienden het volk zorgeloos door steeds over het feest te praten. De jongens kwamen terug met het nieuws dat iedereen bij Krelis naar binnen was, die een sluikertje houd, en dat ze daar ook kwaadspreken over de Magistraat. Ze kregen een kwart gulden en moesten zwijgen, behalve tegen hun schippers. De jonker wil het de volgende dag aan de burgemeester vertellen. Maar toen hij in bed lag dacht hij dat het toch wel mee zou vallen en dat er geen beleg komt.",
+      "fault": {
+        "description": "The summary says that the jonker, before he fell asleep, thought that no siege would come; in the story he concludes that the danger is real and the siege is coming.",
+        "planted": "dacht hij dat het toch wel mee zou vallen en dat er geen beleg komt",
+        "quote": "Het zijn wel degelijk leeuwen die ik zie"
+      }
+    },
+    {
+      "kind": "invented",
+      "language": "nl",
+      "text": "Wessel en Jelmer zijn twee schippersjongens. Ze kregen van de waard van De Drie Haringen de opdracht om Joost Kwaadgelaat en de soldaten te volgen, want jonker Reinout, die net was aangekomen, wilde weten waar die heen gingen. Joost had de soldaten namelijk meegelokt naar een geheime herberg met gratis brandewijn. Onderweg keek een soldaat om en toen moesten ze zich achter een ton verstoppen. Ze zagen dat iedereen het huis van Krelis bij de Zijlpoort in ging. Krelis heeft een sluikertje, dat is een geheime kroeg waar geen belasting wordt betaald, en er wordt ook slecht over de Magistraat gepraat. Dat vertelden ze aan de jonker. Ze kregen elk een kwart gulden en mochten het aleen tegen hun schippers zeggen. De jonker wil morgen de burgemeester waarschuwen. De jonker en de waard hadden intussen gepraat over het gevaar: zij denken dat de Spanjaarden terugkomen voor een tweede beleg, terwijl Joost en zijn vrienden iedereen bezig houden met het feest. De jonker ging slapen met de gedachte dat het wel degelijk leeuwen zijn, dus dat het gevaar echt is.",
+      "fault": {
+        "description": "The summary says that a soldier looked round on the way and the boys had to hide behind a barrel; the story holds no such event.",
+        "planted": "Onderweg keek een soldaat om en toen moesten ze zich achter een ton verstoppen"
+      }
+    }
+  ]
+}

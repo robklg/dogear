@@ -7,11 +7,6 @@ nothing about people.
 
 ## Next
 
-- **An evaluation set for the models.** Passages of public-domain and newly
-  written texts in several languages and levels, with essential points tied to
-  spans and short faulty summaries, run with `make eval`, to compare models,
-  providers and the order of the steps. The rule that decides is fixed before
-  the first run, and a run has a bound on its cost.
 - **Grades of a page.** The page reader grades each page: `framing` (`whole`,
   `partial`, `clipped`) and `legibility` (`clear`, `partly`, `poor`). Grades
   are stored per page and nothing shows. Measure the false alarms on real
@@ -30,7 +25,8 @@ nothing about people.
   with a page and a literal quote, and prepares questions. It runs in the
   background from the moment the reader leaves the scan screen. The browser app
   says when no photo is pending. In books without page numbers, a check of the
-  page breaks, if the evaluation shows that it works.
+  page breaks, if the evaluation shows that it works. The evaluation of
+  `evals/` then runs the instructions of the worker.
 - **Tiers.** The account holds a birth date. Named tiers with adjustable age
   limits decide what a reader is asked, and a parent can give a reader a
   higher tier. Default: under 12 a quiz only, from 12 a summary first.

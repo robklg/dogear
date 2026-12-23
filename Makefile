@@ -29,7 +29,7 @@ export DOGEAR_FALLBACK_CATALOGUE ?= none
 
 .PHONY: help setup hooks doctor generate format check check-fast lint types test-unit \
 	test-contract test-flows contract-diff migration-diff review-flags privacy-check build \
-	deploy-lint publish release run lan-cert run-lan run-server run-worker run-web account db-up db-migrate db-reset db-down clean
+	deploy-lint publish release run lan-cert run-lan run-server run-worker run-web eval account db-up db-migrate db-reset db-down clean
 
 # CI names a directory in REPORT. A test level then keeps there what its test
 # runner prints, with the name and the outcome of each test: the behaviour
@@ -267,6 +267,15 @@ RECOGNISER ?= fixed
 PAGE_READER ?= fixed
 run-worker:
 	DOGEAR_LLM_PROVIDER=fixed DOGEAR_RECOGNISER=$(RECOGNISER) DOGEAR_PAGE_READER=$(PAGE_READER) $(UV) python -m dogear_worker.serve --reload --port 8001
+
+# The evaluation of the models asks them for real, which costs money: it takes
+# ANTHROPIC_API_KEY from the shell and is no part of `make check`. RUN continues
+# a run, TEXTS names texts with commas, BUDGET bounds the cost in dollars.
+RUN ?=
+TEXTS ?=
+BUDGET ?= 15
+eval: ## Evaluate the models on the texts of evals/: make eval [RUN=<name>] [TEXTS=<names>] [BUDGET=15]
+	$(UV) python -m evals --run "$(RUN)" --texts "$(TEXTS)" --budget "$(BUDGET)"
 
 account: db-migrate ## Create an account: make account NAME=bookworm ROLE=reader
 	@$(UV) python -m dogear_api.cli create-account "$(NAME)" "$(ROLE)"

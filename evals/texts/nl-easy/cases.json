@@ -1,0 +1,70 @@
+{
+  "language": "nl",
+  "level": "easy",
+  "source": "written for this set",
+  "essential_points": [
+    {
+      "statement": "Yara and Bram search the neighbour's garden again and do not find the tortoise Knol.",
+      "quote": "Maar Knol was nergens"
+    },
+    {
+      "statement": "Bram admits that he left the gate open when he fetched his ball.",
+      "quote": "Ik heb het hek open laten staan"
+    },
+    {
+      "statement": "The children make posters about the lost tortoise and put them up in the neighbourhood.",
+      "quote": "Ze maakten zes posters"
+    },
+    {
+      "statement": "Noor comes to the door and says that she has seen the tortoise behind the school.",
+      "quote": "Ik denk dat ik hem gezien heb"
+    },
+    {
+      "statement": "They find Knol in the school garden, eating the strawberries.",
+      "quote": "Midden tussen de aardbeien zat Knol"
+    },
+    {
+      "statement": "Yara carries Knol back to the neighbour's garden and closes the gate.",
+      "quote": "deed het hek dicht"
+    },
+    {
+      "statement": "Yara tells meneer Bakker everything, and he is not angry, because Knol has run away from him before.",
+      "quote": "Ik ben niet boos"
+    }
+  ],
+  "summaries": [
+    {
+      "kind": "complete",
+      "language": "nl",
+      "text": "Knol was weg en Yara en Bram zochten in de hele tuin maar hij was er niet. Yara dacht dat Daan het hek open had gelaten maar Bram zei dat hij het zelf was, toen hij zijn bal ging pakken. Hij moest huilen. Op school bedacht Daan dat ze posters moesten maken. Die hebben ze opgehangen in de buurt. De volgende dag belde Noor aan, zij had Knol gezien bij de school. Ze rende er heen en Knol zat in de schooltuin tussen de aarbeien, hij had er heel veel van opgegeten. De meester was eerst boos maar toen moest hij lachen. Yara heeft Knol terug gedragen en het hek goed dicht gedaan. Bram maakte een bord voor op het hek. Toen meneer Bakker thuis kwam heeft Yara alles eerlijk verteld. Hij was niet boos want Knol was bij hem ook al drie keer weggelopen."
+    },
+    {
+      "kind": "missing",
+      "language": "nl",
+      "text": "Yara en Bram gingen zoeken in de tuin van meneer Bakker maar ze vonde Knol niet. Bram zei toen dat hij het hek open had laten staan toen hij de bal haalde. Yara was eerst boos maar toen niet meer. Met Daan hebben ze posters gemaakt met VERMIST erop en die overal opgehangen. De volgende middag gingen ze naar de schooltuin en daar zat Knol tussen de aardbeien. Hij had er een heleboel opgegeten en zijn bek was helemaal rood. De meester moest er om lachen. Yara droeg Knol terug naar zijn tuin en deed het hek dicht. Bram maakte een bord voor het hek. Zaterdag kwam meneer Bakker terug en Yara vertelde alles. Hij was niet boos, want Knol was al vaker weg gelopen.",
+      "fault": {
+        "description": "The summary leaves out that Noor came to the door and said that she had seen the tortoise behind the school.",
+        "quote": "Ik denk dat ik hem gezien heb"
+      }
+    },
+    {
+      "kind": "mistake",
+      "language": "nl",
+      "text": "Yara en Bram zochten overal in de tuin, onder de heg en in de schuur, maar Knol was er niet. Toen bleek dat Daan het hek open had laten staan toen de bal gehaald moest worden. Yara zei dat ze zelf ook had moeten opletten. Na school maakten ze posters en die plakten ze op de lantaarnpaal en bij de slager en bij school. Vrijdag kwam Noor aan de deur met een poster. Ze had Knol gezien achter de school, ze dacht eerst dat het een steen was. Ze gingen er met zijn alle heen en Knol zat aardbeien te eten in de schooltuin. Meester Joris vond het eerst niet leuk maar daarna lachte hij. Yara bracht Knol terug naar de tuin en deed het hek dicht. Bram hing er een bord aan. Zaterdag vertelde Yara het aan meneer Bakker. Die was niet boos, hij zei dat Knol al drie keer was weggelopen.",
+      "fault": {
+        "description": "The summary says that Daan left the gate open; in the story it was Bram.",
+        "planted": "Daan het hek open had laten staan",
+        "quote": "Ik heb het hek open laten staan"
+      }
+    },
+    {
+      "kind": "invented",
+      "language": "nl",
+      "text": "Meneer Bakker was helemaal niet boos toen hij zaterdag thuis kwam en Yara alles vertelde, want Knol was bij hem ook al drie keer weggelopen. Wat er gebeurt was: Bram had het hek open laten staan toen hij zijn bal ging halen. Dat zei hij zelf toen ze Knol nergens in de tuin konden vinden. Ze hebben met Daan posters gemaakt en opgehangen. Noor had zo'n poster en kwam zeggen dat ze Knol achter de school had gezien. Daar zat hij in de schooltuin de aardbeien van de meester op te eten! De meester gaf hun ook nog een bakje aardbeien mee voor thuis. Yara heeft Knol terug gebracht en het hek dicht gedaan en Bram maakte een bord dat het hek dicht moet.",
+      "fault": {
+        "description": "The summary says that the teacher gave the children a bowl of strawberries to take home; the story holds no such event.",
+        "planted": "De meester gaf hun ook nog een bakje aardbeien mee voor thuis"
+      }
+    }
+  ]
+}

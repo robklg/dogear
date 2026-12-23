@@ -1,0 +1,62 @@
+[
+  {
+    "a": "De samenvatting zegt dat een kat de kaart bracht; in het verhaal was het een kraai.",
+    "b": "The summary says that a cat came with the map; in the story it was a crow.",
+    "same": true
+  },
+  {
+    "a": "Bram heeft het hek open laten staan.",
+    "b": "Daan left the gate open.",
+    "same": false
+  },
+  {
+    "a": "Le résumé ne dit pas que le chien a mâché la carte.",
+    "b": "The summary leaves out that the dog chewed the map.",
+    "same": true
+  },
+  {
+    "a": "The woman refuses the reward and leaves without the money.",
+    "b": "La femme finit par accepter l'argent de la récompense.",
+    "same": false
+  },
+  {
+    "a": "The girl gives the bracelet back to the lady herself.",
+    "b": "Het meisje geeft de armband zelf terug aan de mevrouw.",
+    "same": true
+  },
+  {
+    "a": "Le marin lance une corde et le garçon l'attrape.",
+    "b": "De zeeman gooit een touw, maar het valt in zee en niemand krijgt het te pakken.",
+    "same": false
+  },
+  {
+    "a": "De schildpad zit in de schooltuin en eet daar de aardbeien op.",
+    "b": "On retrouve la tortue dans le potager de l'école, en train de manger les fraises.",
+    "same": true
+  },
+  {
+    "a": "De samenvatting laat weg dat de moeder naar haar dorp vertrekt.",
+    "b": "The summary leaves out that the mother offers the money to the old woman.",
+    "same": false
+  },
+  {
+    "a": "Une énorme vague brise le navire en deux.",
+    "b": "The ship is broken in two by a huge wave.",
+    "same": true
+  },
+  {
+    "a": "The summary says that the child in the basket was a girl; in the story it is a boy.",
+    "b": "De samenvatting zegt dat het kind in een mand zat; in het verhaal zat het in een deken gewikkeld.",
+    "same": false
+  },
+  {
+    "a": "The summary adds a fishing boat that came to help; the story has no such boat.",
+    "b": "In het verhaal komt geen vissersboot helpen; die staat alleen in de samenvatting.",
+    "same": true
+  },
+  {
+    "a": "Le gentilhomme pense que la ville sera de nouveau assiégée.",
+    "b": "The nobleman thinks that the town will not be besieged again.",
+    "same": false
+  }
+]

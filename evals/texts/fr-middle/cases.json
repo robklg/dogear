@@ -1,0 +1,70 @@
+{
+  "language": "fr",
+  "level": "middle",
+  "source": "public domain, collection number 18715, adapted",
+  "essential_points": [
+    {
+      "statement": "Marthe and Colette go to the house of Mme Aubry to give back the bracelet.",
+      "quote": "elles partirent pour aller chez Mme Aubry"
+    },
+    {
+      "statement": "The servant recognises the bracelet and takes Colette upstairs to hand it to the lady herself.",
+      "quote": "tu rendras toi-même le bracelet à madame"
+    },
+    {
+      "statement": "Mme Aubry gives Marthe fifteen francs as a reward, which Marthe accepts in the end.",
+      "quote": "voici quinze francs"
+    },
+    {
+      "statement": "Mme Aubry tells Marthe to send Colette every Friday for a coin of fifty centimes.",
+      "quote": "tous les vendredis"
+    },
+    {
+      "statement": "Mère Perrine refuses the money as payment for the lodging and only keeps it safe for what Marthe will need.",
+      "quote": "je vous le garderai"
+    },
+    {
+      "statement": "Marthe leaves for her village to ask maître Anselme to bring her furniture, and Colette stays with mère Perrine.",
+      "quote": "il faut que j'aille à notre village"
+    },
+    {
+      "statement": "Colette helps mère Perrine: she minds the goslings and gathers grass.",
+      "quote": "je garderai bien les oisons"
+    }
+  ],
+  "summaries": [
+    {
+      "kind": "complete",
+      "language": "nl",
+      "text": "De volgende ochtend gingen Marthe en Colette naar het huis van mevrouw Aubry om de armband terug te brengen. De meid dacht eerst dat ze kwamen bedelen en gaf wat brood en twee muntjes, maar toen ze de armband zag nam ze Colette mee naar boven. Colette mocht de armband zelf aan mevrouw geven maar ze durfde niks te zeggen. Mevrouw Aubry kwam naar beneden en gaf Marthe vijftien frank als beloning. Marthe wou het eerst niet maar nam het toch aan. Ook mag Colette elke vrijdag komen en dan krijgt ze vijftig centimes. Thuis wou Marthe het geld aan moeder Perrine geven voor het wonen, maar die wilde dat niet. Ze bewaart het geld alleen voor Marthe. De dag erna ging Marthe naar haar dorp om aan maître Anselme te vragen of hij haar meubels brengt. Colette bleef bij moeder Perrine en hielp met de gansjes hoeden en gras halen. S'avonds was ze moe maar blij."
+    },
+    {
+      "kind": "missing",
+      "language": "fr",
+      "text": "Marthe et Colette vont chez Mme Aubry pour rendre le bracelet. La servante leur donne d'abord du pain et deux sous, mais Marthe montre le bracelet et la servante le reconnait. Elle emmène Colette en haut pour qu'elle le rende elle-même à la dame. Colette a trop peur pour parlé. Mme Aubry descend et elle donne quinze francs à Marthe pour la récompenser. Marthe ne veut pas au début mais elle accepte. La dame dit aussi que Colette doit venir tous les vendredis et qu'elle aura une pièce de cinquante centimes. À la maison, Marthe veut donner l'argent à la mère Perrine pour le logement. La mère Perrine refuse, elle garde seulement l'argent pour acheter ce que Marthe aura besoin. Le lendemain Colette garde les oisons de la mère Perrine et elle ramasse de l'herbe pour les bêtes. Le soir elle mange beaucoup de soupe et elle est fatigué mais contente.",
+      "fault": {
+        "description": "The summary leaves out that Marthe leaves for her village to have her furniture brought, while Colette stays behind with mère Perrine.",
+        "quote": "il faut que j'aille à notre village"
+      }
+    },
+    {
+      "kind": "mistake",
+      "language": "nl",
+      "text": "Marthe kamde 's morgens het haar van Colette extra mooi en toen gingen ze de armband terugbrengen naar mevrouw Aubry. Bij de poort kregen ze van de meid een stuk brood, want die dacht dat ze bedelaars waren. Maar Marthe liet de armband zien. De meid herkende hem meteen, ze hadden er tot de avond naar gezocht. Colette moest mee naar boven om hem zelf te geven. De mevrouw kwam daarna naar beneden en gaf Marthe vijftig frank omdat ze zo eerlijk was. Eerst zei Marthe nee, maar ze moest het aannemen. Colette mag voortaan elke vrijdag een muntje komen halen. Moeder Perrine wilde het geld niet als huur, ze past er alleen op voor Marthe. De volgende dag liep Marthe naar haar oude dorp om haar meubels te laten brengen door maître Anselme. Colette moest een beetje huilen maar ze bleef bij moeder Perrine en paste goed op de gansjes.",
+      "fault": {
+        "description": "The summary says that the lady gave fifty francs as a reward; in the story she gave fifteen francs.",
+        "planted": "vijftig frank",
+        "quote": "voici quinze francs"
+      }
+    },
+    {
+      "kind": "invented",
+      "language": "fr",
+      "text": "Colette reste chez la mère Perrine parce que sa maman est parti à son village pour demander à maître Anselme d'apporter leurs meubles. Elle pleure un peu, puis elle garde les oisons et elle ramasse de l'herbe, et le soir elle est contente d'avoir aidé. La veille, elle était allée avec sa mère chez Mme Aubry pour rendre le bracelet. La servante l'a fait monter dans une belle chambre et Colette a rendu le bracelet elle-même, mais elle n'osais pas parler. La petite demoiselle Clémence la trouvait jolie et elle lui a donné une de ses poupées. Mme Aubry a donné quinze francs à Marthe et elle a dit que Colette pourrait venir chaque vendredi chercher cinquante centimes. La mère Perrine n'a pas voulu de cet argent pour le loyer, elle le garde seulement pour Marthe.",
+      "fault": {
+        "description": "The summary says that Clémence gave Colette one of her dolls; the story holds no such gift.",
+        "planted": "elle lui a donné une de ses poupées"
+      }
+    }
+  ]
+}
