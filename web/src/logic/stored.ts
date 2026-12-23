@@ -81,9 +81,19 @@ export function readStored<Value>(
     reportFault({ kind: "unreadableStoredValue", value: name });
     // The next write replaces the value, so its text is kept for code or a
     // person that can read it.
-    writeText(storage, `${key}.unreadable`, text);
+    writeText(storage, asideKey(key), text);
   }
   return value;
+}
+
+function asideKey(key: string): string {
+  return `${key}.unreadable`;
+}
+
+/** Whether the storage holds the value under the key a second time, set aside because it could not be read. */
+export function isSetAside(storage: KeyValueStorage, key: string): boolean {
+  const text = readText(storage, key);
+  return text !== null && text === readText(storage, asideKey(key));
 }
 
 /** Whether the storage took the value. The app goes on with what it holds in memory when it did not. */

@@ -4,8 +4,8 @@ import { signal } from "@preact/signals";
 import { describe, expect, test } from "vitest";
 
 import { fakeClock, fakePhotoScaler, fakePhotoStore, fakeScheduler, fakeUuidSource, settled } from "../test/fakes";
-import type { DeviceReadingSession, PendingWrite } from "./device-record";
-import type { Answer, RecordedReadingSession, ScannedPages, UuidSource } from "./ports";
+import type { DeviceReadingSession } from "./device-record";
+import type { Answer, CodeOf,RecordedReadingSession, ScannedPages, UuidSource } from "./ports";
 import { createScanning } from "./scanning";
 
 const SESSION: DeviceReadingSession = {
@@ -19,8 +19,9 @@ const SESSION: DeviceReadingSession = {
 };
 const NONE: DeviceReadingSession = { kind: "none" };
 const PHOTO = new Blob(["page"], { type: "image/jpeg" });
-const PAGE: Answer<ScannedPages> = { kind: "confirmed", data: { pages: [{ number: 12, words: 200 }] } };
-const UNREACHABLE: Answer<ScannedPages> = { kind: "unreachable" };
+type ScanAnswer = Answer<ScannedPages, CodeOf<"scanPages">>;
+const PAGE: ScanAnswer = { kind: "confirmed", data: { pages: [{ number: 12, words: 200 }] } };
+const UNREACHABLE: ScanAnswer = { kind: "unreachable" };
 
 interface Kept {
   readonly store: ReturnType<typeof fakePhotoStore>;
@@ -33,16 +34,16 @@ function kept(): Kept {
 
 function made(
   { store, newId }: Kept,
-  answers: (Answer<ScannedPages> | Promise<Answer<ScannedPages>>)[] = [],
-  unsent: PendingWrite[] = [],
+  answers: (ScanAnswer | Promise<ScanAnswer>)[] = [],
+  unstoppedAtFirst: string[] = [],
 ) {
   const session = signal<DeviceReadingSession>(SESSION);
   const sender = signal<string | null>("account-1");
   const account = signal<string | null>("account-1");
-  const pendingWrites = signal<readonly PendingWrite[]>(unsent);
+  const unstopped = signal<ReadonlySet<string>>(new Set(unstoppedAtFirst));
   const sent: { readonly id: string; readonly takenAt: string }[] = [];
   const removed: string[] = [];
-  const removals: Answer<undefined>[] = [];
+  const removals: Answer<undefined, CodeOf<"removeScan">>[] = [];
   const counts: Answer<RecordedReadingSession>[] = [];
   const scaler = fakePhotoScaler();
   const scanning = createScanning({
@@ -61,22 +62,23 @@ function made(
     photos: scaler,
     store,
     session,
-    pendingWrites,
+    unstopped,
     flush: async () => Promise.resolve(),
+    sendAgain: () => false,
     newId,
     clock: fakeClock(),
     account,
     sender,
     onNotSignedIn: () => undefined,
   });
-  return { scanning, session, sender, account, pendingWrites, sent, removed, removals, counts, scaler };
+  return { scanning, session, sender, account, sent, removed, removals, counts, scaler };
 }
 
 function messagesOf(made: { readonly scanning: ReturnType<typeof createScanning> }): string[] {
   return made.scanning.photos.value.map((photo) => photo.message);
 }
 
-async function takenAndAnswered(device: Kept, answer: Answer<ScannedPages>) {
+async function takenAndAnswered(device: Kept, answer: ScanAnswer) {
   const before = made(device, [answer]);
   await settled();
   before.scanning.add(PHOTO);
@@ -250,7 +252,7 @@ describe("photos after a reload", () => {
   test("DEVICE-005 a photo that is removed while it is sent stays removed", async () => {
     const device = kept();
     // The reload comes before the answer.
-    const unanswered = new Promise<Answer<ScannedPages>>(() => undefined);
+    const unanswered = new Promise<ScanAnswer>(() => undefined);
     const before = made(device, [unanswered]);
     await settled();
     before.scanning.add(PHOTO);
@@ -270,8 +272,7 @@ describe("photos after a reload", () => {
 
   test("DEVICE-005 a photo taken without a connection is stored scaled", async () => {
     const device = kept();
-    const stop: PendingWrite = { kind: "stop", readingSessionId: "session-1", stoppedAt: "2026-03-14T16:20:00.000Z" };
-    const before = made(device, [], [stop]);
+    const before = made(device, [], ["session-1"]);
     await settled();
 
     before.scanning.add(PHOTO);

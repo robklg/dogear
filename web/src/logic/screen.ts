@@ -1,4 +1,4 @@
-import type { DeviceReadingSession, Rejection } from "./device-record";
+import type { DeviceReadingSession, HeldSession } from "./device-record";
 import type { Route } from "./navigation";
 import type { SignInState } from "./sign-in";
 
@@ -50,11 +50,10 @@ export function screenFor(
   return sessionScreen(session) ?? withoutReadingSession;
 }
 
-/** Whether the device holds a submitted summary that the core server has not rejected. */
-export function summaryIsSaved(session: DeviceReadingSession, rejections: readonly Rejection[]): boolean {
+/** Whether the device holds a submitted summary whose reading session the core server has not refused for good. */
+export function summaryIsSaved(session: DeviceReadingSession, held: readonly HeldSession[]): boolean {
   return (
-    session.kind === "submitted" &&
-    !rejections.some(({ write }) => write.kind === "summary" && write.readingSessionId === session.id)
+    session.kind === "submitted" && !held.some(({ id, refusal }) => id === session.id && refusal?.final === true)
   );
 }
 

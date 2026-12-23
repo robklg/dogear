@@ -25,6 +25,7 @@ import type {
   StoredPhoto,
   UuidSource,
 } from "../logic/ports";
+import { isCodeOf, type CodeOf, type SessionOperation } from "../logic/ports";
 import { base64Of } from "../logic/base64";
 import { languageCodeOf } from "../logic/languages";
 import type { Recognition as ContractRecognition } from "../api/generated/client.schemas";
@@ -228,6 +229,16 @@ export interface FakeCoreServer extends AccountApi, ReadingSessionWrites, BookAp
   /** Hold the sign-in of an account, as after a sign-in in another tab or an earlier visit. */
   holdSignIn: (account: Account) => void;
   rejectNext: (kind: WriteKind, code: RejectionCode) => void;
+  /** Answer the next write of the kind with a fault of its own, as `internal_error`. */
+  failNext: (kind: WriteKind) => void;
+  /** Lose a reading session, as after a restore of an earlier backup. */
+  loseReadingSession: (readingSessionId: string) => void;
+  /** Lose the stop of a reading session and what followed it. */
+  loseStop: (readingSessionId: string) => void;
+  /** Lose the books of the household. */
+  loseBooks: () => void;
+  /** Never answer a write or a photo of this reading session. */
+  leaveUnanswered: (readingSessionId: string) => void;
   rejectNextBook: (code: RejectionCode) => void;
   /** Refuse the next change of book languages with the code, as the core server does for a list outside its bounds. */
   rejectNextBookLanguages: (code: RejectionCode) => void;
@@ -242,6 +253,18 @@ function answerOf<Data>(outcome: Outcome<Data>): Answer<Data> {
     return outcome;
   }
   return outcome.code === "not_signed_in" ? { kind: "notSignedIn" } : { kind: "rejected", code: outcome.code };
+}
+
+/** The answer as the API module gives it: a code that the operation does not have is outside the contract. */
+function answerToSession<Name extends SessionOperation, Data>(
+  operation: Name,
+  answer: Answer<Data>,
+): Answer<Data, CodeOf<Name>> {
+  if (answer.kind !== "rejected") {
+    return answer;
+  }
+  const { code } = answer;
+  return isCodeOf(operation, code) ? { kind: "rejected", code } : { kind: "failed" };
 }
 
 function recognised(answered: Answer<ContractRecognition>): Answer<Recognition> {
@@ -281,6 +304,8 @@ export function fakeCoreServer(
   const recognisedPhotos: Photo[] = [];
   const recognisedTexts: string[] = [];
   const rejections = new Map<WriteKind, RejectionCode>();
+  const failures = new Set<WriteKind>();
+  const unanswered = new Set<string>();
   let bookRejection: RejectionCode | null = null;
   let bookLanguagesRejection: RejectionCode | null = null;
   let assessing = true;
@@ -320,6 +345,12 @@ export function fakeCoreServer(
     content: Content,
     handle: (sender: Account | null, readingSessionId: string, content: Content) => Outcome<unknown>,
   ): Promise<Answer<unknown>> {
+    if (unanswered.has(readingSessionId)) {
+      return { kind: "unreachable" };
+    }
+    if (failures.delete(kind)) {
+      return { kind: "failed" };
+    }
     return answer((sender) => {
       const outcome = injected(sender, takeRejection(kind), (account) => handle(account, readingSessionId, content));
       if (outcome.kind === "confirmed" && sender !== null) {
@@ -345,7 +376,10 @@ export function fakeCoreServer(
         scanReading = null;
         return { kind: "confirmed", data: { pages } };
       }
-      return answer((sender) =>
+      if (unanswered.has(readingSessionId)) {
+        return { kind: "unreachable" };
+      }
+      const scanned = await answer((sender) =>
         injected(
           sender,
           () => {
@@ -361,12 +395,17 @@ export function fakeCoreServer(
             }),
         ),
       );
+      return answerToSession("scanPages", scanned);
     },
     removeScan: async (readingSessionId, scanId) => {
-      const removed = await answer((sender) => core.removeScan(sender, readingSessionId, scanId));
+      const removed = answerToSession(
+        "removeScan",
+        await answer((sender) => core.removeScan(sender, readingSessionId, scanId)),
+      );
       return removed.kind === "confirmed" ? { kind: "confirmed", data: undefined } : removed;
     },
-    finishBook: async (bookId, finished) => write("finish", bookId, finished, core.finishBook),
+    finishBook: async (bookId, finished) =>
+      answerToSession("finishBook", await write("finish", bookId, finished, core.finishBook)),
     searches,
     searchRequests,
     recognisedPhotos,
@@ -429,9 +468,33 @@ export function fakeCoreServer(
         ),
       ),
     startReadingSession: async (readingSessionId, start) =>
-      write("start", readingSessionId, start, core.startReadingSession),
-    stopReading: async (readingSessionId, stop) => write("stop", readingSessionId, stop, core.stopReading),
-    submitSummary: async (readingSessionId, summary) => write("summary", readingSessionId, summary, core.submitSummary),
+      answerToSession("startReadingSession", await write("start", readingSessionId, start, core.startReadingSession)),
+    stopReading: async (readingSessionId, stop) =>
+      answerToSession("stopReading", await write("stop", readingSessionId, stop, core.stopReading)),
+    submitSummary: async (readingSessionId, summary) =>
+      answerToSession("submitSummary", await write("summary", readingSessionId, summary, core.submitSummary)),
+    failNext: (kind) => {
+      failures.add(kind);
+    },
+    loseReadingSession: (readingSessionId) => {
+      const readingSessions = household.readingSessions.filter((held) => held.readingSession.id !== readingSessionId);
+      household = { ...household, readingSessions };
+    },
+    loseStop: (readingSessionId) => {
+      const readingSessions = household.readingSessions.map((held) => {
+        const { id, bookId, startedAt } = held.readingSession;
+        return id === readingSessionId
+          ? { ...held, readingSession: { id, bookId, startedAt, state: "reading" as const } }
+          : held;
+      });
+      household = { ...household, readingSessions };
+    },
+    loseBooks: () => {
+      household = { ...household, books: [] };
+    },
+    leaveUnanswered: (readingSessionId) => {
+      unanswered.add(readingSessionId);
+    },
     goDown: () => {
       reachable = false;
     },

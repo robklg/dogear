@@ -66,6 +66,14 @@ function Components(): JSX.Element {
           </ScreenFrame>
         </Window>
         <Window>
+          <ScreenFrame
+            title="A primary action that is not available"
+            primary={{ label: "Hand in", act: nothing, sendsFields: true, unavailable: true }}
+          >
+            <TextArea label="Summary" room="35 characters too many" value="A fox outwits a crow." onChange={nothing} />
+          </ScreenFrame>
+        </Window>
+        <Window>
           <ScreenFrame title="No primary action">
             <p>Every other button is a quiet button or a text button.</p>
           </ScreenFrame>
@@ -113,9 +121,11 @@ function Components(): JSX.Element {
         <TextField label="Text field with a hint" hint="The hint describes the field." value="A value" onChange={nothing} />
         <SelectField label="Select field" value="en" options={languages} onChange={nothing} />
         <TextArea label="Text area" value="A fox outwits a crow." onChange={nothing} />
+        <TextArea label="Text area near its limit" room="120 characters left" value="A fox outwits a crow." onChange={nothing} />
       </Samples>
       <Samples of="Notices">
-        <Status message="unsentNotice" />
+        <Status message="unsentUnreachable" />
+        <Status message="unsentFailed" />
         <Button variant="text" press={nothing}>
           Send now
         </Button>

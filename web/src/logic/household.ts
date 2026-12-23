@@ -75,7 +75,7 @@ export function createHousehold({ api, fallback, onConfirmed, onNotSignedIn }: H
         notice.value = null;
       } else {
         members.value = [];
-        notice.value = answer.kind === "unreachable" ? "householdUnreachable" : failureMessage(answer);
+        notice.value = answer.kind === "unreachable" || answer.kind === "failed" ? "householdUnreachable" : failureMessage(answer);
         if (answer.kind === "notSignedIn") {
           onNotSignedIn();
         }

@@ -1,5 +1,5 @@
 // The logic of the browser app, as the components and main.tsx use it.
-import { computed } from "@preact/signals";
+import { computed, effect } from "@preact/signals";
 
 import { createAssessment, submissionToAssess, type Assessment } from "./assessment";
 import { createBookLanguagesEditor, type BookLanguagesEditor } from "./book-languages";
@@ -11,17 +11,28 @@ import { createNavigation, type Navigation } from "./navigation";
 import { createProgress, type Progress } from "./progress";
 import { createScanning, type Scanning } from "./scanning";
 import { bookIdOf } from "./screen";
-import type { Api, BrowserHistory, Clock, Covers, KeyValueStorage, PhotoScaler, PhotoStore, Scheduler, UuidSource } from "./ports";
-import { createReading, recordKey, type Owner, type Reading } from "./reading";
+import type {
+  Api,
+  BrowserHistory,
+  Clock,
+  Covers,
+  KeyValueStorage,
+  PhotoScaler,
+  PhotoStore,
+  ReadingSessionReads,
+  Scheduler,
+  UuidSource,
+} from "./ports";
+import { createReading, recordKey, version1Key, type Owner, type Reading } from "./reading";
 import { ACCOUNT_KEY, createSignIn, type SignIn } from "./sign-in";
 import { createSignInForm, type SignInForm } from "./sign-in-form";
 import { createSignOut, type SignOut } from "./sign-out";
+import { createUnsaved, type Unsaved } from "./unsaved";
 import { createView, type View } from "./view";
 
 export type { Assessment, AssessmentState } from "./assessment";
 export type { BookForm, Books } from "./books";
 export type { AuthorChip, BookSearch, CandidateChoice } from "./book-search";
-export { rejectionKey } from "./device-record";
 export { faultOf, faults, reportFault, takeFaults } from "./faults";
 export { attemptStorage } from "./stored";
 export type { Fault, FaultNotices } from "./faults";
@@ -69,6 +80,7 @@ export type { SignIn, SignInState } from "./sign-in";
 export type { SignInForm } from "./sign-in-form";
 export type { SignOut } from "./sign-out";
 export { uuidSource, type RandomSource } from "./uuid";
+export type { Unsaved, UnsavedSession } from "./unsaved";
 export type { View } from "./view";
 
 export interface LogicPorts {
@@ -107,6 +119,8 @@ export interface Logic {
   readonly scanning: Scanning;
   /** What the reader read, and the finished book. */
   readonly progress: Progress;
+  /** The reading sessions that the core server has not saved. */
+  readonly unsaved: Unsaved;
   /** What to tell the person about the faults of this page. */
   readonly faults: FaultNotices;
   readonly view: View;
@@ -150,6 +164,9 @@ export function createLogic(ports: LogicPorts): Logic {
     newId,
     owner,
     onNotSignedIn: signIn.expire,
+    onDiscarded: (id) => {
+      scanning.discard(id);
+    },
   });
 
   const signedInAccount = computed(() => {
@@ -190,22 +207,52 @@ export function createLogic(ports: LogicPorts): Logic {
       books.choose(session.bookId);
     }
   });
+  // The answer to a read tells what the core server lacks of a reading session
+  // that it had confirmed. An answer that crossed a write says nothing of now.
+  const reads: ReadingSessionReads = {
+    getReadingSession: async (id) => {
+      const confirmed = (): string | undefined => reading.sessions.peek().find((held) => held.id === id)?.confirmed;
+      const before = confirmed();
+      const answer = await api.getReadingSession(id);
+      if (before === confirmed()) {
+        if (answer.kind === "rejected" && answer.code === "reading_session_unknown") {
+          reading.sendAgain(id, "start");
+        } else if (answer.kind === "confirmed") {
+          reading.compare(id, answer.data.state);
+        }
+      }
+      return answer;
+    },
+  };
   const scanning = createScanning({
-    api,
+    api: { scanPages: api.scanPages, removeScan: api.removeScan, ...reads },
     scheduler,
     photos: ports.photos,
     store: ports.photoStore,
     session: reading.session,
-    pendingWrites: reading.pendingWrites,
+    unstopped: reading.unstopped,
     flush: reading.flush,
+    sendAgain: reading.sendAgain,
     newId,
     clock: ports.clock,
     account: reading.accountId,
     sender: computed(() => (owner.value?.maySend === true ? owner.value.accountId : null)),
     onNotSignedIn: signIn.expire,
   });
+  // A photo that waits may need its reading session sent again, so the device keeps both. The store
+  // tells of the photos that another tab took.
+  async function forgetFinished(): Promise<void> {
+    const stored = await scanning.storedSessions();
+    reading.forgetFinished(new Set([...stored, ...(scanning.waitingSessions.peek() ?? [])]));
+  }
+  effect(() => {
+    const withPhotos = scanning.waitingSessions.value;
+    if (withPhotos !== null && reading.finished.value.some((id) => !withPhotos.has(id))) {
+      void forgetFinished();
+    }
+  });
   const assessment = createAssessment({
-    reads: api,
+    reads,
     scheduler,
     readingSessionId: computed(() => submissionToAssess(reading.session.value, reading.pendingWrites.value)),
     maySend: computed(() => owner.value?.maySend === true),
@@ -241,6 +288,7 @@ export function createLogic(ports: LogicPorts): Logic {
     onConfirmed: signIn.accountChanged,
     onNotSignedIn: signIn.expire,
   });
+  const unsaved = createUnsaved({ signIn, reading, books });
   const signInForm = createSignInForm(signIn);
   const view = createView({ signIn, reading, books, navigation, scanning });
   // What a form says belongs to the visit of its screen, and the sign-in form
@@ -255,6 +303,7 @@ export function createLogic(ports: LogicPorts): Logic {
     }
     if (screen !== "books") {
       books.clearAdded();
+      unsaved.cancel();
     }
     if (screen !== "findBook") {
       books.search.clearMessages();
@@ -273,7 +322,7 @@ export function createLogic(ports: LogicPorts): Logic {
   async function wake(): Promise<void> {
     await signIn.check();
     scanning.wake();
-    await Promise.all([reading.flush(), books.wake(), assessment.wake()]);
+    await Promise.all([reading.wake(), books.wake(), assessment.wake()]);
   }
 
   return {
@@ -287,6 +336,7 @@ export function createLogic(ports: LogicPorts): Logic {
     assessment,
     scanning,
     progress,
+    unsaved,
     faults: createFaultNotices(ports.reload),
     view,
     navigation,
@@ -299,7 +349,7 @@ export function createLogic(ports: LogicPorts): Logic {
         const checked = signIn.reload();
         reading.reload();
         await checked;
-      } else if (shown !== null && key === recordKey(shown.accountId)) {
+      } else if (shown !== null && (key === recordKey(shown.accountId) || key === version1Key(shown.accountId))) {
         reading.reload();
       } else {
         return;

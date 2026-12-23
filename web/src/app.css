@@ -578,16 +578,32 @@ dialog.page-view {
   gap: var(--space-2);
 }
 
-.finish-book {
+.finish-book,
+.choices {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
 
-.finish-book > p {
+.finish-book > p,
+.choices > p {
   width: 100%;
   margin: 0;
+}
+
+.unsaved-sessions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.unsaved-session {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
 /* The open camera takes the screen: the picture fills the space above the primary action. */
@@ -692,13 +708,13 @@ button:has(> .icon) {
   stroke-linejoin: round;
 }
 
-/* A button that waits for an answer: an outline, and it says so. */
+/* A button that is not available, such as one that waits for an answer: an outline, and it says so. */
 button[aria-disabled="true"] {
   border-color: var(--line);
   border-style: dashed;
   background: transparent;
   color: var(--quiet);
-  cursor: progress;
+  cursor: default;
 }
 
 button.text[aria-disabled="true"] {
@@ -1022,6 +1038,11 @@ a.tile {
   .current-book .cover,
   .session-book .cover {
     view-transition-name: book-cover;
+  }
+
+  /* One element at a time can carry the name: the cover of the current book. */
+  .unsaved-session .cover {
+    view-transition-name: none;
   }
 
   ::view-transition-group(*) {

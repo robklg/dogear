@@ -13,7 +13,10 @@ import {
 import type { Answer } from "./ports";
 import { createReading, type Owner, type Reading } from "./reading";
 
-const bookworm = "00000000-0000-4000-8000-00000000000a";
+/** An answer that every write can get. */
+type AnyAnswer = Answer<unknown, "request_malformed">;
+
+const bookworm ="00000000-0000-4000-8000-00000000000a";
 const storyteller = "00000000-0000-4000-8000-00000000000c";
 const bookId = "00000000-0000-4000-8000-00000000000b";
 const first = fakeUuid(1);
@@ -22,8 +25,8 @@ const second = fakeUuid(2);
 test("DEVICE-004 an answer that arrives after another account took over leaves its record alone", async () => {
   const owner = signal<Owner | null>({ accountId: bookworm, maySend: true });
   const sent: string[] = [];
-  const answers: ((answer: Answer<unknown>) => void)[] = [];
-  const send = async (readingSessionId: string): Promise<Answer<unknown>> =>
+  const answers: ((answer: AnyAnswer) => void)[] = [];
+  const send = async (readingSessionId: string): Promise<AnyAnswer> =>
     new Promise((resolve) => {
       sent.push(readingSessionId);
       answers.push(resolve);
@@ -36,12 +39,13 @@ test("DEVICE-004 an answer that arrives after another account took over leaves i
     newId: fakeUuidSource(),
     owner,
     onNotSignedIn: () => undefined,
+    onDiscarded: () => undefined,
   });
 
   reading.start(bookId);
   owner.value = { accountId: storyteller, maySend: true };
   reading.start(bookId);
-  answers[0]?.({ kind: "rejected", code: "book_unknown" });
+  answers[0]?.({ kind: "rejected", code: "request_malformed" });
   await settled();
 
   expect(reading.rejections.value).toEqual([]);
@@ -59,9 +63,9 @@ test("the answer to a write that another tab has settled is ignored", async () =
   const storage = fakeStorage();
   const newId = fakeUuidSource();
   const owner = signal<Owner | null>({ accountId: bookworm, maySend: true });
-  function tab(): { readonly reading: Reading; readonly answers: ((answer: Answer<unknown>) => void)[] } {
-    const answers: ((answer: Answer<unknown>) => void)[] = [];
-    const send = async (): Promise<Answer<unknown>> =>
+  function tab(): { readonly reading: Reading; readonly answers: ((answer: AnyAnswer) => void)[] } {
+    const answers: ((answer: AnyAnswer) => void)[] = [];
+    const send = async (): Promise<AnyAnswer> =>
       new Promise((resolve) => {
         answers.push(resolve);
       });
@@ -73,6 +77,7 @@ test("the answer to a write that another tab has settled is ignored", async () =
       newId,
       owner,
       onNotSignedIn: () => undefined,
+      onDiscarded: () => undefined,
     });
     return { reading, answers };
   }
@@ -84,7 +89,7 @@ test("the answer to a write that another tab has settled is ignored", async () =
   void other.reading.flush();
   one.answers[0]?.({ kind: "confirmed", data: null });
   await settled();
-  other.answers[0]?.({ kind: "rejected", code: "reading_session_conflict" });
+  other.answers[0]?.({ kind: "rejected", code: "request_malformed" });
   await settled();
 
   expect(other.reading.rejections.value).toEqual([]);
@@ -95,8 +100,8 @@ test("the answer to a write that another tab has settled is ignored", async () =
 
 test("a write of one account that is answered 'not signed in' does not end the sign-in of another", async () => {
   const owner = signal<Owner | null>({ accountId: bookworm, maySend: true });
-  const answers: ((answer: Answer<unknown>) => void)[] = [];
-  const send = async (): Promise<Answer<unknown>> =>
+  const answers: ((answer: AnyAnswer) => void)[] = [];
+  const send = async (): Promise<AnyAnswer> =>
     new Promise((resolve) => {
       answers.push(resolve);
     });
@@ -111,6 +116,7 @@ test("a write of one account that is answered 'not signed in' does not end the s
     onNotSignedIn: () => {
       ended += 1;
     },
+    onDiscarded: () => undefined,
   });
 
   reading.start(bookId);
@@ -127,8 +133,8 @@ test("a write of one account that is answered 'not signed in' does not end the s
 
 test("a late answer 'not signed in' does not end a new sign-in of the same account, and the write is sent again", async () => {
   const owner = signal<Owner | null>({ accountId: bookworm, maySend: true });
-  const answers: ((answer: Answer<unknown>) => void)[] = [];
-  const send = async (): Promise<Answer<unknown>> =>
+  const answers: ((answer: AnyAnswer) => void)[] = [];
+  const send = async (): Promise<AnyAnswer> =>
     new Promise((resolve) => {
       answers.push(resolve);
     });
@@ -143,6 +149,7 @@ test("a late answer 'not signed in' does not end a new sign-in of the same accou
     onNotSignedIn: () => {
       ended += 1;
     },
+    onDiscarded: () => undefined,
   });
   reading.start(bookId);
 
@@ -161,8 +168,8 @@ test("a late answer 'not signed in' does not end a new sign-in of the same accou
 
 test("a check that confirms the same sign-in again leaves a write under way as it is", async () => {
   const owner = signal<Owner | null>({ accountId: bookworm, maySend: true });
-  const answers: ((answer: Answer<unknown>) => void)[] = [];
-  const send = async (): Promise<Answer<unknown>> =>
+  const answers: ((answer: AnyAnswer) => void)[] = [];
+  const send = async (): Promise<AnyAnswer> =>
     new Promise((resolve) => {
       answers.push(resolve);
     });
@@ -177,6 +184,7 @@ test("a check that confirms the same sign-in again leaves a write under way as i
     onNotSignedIn: () => {
       ended += 1;
     },
+    onDiscarded: () => undefined,
   });
   reading.start(bookId);
 

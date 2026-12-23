@@ -21,6 +21,8 @@ interface PrimaryAction {
   readonly act: () => void;
   /** An answer is awaited, so the action is not available. */
   readonly waiting?: boolean;
+  /** The fields cannot be sent as they are, so the action is not available. */
+  readonly unavailable?: boolean;
   /** The action sends the fields of the screen, so the Enter key in a field takes it too. */
   readonly sendsFields?: boolean;
 }
@@ -45,6 +47,7 @@ function Action({ action }: { readonly action: PrimaryAction }): JSX.Element {
         sendsForm={action.sendsFields}
         press={action.sendsFields === true ? undefined : action.act}
         waiting={action.waiting}
+        unavailable={action.unavailable}
       >
         {action.label}
       </Button>
@@ -73,7 +76,10 @@ function Content({ titleId, primary, children }: ContentProps): JSX.Element {
       aria-labelledby={titleId}
       onSubmit={(event) => {
         event.preventDefault();
-        primary.act();
+        // The Enter key sends the form also while the button is not available.
+        if (primary.unavailable !== true) {
+          primary.act();
+        }
       }}
     >
       {children}

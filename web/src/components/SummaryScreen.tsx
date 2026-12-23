@@ -1,13 +1,14 @@
 import type { JSX } from "preact";
 
 import type { Logic } from "../logic";
-import { messages } from "../messages";
+import { fill, messages } from "../messages";
 import { ReadFor, SessionBook } from "./SessionBook";
 import { TextArea } from "./ui/Field";
 import { ScreenFrame } from "./ui/ScreenFrame";
 
 export function SummaryScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
+  const room = logic.view.summaryRoom.value;
   return (
     <ScreenFrame
       title={text.summaryTitle}
@@ -15,7 +16,12 @@ export function SummaryScreen({ logic }: { readonly logic: Logic }): JSX.Element
       back={() => {
         logic.reading.markScanned(false);
       }}
-      primary={{ label: text.submitSummaryAction, act: logic.reading.submit, sendsFields: true }}
+      primary={{
+        label: text.submitSummaryAction,
+        act: logic.reading.submit,
+        sendsFields: true,
+        unavailable: !logic.view.canHandIn.value,
+      }}
     >
       <div>
         <SessionBook logic={logic} />
@@ -25,6 +31,7 @@ export function SummaryScreen({ logic }: { readonly logic: Logic }): JSX.Element
         label={text.summaryLabel}
         hint={text[logic.view.summaryHint.value]}
         hintFirst
+        room={room === null ? undefined : fill(text[room.message], room.values)}
         value={logic.view.draft.value}
         onChange={logic.reading.changeDraft}
       />

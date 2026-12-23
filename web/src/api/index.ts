@@ -5,19 +5,23 @@ import * as v from "valibot";
 import { errorName, faultOf, reportFault } from "../logic/faults";
 import { isLanguageCode, type LanguageCode } from "../logic/languages";
 import {
+  isCodeOf,
   isRejectionCode,
   type Account,
   type Answer,
   type Book,
   type CandidatePage,
+  type CodeOf,
   type Operation,
   type Photo,
   type Recognition,
+  type RejectionCode,
   type ScannedPages,
   type SearchRequest,
+  type SessionOperation,
 } from "../logic/ports";
 import { base64Of } from "../logic/base64";
-import { isRecord } from "../logic/shape";
+import { isRecord, isString } from "../logic/shape";
 import * as client from "./generated/client";
 import type {
   BookFinished,
@@ -50,6 +54,7 @@ interface HttpAnswer {
 }
 
 const unreachable = { kind: "unreachable" } as const;
+const failed = { kind: "failed" } as const;
 
 // Whether data from the network has the shape that the HTTP contract promises
 // for an operation. The validator is generated from the contract, and the
@@ -114,11 +119,11 @@ function names(readingSessionId: string): (data: unknown) => data is WrittenRead
 // network failed or the body is not JSON.
 const NO_ANSWER: readonly string[] = ["TypeError", "SyntaxError", "TimeoutError", "AbortError"];
 
-// An answer that the HTTP contract does not describe is a fault. The request
-// counts as unanswered, so a write stays on the device and is repeated.
-function outsideContract(operation: Operation, status: number): Answer<never> {
+// An answer that the HTTP contract does not describe is a fault. It settles
+// nothing, so a write stays on the device and is repeated.
+function outsideContract(operation: Operation, status: number): Answer<never, never> {
   reportFault({ kind: "outsideContract", operation, status });
-  return unreachable;
+  return failed;
 }
 
 const NAMED_OUTAGES: readonly string[] = [
@@ -127,20 +132,28 @@ const NAMED_OUTAGES: readonly string[] = [
   "page_reading_unavailable",
 ];
 
-function refusalOf(operation: Operation, answer: HttpAnswer): Answer<never> {
+function refusalOf<Code extends RejectionCode>(
+  operation: Operation,
+  answer: HttpAnswer,
+  isCode: (code: unknown) => code is Code,
+): Answer<never, Code> {
   const { status } = answer;
   const code = isRecord(answer.data) ? answer.data["code"] : undefined;
   // The failures that the core server names: the catalogue or a model does not answer.
-  const isNamedOutage = status === 503 && typeof code === "string" && NAMED_OUTAGES.includes(code);
+  const isNamedOutage = status === 503 && isString(code) && NAMED_OUTAGES.includes(code);
   if (status >= 500 && !isNamedOutage) {
-    return unreachable;
+    // The core server gives a code with each failure. A gateway without a core server behind it gives none.
+    return isString(code) ? failed : unreachable;
   }
   if (status >= 400 && code === "not_signed_in") {
     return { kind: "notSignedIn" };
   }
-  return status >= 400 && isRejectionCode(code)
-    ? { kind: "rejected", code }
-    : outsideContract(operation, status);
+  if (status >= 400 && isCode(code)) {
+    return { kind: "rejected", code };
+  }
+  const outside = outsideContract(operation, status);
+  // A refusal without a code comes from something before the core server, such as a proxy.
+  return status >= 400 && !isString(code) ? unreachable : outside;
 }
 
 async function answerTo<Data>(
@@ -149,6 +162,27 @@ async function answerTo<Data>(
   confirmedStatus: number,
   isData: (data: unknown) => data is Data,
 ): Promise<Answer<Data>> {
+  return ask(operation, send, confirmedStatus, isData, isRejectionCode);
+}
+
+// The answer to an operation of a reading session. A code that refuses other
+// operations settles nothing here.
+async function answerToSession<Name extends Operation & SessionOperation, Data>(
+  operation: Name,
+  send: () => Promise<HttpAnswer>,
+  confirmedStatus: number,
+  isData: (data: unknown) => data is Data,
+): Promise<Answer<Data, CodeOf<Name>>> {
+  return ask(operation, send, confirmedStatus, isData, (code): code is CodeOf<Name> => isCodeOf(operation, code));
+}
+
+async function ask<Data, Code extends RejectionCode>(
+  operation: Operation,
+  send: () => Promise<HttpAnswer>,
+  confirmedStatus: number,
+  isData: (data: unknown) => data is Data,
+  isCode: (code: unknown) => code is Code,
+): Promise<Answer<Data, Code>> {
   let answer: HttpAnswer;
   try {
     // The request is made here, so that no function of this module throws.
@@ -161,7 +195,7 @@ async function answerTo<Data>(
     return unreachable;
   }
   if (answer.status !== confirmedStatus) {
-    return refusalOf(operation, answer);
+    return refusalOf(operation, answer, isCode);
   }
   return isData(answer.data)
     ? { kind: "confirmed", data: answer.data }
@@ -274,8 +308,8 @@ export function catalogueCoverUrl(coverId: string): string {
 export async function startReadingSession(
   readingSessionId: string,
   start: ReadingStart,
-): Promise<Answer<WrittenReadingSession>> {
-  return answerTo(
+): Promise<Answer<WrittenReadingSession, CodeOf<"startReadingSession">>> {
+  return answerToSession(
     "startReadingSession",
     async () => client.startReadingSession(readingSessionId, start, inTime()),
     200,
@@ -286,8 +320,8 @@ export async function startReadingSession(
 export async function stopReading(
   readingSessionId: string,
   stop: ReadingStop,
-): Promise<Answer<WrittenReadingSession>> {
-  return answerTo(
+): Promise<Answer<WrittenReadingSession, CodeOf<"stopReading">>> {
+  return answerToSession(
     "stopReading",
     async () => client.stopReading(readingSessionId, stop, inTime()),
     200,
@@ -298,8 +332,8 @@ export async function stopReading(
 export async function submitSummary(
   readingSessionId: string,
   summary: NewSummary,
-): Promise<Answer<WrittenReadingSession>> {
-  return answerTo(
+): Promise<Answer<WrittenReadingSession, CodeOf<"submitSummary">>> {
+  return answerToSession(
     "submitSummary",
     async () => client.submitSummary(readingSessionId, summary, inTime()),
     200,
@@ -313,8 +347,8 @@ export async function scanPages(
   scanId: string,
   { bytes, mediaType }: Photo,
   takenAt: string,
-): Promise<Answer<ScannedPages>> {
-  return answerTo(
+): Promise<Answer<ScannedPages, CodeOf<"scanPages">>> {
+  return answerToSession(
     "scanPages",
     async () =>
       client.scanPages(
@@ -328,12 +362,23 @@ export async function scanPages(
   );
 }
 
-export async function removeScan(readingSessionId: string, scanId: string): Promise<Answer<undefined>> {
-  return answerTo("removeScan", async () => client.removeScan(readingSessionId, scanId, inTime()), 204, isNoContent);
+export async function removeScan(
+  readingSessionId: string,
+  scanId: string,
+): Promise<Answer<undefined, CodeOf<"removeScan">>> {
+  return answerToSession(
+    "removeScan",
+    async () => client.removeScan(readingSessionId, scanId, inTime()),
+    204,
+    isNoContent,
+  );
 }
 
-export async function finishBook(bookId: string, finished: BookFinished): Promise<Answer<undefined>> {
-  return answerTo("finishBook", async () => client.finishBook(bookId, finished, inTime()), 204, isNoContent);
+export async function finishBook(
+  bookId: string,
+  finished: BookFinished,
+): Promise<Answer<undefined, CodeOf<"finishBook">>> {
+  return answerToSession("finishBook", async () => client.finishBook(bookId, finished, inTime()), 204, isNoContent);
 }
 
 export async function getReadingSession(readingSessionId: string): Promise<Answer<ReadingSession>> {

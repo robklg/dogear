@@ -299,7 +299,7 @@ export function createBooks({
       }
       resetSearch();
       onBookAdded();
-    } else if (answer.kind === "unreachable" && accountId.peek() !== null) {
+    } else if ((answer.kind === "unreachable" || answer.kind === "failed") && accountId.peek() !== null) {
       // The core server may have added the book and its answer got lost. The
       // list shows it before the reader adds it a second time.
       void read.refresh();

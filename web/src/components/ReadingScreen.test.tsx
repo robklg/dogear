@@ -16,7 +16,7 @@ import {
 
 const minutes = 60_000;
 const summaryLabel = "Say in your own words what happened.";
-const unsent = "Saved on this device. The app sends it as soon as it can.";
+const unsent = "The app cannot reach its server. Your reading is safe on this device, and the app keeps trying.";
 
 /** A device on which bookworm reads the book of the household. */
 async function deviceOfReader(): Promise<Device & OpenApp> {

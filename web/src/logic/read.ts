@@ -95,6 +95,7 @@ export function createRead<Key, Data>(ports: ReadPorts<Key, Data>): Read<Data> {
         onNotSignedIn();
         return;
       case "unreachable":
+      case "failed":
         state.value = UNREACHABLE;
         retry.later(() => void load());
         return;

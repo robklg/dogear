@@ -15,7 +15,7 @@ import {
 
 const minutes = 60_000;
 const summaryLabel = "Say in your own words what happened.";
-const unsent = "Saved on this device. The app sends it as soon as it can.";
+const unsent = "The app cannot reach its server. Your reading is safe on this device, and the app keeps trying.";
 
 /** Read for twenty minutes and hand in a summary. */
 async function readAndSummarize(clock: Device["clock"]): Promise<void> {
@@ -156,12 +156,12 @@ test("the submitted screen does not call a summary saved that the core server re
   await readAndSummarize(clock);
   expect(screen.getByRole("main").textContent).toContain("Your summary is saved.");
   server.comeUp();
-  server.rejectNext("start", "book_unknown");
+  server.rejectNext("start", "reading_session_conflict");
 
   await logic.wake();
 
   await waitFor(() => {
-    expect(said().alerts).toHaveLength(3);
+    expect(said().alerts).toHaveLength(1);
   });
   expect(await heading("Well done!")).toBeDefined();
   expect(screen.getByRole("main").textContent).not.toContain("Your summary is saved.");

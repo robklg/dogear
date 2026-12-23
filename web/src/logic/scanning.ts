@@ -3,7 +3,8 @@
 import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
 
 import type { MessageKey } from "../messages";
-import type { DeviceReadingSession, PendingWrite } from "./device-record";
+import { createBackoff } from "./backoff";
+import type { DeviceReadingSession, Step } from "./device-record";
 import { rejectionMessage } from "./message-keys";
 import type {
   Clock,
@@ -21,6 +22,7 @@ import type {
   UuidSource,
 } from "./ports";
 import { createRead } from "./read";
+import { recoveryOf } from "./recovery";
 import { parseStoredPhotos } from "./stored-photos";
 
 export interface PagePhoto {
@@ -63,6 +65,8 @@ export interface Scanning {
   readonly waiting: ReadonlySignal<boolean>;
   /** Whether a photo waits that another attempt can deliver, so its pages are not read yet. */
   readonly unread: ReadonlySignal<boolean>;
+  /** The reading sessions with a photo or a removal that waits, or null until the stored photos are read. */
+  readonly waitingSessions: ReadonlySignal<ReadonlySet<string> | null>;
   /** How often the core server has gained or lost pages. It never goes down. */
   readonly changes: ReadonlySignal<number>;
   /** What the way on to the summary says: skip, while there is nothing to count. */
@@ -75,6 +79,10 @@ export interface Scanning {
   readonly retry: (id: string) => void;
   /** Take the photo from the list, and have the core server remove its pages. */
   readonly remove: (id: string) => void;
+  /** The reading sessions with a photo or a removal that waits in the store, also of another tab. */
+  readonly storedSessions: () => Promise<readonly string[]>;
+  /** Forget the photos and removals of a reading session that the reader discarded. */
+  readonly discard: (readingSessionId: string) => void;
   /** Ask the core server for its count: the device may hold none of the photos that it counts. */
   readonly recount: () => void;
   /** Send what waits: when the network returns, or when the reader asks. */
@@ -87,9 +95,12 @@ export interface ScanningPorts {
   readonly photos: PhotoScaler;
   readonly store: PhotoStore;
   readonly session: ReadonlySignal<DeviceReadingSession>;
-  readonly pendingWrites: ReadonlySignal<readonly PendingWrite[]>;
+  /** The reading sessions of which the core server has not confirmed the stop: it takes no photos of them. */
+  readonly unstopped: ReadonlySignal<ReadonlySet<string>>;
   /** Send the pending writes now. */
   readonly flush: () => Promise<void>;
+  /** Send a reading session again that the core server lacks from this step on. False: the device lacks it too. */
+  readonly sendAgain: (readingSessionId: string, from: Step) => boolean;
   readonly newId: UuidSource;
   readonly clock: Clock;
   /**
@@ -115,12 +126,28 @@ interface Taken extends RecordedPhoto {
 
 const SENDING: Outcome = { kind: "sending" };
 const NOT_SENT: StoredOutcome = { kind: "notSent" };
-// The refusals that another attempt with the same photo can overcome.
-const PASSING: readonly RejectionCode[] = ["page_reading_unavailable", "reading_session_not_stopped"];
 
 /** Whether another attempt with the same photo can succeed. */
 function canDeliver(outcome: Outcome): boolean {
-  return outcome.kind === "notSent" || (outcome.kind === "refused" && PASSING.includes(outcome.code));
+  return (
+    outcome.kind === "notSent" ||
+    (outcome.kind === "refused" && recoveryOf("scanPages", outcome.code) === "wait")
+  );
+}
+
+/** The step from which the core server lacks the reading session of a photo that it refused, or null. */
+function lackOf(code: RejectionCode): "start" | "stop" | null {
+  switch (recoveryOf("scanPages", code)) {
+    case "fromStart":
+      return "start";
+    case "fromStop":
+      return "stop";
+    case "wait":
+    case "edit":
+    case "keep":
+    case "done":
+      return null;
+  }
 }
 
 /** Whether the core server has said what became of the photo, for good. */
@@ -218,18 +245,39 @@ export function createScanning(ports: ScanningPorts): Scanning {
     underWay.value = new Set([...underWay.peek()].filter((other) => other !== id));
   }
 
+  const retry = createBackoff(ports.scheduler);
+  // Whether the store has given the photos of an earlier page.
+  const restored = signal(false);
+
+  /** Whether the core server may be told of the photo now. */
+  function isDue({ accountId, sessionId: session }: RecordedPhoto): boolean {
+    return accountId === ports.sender.peek() && !ports.unstopped.peek().has(session);
+  }
+
+  // Once no request is under way, one retry waits for all that is due. What
+  // waits for a stop or a sign-in is sent when that arrives.
+  function planRetry(): void {
+    if (underWay.peek().size > 0) {
+      return;
+    }
+    const waits =
+      taken.peek().some((photo) => canDeliver(photo.outcome) && isDue(photo)) ||
+      removals.peek().some(({ accountId }) => accountId === ports.sender.peek());
+    if (waits) {
+      retry.later(deliver);
+    } else {
+      retry.reset();
+    }
+  }
+
   const sessionId = computed(() => (ports.session.value.kind === "none" ? null : ports.session.value.id));
   // The reading session whose count is asked for.
   const countedSession = signal<string | null>(null);
-  // The core server takes photos of a reading session, and counts them, once it knows that it is stopped.
-  function stopIsUnsent(id: string, writes: readonly PendingWrite[]): boolean {
-    return writes.some((write) => (write.kind === "start" || write.kind === "stop") && write.readingSessionId === id);
-  }
   const counting = createRead<string, Counted>({
     scheduler: ports.scheduler,
     key: computed(() => {
       const id = sessionId.value;
-      return id === null || countedSession.value !== id || stopIsUnsent(id, ports.pendingWrites.value) ? null : id;
+      return id === null || countedSession.value !== id || ports.unstopped.value.has(id) ? null : id;
     }),
     maySend: computed(() => ports.sender.value !== null),
     request: async (id) => {
@@ -292,9 +340,25 @@ export function createScanning(ports: ScanningPorts): Scanning {
     }
   }
 
+  /** Wait until the core server knows the stop, or the attempt to tell it has ended. */
+  async function stopSent(session: string): Promise<void> {
+    let stopWatching = (): void => undefined;
+    const confirmed = new Promise<void>((resolve) => {
+      stopWatching = ports.unstopped.subscribe((unstopped) => {
+        if (!unstopped.has(session)) {
+          resolve();
+        }
+      });
+    });
+    await Promise.race([confirmed, ports.flush()]);
+    stopWatching();
+  }
+
   async function read(photo: Taken, scaled: Photo): Promise<StoredOutcome> {
-    await ports.flush();
-    if (ports.sender.peek() !== photo.accountId || stopIsUnsent(photo.sessionId, ports.pendingWrites.peek())) {
+    if (ports.unstopped.peek().has(photo.sessionId)) {
+      await stopSent(photo.sessionId);
+    }
+    if (!isDue(photo)) {
       return NOT_SENT;
     }
     const signIn = signIns;
@@ -302,12 +366,20 @@ export function createScanning(ports: ScanningPorts): Scanning {
     switch (answer.kind) {
       case "confirmed":
         return { kind: "read", pages: answer.data.pages };
-      case "rejected":
-        return { kind: "refused", code: answer.code };
+      case "rejected": {
+        const lack = lackOf(answer.code);
+        // The record of another account does not tell whether the device holds the reading session:
+        // the photo is sent again once its own account is back.
+        const isAway = ports.account.peek() !== photo.accountId;
+        return lack !== null && (isAway || ports.sendAgain(photo.sessionId, lack))
+          ? NOT_SENT
+          : { kind: "refused", code: answer.code };
+      }
       case "notSignedIn":
         expired(signIn);
         return NOT_SENT;
       case "unreachable":
+      case "failed":
         return NOT_SENT;
     }
   }
@@ -322,11 +394,14 @@ export function createScanning(ports: ScanningPorts): Scanning {
     const signIn = signIns;
     const answer = await ports.api.removeScan(removal.sessionId, removal.id);
     end(removal.id);
-    if (answer.kind === "unreachable") {
+    if (answer.kind === "unreachable" || answer.kind === "failed") {
+      planRetry();
       return;
     }
     if (answer.kind === "notSignedIn") {
       expired(signIn);
+      // The account may have signed in again since.
+      planRetry();
       return;
     }
     // Removed, or refused for a reading session that the core server does not have. A count that
@@ -335,6 +410,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
       counting.update(() => ({ counted: null }));
     }
     dropRemoval(removal.id);
+    planRetry();
     tell(removal.sessionId);
   }
 
@@ -358,18 +434,21 @@ export function createScanning(ports: ScanningPorts): Scanning {
       } else {
         sendRemovals();
       }
+      planRetry();
       return;
     }
     // The core server answers a repeated photo that was removed, as another tab can, with no page.
     if (outcome.kind === "read" && outcome.pages.length === 0) {
       taken.value = taken.peek().filter((other) => other.id !== photo.id);
       void ports.store.delete(photo.id);
+      planRetry();
       tell(photo.sessionId);
       return;
     }
     // Stored first: the change can delete the record of a photo that shows nowhere.
     keep({ ...photo, outcome });
     change(photo.id, { outcome });
+    planRetry();
     if (outcome.kind === "read") {
       tell(photo.sessionId);
     }
@@ -399,21 +478,39 @@ export function createScanning(ports: ScanningPorts): Scanning {
   }
 
   // Also a photo of an earlier reading session: the reader may have started the next one.
-  function wake(): void {
+  function deliver(): void {
     for (const photo of taken.peek()) {
-      if (photo.accountId === ports.sender.peek() && canDeliver(photo.outcome)) {
+      if (canDeliver(photo.outcome) && isDue(photo)) {
         resend(photo);
       }
     }
     sendRemovals();
+  }
+
+  function wake(): void {
+    retry.reset();
+    deliver();
     void counting.wake();
   }
 
-  // A photo waits for the sign-in and for the writes of the device, such as the stop.
-  const ready = computed(() => ports.sender.value !== null && ports.pendingWrites.value.length === 0);
-  ready.subscribe((isReady) => {
-    if (isReady) {
-      wake();
+  // A photo waits for the sign-in and for the stop of its own reading session (DEVICE-009).
+  // What was held back is sent when either arrives; the rest waits for its retry.
+  let isHeldBack: (photo: RecordedPhoto) => boolean = () => true;
+  effect(() => {
+    const sender = ports.sender.value;
+    const unstopped = ports.unstopped.value;
+    const wasHeldBack = isHeldBack;
+    isHeldBack = ({ accountId, sessionId: session }) => accountId !== sender || unstopped.has(session);
+    for (const photo of taken.peek()) {
+      if (canDeliver(photo.outcome) && wasHeldBack(photo) && !isHeldBack(photo)) {
+        resend(photo);
+      }
+    }
+    for (const removal of removals.peek()) {
+      if (wasHeldBack(removal) && removal.accountId === sender) {
+        sendRemovals();
+        break;
+      }
     }
   });
 
@@ -435,27 +532,29 @@ export function createScanning(ports: ScanningPorts): Scanning {
   });
 
   /** Put the stored photos and removals before those of this page. */
-  function restore(stored: readonly unknown[]): void {
+  function restore(records: readonly unknown[]): void {
     const held = new Set([...taken.peek(), ...removals.peek()].map(({ id }) => id));
-    const restored: Taken[] = [];
+    const stored: Taken[] = [];
     const removed: RecordedPhoto[] = [];
-    for (const record of parseStoredPhotos(stored)) {
+    for (const record of parseStoredPhotos(records)) {
       if (held.has(record.id)) {
         continue;
       }
       if (record.kind === "removal") {
         removed.push(record);
       } else {
-        const { id, sessionId: session, accountId, takenAt, photo, outcome } = record;
-        restored.push({ id, sessionId: session, accountId, takenAt, scaled: photo, image: imageOf(photo), outcome });
+        const { id, sessionId: session, accountId, takenAt, photo } = record;
+        // A build that did not send a reading session again kept such a refusal as the outcome.
+        const isLack = record.outcome.kind === "refused" && lackOf(record.outcome.code) !== null;
+        const outcome = isLack ? NOT_SENT : record.outcome;
+        stored.push({ id, sessionId: session, accountId, takenAt, scaled: photo, image: imageOf(photo), outcome });
       }
     }
     removals.value = [...removed, ...removals.peek()];
     // The moments are ISO 8601 in UTC, so they sort as text.
-    taken.value = [...restored, ...taken.peek()].sort((one, other) => one.takenAt.localeCompare(other.takenAt));
-    if (ready.peek()) {
-      wake();
-    }
+    taken.value = [...stored, ...taken.peek()].sort((one, other) => one.takenAt.localeCompare(other.takenAt));
+    restored.value = true;
+    deliver();
   }
 
   void ports.store.all().then(restore);
@@ -465,8 +564,31 @@ export function createScanning(ports: ScanningPorts): Scanning {
     return taken.value.some((photo) => photo.accountId === account && canDeliver(photo.outcome));
   });
 
+  function discard(session: string): void {
+    const isDiscarded = (photo: RecordedPhoto): boolean => photo.sessionId === session;
+    const discarded = [...taken.peek(), ...removals.peek()].filter(isDiscarded);
+    taken.value = taken.peek().filter((photo) => !isDiscarded(photo));
+    removals.value = removals.peek().filter((removal) => !isDiscarded(removal));
+    for (const { id } of discarded) {
+      void ports.store.delete(id);
+    }
+  }
+
   return {
     unread,
+    waitingSessions: computed(() =>
+      restored.value
+        ? new Set([
+            ...taken.value.flatMap((photo) => (isAnswered(photo.outcome) ? [] : [photo.sessionId])),
+            ...removals.value.map((removal) => removal.sessionId),
+          ])
+        : null,
+    ),
+    storedSessions: async () =>
+      parseStoredPhotos(await ports.store.all()).flatMap((stored) =>
+        stored.kind === "photo" && isAnswered(stored.outcome) ? [] : [stored.sessionId],
+      ),
+    discard,
     wake,
     photos,
     changes,

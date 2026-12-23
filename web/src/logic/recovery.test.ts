@@ -1,0 +1,56 @@
+import { expect, test } from "vitest";
+
+import { codesOfOperation, type SessionOperation } from "./ports";
+import { recoveryOf, type Recovery } from "./recovery";
+
+const table: Readonly<Record<SessionOperation, Readonly<Record<string, Recovery>>>> = {
+  startReadingSession: { request_malformed: "keep", book_unknown: "wait", reading_session_conflict: "keep" },
+  stopReading: {
+    request_malformed: "keep",
+    reading_session_unknown: "fromStart",
+    reading_session_not_reading: "done",
+    reading_session_stopped_before_start: "keep",
+  },
+  submitSummary: {
+    request_malformed: "keep",
+    reading_session_unknown: "fromStart",
+    reading_session_not_awaiting_summary: "fromStop",
+    summary_blank: "edit",
+    summary_too_long: "edit",
+    summary_written_before_stop: "keep",
+  },
+  finishBook: { request_malformed: "keep", book_unknown: "keep" },
+  scanPages: {
+    request_malformed: "keep",
+    reading_session_unknown: "fromStart",
+    reading_session_not_stopped: "fromStop",
+    scan_conflict: "keep",
+    scans_too_many: "keep",
+    page_photo_too_large: "keep",
+    page_photo_malformed: "keep",
+    page_not_recognised: "keep",
+    page_reading_unavailable: "wait",
+  },
+  removeScan: { request_malformed: "done", reading_session_unknown: "done", scan_conflict: "done" },
+};
+
+const operations: readonly SessionOperation[] = [
+  "startReadingSession",
+  "stopReading",
+  "submitSummary",
+  "finishBook",
+  "scanPages",
+  "removeScan",
+];
+
+test.each(operations)("DEVICE-003 each refusal of %s has one recovery", (operation) => {
+  const recoveries = Object.fromEntries(
+    codesOfOperation[operation].map((code) => [code, recoveryOf(operation, code)]),
+  );
+
+  expect(recoveries).toEqual(table[operation]);
+});
+
+test("DEVICE-003 a code that does not refuse the operation settles nothing", () => {
+  expect(recoveryOf("stopReading", "summary_too_long")).toBe("wait");
+});

@@ -99,6 +99,21 @@ export const nl: Messages = {
   summaryHint: "Wie kwamen erin voor? Wat gebeurde er?",
   summaryLabel: "Vertel in je eigen woorden wat er gebeurde.",
   submitSummaryAction: "Inleveren",
+  summaryCharacterLeft: "Nog {count} teken over",
+  summaryCharactersLeft: "Nog {count} tekens over",
+  summaryCharacterTooMany: "{count} teken te veel",
+  summaryCharactersTooMany: "{count} tekens te veel",
+  summaryNearLimit: "Je samenvatting is bijna zo lang als hij mag zijn.",
+
+  unsavedTitle: "Nog niet opgeslagen",
+  unsavedUnreachable: "De app kan de server niet bereiken. Hij blijft het proberen.",
+  unsavedFailed: "De server kan dit nog niet opslaan. De app blijft het proberen.",
+  tryAgainAction: "Opnieuw proberen",
+  changeSummaryAction: "Je samenvatting aanpassen",
+  discardAction: "Weggooien",
+  discardQuestion: "Deze leessessie weggooien? De tijd, de samenvatting en de foto's die nog niet verstuurd zijn, ben je dan voorgoed kwijt.",
+  discardConfirm: "Ja, gooi weg",
+  discardCancel: "Bewaren",
 
   submittedTitle: "Goed gedaan!",
   summarySaved: "Je samenvatting is opgeslagen.",
@@ -143,7 +158,10 @@ export const nl: Messages = {
   bookFinished: "Knap, je hebt het boek uit!",
 
   noticesLabel: "Berichten",
-  unsentNotice: "Opgeslagen op dit apparaat. De app verstuurt het zodra dat kan.",
+  unsentUnreachable:
+    "De app kan de server niet bereiken. Wat je las staat veilig op dit apparaat, en de app blijft het proberen.",
+  unsentFailed:
+    "De server kan dit nog niet opslaan. Wat je las staat veilig op dit apparaat, en de app blijft het proberen.",
   sendNowAction: "Nu versturen",
   pagesUnreadNotice: "Sommige bladzijden zijn nog niet gelezen.",
   dismissAction: "Oké",
@@ -168,7 +186,7 @@ export const nl: Messages = {
   rejectionBookNotRecognised: "De app kon niet zien welk boek dit is. Typ zelf de titel.",
   rejectionBookRecognitionUnavailable: "De app kan nu geen foto's lezen. Typ zelf de titel.",
   rejectionBookPageCount: "Dat aantal bladzijden kan niet kloppen. Kijk het na.",
-  rejectionBookUnknown: "De app kent dit boek niet. Je leessessie is daarom niet opgeslagen.",
+  rejectionBookUnknown: "De server kent dit boek niet.",
   rejectionLanguage: "Kies de taal van het boek.",
   rejectionBookLanguagesEmpty: "Hou minstens één taal over.",
   rejectionBookLanguagesTooMany: "Dat zijn te veel talen. Haal eerst een taal weg.",

@@ -77,19 +77,27 @@ export function TextField({ label, hint, field, onChange, secret, ...rest }: Tex
 
 const VISIBLE_ROWS = 8;
 
+interface TextAreaProps extends FieldProps {
+  /** How much the text may still hold, under the field. It changes at each key, so it is no live region. */
+  readonly room?: string | undefined;
+}
+
 /** A field for a text of several lines. */
-export function TextArea({ label, hint, hintFirst, value, onChange }: FieldProps): JSX.Element {
+export function TextArea({ label, hint, hintFirst, room, value, onChange }: TextAreaProps): JSX.Element {
   return (
     <Labelled label={label} hint={hint} hintFirst={hintFirst}>
       {(described) => (
-        <textarea
-          {...described}
-          rows={VISIBLE_ROWS}
-          value={value}
-          onInput={(event) => {
-            onChange(event.currentTarget.value);
-          }}
-        />
+        <>
+          <textarea
+            {...described}
+            rows={VISIBLE_ROWS}
+            value={value}
+            onInput={(event) => {
+              onChange(event.currentTarget.value);
+            }}
+          />
+          {room === undefined ? null : <p class="hint">{room}</p>}
+        </>
       )}
     </Labelled>
   );

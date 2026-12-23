@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { DeviceReadingSession } from "./device-record";
+import type { DeviceReadingSession, HeldSession } from "./device-record";
 import type { Account } from "./ports";
 import { bookIdOf, draftOf, screenFor, summaryIsSaved, summaryOf } from "./screen";
 import type { SignInState } from "./sign-in";
@@ -90,26 +90,28 @@ test("the draft, the summary and the book come from the reading session on the d
   expect([bookIdOf(reading), bookIdOf(none)]).toEqual([started.bookId, null]);
 });
 
-const summaryWrite = {
-  kind: "summary",
-  readingSessionId: started.id,
-  text: "A fox outwits a crow.",
-  writtenAt: "2026-03-14T16:25:00.000Z",
-} as const;
+const held: HeldSession = {
+  ...stopped,
+  draft: "",
+  scanned: true,
+  summary: { text: "A fox outwits a crow.", writtenAt: "2026-03-14T16:25:00.000Z" },
+  left: false,
+  confirmed: "none",
+  stopPassed: false,
+  refusal: null,
+};
+const refusal = { step: "start", code: "reading_session_conflict", final: true, dismissed: true } as const;
 
-test("a submitted summary counts as saved while the core server has not rejected it", () => {
-  const startRejected = { write: { kind: "start", readingSessionId: started.id, ...started }, code: "book_unknown" } as const;
-  const otherRejected = {
-    write: { ...summaryWrite, readingSessionId: "00000000-0000-4000-8000-000000000009" },
-    code: "reading_session_unknown",
-  } as const;
+test("a submitted summary counts as saved while the core server has not refused its reading session for good", () => {
+  const waiting = { ...held, refusal: { ...refusal, final: false } };
+  const other = { ...held, id: "00000000-0000-4000-8000-000000000009", refusal };
 
-  expect(summaryIsSaved(submitted, [])).toBe(true);
-  expect(summaryIsSaved(submitted, [startRejected, otherRejected])).toBe(true);
+  expect(summaryIsSaved(submitted, [held])).toBe(true);
+  expect(summaryIsSaved(submitted, [waiting, other])).toBe(true);
 });
 
-test("a submitted summary that the core server rejected does not count as saved", () => {
-  expect(summaryIsSaved(submitted, [{ write: summaryWrite, code: "reading_session_unknown" }])).toBe(false);
+test("a submitted summary of a reading session that the core server refused does not count as saved", () => {
+  expect(summaryIsSaved(submitted, [{ ...held, refusal }])).toBe(false);
 });
 
 test("without a submitted summary there is none that is saved", () => {

@@ -19,12 +19,13 @@ the stored stop and the clock of the device.
 Rationale: a timer that counts stops with the page, and a stored moment does
 not.
 
-### DEVICE-003 A write is repeated until it is answered
+### DEVICE-003 A write is repeated until it is settled
 The browser app shall keep each write of a reading session in the browser's
-storage and repeat it, in the order in which the reader made the writes,
-until the core server confirms or rejects it.
-Rationale: an outage of the core server or of the network loses no fact. The
-core server answers a repeated write with the recorded state (SES-003).
+storage and repeat it, in order within that reading session, until the core
+server confirms it or refuses it with a code that is final for the operation.
+Rationale: an outage of the core server or of the network, or a fault of the
+core server, loses no fact. The core server answers a repeated write with the
+recorded state (SES-003). `src/logic/recovery.ts` says which codes are final.
 
 ### DEVICE-004 State on the device belongs to one account
 The browser app shall send the stored state of a reading session only under
@@ -40,11 +41,29 @@ starts, until the reader has left the submitted reading session and the core
 server has answered.
 Rationale: a reload loses no photo, and brings no removed one back.
 
+### DEVICE-006 What the core server lacks is sent again
+If the core server answers that it does not know a reading session or its
+stop, then the browser app shall send the facts that it holds of that reading
+session again.
+Rationale: a core server that was restored from a backup lacks what the
+device still holds.
+
+### DEVICE-007 Refused work stays on the device
+The browser app shall keep the moments, the summary and the undelivered photos
+of a refused reading session until the core server accepts them or the reader
+discards them after a warning.
+Rationale: only the reader can decide that their work is given up.
+
 ### DEVICE-008 A photo without an answer is sent again
-When the browser app starts with a photo without an answer, the browser app
-shall send it again under its identifier.
+While a photo has no answer, the browser app shall send it again under its
+identifier, when it starts and after a growing pause.
 Rationale: a reader does not photograph a page twice, and the core server
 stores a repeated photo once (SCAN-004).
+
+### DEVICE-009 A reading session holds back no other
+While a write of a reading session has no answer, the browser app shall send
+the writes and photos of every other reading session.
+Rationale: one reading session that cannot be saved stops no other.
 
 ### FAULT-001 A fault is recorded and told
 If the browser app meets an error that no code handles, an answer outside

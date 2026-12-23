@@ -7,19 +7,6 @@ nothing about people.
 
 ## Next
 
-- **Work is never lost or stuck.** The browser app sends what it holds and the
-  core server does not know: after `reading_session_unknown` it queues every
-  fact of that reading session again (start, stop, summary, photos), so writes
-  and stored photos carry the session's book and moments. Once per write, not
-  spent by a second tab, not after a changed sign-in, and "Try again" allows it
-  anew; a repeated stop refused as not reading counts as confirmed. Every
-  refused summary that the summary screen does not show again, a too long one
-  too, stays readable until accepted or discarded after a warning, also when
-  its code is unknown to the build. A write that gets no answer holds back no
-  write or photo of another reading session. The core server wins on what it
-  has recorded; the device keeps the rest until the reader discards it. A
-  refused start keeps the reading session and its time on the device. A flow
-  test reloads at each step of a reading session.
 - **The app opens without the core server or a network.** A service worker
   keeps the app shell, the device keeps the list of books with title and cover,
   and a reader can start a reading session from it. It needs HTTPS, which each

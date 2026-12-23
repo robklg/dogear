@@ -2,8 +2,8 @@ import { signal } from "@preact/signals";
 import { describe, expect, test } from "vitest";
 
 import { fakeClock, fakePhotoScaler, fakePhotoStore,fakeScheduler, fakeUuidSource, settled } from "../test/fakes";
-import type { DeviceReadingSession, PendingWrite } from "./device-record";
-import type { Answer, RecordedReadingSession, ScannedPages } from "./ports";
+import type { DeviceReadingSession, Step } from "./device-record";
+import type { Answer, CodeOf,RecordedReadingSession, ScannedPages } from "./ports";
 import { createScanning } from "./scanning";
 
 const SESSION: DeviceReadingSession = {
@@ -17,7 +17,9 @@ const SESSION: DeviceReadingSession = {
 };
 const PHOTO = new Blob(["page"], { type: "image/jpeg" });
 
-function pages(...read: [number | undefined, number][]): Answer<ScannedPages> {
+type ScanAnswer = Answer<ScannedPages, CodeOf<"scanPages">>;
+
+function pages(...read: [number | undefined, number][]): ScanAnswer {
   return {
     kind: "confirmed",
     data: { pages: read.map(([number, words]) => (number === undefined ? { words } : { number, words })) },
@@ -28,20 +30,23 @@ function counted(wordsRead: number, pagesRead: number): Answer<RecordedReadingSe
   return { kind: "confirmed", data: { state: "awaiting_summary", wordsRead, pagesRead } };
 }
 
-function made(answers: Answer<ScannedPages>[], unsent: PendingWrite[] = []) {
+function made(answers: ScanAnswer[], unstoppedAtFirst: string[] = [], isHeld = true) {
   const session = signal<DeviceReadingSession>(SESSION);
   const sender = signal<string | null>("account-1");
   const account = signal<string | null>("account-1");
-  const pendingWrites = signal<readonly PendingWrite[]>(unsent);
+  const unstopped = signal<ReadonlySet<string>>(new Set(unstoppedAtFirst));
+  const sentAgain: Step[] = [];
+  const flush: { run: () => Promise<void> } = { run: async () => Promise.resolve() };
   const sent: string[] = [];
   const takenAt: string[] = [];
   const clock = fakeClock();
   const signedOut: true[] = [];
   const removed: string[] = [];
-  const removals: Answer<undefined>[] = [];
+  const removals: Answer<undefined, CodeOf<"removeScan">>[] = [];
   const meanwhile: (() => void)[] = [];
   const counts: Answer<RecordedReadingSession>[] = [];
   const scheduler = fakeScheduler();
+  const store = fakePhotoStore();
   const scanning = createScanning({
     scheduler,
     api: {
@@ -58,17 +63,25 @@ function made(answers: Answer<ScannedPages>[], unsent: PendingWrite[] = []) {
       },
     },
     photos: fakePhotoScaler(),
-    store: fakePhotoStore(),
+    store,
     session,
-    pendingWrites,
-    flush: async () => Promise.resolve(),
+    unstopped,
+    flush: async () => flush.run(),
+    // As the logic does: the reading session is without a stop until it is sent.
+    sendAgain: (id, from) => {
+      sentAgain.push(from);
+      if (isHeld) {
+        unstopped.value = new Set([id]);
+      }
+      return isHeld;
+    },
     newId: fakeUuidSource(),
     clock,
     account,
     sender,
     onNotSignedIn: () => signedOut.push(true),
   });
-  return { scanning, session, sender, account, pendingWrites, sent, takenAt, clock, signedOut, meanwhile, removed, removals, counts, scheduler };
+  return { scanning, session, sender, account, unstopped, sentAgain, flush, store, sent, takenAt, clock, signedOut, meanwhile, removed, removals, counts, scheduler };
 }
 
 /** The identifier of the photo at the place in the list. */
@@ -156,6 +169,23 @@ describe("the photos that were taken", () => {
     expect(removed).toHaveLength(2);
   });
 
+  test("DEVICE-005 a removal answered 'not signed in' after a new sign-in is sent again", async () => {
+    const { scanning, sender, removed, removals, scheduler } = made([pages([12, 200])]);
+    scanning.add(PHOTO);
+    await settled();
+    removals.push({ kind: "notSignedIn" });
+    scanning.remove(idOf(scanning));
+    sender.value = null;
+    sender.value = "account-1";
+    await settled();
+    while (removed.length < 2 && scheduler.delays().length > 0) {
+      scheduler.runNext();
+      await settled();
+    }
+
+    expect(removed).toHaveLength(2);
+  });
+
   test("DEVICE-004 a removal is sent only under the account that took the photo", async () => {
     const { scanning, sender, removed, removals } = made([pages([12, 200])]);
     removals.push({ kind: "unreachable" });
@@ -231,8 +261,7 @@ describe("the photos of the pages", () => {
   });
 
   test("SCREEN-002 a photo waits for the stop of its reading session to reach the core server", async () => {
-    const stop: PendingWrite = { kind: "stop", readingSessionId: "session-1", stoppedAt: "2026-03-14T16:20:00.000Z" };
-    const { scanning, sent } = made([], [stop]);
+    const { scanning, sent } = made([], ["session-1"]);
 
     scanning.add(PHOTO);
     await settled();
@@ -241,16 +270,105 @@ describe("the photos of the pages", () => {
     expect(scanning.photos.value).toMatchObject([{ message: "pageNotSent", retry: true }]);
   });
 
-  test("SCREEN-002 a photo that waited is sent once the writes of the device are answered", async () => {
-    const stop: PendingWrite = { kind: "stop", readingSessionId: "session-1", stoppedAt: "2026-03-14T16:20:00.000Z" };
-    const { scanning, pendingWrites } = made([pages([1, 3])], [stop]);
+  test("SCREEN-002 a photo that waited is sent once the stop of its reading session is confirmed", async () => {
+    const { scanning, unstopped } = made([pages([1, 3])], ["session-1"]);
     scanning.add(PHOTO);
     await settled();
 
-    pendingWrites.value = [];
+    unstopped.value = new Set();
     await settled();
 
     expect(scanning.words.value).toBe(3);
+  });
+
+  test("DEVICE-009 a photo is sent while another reading session waits for its stop", async () => {
+    const { scanning, sent } = made([pages([1, 3])], ["session-0"]);
+
+    scanning.add(PHOTO);
+    await settled();
+
+    expect(sent).toHaveLength(1);
+  });
+
+  test("DEVICE-009 a photo leaves with the stop of its reading session, while other writes get no answer", async () => {
+    const { scanning, unstopped, flush } = made([pages([1, 3])], ["session-1"]);
+    flush.run = async () => new Promise(() => undefined);
+    scanning.add(PHOTO);
+    await settled();
+
+    unstopped.value = new Set();
+    await settled();
+
+    expect(scanning.words.value).toBe(3);
+  });
+
+  test("DEVICE-008 a photo without an answer is sent again after a growing pause, until it is read", async () => {
+    const { scanning, sent, scheduler, counts } = made([{ kind: "unreachable" }, { kind: "failed" }, pages([1, 3])]);
+    counts.push(counted(3, 1));
+
+    scanning.add(PHOTO);
+    await settled();
+    expect(scheduler.delays()).toEqual([1_000]);
+    scheduler.runNext();
+    await settled();
+    expect(scheduler.delays()).toEqual([2_000]);
+    scheduler.runNext();
+    await settled();
+
+    expect(new Set(sent).size).toBe(1);
+    expect(sent).toHaveLength(3);
+    expect(scheduler.delays()).toEqual([]);
+  });
+
+  test("DEVICE-008 a photo that is removed or refused for good is sent no more", async () => {
+    const { scanning, scheduler } = made([{ kind: "unreachable" }, { kind: "rejected", code: "page_not_recognised" }]);
+    scanning.add(PHOTO);
+    await settled();
+    scheduler.runNext();
+    await settled();
+
+    expect(scheduler.delays()).toEqual([]);
+  });
+
+  test.each([
+    ["reading_session_unknown", "start"],
+    ["reading_session_not_stopped", "stop"],
+  ] as const)("DEVICE-006 a photo refused as %s waits until its reading session is sent again", async (code, from) => {
+    const { scanning, sent, sentAgain, unstopped } = made([{ kind: "rejected", code }, pages([1, 3])]);
+    scanning.add(PHOTO);
+    await settled();
+    expect(sentAgain).toEqual([from]);
+    expect(scanning.photos.value).toMatchObject([{ message: "pageNotSent", retry: true }]);
+
+    unstopped.value = new Set();
+    await settled();
+
+    expect(sent).toHaveLength(2);
+    expect(scanning.words.value).toBe(3);
+  });
+
+  test("DEVICE-006 a photo of a reading session that nobody holds is refused", async () => {
+    const { scanning, scheduler } = made([{ kind: "rejected", code: "reading_session_unknown" }], [], false);
+
+    scanning.add(PHOTO);
+    await settled();
+
+    expect(scanning.photos.value).toMatchObject([{ retry: false, failed: true }]);
+    expect(scheduler.delays()).toEqual([]);
+  });
+
+  test("DEVICE-007 the photos of a discarded reading session are gone, also after a late answer", async () => {
+    const { scanning, meanwhile, store } = made([{ kind: "unreachable" }]);
+    meanwhile.push(() => {
+      scanning.discard("session-1");
+    });
+
+    scanning.add(PHOTO);
+    await settled();
+
+    expect(scanning.photos.value).toEqual([]);
+    expect(scanning.waitingSessions.value).toEqual(new Set());
+    expect(store.records.size).toBe(0);
   });
 
   test("SCAN-004 a photo that was not sent is sent again when the network returns", async () => {

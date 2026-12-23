@@ -15,39 +15,37 @@ import {
 } from "../test/app";
 
 const minutes = 60_000;
-const bookUnknown = "The app does not know this book, so your reading session is not saved.";
-const readingSessionUnknown = "The app could not find your reading session, so it is not saved.";
+const bookUnknown = "The server does not know this book.";
+const savedBefore = "This reading session was saved before, in another way. The first one counts.";
 
 /** A device on which the core server rejected the start of a reading session. */
 async function deviceAfterRejectedStart(): Promise<Device & OpenApp> {
   const made = await deviceOfBookworm();
-  made.server.rejectNext("start", "book_unknown");
+  made.server.rejectNext("start", "reading_session_conflict");
   press("Start reading The Fox and the Crow");
   await waitFor(() => {
-    expect(said().alerts).toEqual([bookUnknown]);
+    expect(said().alerts).toEqual([savedBefore]);
   });
   return made;
 }
 
-/**
- * A device on which a reader read and submitted during an outage, after which
- * the core server rejected the start, and with it the stop and the summary.
- */
+/** A device on which the core server rejected two reading sessions, and a book that the reader finished between them. */
 async function deviceAfterThreeRejections(): Promise<Device & OpenApp> {
-  const made = await deviceOfBookworm();
-  made.server.goDown();
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  const made = await deviceAfterRejectedStart();
   made.clock.advance(20 * minutes);
   await stopReading();
   enter("Say in your own words what happened.", "A fox outwits a crow.");
   press("Hand in");
   await heading("Well done!");
-  made.server.comeUp();
-  made.server.rejectNext("start", "book_unknown");
-  await made.logic.wake();
+  made.server.rejectNext("finish", "book_unknown");
+  press("I finished this book");
+  press("Yes, I finished it");
+  press("Done");
+  await heading("Books");
+  made.server.rejectNext("start", "reading_session_conflict");
+  press("Start reading The Fox and the Crow");
   await waitFor(() => {
-    expect(said().alerts).toEqual([bookUnknown, readingSessionUnknown, readingSessionUnknown]);
+    expect(said().alerts).toEqual([savedBefore, savedBefore, bookUnknown]);
   });
   return made;
 }
@@ -66,59 +64,63 @@ test("the messages about reading sessions have one place, which stays in the pag
   expect(screen.getByRole("region", { name: "Messages" })).toBe(messages);
 });
 
-test("SCREEN-004 a rejected start brings the reader back to the books, with the message of its code until the reader dismisses it", async () => {
-  await deviceAfterRejectedStart();
-  expect(await heading("Books")).toBeDefined();
+test("SCREEN-004 a rejected start is told until the reader dismisses it, and the reading session stays", async () => {
+  const { logic } = await deviceAfterRejectedStart();
+  expect(await heading("You are reading")).toBeDefined();
 
   press("OK");
 
   await waitFor(() => {
     expect(said().alerts).toEqual([]);
   });
-  expect(await heading("Books")).toBeDefined();
+  expect(await heading("You are reading")).toBeDefined();
+  expect(logic.unsaved.sessions.value).toHaveLength(1);
 });
 
 test("the focus goes to the heading of the screen when a reader dismisses a rejection", async () => {
   await deviceAfterRejectedStart();
-  const books = await heading("Books");
+  const reading = await heading("You are reading");
 
   pressWithFocus(screen.getByRole("button", { name: "OK" }));
 
   await waitFor(() => {
     expect(said().alerts).toEqual([]);
   });
-  expect(document.activeElement).toBe(books);
+  expect(document.activeElement).toBe(reading);
 });
 
 test("a rejection that a reader has not dismissed is not told again when the screen changes", async () => {
   await deviceAfterRejectedStart();
-  await heading("Books");
-  const alert = liveRegion("alert", bookUnknown);
-
-  press("Start reading The Fox and the Crow");
   await heading("You are reading");
+  const alert = liveRegion("alert", savedBefore);
+
+  await stopReading();
 
   expect(alert).toBeDefined();
-  expect(liveRegion("alert", bookUnknown)).toBe(alert);
+  expect(liveRegion("alert", savedBefore)).toBe(alert);
 });
 
 test("each button that dismisses a rejection is described by the message of that rejection", async () => {
   await deviceAfterThreeRejections();
 
   expect(dismissButton(bookUnknown)).toHaveLength(1);
-  expect(dismissButton(readingSessionUnknown)).toHaveLength(2);
+  expect(dismissButton(savedBefore)).toHaveLength(2);
 });
 
 test("a rejection that is dismissed leaves the other rejections as they are, so they are not told again", async () => {
   await deviceAfterThreeRejections();
-  const [, stop, summary] = screen.getAllByRole("alert").filter((alert) => alert.textContent !== "");
+  const [, second, finish] = screen.getAllByRole("alert").filter((alert) => alert.textContent !== "");
 
-  dismissButton(bookUnknown).forEach((button) => {
-    fireEvent.click(button);
-  });
+  dismissButton(savedBefore)
+    .slice(0, 1)
+    .forEach((button) => {
+      fireEvent.click(button);
+    });
 
   await waitFor(() => {
-    expect(said().alerts).toEqual([readingSessionUnknown, readingSessionUnknown]);
+    expect(said().alerts).toEqual([savedBefore, bookUnknown]);
   });
-  expect(screen.getAllByRole("alert").filter((alert) => alert.textContent !== "")).toEqual([stop, summary]);
+  const left = screen.getAllByRole("alert").filter((alert) => alert.textContent !== "");
+  expect(left[0]).toBe(second);
+  expect(left[1]).toBe(finish);
 });

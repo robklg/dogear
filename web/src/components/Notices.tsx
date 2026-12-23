@@ -1,7 +1,6 @@
 import type { JSX } from "preact";
 
 import {
-  rejectionKey,
   rejectionMessage,
   type FaultNotices,
   type Logic,
@@ -42,7 +41,7 @@ function Rejections({ reading }: { readonly reading: Reading }): JSX.Element | n
   return (
     <ul>
       {rejections.map((rejection) => (
-        <RejectionNotice key={rejectionKey(rejection)} rejection={rejection} reading={reading} />
+        <RejectionNotice key={rejection.key} rejection={rejection} reading={reading} />
       ))}
     </ul>
   );
@@ -80,6 +79,7 @@ export function Notices({ logic }: { readonly logic: Logic }): JSX.Element {
       <Faults faults={logic.faults} />
       <Status message={logic.view.unsentNotice.value} />
       <Status message={logic.view.unreadNotice.value} />
+      <Status message={logic.view.summaryRoomNotice.value} />
       {logic.view.offersSendNow.value ? (
         <Button
           variant="text"

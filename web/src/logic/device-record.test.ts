@@ -1,25 +1,34 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  canChangeSummary,
   canStart,
   changeDraft,
+  discard,
   dismiss,
   elapsedMilliseconds,
   emptyRecord,
   finishBook,
+  finishedWith,
   leaveSubmitted,
   markScanned,
-  parseRecord,
   parseStoredRecord,
-  rejectionKey,
+  pendingWritesOf,
+  readingSessionOf,
+  rejectionsOf,
+  reopen,
+  sendAgain,
   settle,
   startReading,
   stopReading,
   storedForm,
   submitSummary,
+  tryAgain,
   type DeviceRecord,
   type PendingWrite,
+  type Settlement,
 } from "./device-record";
+import type { RejectionCode } from "./ports";
 
 const accountId = "00000000-0000-4000-8000-00000000000a";
 const first = "00000000-0000-4000-8000-000000000001";
@@ -39,31 +48,47 @@ const summaryWrite = {
   text: "A fox outwits a crow.",
   writtenAt,
 } as const;
+const confirmed: Settlement = { kind: "confirmed" };
 
 const none = emptyRecord(accountId);
 const reading = startReading(none, first, bookId, t0);
 const awaitingSummary = stopReading(reading, t0 + 20 * minutes);
 const drafted = changeDraft(awaitingSummary, "A fox outwits a crow.");
 const submitted = submitSummary(drafted, t0 + 25 * minutes);
+const replaced = startReading(submitted, second, bookId, t0 + 30 * minutes);
+
+function refusedWith(code: RejectionCode): Settlement {
+  return { kind: "rejected", code };
+}
+
+function allConfirmed(record: DeviceRecord, ...writes: PendingWrite[]): DeviceRecord {
+  return writes.reduce((current, write) => settle(current, write, confirmed), record);
+}
+
+function kindsToSend(record: DeviceRecord): string[] {
+  return pendingWritesOf(record).map((write) =>
+    write.kind === "finish" ? "finish" : `${write.kind} ${write.readingSessionId === first ? "first" : "second"}`,
+  );
+}
+
+function heldOf(record: DeviceRecord, id = first) {
+  return record.sessions.find((session) => session.id === id);
+}
 
 describe("the states of a reading session on the device", () => {
   test("a device without a reading session has nothing to send", () => {
-    expect(none).toEqual({
-      version: 1,
-      accountId,
-      readingSession: { kind: "none" },
-      outbox: [],
-      rejections: [],
-    });
+    expect(readingSessionOf(none)).toEqual({ kind: "none" });
+    expect(pendingWritesOf(none)).toEqual([]);
+    expect(rejectionsOf(none)).toEqual([]);
   });
 
-  test("starting records the book and the moment, and queues the start", () => {
-    expect(reading.readingSession).toEqual({ kind: "reading", id: first, bookId, startedAt });
-    expect(reading.outbox).toEqual([startWrite]);
+  test("starting records the book and the moment, and the start is to send", () => {
+    expect(readingSessionOf(reading)).toEqual({ kind: "reading", id: first, bookId, startedAt });
+    expect(pendingWritesOf(reading)).toEqual([startWrite]);
   });
 
-  test("stopping records the moment, opens an empty draft and queues the stop", () => {
-    expect(awaitingSummary.readingSession).toEqual({
+  test("stopping records the moment, opens an empty draft and the stop is to send", () => {
+    expect(readingSessionOf(awaitingSummary)).toEqual({
       kind: "awaitingSummary",
       id: first,
       bookId,
@@ -72,42 +97,35 @@ describe("the states of a reading session on the device", () => {
       draft: "",
       scanned: false,
     });
-    expect(awaitingSummary.outbox).toEqual([startWrite, stopWrite]);
+    expect(pendingWritesOf(awaitingSummary)).toEqual([startWrite, stopWrite]);
   });
 
-  test("SCAN-008 going on to the summary is recorded and queues nothing", () => {
+  test("SCAN-008 going on to the summary is recorded and sends nothing", () => {
     const done = markScanned(awaitingSummary, true);
 
-    expect(done.readingSession).toHaveProperty("scanned", true);
-    expect(done.outbox).toBe(awaitingSummary.outbox);
-    expect(markScanned(done, false).readingSession).toHaveProperty("scanned", false);
+    expect(readingSessionOf(done)).toHaveProperty("scanned", true);
+    expect(pendingWritesOf(done)).toEqual(pendingWritesOf(awaitingSummary));
+    expect(readingSessionOf(markScanned(done, false))).toHaveProperty("scanned", false);
     expect(markScanned(reading, true)).toBe(reading);
   });
 
-  test("a stored reading session without the mark is at the summary", () => {
-    // JSON leaves out a member that is undefined, as a record of before the mark does.
-    const before = { ...awaitingSummary.readingSession, scanned: undefined };
-    const stored: unknown = JSON.parse(JSON.stringify({ ...awaitingSummary, readingSession: before }));
+  test("a finished book is to send, after the reading sessions", () => {
+    const finished = finishBook(reading, bookId, t0);
 
-    const parsed = parseRecord(stored, accountId);
-
-    expect(parsed?.readingSession).toHaveProperty("scanned", true);
+    expect(pendingWritesOf(finished)).toEqual([startWrite, { kind: "finish", bookId, finishedAt: startedAt }]);
   });
 
-  test("a finished book is queued and survives a reload", () => {
-    const finished = finishBook(none, bookId, t0);
-
-    expect(finished.outbox).toEqual([{ kind: "finish", bookId, finishedAt: startedAt }]);
-    expect(parseRecord(JSON.parse(JSON.stringify(finished)), accountId)).toEqual(finished);
+  test("a change of the draft sends nothing", () => {
+    expect(readingSessionOf(drafted)).toHaveProperty("draft", "A fox outwits a crow.");
+    expect(pendingWritesOf(drafted)).toEqual(pendingWritesOf(awaitingSummary));
   });
 
-  test("a change of the draft queues nothing", () => {
-    expect(drafted.readingSession).toHaveProperty("draft", "A fox outwits a crow.");
-    expect(drafted.outbox).toEqual(awaitingSummary.outbox);
+  test("a draft loses the character that the core server refuses in every text", () => {
+    expect(readingSessionOf(changeDraft(awaitingSummary, "A\u0000 fox"))).toHaveProperty("draft", "A fox");
   });
 
-  test("submitting records the summary and queues it after the stop", () => {
-    expect(submitted.readingSession).toEqual({
+  test("submitting records the summary, which is to send after the stop", () => {
+    expect(readingSessionOf(submitted)).toEqual({
       kind: "submitted",
       id: first,
       bookId,
@@ -116,14 +134,24 @@ describe("the states of a reading session on the device", () => {
       summary: "A fox outwits a crow.",
       left: false,
     });
-    expect(submitted.outbox).toEqual([startWrite, stopWrite, summaryWrite]);
+    expect(pendingWritesOf(submitted)).toEqual([startWrite, stopWrite, summaryWrite]);
   });
 
-  test("leaving the submitted reading session is recorded and queues nothing", () => {
+  test.each([
+    ["blank", " \n"],
+    ["too long", "a".repeat(4_001)],
+  ])("SCREEN-026 a draft that is %s is not handed in and stays whole", (_name, text) => {
+    const record = changeDraft(awaitingSummary, text);
+
+    expect(submitSummary(record, t0)).toBe(record);
+    expect(readingSessionOf(record)).toHaveProperty("draft", text);
+  });
+
+  test("leaving the submitted reading session is recorded and sends nothing", () => {
     const left = leaveSubmitted(submitted);
 
-    expect(left.readingSession).toEqual({ ...submitted.readingSession, left: true });
-    expect(left.outbox).toEqual(submitted.outbox);
+    expect(readingSessionOf(left)).toEqual({ ...readingSessionOf(submitted), left: true });
+    expect(pendingWritesOf(left)).toEqual(pendingWritesOf(submitted));
   });
 
   test.each([
@@ -136,15 +164,11 @@ describe("the states of a reading session on the device", () => {
   });
 
   test("a stop before the start is recorded at the start", () => {
-    const stopped = stopReading(reading, t0 - 5 * minutes);
-
-    expect(stopped.readingSession).toHaveProperty("stoppedAt", startedAt);
+    expect(readingSessionOf(stopReading(reading, t0 - 5 * minutes))).toHaveProperty("stoppedAt", startedAt);
   });
 
   test("a summary before the stop is recorded at the stop", () => {
-    const early = submitSummary(drafted, t0);
-
-    expect(early.outbox.at(-1)).toHaveProperty("writtenAt", stoppedAt);
+    expect(pendingWritesOf(submitSummary(drafted, t0)).at(-1)).toHaveProperty("writtenAt", stoppedAt);
   });
 
   test.each([
@@ -165,7 +189,7 @@ describe("one reading session at a time", () => {
     ["awaiting summary", awaitingSummary, false],
     ["submitted", submitted, true],
   ])("in the state %s, whether a reading session can start is %s", (_name, record, expected) => {
-    expect(canStart(record.readingSession)).toBe(expected);
+    expect(canStart(readingSessionOf(record))).toBe(expected);
   });
 
   test("a reading session does not start before the summary of the previous one is submitted", () => {
@@ -173,261 +197,310 @@ describe("one reading session at a time", () => {
     expect(startReading(awaitingSummary, second, bookId, t0)).toBe(awaitingSummary);
   });
 
-  test("a reading session starts while the previous summary waits in the outbox", () => {
-    const next = startReading(submitted, second, bookId, t0 + 30 * minutes);
-
-    expect(next.readingSession).toHaveProperty("id", second);
-    const named = next.outbox.map((write) => (write.kind === "finish" ? "" : `${write.kind} ${write.readingSessionId}`));
-    expect(named).toEqual([
-      `start ${first}`,
-      `stop ${first}`,
-      `summary ${first}`,
-      `start ${second}`,
-    ]);
+  test("a reading session starts while the previous one still waits", () => {
+    expect(readingSessionOf(replaced)).toHaveProperty("id", second);
+    expect(kindsToSend(replaced)).toEqual(["start first", "stop first", "summary first", "start second"]);
   });
 });
 
 describe("the answer to a write", () => {
-  test("a confirmed write leaves the outbox", () => {
-    const settled = settle(submitted, startWrite, { kind: "confirmed" });
+  test("a confirmed write is sent no more", () => {
+    const settled = settle(submitted, startWrite, confirmed);
 
-    expect(settled.outbox).toEqual([stopWrite, summaryWrite]);
-    expect(settled.rejections).toEqual([]);
-    expect(settled.readingSession).toEqual(submitted.readingSession);
+    expect(pendingWritesOf(settled)).toEqual([stopWrite, summaryWrite]);
+    expect(rejectionsOf(settled)).toEqual([]);
+    expect(readingSessionOf(settled)).toEqual(readingSessionOf(submitted));
   });
 
-  test("a rejected write leaves the outbox and its code is kept", () => {
-    const settled = settle(awaitingSummary, startWrite, { kind: "rejected", code: "book_unknown" });
+  test("DEVICE-007 a start that is refused for a book that is unknown stays to send, and reading goes on", () => {
+    const settled = settle(reading, startWrite, refusedWith("book_unknown"));
 
-    expect(settled.outbox).toEqual([stopWrite]);
-    expect(settled.rejections).toEqual([{ write: startWrite, code: "book_unknown" }]);
+    expect(readingSessionOf(settled)).toEqual(readingSessionOf(reading));
+    expect(pendingWritesOf(settled)).toEqual([startWrite]);
+    expect(rejectionsOf(settled)).toEqual([]);
+    expect(heldOf(settled)?.refusal).toMatchObject({ code: "book_unknown", final: false });
+    expect(heldOf(settle(settled, startWrite, confirmed))?.refusal).toBeNull();
   });
 
-  test("a rejected start ends the reading session that the device shows as reading", () => {
-    const settled = settle(reading, startWrite, { kind: "rejected", code: "book_unknown" });
-
-    expect(settled.readingSession).toEqual({ kind: "none" });
-    expect(settled.outbox).toEqual([]);
-    expect(settled.rejections).toEqual([{ write: startWrite, code: "book_unknown" }]);
-    expect(canStart(settled.readingSession)).toBe(true);
-  });
-
-  test.each([
-    ["stopped", awaitingSummary],
-    ["submitted", submitted],
-  ])("a rejected start leaves a reading session that the reader has %s", (_name, record) => {
-    const settled = settle(record, startWrite, { kind: "rejected", code: "book_unknown" });
-
-    expect(settled.readingSession).toEqual(record.readingSession);
-  });
-
-  test("a rejected start of an earlier reading session leaves the one that the device shows", () => {
-    const next = startReading(submitted, second, bookId, t0 + 30 * minutes);
-
-    const settled = settle(next, startWrite, { kind: "rejected", code: "book_unknown" });
-
-    expect(settled.readingSession).toEqual(next.readingSession);
-  });
-
-  test.each(["summary_blank", "summary_too_long"] as const)(
-    "a summary rejected as %s returns as the draft",
-    (code) => {
-      const settled = settle(submitted, summaryWrite, { kind: "rejected", code });
-
-      expect(settled.readingSession).toEqual({
-        ...awaitingSummary.readingSession,
-        draft: summaryWrite.text,
-        // The reader repairs the summary: they are not asked for the pages again.
-        scanned: true,
-      });
-      expect(settled.rejections).toEqual([{ write: summaryWrite, code }]);
-    },
-  );
-
-  test("a summary rejected for a reason the reader cannot repair stays submitted", () => {
-    const settled = settle(submitted, summaryWrite, { kind: "rejected", code: "reading_session_unknown" });
-
-    expect(settled.readingSession).toEqual(submitted.readingSession);
-  });
-
-  test("a rejected summary of an earlier reading session keeps its text in the rejection", () => {
-    const next = startReading(submitted, second, bookId, t0 + 30 * minutes);
-
-    const settled = settle(next, summaryWrite, { kind: "rejected", code: "summary_too_long" });
-
-    expect(settled.readingSession).toEqual(next.readingSession);
-    expect(settled.rejections).toEqual([{ write: summaryWrite, code: "summary_too_long" }]);
-  });
-
-  test("submitting again replaces the rejection of the earlier summary", () => {
-    const stopConfirmed = [startWrite, stopWrite].reduce<DeviceRecord>(
-      (record, write) => settle(record, write, { kind: "confirmed" }),
-      submitted,
+  test("DEVICE-007 a start that is refused for good keeps the reading session and its time, and sends nothing", () => {
+    const settled = settle(reading, startWrite, refusedWith("reading_session_conflict"));
+    const handedIn = submitSummary(
+      changeDraft(stopReading(settled, t0 + 20 * minutes), summaryWrite.text),
+      t0 + 25 * minutes,
     );
-    const rejected = settle(stopConfirmed, summaryWrite, { kind: "rejected", code: "summary_too_long" });
-    const shorter = changeDraft(rejected, "A fox wins.");
 
-    const again = submitSummary(shorter, t0 + 26 * minutes);
+    expect(readingSessionOf(handedIn)).toEqual(readingSessionOf(submitted));
+    expect(pendingWritesOf(handedIn)).toEqual([]);
+    expect(rejectionsOf(handedIn)).toMatchObject([{ kind: "start", code: "reading_session_conflict" }]);
+  });
 
-    expect(again.rejections).toEqual([]);
-    expect(again.outbox).toEqual([
-      {
-        kind: "summary",
-        readingSessionId: first,
-        text: "A fox wins.",
-        writtenAt: "2026-03-14T16:26:00.000Z",
-      },
+  test("DEVICE-006 a reading session that the core server does not know is sent from its start", () => {
+    const started = allConfirmed(submitted, startWrite);
+
+    expect(kindsToSend(settle(started, stopWrite, refusedWith("reading_session_unknown")))).toEqual([
+      "start first",
+      "stop first",
+      "summary first",
     ]);
   });
 
-  test("submitting again leaves the other rejections", () => {
-    const tooLong = { kind: "rejected", code: "summary_too_long" } as const;
-    const next = startReading(submitted, second, bookId, t0 + 30 * minutes);
-    const startOfNext = next.outbox.at(-1) ?? startWrite;
-    const earlierRejected = settle(stopReading(next, t0 + 40 * minutes), summaryWrite, tooLong);
-    const startRejected = settle(earlierRejected, startOfNext, { kind: "rejected", code: "book_unknown" });
-    const resubmitted = submitSummary(startRejected, t0 + 45 * minutes);
-    const summaryOfNext = resubmitted.outbox.at(-1) ?? summaryWrite;
-    const rejected = settle(resubmitted, summaryOfNext, tooLong);
-    expect(rejected.rejections).toHaveLength(3);
+  test("DEVICE-006 a summary that the core server does not await is sent after the stop once more", () => {
+    const stopped = allConfirmed(submitted, startWrite, stopWrite);
 
-    const again = submitSummary(rejected, t0 + 46 * minutes);
+    const lacksStop = settle(stopped, summaryWrite, refusedWith("reading_session_not_awaiting_summary"));
 
-    expect(again.rejections).toEqual([
-      { write: summaryWrite, code: "summary_too_long" },
-      { write: startOfNext, code: "book_unknown" },
-    ]);
+    expect(kindsToSend(lacksStop)).toEqual(["stop first", "summary first"]);
+    expect(kindsToSend(allConfirmed(lacksStop, stopWrite))).toEqual(["summary first"]);
   });
 
-  test("a rejection that a reader dismissed is gone, and the other rejections stay", () => {
-    const startRejected = settle(submitted, startWrite, { kind: "rejected", code: "book_unknown" });
-    const bothRejected = settle(startRejected, stopWrite, {
-      kind: "rejected",
-      code: "reading_session_unknown",
+  test("DEVICE-006 a stop that the core server is past counts as confirmed", () => {
+    const started = allConfirmed(submitted, startWrite);
+
+    const past = settle(started, stopWrite, refusedWith("reading_session_not_reading"));
+
+    expect(kindsToSend(past)).toEqual(["summary first"]);
+    expect(rejectionsOf(past)).toEqual([]);
+  });
+
+  test("DEVICE-006 a summary is kept when the core server is past the stop and does not await it", () => {
+    const started = allConfirmed(submitted, startWrite);
+    const past = settle(started, stopWrite, refusedWith("reading_session_not_reading"));
+
+    const holdsAnother = settle(past, summaryWrite, refusedWith("reading_session_not_awaiting_summary"));
+
+    expect(kindsToSend(holdsAnother)).toEqual([]);
+    expect(heldOf(holdsAnother)?.summary?.text).toBe(summaryWrite.text);
+    expect(rejectionsOf(holdsAnother)).toHaveLength(1);
+  });
+
+  test.each(["summary_blank", "summary_too_long"] as const)("a summary refused as %s returns as the draft", (code) => {
+    const settled = settle(allConfirmed(submitted, startWrite, stopWrite), summaryWrite, refusedWith(code));
+
+    // The reader repairs the summary: they are not asked for the pages again.
+    expect(readingSessionOf(settled)).toEqual({
+      ...readingSessionOf(awaitingSummary),
+      draft: summaryWrite.text,
+      scanned: true,
     });
+    expect(rejectionsOf(settled)).toMatchObject([{ kind: "summary", code }]);
 
-    const dismissed = dismiss(bothRejected, { write: startWrite, code: "book_unknown" });
-
-    expect(dismissed.rejections).toEqual([{ write: stopWrite, code: "reading_session_unknown" }]);
+    const again = submitSummary(changeDraft(settled, "A fox wins."), t0 + 26 * minutes);
+    expect(rejectionsOf(again)).toEqual([]);
+    expect(pendingWritesOf(again)).toMatchObject([{ kind: "summary", text: "A fox wins." }]);
   });
 
-  test("a confirmed write leaves the writes of another reading session in the outbox", () => {
-    const next = startReading(submitted, second, bookId, t0 + 30 * minutes);
+  test("DEVICE-007 a refused summary of an earlier reading session is kept with its text", () => {
+    const settled = settle(
+      allConfirmed(replaced, startWrite, stopWrite),
+      summaryWrite,
+      refusedWith("summary_too_long"),
+    );
+
+    expect(readingSessionOf(settled)).toEqual(readingSessionOf(replaced));
+    expect(heldOf(settled)?.summary?.text).toBe(summaryWrite.text);
+    expect(kindsToSend(settled)).toEqual(["start second"]);
+  });
+
+  test("a refused finished book is told, and forgotten once the reader has read it", () => {
+    const finished = finishBook(none, bookId, t0);
+    const write = { kind: "finish", bookId, finishedAt: startedAt } as const;
+
+    const settled = settle(finished, write, refusedWith("book_unknown"));
+    const [rejection] = rejectionsOf(settled);
+
+    expect(pendingWritesOf(settled)).toEqual([]);
+    expect(rejection).toMatchObject({ kind: "finish", code: "book_unknown", readingSessionId: null });
+    expect(rejection === undefined ? null : dismiss(settled, rejection)).toEqual(none);
+    expect(settle(finished, write, confirmed)).toEqual(none);
+  });
+
+  test("a dismissed refusal is told no more, and the reading session stays", () => {
+    const settled = settle(submitted, startWrite, refusedWith("reading_session_conflict"));
+    const [rejection] = rejectionsOf(settled);
+
+    const dismissed = rejection === undefined ? none : dismiss(settled, rejection);
+
+    expect(rejectionsOf(dismissed)).toEqual([]);
+    expect(heldOf(dismissed)).toMatchObject({ summary: { text: summaryWrite.text }, refusal: { final: true } });
+  });
+
+  test("DEVICE-009 the answer to a write leaves the writes of another reading session", () => {
     const startOfNext = { ...startWrite, readingSessionId: second, startedAt: "2026-03-14T16:30:00.000Z" };
 
-    const settled = settle(next, startOfNext, { kind: "confirmed" });
-
-    expect(settled.outbox).toEqual([startWrite, stopWrite, summaryWrite]);
+    expect(kindsToSend(settle(replaced, startOfNext, confirmed))).toEqual(["start first", "stop first", "summary first"]);
   });
 
   test.each<[string, PendingWrite]>([
     ["another book", { ...startWrite, bookId: second }],
     ["another start", { ...startWrite, startedAt: stoppedAt }],
-    ["another stop", { ...stopWrite, stoppedAt: writtenAt }],
-    ["another text", { ...summaryWrite, text: "A crow loses." }],
-    ["another moment of writing", { ...summaryWrite, writtenAt: "2026-03-14T16:26:00.000Z" }],
-  ])("the answer to a write with %s than the one in the outbox changes nothing", (_name, write) => {
-    expect(settle(submitted, write, { kind: "confirmed" })).toBe(submitted);
-    expect(settle(submitted, write, { kind: "rejected", code: "summary_too_long" })).toBe(submitted);
+    ["a stop that is not due", stopWrite],
+    ["another reading session", { ...startWrite, readingSessionId: second }],
+    ["another finished book", { kind: "finish", bookId, finishedAt: startedAt }],
+  ])("the answer to a write with %s than the next one changes nothing", (_name, write) => {
+    expect(settle(submitted, write, confirmed)).toBe(submitted);
+    expect(settle(submitted, write, refusedWith("request_malformed"))).toBe(submitted);
   });
 
-  test("the answer to a write that has left the outbox changes nothing", () => {
-    const confirmed = settle(submitted, summaryWrite, { kind: "confirmed" });
+  test("the answer to a write that was confirmed or discarded meanwhile changes nothing", () => {
+    const done = allConfirmed(submitted, startWrite, stopWrite, summaryWrite);
 
-    expect(settle(confirmed, summaryWrite, { kind: "rejected", code: "summary_too_long" })).toBe(confirmed);
+    expect(settle(done, summaryWrite, refusedWith("summary_too_long"))).toBe(done);
+    expect(settle(none, startWrite, refusedWith("reading_session_conflict"))).toBe(none);
   });
+});
+
+describe("what the core server lost", () => {
+  const done = allConfirmed(submitted, startWrite, stopWrite, summaryWrite);
+
+  test.each([
+    ["start", ["start first", "stop first", "summary first"]],
+    ["stop", ["stop first", "summary first"]],
+    ["summary", ["summary first"]],
+  ] as const)("DEVICE-006 is sent again from the %s on", (from, kinds) => {
+    expect(kindsToSend(sendAgain(done, first, from, "reading_session_unknown"))).toEqual(kinds);
+  });
+
+  test("DEVICE-006 is not queued twice, and not while the reader decides", () => {
+    const pending = allConfirmed(submitted, startWrite);
+    const kept = settle(submitted, startWrite, refusedWith("reading_session_conflict"));
+
+    expect(sendAgain(pending, first, "stop", "reading_session_not_stopped")).toBe(pending);
+    expect(sendAgain(kept, first, "start", "reading_session_unknown")).toBe(kept);
+    expect(sendAgain(done, second, "start", "reading_session_unknown")).toBe(done);
+  });
+
+  test("DEVICE-007 is kept for the reader when the device lacks the start too", () => {
+    const lacking = { ...done, sessions: done.sessions.map((session) => ({ ...session, bookId: null })) };
+
+    const kept = sendAgain(lacking, first, "start", "reading_session_unknown");
+
+    expect(pendingWritesOf(kept)).toEqual([]);
+    expect(rejectionsOf(kept)).toMatchObject([{ code: "reading_session_unknown" }]);
+  });
+});
+
+describe("a refusal that the reader decides on", () => {
+  const conflict = settle(submitted, startWrite, refusedWith("reading_session_conflict"));
+  const tooLong = settle(allConfirmed(replaced, startWrite, stopWrite), summaryWrite, refusedWith("summary_too_long"));
+
+  test("DEVICE-007 trying again sends all that the device holds", () => {
+    expect(kindsToSend(tryAgain(conflict, first))).toEqual(["start first", "stop first", "summary first"]);
+    expect(tryAgain(submitted, first)).toBe(submitted);
+  });
+
+  test("DEVICE-007 discarding forgets the reading session and no other", () => {
+    expect(discard(conflict, first)).toEqual(none);
+    expect(discard(tooLong, first).sessions.map(({ id }) => id)).toEqual([second]);
+    expect(discard(conflict, second)).toBe(conflict);
+  });
+
+  test("the summary of an earlier reading session is changed once no other is open", () => {
+    const free = submitSummary(changeDraft(stopReading(tooLong, t0 + 40 * minutes), "The crow learns."), t0 + 41 * minutes);
+    const held = heldOf(free);
+
+    expect(held !== undefined && canChangeSummary(held)).toBe(true);
+    expect(reopen(tooLong, first)).toBe(tooLong);
+    expect(readingSessionOf(reopen(free, first))).toMatchObject({
+      kind: "awaitingSummary",
+      id: first,
+      draft: summaryWrite.text,
+      scanned: true,
+    });
+    expect(reopen(conflict, first)).toBe(conflict);
+  });
+});
+
+test("a reading session is finished with once it is confirmed, not shown and without photos that wait", () => {
+  const done = allConfirmed(replaced, startWrite, stopWrite, summaryWrite);
+
+  expect(finishedWith(done, new Set())).toEqual([first]);
+  expect(finishedWith(done, new Set([first]))).toEqual([]);
+  expect(finishedWith(replaced, new Set())).toEqual([]);
+  expect(finishedWith(allConfirmed(submitted, startWrite, stopWrite, summaryWrite), new Set())).toEqual([]);
 });
 
 describe("elapsed reading time", () => {
   test("is zero without a reading session", () => {
-    expect(elapsedMilliseconds(none.readingSession, t0)).toBe(0);
+    expect(elapsedMilliseconds(readingSessionOf(none), t0)).toBe(0);
   });
 
   test("runs from the start to the current moment while reading", () => {
-    expect(elapsedMilliseconds(reading.readingSession, t0 + 7 * minutes)).toBe(7 * minutes);
+    expect(elapsedMilliseconds(readingSessionOf(reading), t0 + 7 * minutes)).toBe(7 * minutes);
   });
 
   test("is zero when the clock of the device lies before the start", () => {
-    expect(elapsedMilliseconds(reading.readingSession, t0 - minutes)).toBe(0);
+    expect(elapsedMilliseconds(readingSessionOf(reading), t0 - minutes)).toBe(0);
   });
 
   test.each([
     ["awaiting summary", awaitingSummary],
     ["submitted", submitted],
   ])("runs from the start to the stop in the state %s", (_name, record) => {
-    expect(elapsedMilliseconds(record.readingSession, t0 + 90 * minutes)).toBe(20 * minutes);
+    expect(elapsedMilliseconds(readingSessionOf(record), t0 + 90 * minutes)).toBe(20 * minutes);
   });
 });
 
 describe("a record read from storage", () => {
-  const rejected = settle(submitted, startWrite, { kind: "rejected", code: "book_unknown" });
+  function reread(value: unknown, account = accountId): DeviceRecord | null {
+    const stored: unknown = JSON.parse(JSON.stringify(value));
+    return parseStoredRecord(stored, account)?.record ?? null;
+  }
 
+  const refusal = settle(submitted, startWrite, refusedWith("reading_session_conflict"));
+  const refusedFinish = settle(
+    finishBook(none, bookId, t0),
+    { kind: "finish", bookId, finishedAt: startedAt },
+    refusedWith("book_unknown"),
+  );
   test.each([
     ["none", none],
     ["reading", reading],
     ["awaiting summary", drafted],
     ["submitted", submitted],
-    ["a rejection", rejected],
+    ["left", leaveSubmitted(submitted)],
+    ["two reading sessions", replaced],
+    ["a refusal", refusal],
+    ["a refused finished book", refusedFinish],
   ])("is the record that was stored, with %s", (_name, record) => {
-    const stored: unknown = JSON.parse(JSON.stringify(record));
-
-    expect(parseRecord(stored, accountId)).toEqual(record);
-  });
-
-  test("is a submitted reading session that was not left when the stored one has no mark", () => {
-    const stored: unknown = JSON.parse(JSON.stringify(submitted));
-    Reflect.deleteProperty((stored as { readingSession: object }).readingSession, "left");
-
-    expect(parseRecord(stored, accountId)).toEqual(submitted);
-  });
-
-  test("keeps the mark of a submitted reading session that was left", () => {
-    const left = leaveSubmitted(submitted);
-    const stored: unknown = JSON.parse(JSON.stringify(left));
-
-    expect(parseRecord(stored, accountId)).toEqual(left);
-  });
-
-  test.each(["yes", null])("is absent when the mark of a submitted reading session is %j", (mark) => {
-    const stored: unknown = JSON.parse(JSON.stringify(submitted));
-    (stored as { readingSession: { left: unknown } }).readingSession.left = mark;
-
-    expect(parseRecord(stored, accountId)).toBeNull();
+    expect(reread(record)).toEqual(record);
   });
 
   test("is absent when another account made it", () => {
-    const stored: unknown = JSON.parse(JSON.stringify(reading));
-
-    expect(parseRecord(stored, "00000000-0000-4000-8000-00000000000c")).toBeNull();
+    expect(reread(reading, second)).toBeNull();
   });
 
-  const write: PendingWrite = startWrite;
+  test("DEVICE-007 sends a write again whose refusal it cannot read", () => {
+    const [session] = refusal.sessions;
+    const unknown = { ...refusal, sessions: [{ ...session, refusal: { ...session?.refusal, code: "teapot" } }] };
+
+    const record = reread(unknown);
+
+    expect(record === null ? [] : kindsToSend(record)).toEqual(["start first", "stop first", "summary first"]);
+  });
+
+  const [held] = submitted.sessions;
   test.each<[string, unknown]>([
     ["nothing", null],
     ["text", "reading"],
     ["a list", []],
-    ["no version", { accountId, readingSession: { kind: "none" }, outbox: [], rejections: [] }],
-    ["a version that this code does not know", { ...none, version: 2 }],
-    ["no reading session", { version: 1, accountId, outbox: [], rejections: [] }],
-    ["an unknown state", { ...none, readingSession: { kind: "paused" } }],
-    [
-      "a start that is no moment",
-      { ...none, readingSession: { ...reading.readingSession, startedAt: "soon" } },
-    ],
-    [
-      "no stop after reading",
-      { ...none, readingSession: { ...awaitingSummary.readingSession, stoppedAt: 5 } },
-    ],
-    [
-      "no draft",
-      { ...none, readingSession: { ...reading.readingSession, kind: "awaitingSummary", stoppedAt } },
-    ],
-    ["an outbox that is no list", { ...none, outbox: {} }],
-    ["an unknown write", { ...none, outbox: [{ ...write, kind: "pause" }] }],
-    ["a write without its moment", { ...none, outbox: [{ kind: "stop", readingSessionId: first }] }],
-    ["rejections that are no list", { ...none, rejections: {} }],
+    ["a version that this code does not know", { ...none, version: 3 }],
+    ["no reading sessions", { ...none, sessions: undefined }],
+    ["reading sessions that are no list", { ...none, sessions: {} }],
+    ["a reading session that is none", { ...none, sessions: ["reading"] }],
+    ["a reading session without an identifier", { ...none, sessions: [{ ...held, id: 5 }] }],
+    ["a book that is no text", { ...none, sessions: [{ ...held, bookId: 5 }] }],
+    ["a start that is no moment", { ...none, sessions: [{ ...held, startedAt: "soon" }] }],
+    ["a stop that is no moment", { ...none, sessions: [{ ...held, stoppedAt: 5 }] }],
+    ["no draft", { ...none, sessions: [{ ...held, draft: null }] }],
+    ["a mark that is none", { ...none, sessions: [{ ...held, left: "yes" }] }],
+    ["an unknown step", { ...none, sessions: [{ ...held, confirmed: "paused" }] }],
+    ["a summary without its moment", { ...none, sessions: [{ ...held, summary: { text: "A fox" } }] }],
+    ["a summary that is no summary", { ...none, sessions: [{ ...held, summary: "A fox" }] }],
+    ["a finished book without its moment", { ...none, finishes: [{ bookId }] }],
+    ["a finished book that is none", { ...none, finishes: [5] }],
+    ["an unknown way to say what it shows", { ...none, shownId: 5 }],
   ])("is absent when it holds %s", (_name, stored) => {
-    expect(parseRecord(stored, accountId)).toBeNull();
+    expect(reread(stored)).toBeNull();
   });
 });
 
@@ -436,7 +509,6 @@ describe("the moment of the last change of a stored record", () => {
     const stored: unknown = JSON.parse(JSON.stringify(storedForm({ record: drafted, changedAt: t0 })));
 
     expect(parseStoredRecord(stored, accountId)).toEqual({ record: drafted, changedAt: t0 });
-    expect(parseRecord(stored, accountId)).toEqual(drafted);
   });
 
   test.each<[string, unknown]>([
@@ -445,32 +517,4 @@ describe("the moment of the last change of a stored record", () => {
   ])("is the earliest one when the record holds %s", (_name, stored) => {
     expect(parseStoredRecord(stored, accountId)).toEqual({ record: drafted, changedAt: 0 });
   });
-
-  test("leaves a record absent that cannot be read", () => {
-    expect(parseStoredRecord({ ...none, version: 2, changedAt: t0 }, accountId)).toBeNull();
-  });
-});
-
-test("a rejection that cannot be read is dropped from a stored record, and the rest stays", () => {
-  const rejection = { write: startWrite, code: "book_unknown" };
-  const stored = {
-    ...drafted,
-    rejections: [{ write: stopWrite, code: "teapot" }, rejection, { code: "book_unknown" }, "rejected"],
-  };
-
-  expect(parseRecord(stored, accountId)).toEqual({ ...drafted, rejections: [rejection] });
-});
-
-test("the key of a rejection tells the rejections of a record apart, and stays the same for the same write", () => {
-  const rejections = [
-    { write: startWrite, code: "book_unknown" },
-    { write: stopWrite, code: "reading_session_unknown" },
-    { write: summaryWrite, code: "reading_session_unknown" },
-    { write: { ...summaryWrite, text: "A fox wins." }, code: "reading_session_unknown" },
-  ] as const;
-
-  const keys = rejections.map(rejectionKey);
-
-  expect(new Set(keys).size).toBe(4);
-  expect(rejectionKey({ write: { ...startWrite }, code: "book_unknown" })).toBe(keys[0]);
 });

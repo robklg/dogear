@@ -5,7 +5,7 @@ import { addBook, button, expectScore, expectScreen, field, signIn, status, test
 const book = "The Tortoise and the Hare";
 const summaryLabel = "Say in your own words what happened.";
 const summary = "A hare naps during a race, and a tortoise that keeps walking wins it.";
-const unsent = "Saved on this device. The app sends it as soon as it can.";
+const unsent = "The app cannot reach its server. Your reading is safe on this device, and the app keeps trying.";
 const coreServer = "**/api/**";
 
 test("DEVICE-001 DEVICE-003 a reload and an outage of the core server lose no reading time, no draft and no write", async ({

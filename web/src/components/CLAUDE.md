@@ -18,16 +18,19 @@ Rationale: an outage costs a reader no reading time and no typed text
 (DEVICE-001, DEVICE-003).
 
 ### SCREEN-003 A waiting write is told
-While a write of a reading session waits on the device, the browser app
-shall say in a live region that it is saved on the device and is sent later.
-Rationale: a reader who cannot tell whether the work is safe writes it again
-or keeps the page open in doubt.
+While a write of a reading session waits on the device after a failed attempt,
+the browser app shall say in a live region whether the core server cannot be
+reached or cannot save it yet, that the reading is safe on the device and that
+the app keeps trying.
+Rationale: a reader who cannot tell whether the work is safe writes it again,
+starts again or keeps the page open in doubt.
 
 ### SCREEN-004 A rejection is told until it is dismissed
-If the core server rejects a write of a reading session, then the browser
-app shall show the message of the rejection code in a live region until the
-reader dismisses it or submits the write again.
-Rationale: a rejected write is not recorded, and only the reader can act on
+If the core server refuses a write for good, then the browser app shall show
+the message of the rejection code in a live region until the reader dismisses
+it or the refusal is settled, and keep the reading session when it is
+dismissed.
+Rationale: a refused write is not recorded, and only the reader can act on
 it.
 
 ### SCREEN-005 An unanswered form keeps its values
@@ -155,6 +158,21 @@ the device, the browser app shall offer to send it now.
 Rationale: a reader who knows that the connection is back does not wait for
 the next retry.
 
+### SCREEN-026 The room for a summary is shown
+While a summary is near or past the longest that the core server takes, the
+summary screen shall show how many characters are left or too many, and it
+shall hand in only a summary that is not blank and within that length.
+Rationale: a reader learns of the limit while they write, and no text is cut
+off.
+
+### SCREEN-027 Unsaved reading sessions are listed
+While a reading session waits after a failed attempt or is refused, the books
+screen shall list it with its book, reading time, summary and the reason, and
+for a refused one offer to send it again, or to change its summary where that
+helps, and to discard it after a warning.
+Rationale: a reader sees that a reading session is not lost, and can go on
+with one that is stuck.
+
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, the browser app shall let the
 reader photograph pages and go on to the summary at any moment.
@@ -183,9 +201,9 @@ Rationale: a reader checks a photo and takes a bad one again.
   assessment, which the result screen tells. Reason: assistive technology
   announces text that appears in a region it already knows, and announces a
   filled region that enters the page with a screen once more.
-- A form holds no bounds of a book, a search or a summary. It shows the
-  rejection of the core server. Reason: the core server holds each bound
-  once (BOOK-001, SUM-001).
+- A form holds no bounds and shows the rejection of the core server, except
+  for a summary (SCREEN-026). Reason: the core server holds each bound once
+  (BOOK-001); a test keeps that of a summary equal.
 - The device stores that the reader left the screen of the submitted reading
   session. A reload, a restart and another tab show the screen that the
   reader chose. Reason: Done means the reader is finished with the reading

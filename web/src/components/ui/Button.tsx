@@ -11,6 +11,8 @@ interface ButtonProps {
   readonly sendsForm?: boolean | undefined;
   /** An answer is awaited, so the button is not available. It stays in the page and keeps the focus. */
   readonly waiting?: boolean | undefined;
+  /** What the button does cannot be done now. It stays in the page and keeps the focus. */
+  readonly unavailable?: boolean | undefined;
   /** The accessible name, where what the button says is not enough without its surroundings. */
   readonly name?: string | undefined;
   /** The id of the element that describes the button. */
@@ -24,7 +26,7 @@ export function Button(props: ButtonProps): JSX.Element {
       class={props.variant ?? "quiet"}
       aria-label={props.name}
       aria-describedby={props.describedBy}
-      aria-disabled={props.waiting}
+      aria-disabled={props.unavailable === true ? true : props.waiting}
       onClick={props.press}
     >
       {props.children}

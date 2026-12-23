@@ -11,6 +11,7 @@ import { Icon } from "./ui/Icon";
 import { Link } from "./ui/Link";
 import { Status } from "./ui/Notice";
 import { ScreenFrame } from "./ui/ScreenFrame";
+import { UnsavedSessions } from "./UnsavedSessions";
 
 // The book that the screen offers. A reader who chooses another cover hears which book it is,
 // so the focus moves to its title once the title shows the book.
@@ -112,6 +113,7 @@ function Books({ logic }: { readonly logic: Logic }): JSX.Element {
   return (
     <ScreenFrame title={text.booksTitle} primary={primary}>
       <Status message={logic.books.notice.value} />
+      <UnsavedSessions logic={logic} />
       {book === null ? <Placeholder /> : <CurrentBook logic={logic} book={book} />}
       {book === null ? null : <FinishBook key={book.id} logic={logic} bookId={book.id} />}
       <OtherBooks logic={logic} />
@@ -135,6 +137,7 @@ function FirstBook({ logic }: { readonly logic: Logic }): JSX.Element {
     >
       <h2 class="invitation">{text.booksEmptyQuestion}</h2>
       <p class="hint">{text.booksNone}</p>
+      <UnsavedSessions logic={logic} />
     </ScreenFrame>
   );
 }

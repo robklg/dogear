@@ -1,8 +1,11 @@
-// What one account has on this device: its reading session, the writes that
-// the core server has not answered, and the writes it rejected. The record is
-// one value, so the browser's storage holds a state and its writes together.
-import { isRejectionCode, type RejectionCode } from "./ports";
+// What one account has on this device: its reading sessions, each with how far
+// the core server has confirmed it, and the finished books. The record is one
+// value, so the browser's storage holds a reading session and what is still to
+// send of it together.
+import { isRejectionCode, type RejectionCode, type SessionOperation } from "./ports";
+import { recoveryOf } from "./recovery";
 import { isRecord, isString } from "./shape";
+import { canHandIn } from "./summary-room";
 
 interface Started {
   readonly id: string;
@@ -14,7 +17,7 @@ interface Stopped extends Started {
   readonly stoppedAt: string;
 }
 
-/** The reading session on the device. A moment is an ISO 8601 date-time. */
+/** The reading session that the screens show. A moment is an ISO 8601 date-time. */
 export type DeviceReadingSession =
   | { readonly kind: "none" }
   | ({ readonly kind: "reading" } & Started)
@@ -38,38 +41,94 @@ export type PendingWrite =
     }
   | { readonly kind: "finish"; readonly bookId: string; readonly finishedAt: string };
 
-export interface Rejection {
-  readonly write: PendingWrite;
-  readonly code: RejectionCode;
+const operationOf = {
+  start: "startReadingSession",
+  stop: "stopReading",
+  summary: "submitSummary",
+  finish: "finishBook",
+} as const satisfies Readonly<Record<PendingWrite["kind"], SessionOperation>>;
+
+/** The facts of a reading session, in the order in which the core server takes them. */
+const steps = ["start", "stop", "summary"] as const;
+
+export type Step = (typeof steps)[number];
+
+/** The last fact that the core server confirmed. */
+export type Confirmed = "none" | Step;
+
+const confirmedInOrder: readonly Confirmed[] = ["none", ...steps];
+
+function rankOf(confirmed: Confirmed): number {
+  return confirmedInOrder.indexOf(confirmed);
 }
 
-/** The version of the stored shape. A record of another version is read by code that knows it. */
-const RECORD_VERSION = 1;
+/** Why the core server refused a fact. */
+export interface Refusal {
+  readonly step: Step;
+  readonly code: RejectionCode;
+  /** Whether the app no longer repeats the write: the reader decides. */
+  readonly final: boolean;
+  /** Whether the reader dismissed its message. */
+  readonly dismissed: boolean;
+}
+
+/** A reading session with all that the device knows of it. */
+export interface HeldSession {
+  readonly id: string;
+  /** The book and the start are missing only where an earlier version of the record had dropped them. */
+  readonly bookId: string | null;
+  readonly startedAt: string | null;
+  /** Missing while the reader reads. */
+  readonly stoppedAt: string | null;
+  readonly draft: string;
+  /** Whether the reader is done with photographing the pages. */
+  readonly scanned: boolean;
+  /** The summary that the reader handed in, or null. */
+  readonly summary: { readonly text: string; readonly writtenAt: string } | null;
+  /** Whether the reader left the screen of the submitted reading session. */
+  readonly left: boolean;
+  readonly confirmed: Confirmed;
+  /** Whether the core server answered the stop with a reading session that is past it. */
+  readonly stopPassed: boolean;
+  readonly refusal: Refusal | null;
+}
+
+/** A book that the reader read to the end, until the core server has answered. */
+export interface HeldFinish {
+  readonly bookId: string;
+  readonly finishedAt: string;
+  readonly refusal: RejectionCode | null;
+}
+
+/** The version of the stored shape. `device-record-v1.ts` reads the version before it. */
+const RECORD_VERSION = 2;
 
 export interface DeviceRecord {
   readonly version: typeof RECORD_VERSION;
   readonly accountId: string;
-  readonly readingSession: DeviceReadingSession;
-  /** In the order in which the core server must receive them. */
-  readonly outbox: readonly PendingWrite[];
-  readonly rejections: readonly Rejection[];
+  /** The reading session that the reader worked on last, or null. */
+  readonly shownId: string | null;
+  /** In the order in which they started. */
+  readonly sessions: readonly HeldSession[];
+  readonly finishes: readonly HeldFinish[];
 }
 
 /** The outcome of a write that the core server answered. */
 export type Settlement =
   { readonly kind: "confirmed" } | { readonly kind: "rejected"; readonly code: RejectionCode };
 
-// The reader can repair these by changing the text.
-const SUMMARY_CONTENT_CODES: readonly RejectionCode[] = ["summary_blank", "summary_too_long"];
+/** A refusal that the reader is told of. */
+export interface Rejection {
+  /** Differs between the refusals of a record, and stays the same for the same one. */
+  readonly key: string;
+  readonly kind: PendingWrite["kind"];
+  /** The reading session, or null for a finished book. */
+  readonly readingSessionId: string | null;
+  readonly code: RejectionCode;
+}
 
 export function emptyRecord(accountId: string): DeviceRecord {
-  return {
-    version: RECORD_VERSION,
-    accountId,
-    readingSession: { kind: "none" },
-    outbox: [],
-    rejections: [],
-  };
+  return { version: RECORD_VERSION, accountId, shownId: null, sessions: [], finishes: [] };
 }
 
 function moment(milliseconds: number): string {
@@ -82,29 +141,49 @@ function momentNotBefore(earlier: string, now: number): string {
   return moment(Math.max(now, Date.parse(earlier)));
 }
 
-function contentOf(write: PendingWrite): readonly string[] {
-  switch (write.kind) {
-    case "start":
-      return [write.kind, write.readingSessionId, write.bookId, write.startedAt];
-    case "stop":
-      return [write.kind, write.readingSessionId, write.stoppedAt];
-    case "summary":
-      return [write.kind, write.readingSessionId, write.text, write.writtenAt];
-    case "finish":
-      return [write.kind, write.bookId, write.finishedAt];
+/** The reading session as the screens show it, or null for one that lacks a fact they need. */
+function asShown({ id, bookId, startedAt, stoppedAt, draft, scanned, summary, left }: HeldSession):
+  | Exclude<DeviceReadingSession, { readonly kind: "none" }>
+  | null {
+  if (bookId === null || startedAt === null) {
+    return null;
   }
+  const started = { id, bookId, startedAt };
+  if (stoppedAt === null) {
+    return summary === null ? { kind: "reading", ...started } : null;
+  }
+  return summary === null
+    ? { kind: "awaitingSummary", ...started, stoppedAt, draft, scanned }
+    : { kind: "submitted", ...started, stoppedAt, summary: summary.text, left };
 }
 
-// A write is its whole content: a summary that the reader repaired and
-// submitted again is another write than the one that was rejected.
-function isSameWrite(one: PendingWrite, other: PendingWrite): boolean {
-  const content = contentOf(other);
-  return contentOf(one).every((part, index) => part === content[index]);
+const NO_READING_SESSION: DeviceReadingSession = { kind: "none" };
+
+/**
+ * The reading session that the screens show. One that is not handed in comes
+ * before one that the reader has left, so none stays behind unseen.
+ */
+export function readingSessionOf({ shownId, sessions }: DeviceRecord): DeviceReadingSession {
+  const views = sessions.map(asShown).filter((view) => view !== null);
+  const shown = views.find((view) => view.id === shownId) ?? NO_READING_SESSION;
+  const isDone = shown.kind === "none" || (shown.kind === "submitted" && shown.left);
+  const open = isDone ? views.findLast((view) => view.kind !== "submitted") : undefined;
+  return open ?? shown;
 }
 
 /** One reading session at a time: the next one starts after the summary is submitted. */
 export function canStart(session: DeviceReadingSession): boolean {
   return session.kind === "none" || session.kind === "submitted";
+}
+
+function changeSession(
+  record: DeviceRecord,
+  id: string,
+  change: (session: HeldSession) => HeldSession,
+): DeviceRecord {
+  const sessions = record.sessions.map((session) => (session.id === id ? change(session) : session));
+  const isChanged = sessions.some((session, index) => session !== record.sessions[index]);
+  return isChanged ? { ...record, sessions } : record;
 }
 
 export function startReading(
@@ -113,72 +192,79 @@ export function startReading(
   bookId: string,
   now: number,
 ): DeviceRecord {
-  if (!canStart(record.readingSession)) {
+  if (!canStart(readingSessionOf(record))) {
     return record;
   }
-  const startedAt = moment(now);
-  return {
-    ...record,
-    readingSession: { kind: "reading", id: readingSessionId, bookId, startedAt },
-    outbox: [...record.outbox, { kind: "start", readingSessionId, bookId, startedAt }],
+  const session: HeldSession = {
+    id: readingSessionId,
+    bookId,
+    startedAt: moment(now),
+    stoppedAt: null,
+    draft: "",
+    scanned: false,
+    summary: null,
+    left: false,
+    confirmed: "none",
+    stopPassed: false,
+    refusal: null,
   };
+  return { ...record, shownId: readingSessionId, sessions: [...record.sessions, session] };
 }
 
 export function stopReading(record: DeviceRecord, now: number): DeviceRecord {
-  const session = record.readingSession;
-  if (session.kind !== "reading") {
+  const shown = readingSessionOf(record);
+  if (shown.kind !== "reading") {
     return record;
   }
-  const stoppedAt = momentNotBefore(session.startedAt, now);
-  return {
-    ...record,
-    readingSession: { ...session, kind: "awaitingSummary", stoppedAt, draft: "", scanned: false },
-    outbox: [...record.outbox, { kind: "stop", readingSessionId: session.id, stoppedAt }],
-  };
+  const stoppedAt = momentNotBefore(shown.startedAt, now);
+  return changeSession(record, shown.id, (session) => ({ ...session, stoppedAt }));
 }
 
 /** Whether the reader is done with photographing the pages: they go on to the summary, or back. */
 export function markScanned(record: DeviceRecord, scanned: boolean): DeviceRecord {
-  const session = record.readingSession;
-  if (session.kind !== "awaitingSummary" || session.scanned === scanned) {
+  const shown = readingSessionOf(record);
+  if (shown.kind !== "awaitingSummary" || shown.scanned === scanned) {
     return record;
   }
-  return { ...record, readingSession: { ...session, scanned } };
+  return changeSession(record, shown.id, (session) => ({ ...session, scanned }));
 }
 
 /** The reader read a book to the end. */
 export function finishBook(record: DeviceRecord, bookId: string, now: number): DeviceRecord {
-  return { ...record, outbox: [...record.outbox, { kind: "finish", bookId, finishedAt: moment(now) }] };
+  return { ...record, finishes: [...record.finishes, { bookId, finishedAt: moment(now), refusal: null }] };
 }
 
-export function changeDraft(record: DeviceRecord, draft: string): DeviceRecord {
-  const session = record.readingSession;
-  if (session.kind !== "awaitingSummary") {
+// The core server refuses a text with this character, which no reader can see or type.
+const NULL_CHARACTER = "\u0000";
+
+export function acceptedText(text: string): string {
+  return text.replaceAll(NULL_CHARACTER, "");
+}
+
+export function changeDraft(record: DeviceRecord, text: string): DeviceRecord {
+  const shown = readingSessionOf(record);
+  if (shown.kind !== "awaitingSummary") {
     return record;
   }
-  return { ...record, readingSession: { ...session, draft } };
+  const draft = acceptedText(text);
+  return changeSession(record, shown.id, (session) => ({ ...session, draft }));
 }
 
+/** Hand in the draft. A draft that is blank or too long stays the draft. */
 export function submitSummary(record: DeviceRecord, now: number): DeviceRecord {
-  const session = record.readingSession;
-  if (session.kind !== "awaitingSummary") {
+  const shown = readingSessionOf(record);
+  if (shown.kind !== "awaitingSummary" || !canHandIn(shown.draft)) {
     return record;
   }
-  const { id, bookId, startedAt, stoppedAt, draft } = session;
-  const write: PendingWrite = {
-    kind: "summary",
-    readingSessionId: session.id,
-    text: draft,
-    writtenAt: momentNotBefore(session.stoppedAt, now),
-  };
-  return {
-    ...record,
-    readingSession: { kind: "submitted", id, bookId, startedAt, stoppedAt, summary: draft, left: false },
-    outbox: [...record.outbox, write],
-    rejections: record.rejections.filter(
-      ({ write: rejected }) => rejected.kind !== "summary" || rejected.readingSessionId !== session.id,
-    ),
-  };
+  const summary = { text: shown.draft, writtenAt: momentNotBefore(shown.stoppedAt, now) };
+  return changeSession({ ...record, shownId: shown.id }, shown.id, (session) => ({
+    ...session,
+    draft: "",
+    summary,
+    left: false,
+    // A refusal of the earlier text says nothing of this one.
+    refusal: session.refusal?.step === "summary" ? null : session.refusal,
+  }));
 }
 
 /**
@@ -186,66 +272,234 @@ export function submitSummary(record: DeviceRecord, now: number): DeviceRecord {
  * The device records it, so a reload does not show the screen again.
  */
 export function leaveSubmitted(record: DeviceRecord): DeviceRecord {
-  const session = record.readingSession;
-  if (session.kind !== "submitted" || session.left) {
+  const shown = readingSessionOf(record);
+  if (shown.kind !== "submitted" || shown.left) {
     return record;
   }
-  return { ...record, readingSession: { ...session, left: true } };
+  return changeSession(record, shown.id, (session) => ({ ...session, left: true }));
 }
 
-function afterRejection(
-  session: DeviceReadingSession,
-  write: PendingWrite,
-  code: RejectionCode,
-): DeviceReadingSession {
-  if (session.kind === "reading" && write.kind === "start" && write.readingSessionId === session.id) {
-    // The core server holds no such reading session, so the reader does not
-    // go on reading in one. A reader who has stopped keeps what they made.
-    return { kind: "none" };
+/** What of a reading session is still to send, in order. Nothing while the reader decides on a refusal. */
+export function writesOf(session: HeldSession): readonly PendingWrite[] {
+  const { id, bookId, startedAt, stoppedAt, summary, confirmed, refusal } = session;
+  if (refusal?.final === true) {
+    return [];
   }
-  if (
-    session.kind === "submitted" &&
-    write.kind === "summary" &&
-    write.readingSessionId === session.id &&
-    SUMMARY_CONTENT_CODES.includes(code)
-  ) {
-    const { id, bookId, startedAt, stoppedAt } = session;
-    return { kind: "awaitingSummary", id, bookId, startedAt, stoppedAt, draft: write.text, scanned: true };
+  const rank = rankOf(confirmed);
+  const writes: PendingWrite[] = [];
+  if (rank < rankOf("start") && bookId !== null && startedAt !== null) {
+    writes.push({ kind: "start", readingSessionId: id, bookId, startedAt });
   }
-  return session;
+  if (rank < rankOf("stop") && stoppedAt !== null) {
+    writes.push({ kind: "stop", readingSessionId: id, stoppedAt });
+  }
+  if (rank < rankOf("summary") && summary !== null) {
+    writes.push({ kind: "summary", readingSessionId: id, ...summary });
+  }
+  return writes;
+}
+
+/** What of the record is still to send, in the order of the reading sessions. */
+export function pendingWritesOf({ sessions, finishes }: DeviceRecord): readonly PendingWrite[] {
+  const unanswered = finishes.filter(({ refusal }) => refusal === null);
+  return [
+    ...sessions.flatMap(writesOf),
+    ...unanswered.map(({ bookId, finishedAt }) => ({ kind: "finish", bookId, finishedAt }) as const),
+  ];
+}
+
+/** What a write belongs to: writes of one lane are sent in order, and lanes do not wait for each other. */
+export function laneOf(write: PendingWrite): string {
+  return write.kind === "finish" ? `finish ${write.bookId} ${write.finishedAt}` : write.readingSessionId;
+}
+
+function isSameWrite(one: PendingWrite, other: PendingWrite): boolean {
+  return JSON.stringify(one) === JSON.stringify(other);
+}
+
+function refused(session: HeldSession, step: Step, code: RejectionCode, final: boolean): HeldSession {
+  return { ...session, refusal: { step, code, final, dismissed: false } };
 }
 
 /**
- * Take an answered write out of the outbox, and keep the code of a rejection.
- * An answer to a write that is not in the outbox changes nothing: another tab
- * has settled the write, or the reader has replaced it.
+ * Send the facts of a reading session again from this step on: the core
+ * server lacks them. A device that lacks them too keeps the rest for the reader.
  */
-export function settle(record: DeviceRecord, write: PendingWrite, settlement: Settlement): DeviceRecord {
-  const outbox = record.outbox.filter((pending) => !isSameWrite(pending, write));
-  if (outbox.length === record.outbox.length) {
+function sendFrom(session: HeldSession, from: "start" | "stop", step: Step, code: RejectionCode): HeldSession {
+  const last: Confirmed = from === "start" ? "none" : "start";
+  const confirmed = rankOf(last) < rankOf(session.confirmed) ? last : session.confirmed;
+  const again = { ...session, confirmed, stopPassed: false, refusal: null };
+  const lacksStart = session.bookId === null || session.startedAt === null;
+  const isLacking = from === "start" ? lacksStart : session.stoppedAt === null;
+  return isLacking ? refused(again, step, code, true) : again;
+}
+
+function withDraftOfSummary(session: HeldSession): HeldSession {
+  // The reader repairs the summary: they are not asked for the pages again.
+  return session.summary === null
+    ? session
+    : { ...session, draft: session.summary.text, summary: null, scanned: true, left: false };
+}
+
+function afterRefusal(session: HeldSession, step: Step, code: RejectionCode, isShown: boolean): HeldSession {
+  switch (recoveryOf(operationOf[step], code)) {
+    case "wait":
+      return refused(session, step, code, false);
+    case "fromStart":
+      return sendFrom(session, "start", step, code);
+    case "fromStop":
+      // The core server is past the stop and refuses the summary all the same: it holds another one.
+      return session.stopPassed ? refused(session, step, code, true) : sendFrom(session, "stop", step, code);
+    case "edit": {
+      const kept = refused(session, step, code, true);
+      return isShown ? withDraftOfSummary(kept) : kept;
+    }
+    case "keep":
+      return refused(session, step, code, true);
+    case "done":
+      return { ...session, confirmed: step, stopPassed: step === "stop", refusal: null };
+  }
+}
+
+function settleFinish(record: DeviceRecord, write: PendingWrite, settlement: Settlement): DeviceRecord {
+  const lane = laneOf(write);
+  const isAnswered = (finish: HeldFinish): boolean => laneOf({ kind: "finish", ...finish }) === lane;
+  if (!record.finishes.some((finish) => isAnswered(finish) && finish.refusal === null)) {
     return record;
   }
-  if (settlement.kind === "confirmed") {
-    return { ...record, outbox };
+  return {
+    ...record,
+    finishes:
+      settlement.kind === "confirmed"
+        ? record.finishes.filter((finish) => !isAnswered(finish))
+        : record.finishes.map((finish) => (isAnswered(finish) ? { ...finish, refusal: settlement.code } : finish)),
+  };
+}
+
+/**
+ * Take the answer to a write into the record. An answer to a write that is
+ * not the next one of its reading session changes nothing: another tab has
+ * settled it, or the reader has changed or discarded it.
+ */
+export function settle(record: DeviceRecord, write: PendingWrite, settlement: Settlement): DeviceRecord {
+  if (write.kind === "finish") {
+    return settleFinish(record, write, settlement);
   }
-  return {
-    ...record,
-    readingSession: afterRejection(record.readingSession, write, settlement.code),
-    outbox,
-    rejections: [...record.rejections, { write, code: settlement.code }],
-  };
+  const step = write.kind;
+  const isShown = record.shownId === write.readingSessionId;
+  return changeSession(record, write.readingSessionId, (session) => {
+    const next = writesOf(session)[0];
+    if (next === undefined || !isSameWrite(next, write)) {
+      return session;
+    }
+    return settlement.kind === "confirmed"
+      ? { ...session, confirmed: step, refusal: null }
+      : afterRefusal(session, step, settlement.code, isShown);
+  });
 }
 
-/** A text that is the same for the same write and differs between the rejections of a record. */
-export function rejectionKey(rejection: Rejection): string {
-  return JSON.stringify(contentOf(rejection.write));
+/**
+ * The core server lacks facts of a reading session that it had confirmed: send
+ * them again. Nothing changes while they are on their way or the reader
+ * decides on a refusal.
+ */
+export function sendAgain(
+  record: DeviceRecord,
+  id: string,
+  from: Step,
+  code: RejectionCode,
+): DeviceRecord {
+  return changeSession(record, id, (session) => {
+    if (session.refusal !== null || rankOf(session.confirmed) < rankOf(from)) {
+      return session;
+    }
+    return from === "summary"
+      ? { ...session, confirmed: "stop" }
+      : sendFrom(session, from, "summary", code);
+  });
 }
 
+/** Forget the refusal, and send all that the device holds of the reading session. */
+export function tryAgain(record: DeviceRecord, id: string): DeviceRecord {
+  return changeSession(record, id, (session) => {
+    if (session.refusal === null) {
+      return session;
+    }
+    const hasStart = session.bookId !== null && session.startedAt !== null;
+    const confirmed: Confirmed = hasStart ? "none" : session.stoppedAt !== null ? "start" : "stop";
+    return { ...session, confirmed, stopPassed: false, refusal: null };
+  });
+}
+
+/** Whether the reader can repair the refusal by changing the text. */
+export function canChangeSummary(session: HeldSession): boolean {
+  const { refusal, summary } = session;
+  return (
+    refusal !== null &&
+    summary !== null &&
+    refusal.step === "summary" &&
+    recoveryOf("submitSummary", refusal.code) === "edit" &&
+    asShown(session) !== null
+  );
+}
+
+/** Show the refused summary of an earlier reading session as the draft, unless another reading session is open. */
+export function reopen(record: DeviceRecord, id: string): DeviceRecord {
+  const session = record.sessions.find((held) => held.id === id);
+  if (session === undefined || !canChangeSummary(session) || !canStart(readingSessionOf(record))) {
+    return record;
+  }
+  return changeSession({ ...record, shownId: id }, id, withDraftOfSummary);
+}
+
+/** The reader gives up a reading session: the device forgets it. */
+export function discard(record: DeviceRecord, id: string): DeviceRecord {
+  const sessions = record.sessions.filter((session) => session.id !== id);
+  return sessions.length === record.sessions.length
+    ? record
+    : { ...record, sessions, shownId: record.shownId === id ? null : record.shownId };
+}
+
+/** The reading sessions that the device needs no longer: confirmed, not shown, and without photos that wait. */
+export function finishedWith({ sessions, shownId }: DeviceRecord, withPhotos: ReadonlySet<string>): readonly string[] {
+  return sessions
+    .filter(({ id, confirmed }) => confirmed === "summary" && id !== shownId && !withPhotos.has(id))
+    .map(({ id }) => id);
+}
+
+/** The refusals that the reader is told of. */
+export function rejectionsOf({ sessions, finishes }: DeviceRecord): readonly Rejection[] {
+  const ofSessions = sessions.flatMap(({ id, refusal }) =>
+    refusal !== null && refusal.final && !refusal.dismissed
+      ? [{ key: `${refusal.step} ${id}`, kind: refusal.step, readingSessionId: id, code: refusal.code }]
+      : [],
+  );
+  const ofFinishes = finishes.flatMap((finish) =>
+    finish.refusal === null
+      ? []
+      : [
+          {
+            key: laneOf({ kind: "finish", ...finish }),
+            kind: "finish" as const,
+            readingSessionId: null,
+            code: finish.refusal,
+          },
+        ],
+  );
+  return [...ofSessions, ...ofFinishes];
+}
+
+/** The reader has read the message. The reading session stays; of a finished book nothing is left to keep. */
 export function dismiss(record: DeviceRecord, rejection: Rejection): DeviceRecord {
-  return {
-    ...record,
-    rejections: record.rejections.filter((other) => !isSameWrite(other.write, rejection.write)),
-  };
+  if (rejection.readingSessionId === null) {
+    return {
+      ...record,
+      finishes: record.finishes.filter((finish) => laneOf({ kind: "finish", ...finish }) !== rejection.key),
+    };
+  }
+  return changeSession(record, rejection.readingSessionId, (session) =>
+    session.refusal === null ? session : { ...session, refusal: { ...session.refusal, dismissed: true } },
+  );
 }
 
 /** Reading time as a derived value of the recorded moments. No timer counts it. */
@@ -257,101 +511,90 @@ export function elapsedMilliseconds(session: DeviceReadingSession, now: number):
   return Math.max(0, end - Date.parse(session.startedAt));
 }
 
-function isMoment(value: unknown): value is string {
+export function isMoment(value: unknown): value is string {
   return isString(value) && !Number.isNaN(Date.parse(value));
 }
 
-type StoredValue = Readonly<Record<string, unknown>>;
+function isStep(value: unknown): value is Step {
+  return steps.some((step) => step === value);
+}
 
-// One parser for each kind. A kind without a parser does not compile, so a
-// new kind cannot be written to the storage and then not be read from it.
-type ParserOfEachKind<Stored extends { readonly kind: string }> = {
-  readonly [Kind in Stored["kind"]]: (value: StoredValue) => Extract<Stored, { kind: Kind }> | null;
-};
+function isConfirmed(value: unknown): value is Confirmed {
+  return value === "none" || isStep(value);
+}
 
-function parserOf<Stored extends { readonly kind: string }>(
-  parsers: ParserOfEachKind<Stored>,
-  value: unknown,
-): Stored | null {
+function isBoolean(value: unknown): value is boolean {
+  return typeof value === "boolean";
+}
+
+function isMomentOrNull(value: unknown): value is string | null {
+  return value === null || isMoment(value);
+}
+
+// A refusal with a code that this code does not know, as after a return to an
+// earlier build, is forgotten. The write is then sent again and refused anew.
+function refusalOf(value: unknown): Refusal | null {
   if (!isRecord(value)) {
     return null;
   }
-  const kind = value["kind"];
-  const kinds: readonly Stored["kind"][] = Object.keys(parsers);
-  const known = kinds.find((name) => name === kind);
-  return known === undefined ? null : parsers[known](value);
+  const { step, code, final, dismissed } = value;
+  return isStep(step) && isRejectionCode(code) && isBoolean(final) && isBoolean(dismissed)
+    ? { step, code, final, dismissed }
+    : null;
 }
 
-function startedOf({ id, bookId, startedAt }: StoredValue): Started | null {
-  return isString(id) && isString(bookId) && isMoment(startedAt) ? { id, bookId, startedAt } : null;
+function summaryOf(value: unknown): HeldSession["summary"] | undefined {
+  if (value === null) {
+    return null;
+  }
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const { text, writtenAt } = value;
+  return isString(text) && isMoment(writtenAt) ? { text, writtenAt } : undefined;
 }
 
-function stoppedOf(value: StoredValue): Stopped | null {
-  const started = startedOf(value);
-  const { stoppedAt } = value;
-  return started !== null && isMoment(stoppedAt) ? { ...started, stoppedAt } : null;
-}
-
-const readingSessionParsers: ParserOfEachKind<DeviceReadingSession> = {
-  none: () => ({ kind: "none" }),
-  reading: (value) => {
-    const started = startedOf(value);
-    return started === null ? null : { kind: "reading", ...started };
-  },
-  awaitingSummary: (value) => {
-    const stopped = stoppedOf(value);
-    const { draft } = value;
-    // A record without the mark is of a reader who is at the summary.
-    const scanned = "scanned" in value ? value["scanned"] : true;
-    return stopped !== null && isString(draft) && typeof scanned === "boolean"
-      ? { kind: "awaitingSummary", ...stopped, draft, scanned }
-      : null;
-  },
-  submitted: (value) => {
-    const stopped = stoppedOf(value);
-    const { summary } = value;
-    // A record from before the mark was kept holds none: the reader has not left.
-    const left = "left" in value ? value["left"] : false;
-    return stopped !== null && isString(summary) && typeof left === "boolean"
-      ? { kind: "submitted", ...stopped, summary, left }
-      : null;
-  },
-};
-
-function readingSessionOf(value: unknown): DeviceReadingSession | null {
-  return parserOf(readingSessionParsers, value);
-}
-
-const writeParsers: ParserOfEachKind<PendingWrite> = {
-  start: ({ readingSessionId, bookId, startedAt }) =>
-    isString(readingSessionId) && isString(bookId) && isMoment(startedAt)
-      ? { kind: "start", readingSessionId, bookId, startedAt }
-      : null,
-  stop: ({ readingSessionId, stoppedAt }) =>
-    isString(readingSessionId) && isMoment(stoppedAt) ? { kind: "stop", readingSessionId, stoppedAt } : null,
-  summary: ({ readingSessionId, text, writtenAt }) =>
-    isString(readingSessionId) && isString(text) && isMoment(writtenAt)
-      ? { kind: "summary", readingSessionId, text, writtenAt }
-      : null,
-  finish: ({ bookId, finishedAt }) =>
-    isString(bookId) && isMoment(finishedAt) ? { kind: "finish", bookId, finishedAt } : null,
-};
-
-function writeOf(value: unknown): PendingWrite | null {
-  return parserOf(writeParsers, value);
-}
-
-function rejectionOf(value: unknown): Rejection | null {
+function sessionOf(value: unknown): HeldSession | null {
   if (!isRecord(value)) {
     return null;
   }
-  const write = writeOf(value["write"]);
-  const code = value["code"];
-  return write !== null && isRejectionCode(code) ? { write, code } : null;
+  const { id, bookId, startedAt, stoppedAt, draft, scanned, left, confirmed, stopPassed } = value;
+  const summary = summaryOf(value["summary"]);
+  if (
+    !isString(id) ||
+    !(bookId === null || isString(bookId)) ||
+    !isMomentOrNull(startedAt) ||
+    !isMomentOrNull(stoppedAt) ||
+    !isString(draft) ||
+    !isBoolean(scanned) ||
+    !isBoolean(left) ||
+    !isConfirmed(confirmed) ||
+    !isBoolean(stopPassed) ||
+    summary === undefined
+  ) {
+    return null;
+  }
+  const refusal = refusalOf(value["refusal"]);
+  return { id, bookId, startedAt, stoppedAt, draft, scanned, summary, left, confirmed, stopPassed, refusal };
 }
 
-function itemsOf<Item>(value: unknown, itemOf: (item: unknown) => Item | null): (Item | null)[] | null {
-  return Array.isArray(value) ? value.map(itemOf) : null;
+function finishOf(value: unknown): HeldFinish | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { bookId, finishedAt, refusal } = value;
+  return isString(bookId) && isMoment(finishedAt)
+    ? { bookId, finishedAt, refusal: isRejectionCode(refusal) ? refusal : null }
+    : null;
+}
+
+/** Every item of a stored list, or null when one cannot be read: each is a fact. */
+export function everyItemOf<Item>(value: unknown, itemOf: (item: unknown) => Item | null): Item[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const items = value.map(itemOf).filter((item) => item !== null);
+  return items.length === value.length ? items : null;
 }
 
 /**
@@ -368,38 +611,27 @@ export function storedForm({ record, changedAt }: StoredRecord): DeviceRecord & 
   return { ...record, changedAt };
 }
 
-/** The stored record in stored data. A record without a moment of its last change counts as the earliest. */
-export function parseStoredRecord(value: unknown, accountId: string): StoredRecord | null {
-  const record = parseRecord(value, accountId);
-  if (record === null) {
-    return null;
-  }
+/** When a stored record was changed last. One without the moment counts as the earliest. */
+export function changedAtOf(value: unknown): number {
   const changedAt = isRecord(value) ? value["changedAt"] : undefined;
-  return { record, changedAt: typeof changedAt === "number" && Number.isFinite(changedAt) ? changedAt : 0 };
+  return typeof changedAt === "number" && Number.isFinite(changedAt) ? changedAt : 0;
 }
 
-/** The record in stored data, or null when the data is not a record of this account and version. */
-export function parseRecord(value: unknown, accountId: string): DeviceRecord | null {
+/** The stored record in stored data, or null when the data is not a record of this account and version. */
+export function parseStoredRecord(value: unknown, accountId: string): StoredRecord | null {
+  const record = parseRecord(value, accountId);
+  return record === null ? null : { record, changedAt: changedAtOf(value) };
+}
+
+function parseRecord(value: unknown, accountId: string): DeviceRecord | null {
   if (!isRecord(value) || value["version"] !== RECORD_VERSION || value["accountId"] !== accountId) {
     return null;
   }
-  const readingSession = readingSessionOf(value["readingSession"]);
-  const outbox = itemsOf(value["outbox"], writeOf);
-  const rejections = itemsOf(value["rejections"], rejectionOf);
-  if (readingSession === null || outbox === null || rejections === null) {
+  const { shownId } = value;
+  const sessions = everyItemOf(value["sessions"], sessionOf);
+  const finishes = everyItemOf(value["finishes"], finishOf);
+  if (!(shownId === null || isString(shownId)) || sessions === null || finishes === null) {
     return null;
   }
-  const writes = outbox.filter((write) => write !== null);
-  if (writes.length < outbox.length) {
-    return null;
-  }
-  // A rejection is a message to the reader, so one that cannot be read is
-  // dropped. A reading session or a write is a fact, so without it no record is read.
-  return {
-    version: RECORD_VERSION,
-    accountId,
-    readingSession,
-    outbox: writes,
-    rejections: rejections.filter((rejection) => rejection !== null),
-  };
+  return { version: RECORD_VERSION, accountId, shownId, sessions, finishes };
 }

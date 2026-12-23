@@ -8,6 +8,7 @@ import type { Reading } from "./reading";
 import type { Scanning } from "./scanning";
 import { bookIdOf, draftOf, screenFor, summaryIsSaved, summaryOf, type Screen } from "./screen";
 import type { SignIn, SignInState } from "./sign-in";
+import { canHandIn, roomFor, type SummaryRoom } from "./summary-room";
 
 /** What the screens show of the sign-in and of the reading session on the device. */
 export interface View {
@@ -32,10 +33,16 @@ export interface View {
   /** The hint under the question of the summary. The one place that chooses it, for a hint per age range later. */
   readonly summaryHint: ReadonlySignal<MessageKey>;
   readonly draft: ReadonlySignal<string>;
+  /** Whether the draft can be handed in: it is not blank, and within the limit. */
+  readonly canHandIn: ReadonlySignal<boolean>;
+  /** How many characters the summary still has, or has too many: a message and its value. Null far from the limit. */
+  readonly summaryRoom: ReadonlySignal<{ readonly message: MessageKey; readonly values: { readonly count: string } } | null>;
+  /** That the draft nears or passes the limit, or null. It changes at those two points and not at each key. */
+  readonly summaryRoomNotice: ReadonlySignal<MessageKey | null>;
   readonly summary: ReadonlySignal<string>;
-  /** Whether the device holds a submitted summary that the core server has not rejected. */
+  /** Whether the device holds a submitted summary whose reading session the core server has not refused. */
   readonly summarySaved: ReadonlySignal<boolean>;
-  /** That writes stay on the device for now, or null. */
+  /** That writes stay on the device after a failed attempt, and why, or null. */
   readonly unsentNotice: ReadonlySignal<MessageKey | null>;
   /** Whether something waits on the device that another attempt can deliver, so the reader can send it now. */
   readonly offersSendNow: ReadonlySignal<boolean>;
@@ -50,7 +57,10 @@ export interface View {
 
 export interface ViewPorts {
   readonly signIn: Pick<SignIn, "state" | "unanswered">;
-  readonly reading: Pick<Reading, "session" | "elapsedMilliseconds" | "waitingWrites" | "rejections" | "leaveSubmitted">;
+  readonly reading: Pick<
+    Reading,
+    "session" | "sessions" | "elapsedMilliseconds" | "waitingWrites" | "waitingCauses" | "leaveSubmitted"
+  >;
   readonly books: Pick<Books, "titleOf" | "coverOf">;
   readonly navigation: Pick<Navigation, "route" | "home">;
   readonly scanning: Pick<Scanning, "pages" | "sending" | "waiting" | "unread">;
@@ -71,6 +81,11 @@ function readForOf(pages: number | null, time: string | null) {
     ? { message: sentences.underMinute, values: count }
     : { message: sentences.timed, values: { ...count, time } };
 }
+
+const ROOM = {
+  left: { one: "summaryCharacterLeft", many: "summaryCharactersLeft", notice: "summaryNearLimit" },
+  tooMany: { one: "summaryCharacterTooMany", many: "summaryCharactersTooMany", notice: "rejectionSummaryTooLong" },
+} as const satisfies Readonly<Record<SummaryRoom["kind"], Readonly<Record<"one" | "many" | "notice", MessageKey>>>>;
 
 function isParent(state: SignInState): boolean {
   switch (state.kind) {
@@ -101,6 +116,20 @@ export function createView({ signIn, reading, books, navigation, scanning }: Vie
   );
 
   const screen = computed(() => screenFor(signIn.state.value, session.value, confirmedAccountId.value, route.value));
+  const draft = computed(() => draftOf(session.value));
+  const room = computed(() => roomFor(draft.value));
+
+  // An unreachable core server is told before one that cannot save: it is the first thing to come back.
+  const unsentNotice = computed<MessageKey | null>(() => {
+    if (reading.waitingWrites.value.length === 0) {
+      return null;
+    }
+    const causes = [...reading.waitingCauses.value.values()];
+    if (signIn.unanswered.value || causes.includes("unreachable")) {
+      return "unsentUnreachable";
+    }
+    return causes.includes("failed") ? "unsentFailed" : null;
+  });
 
   return {
     isParent: computed(() => isParent(signIn.state.value)),
@@ -119,10 +148,19 @@ export function createView({ signIn, reading, books, navigation, scanning }: Vie
       return readForOf(scanning.sending.value ? null : scanning.pages.value, time);
     }),
     summaryHint: computed(() => "summaryHint"),
-    draft: computed(() => draftOf(session.value)),
+    draft,
+    canHandIn: computed(() => canHandIn(draft.value)),
+    summaryRoom: computed(() => {
+      if (room.value === null) {
+        return null;
+      }
+      const { kind, count } = room.value;
+      return { message: ROOM[kind][count === 1 ? "one" : "many"], values: { count: String(count) } };
+    }),
+    summaryRoomNotice: computed(() => (room.value === null ? null : ROOM[room.value.kind].notice)),
     summary: computed(() => summaryOf(session.value)),
-    summarySaved: computed(() => summaryIsSaved(session.value, reading.rejections.value)),
-    unsentNotice: computed(() => (reading.waitingWrites.value.length > 0 ? "unsentNotice" : null)),
+    summarySaved: computed(() => summaryIsSaved(session.value, reading.sessions.value)),
+    unsentNotice,
     offersSendNow: computed(() => reading.waitingWrites.value.length > 0 || scanning.waiting.value),
     showBooks: () => {
       reading.leaveSubmitted();

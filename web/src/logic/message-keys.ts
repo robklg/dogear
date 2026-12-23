@@ -53,6 +53,7 @@ export function failureMessage(answer: Answer<unknown>): MessageKey | null {
       return rejectionMessage[answer.code];
     case "notSignedIn":
     case "unreachable":
+    case "failed":
       return "tryAgainLater";
   }
 }

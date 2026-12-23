@@ -4,26 +4,46 @@ import { createBackoff } from "./backoff";
 import {
   canStart,
   changeDraft,
+  discard,
   dismiss,
   elapsedMilliseconds,
   emptyRecord,
   finishBook,
+  finishedWith,
+  laneOf,
   leaveSubmitted,
   markScanned,
   parseStoredRecord,
+  pendingWritesOf,
+  readingSessionOf,
+  rejectionsOf,
+  reopen,
+  sendAgain,
   settle,
   startReading,
   stopReading,
   storedForm,
   submitSummary,
+  tryAgain,
   type DeviceReadingSession,
   type DeviceRecord,
+  type HeldSession,
   type PendingWrite,
   type Rejection,
+  type Step,
   type StoredRecord,
 } from "./device-record";
-import type { Answer, Clock, KeyValueStorage, ReadingSessionWrites, Scheduler, UuidSource } from "./ports";
-import { readStored, writeStored } from "./stored";
+import { parseVersion1, withVersion1 } from "./device-record-v1";
+import type {
+  Answer,
+  Clock,
+  KeyValueStorage,
+  ReadingSessionWrites,
+  RecordedReadingSession,
+  Scheduler,
+  UuidSource,
+} from "./ports";
+import { isSetAside, readStored, removeStored, writeStored } from "./stored";
 
 /** The account whose record the device shows, and whether the core server confirmed its sign-in. */
 export interface Owner {
@@ -32,23 +52,33 @@ export interface Owner {
   readonly maySend: boolean;
 }
 
+/** Why a write stays on the device: the core server gave no answer, or it cannot save the write now. */
+export type WaitingCause = "unreachable" | "failed";
+
 // The functions are properties, so a component can pass one on as a handler.
 export interface Reading {
   /** The account whose record the device shows, or null. It changes together with `session`. */
   readonly accountId: ReadonlySignal<string | null>;
   /** The reading session of the account that the device shows. */
   readonly session: ReadonlySignal<DeviceReadingSession>;
+  /** Every reading session that the device holds, in the order in which they started. */
+  readonly sessions: ReadonlySignal<readonly HeldSession[]>;
   /** Reading time of the session, from its stored moments and the clock as `tick` last read it. */
   readonly elapsedMilliseconds: ReadonlySignal<number>;
   readonly canStart: ReadonlySignal<boolean>;
-  /** The writes that the core server has not answered, oldest first. */
+  /** The writes that the core server has not answered, by reading session and in order. */
   readonly pendingWrites: ReadonlySignal<readonly PendingWrite[]>;
   /**
-   * The pending writes that stay on the device for now: the core server left
-   * the last one unanswered, or it has not confirmed the sign-in.
+   * The pending writes that stay on the device for now: the last attempt to
+   * send one of the same reading session failed, or the core server has not
+   * confirmed the sign-in.
    */
   readonly waitingWrites: ReadonlySignal<readonly PendingWrite[]>;
-  /** The writes that the core server rejected, until a reader dismisses them. */
+  /** Why the last attempt to send a write failed, by the reading session or the finished book of the write. */
+  readonly waitingCauses: ReadonlySignal<ReadonlyMap<string, WaitingCause>>;
+  /** The reading sessions of which the core server has not confirmed the stop. It takes no photos of them. */
+  readonly unstopped: ReadonlySignal<ReadonlySet<string>>;
+  /** The refusals of the core server, until a reader dismisses them. */
   readonly rejections: ReadonlySignal<readonly Rejection[]>;
   readonly start: (bookId: string) => void;
   readonly stop: () => void;
@@ -60,10 +90,29 @@ export interface Reading {
   /** The reader is done with the submitted reading session. It sends nothing. */
   readonly leaveSubmitted: () => void;
   readonly dismissRejection: (rejection: Rejection) => void;
+  /** Send a refused reading session once more. */
+  readonly tryAgain: (readingSessionId: string) => void;
+  /** Show a refused summary as the draft again. */
+  readonly reopen: (readingSessionId: string) => void;
+  /** Forget a reading session. The reader confirmed it. */
+  readonly discard: (readingSessionId: string) => void;
+  /**
+   * The core server lacks a reading session from this step on: send it again,
+   * further apart each time. False: the device does not hold it either.
+   */
+  readonly sendAgain: (readingSessionId: string, from: Step) => boolean;
+  /** Send again what the core server lacks of a reading session that it answered with this state. */
+  readonly compare: (readingSessionId: string, state: RecordedReadingSession["state"]) => void;
+  /** The reading sessions that are confirmed and not shown: the device needs them only for photos that wait. */
+  readonly finished: ReadonlySignal<readonly string[]>;
+  /** Forget the finished reading sessions, apart from those with photos that wait. */
+  readonly forgetFinished: (withPhotos: ReadonlySet<string>) => void;
   /** Read the clock, so that the elapsed reading time follows it. */
   readonly tick: () => void;
-  /** Send the pending writes now. Resolves when the outbox is empty or has to wait. */
+  /** Send the pending writes now. Resolves when each is answered or has to wait. */
   readonly flush: () => Promise<void>;
+  /** Send the pending writes now, and start again from the first pause: the network returned, or the reader asks. */
+  readonly wake: () => Promise<void>;
   /** Take over the record as the storage holds it now. */
   readonly reload: () => void;
 }
@@ -77,13 +126,21 @@ export interface ReadingPorts {
   readonly owner: ReadonlySignal<Owner | null>;
   /** Called when the core server answers a write with "not signed in". */
   readonly onNotSignedIn: () => void;
+  /** Called before the record shows that the reader discarded a reading session, in this tab or in another. */
+  readonly onDiscarded: (readingSessionId: string) => void;
 }
 
 const NO_READING_SESSION: DeviceReadingSession = { kind: "none" };
 const NO_WRITES: readonly PendingWrite[] = [];
+const NO_SESSIONS: readonly HeldSession[] = [];
 
 /** Where the browser's storage holds the record of an account. */
 export function recordKey(accountId: string): string {
+  return `dogear.reading.v2.${accountId}`;
+}
+
+/** Where a tab that runs an earlier build holds it. */
+export function version1Key(accountId: string): string {
   return `dogear.reading.${accountId}`;
 }
 
@@ -92,8 +149,11 @@ export function createReading(ports: ReadingPorts): Reading {
   const record = signal<DeviceRecord | null>(null);
   const now = signal(clock.now());
   const retry = createBackoff(ports.scheduler);
-  // Whether the core server left the last write unanswered.
-  const unanswered = signal(false);
+  // For what the core server had confirmed and lacks. It grows apart from the
+  // retries, so a core server that loses the same thing each time is asked ever less.
+  const repair = createBackoff(ports.scheduler);
+  // The lanes whose last attempt failed, and why.
+  const waiting = signal<ReadonlyMap<string, WaitingCause>>(new Map());
   // The moment of the last change of the record that this tab holds. It is
   // later than the stored one when the storage refused the last change.
   let changedAt = 0;
@@ -109,16 +169,56 @@ export function createReading(ports: ReadingPorts): Reading {
     );
   }
 
+  /** The later of the stored record and the one that this tab holds of the account. */
+  function latest(accountId: string): StoredRecord | null {
+    const stored = readRecord(accountId);
+    const held = record.peek();
+    return held?.accountId !== accountId || (stored !== null && stored.changedAt >= changedAt)
+      ? stored
+      : { record: held, changedAt };
+  }
+
+  // The latest record, with what an earlier build stored: that is taken over
+  // once, and again when one of its tabs stores more.
+  function takeOver(accountId: string): StoredRecord | null {
+    const key = version1Key(accountId);
+    const version1 = readStored(storage, key, "readingSession", (data) => parseVersion1(data, accountId));
+    if (version1 === null) {
+      if (isSetAside(storage, key)) {
+        removeStored(storage, key);
+      }
+      return latest(accountId);
+    }
+    const merged = withVersion1(latest(accountId), version1);
+    // A storage that refuses the merged record keeps the earlier one, and this tab works on with both.
+    if (writeStored(storage, recordKey(accountId), storedForm(merged))) {
+      removeStored(storage, key);
+    }
+    return merged;
+  }
+
+  /** Show the next record of the same account. */
+  function show(next: DeviceRecord): void {
+    // A reading session leaves the record unconfirmed only when the reader discards it, here or in another tab.
+    const discarded = (record.peek()?.sessions ?? []).filter(
+      ({ id, confirmed }) => confirmed !== "summary" && !next.sessions.some((session) => session.id === id),
+    );
+    // Told first: what follows the record would send the photos that waited for the reading session.
+    for (const { id } of discarded) {
+      ports.onDiscarded(id);
+    }
+    record.value = next;
+  }
+
   // Another tab may have changed the record since this tab read it, so a
   // change applies to the later of the stored record and the one this tab
   // holds, and is stored before it is shown (DEVICE-001).
   function update(change: (current: DeviceRecord) => DeviceRecord): void {
-    const held = record.peek();
-    if (held === null) {
+    const accountId = record.peek()?.accountId;
+    const current = accountId === undefined ? null : latest(accountId);
+    if (current === null) {
       return;
     }
-    const stored = readRecord(held.accountId);
-    const current = stored !== null && stored.changedAt >= changedAt ? stored : { record: held, changedAt };
     const next = change(current.record);
     changedAt = current.changedAt;
     if (next !== current.record) {
@@ -126,7 +226,18 @@ export function createReading(ports: ReadingPorts): Reading {
       changedAt = Math.max(clock.now(), current.changedAt + 1);
       writeStored(storage, recordKey(next.accountId), storedForm({ record: next, changedAt }));
     }
-    record.value = next;
+    show(next);
+  }
+
+  /** Lower how far a reading session is confirmed, and send the rest after a pause. */
+  function repairFrom(id: string, from: Step): void {
+    const before = sessionOfLane(id)?.confirmed;
+    const code = from === "start" ? "reading_session_unknown" : "reading_session_not_stopped";
+    update((current) => sendAgain(current, id, from, code));
+    // Each photo of a reading session can tell that it is lacking: the first plans the repair.
+    if (sessionOfLane(id)?.confirmed !== before) {
+      repair.later(() => void flush());
+    }
   }
 
   async function send(write: PendingWrite): Promise<Answer<unknown>> {
@@ -148,15 +259,41 @@ export function createReading(ports: ReadingPorts): Reading {
     }
   }
 
-  function nextWrite(): PendingWrite | undefined {
-    return owner.peek()?.maySend === true ? record.peek()?.outbox[0] : undefined;
+  /** The first write of the lanes that this round has not ended. */
+  function nextWrite(ended: ReadonlySet<string>): PendingWrite | undefined {
+    const held = record.peek();
+    return held === null || owner.peek()?.maySend !== true
+      ? undefined
+      : pendingWritesOf(held).find((write) => !ended.has(laneOf(write)));
   }
 
-  // One write is in flight at a time, so the core server receives them in order.
-  async function sendFrom(first: PendingWrite): Promise<void> {
+  function setWaiting(lane: string, cause: WaitingCause | null): void {
+    if ((waiting.peek().get(lane) ?? null) === cause) {
+      return;
+    }
+    const next = new Map(waiting.peek());
+    if (cause === null) {
+      next.delete(lane);
+    } else {
+      next.set(lane, cause);
+    }
+    waiting.value = next;
+  }
+
+  function sessionOfLane(lane: string): HeldSession | undefined {
+    return record.peek()?.sessions.find(({ id }) => id === lane);
+  }
+
+  // One round over all that is to send. One write is in flight at a time, so
+  // the core server receives those of a reading session in order. A write that
+  // stays unsettled ends the turn of its reading session, not of the others.
+  async function sendRound(first: PendingWrite): Promise<void> {
+    const ended = new Set<string>();
+    const repaired = new Set<string>();
     try {
-      for (let next: PendingWrite | undefined = first; next !== undefined; next = nextWrite()) {
+      for (let next: PendingWrite | undefined = first; next !== undefined; next = nextWrite(ended)) {
         const write = next;
+        const lane = laneOf(write);
         const accountId = record.peek()?.accountId;
         const signIn = signIns;
         const answer = await send(write);
@@ -165,35 +302,57 @@ export function createReading(ports: ReadingPorts): Reading {
           // stored record of its account and is sent again under its sign-in.
           continue;
         }
-        if (answer.kind === "notSignedIn" && signIn !== signIns) {
-          // The sign-in of the request ended and the account signed in again
-          // since. The answer says nothing about the sign-in of now.
-          continue;
-        }
-        if (answer.kind === "unreachable") {
-          unanswered.value = true;
-          retry.later(() => void flush());
-          return;
-        }
-        unanswered.value = false;
-        retry.reset();
         if (answer.kind === "notSignedIn") {
+          if (signIn !== signIns) {
+            // The sign-in of the request ended and the account signed in again
+            // since. The answer says nothing about the sign-in of now.
+            continue;
+          }
           ports.onNotSignedIn();
           return;
         }
+        if (answer.kind === "unreachable" || answer.kind === "failed") {
+          ended.add(lane);
+          setWaiting(lane, answer.kind);
+          continue;
+        }
         update((current) => settle(current, write, answer));
+        const isRepair = answer.kind === "rejected" && write.kind !== "finish" && isUnsettled(write);
+        // The core server refused it for now, or lost the reading session twice in one round.
+        const waits = isRepair && (sessionOfLane(lane)?.refusal !== null || repaired.has(lane));
+        if (isRepair) {
+          repaired.add(lane);
+        }
+        if (waits) {
+          ended.add(lane);
+        }
+        setWaiting(lane, waits ? "failed" : null);
+      }
+      if (ended.size > 0) {
+        retry.later(() => void flush());
+      } else {
+        retry.reset();
       }
     } finally {
       sending = null;
     }
   }
 
+  /** Whether the write is still to send after its answer. */
+  function isUnsettled(write: PendingWrite): boolean {
+    const held = record.peek();
+    return (
+      held !== null &&
+      pendingWritesOf(held).some((other) => laneOf(other) === laneOf(write) && other.kind === write.kind)
+    );
+  }
+
   async function flush(): Promise<void> {
-    const first = nextWrite();
+    const first = nextWrite(new Set());
     if (sending === null && first !== undefined) {
-      // With a write to send, `sendFrom` waits for an answer before it ends,
+      // With a write to send, `sendRound` waits for an answer before it ends,
       // so it clears `sending` after this assignment.
-      sending = sendFrom(first);
+      sending = sendRound(first);
     }
     return sending ?? Promise.resolve();
   }
@@ -216,29 +375,47 @@ export function createReading(ports: ReadingPorts): Reading {
     }
     if (shown?.accountId !== record.peek()?.accountId) {
       retry.reset();
-      unanswered.value = false;
-      const stored = shown === null ? null : readRecord(shown.accountId);
+      repair.reset();
+      waiting.value = new Map();
+      const stored = shown === null ? null : takeOver(shown.accountId);
       changedAt = stored?.changedAt ?? 0;
       record.value = shown === null ? null : (stored?.record ?? emptyRecord(shown.accountId));
     }
     void flush();
   });
 
-  const session = computed(() => record.value?.readingSession ?? NO_READING_SESSION);
-  const pendingWrites = computed(() => record.value?.outbox ?? NO_WRITES);
-  const staysOnDevice = computed(() => unanswered.value || owner.value?.maySend !== true);
+  const session = computed(() =>
+    record.value === null ? NO_READING_SESSION : readingSessionOf(record.value),
+  );
+  const pendingWrites = computed(() => (record.value === null ? NO_WRITES : pendingWritesOf(record.value)));
+  const sessions = computed(() => record.value?.sessions ?? NO_SESSIONS);
 
   return {
     accountId: computed(() => record.value?.accountId ?? null),
     session,
+    sessions,
     elapsedMilliseconds: computed(() => elapsedMilliseconds(session.value, now.value)),
     canStart: computed(() => record.value !== null && canStart(session.value)),
     pendingWrites,
-    waitingWrites: computed(() => (staysOnDevice.value ? pendingWrites.value : NO_WRITES)),
-    rejections: computed(() => record.value?.rejections ?? []),
+    waitingWrites: computed(() =>
+      owner.value?.maySend === true
+        ? pendingWrites.value.filter((write) => waiting.value.has(laneOf(write)))
+        : pendingWrites.value,
+    ),
+    waitingCauses: computed(() => {
+      const lanes = new Set(pendingWrites.value.map(laneOf));
+      return new Map([...waiting.value].filter(([lane]) => lanes.has(lane)));
+    }),
+    unstopped: computed(
+      () =>
+        new Set(
+          sessions.value.flatMap(({ id, confirmed }) => (confirmed === "none" || confirmed === "start" ? [id] : [])),
+        ),
+    ),
+    rejections: computed(() => (record.value === null ? [] : rejectionsOf(record.value))),
     start: (bookId) => {
       act((current) =>
-        canStart(current.readingSession) ? startReading(current, newId(), bookId, now.peek()) : current,
+        canStart(readingSessionOf(current)) ? startReading(current, newId(), bookId, now.peek()) : current,
       );
     },
     stop: () => {
@@ -262,10 +439,60 @@ export function createReading(ports: ReadingPorts): Reading {
     dismissRejection: (rejection) => {
       update((current) => dismiss(current, rejection));
     },
+    tryAgain: (id) => {
+      act((current) => tryAgain(current, id));
+    },
+    reopen: (id) => {
+      update((current) => reopen(current, id));
+    },
+    discard: (id) => {
+      update((current) => discard(current, id));
+      setWaiting(id, null);
+    },
+    sendAgain: (id, from) => {
+      if (sessionOfLane(id) === undefined) {
+        return false;
+      }
+      repairFrom(id, from);
+      return true;
+    },
+    compare: (id, state) => {
+      const held = sessionOfLane(id);
+      if (held?.refusal !== null) {
+        return;
+      }
+      const lacks: Step | null =
+        state === "reading" && (held.confirmed === "stop" || held.confirmed === "summary")
+          ? "stop"
+          : state === "awaiting_summary" && held.confirmed === "summary"
+            ? "summary"
+            : null;
+      if (lacks !== null) {
+        repairFrom(id, lacks);
+      }
+    },
+    finished: computed(() => (record.value === null ? [] : finishedWith(record.value, new Set()))),
+    forgetFinished: (withPhotos) => {
+      const held = record.peek();
+      if (held === null || finishedWith(held, withPhotos).length === 0) {
+        return;
+      }
+      update((current) => finishedWith(current, withPhotos).reduce(discard, current));
+    },
     tick,
     flush,
+    wake: async () => {
+      retry.reset();
+      repair.reset();
+      return flush();
+    },
     reload: () => {
-      update((current) => current);
+      const accountId = record.peek()?.accountId;
+      const taken = accountId === undefined ? null : takeOver(accountId);
+      if (taken !== null) {
+        changedAt = taken.changedAt;
+        show(taken.record);
+      }
     },
   };
 }

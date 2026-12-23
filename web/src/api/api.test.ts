@@ -280,8 +280,8 @@ describe("a confirmed request", () => {
       http.post("*/books/photo-recognitions", () => HttpResponse.json(data)),
     );
 
-    expect(await recogniseText("x")).toEqual({ kind: "unreachable" });
-    expect(await recognisePhoto({ bytes: new Uint8Array([1]), mediaType: "image/png" })).toEqual({ kind: "unreachable" });
+    expect(await recogniseText("x")).toEqual({ kind: "failed" });
+    expect(await recognisePhoto({ bytes: new Uint8Array([1]), mediaType: "image/png" })).toEqual({ kind: "failed" });
     expect(takeFaults()).toEqual([
       { kind: "outsideContract", operation: "recogniseText", status: 200 },
       { kind: "outsideContract", operation: "recognisePhoto", status: 200 },
@@ -294,7 +294,7 @@ describe("a confirmed request", () => {
   ])("searchBooks is a fault when the answer %s", async (_name, data) => {
     mockApi.use(http.post("*/book-searches", () => HttpResponse.json(data)));
 
-    expect(await searchBooks({ text: "fox", page: 1 })).toEqual({ kind: "unreachable" });
+    expect(await searchBooks({ text: "fox", page: 1 })).toEqual({ kind: "failed" });
     expect(takeFaults()).toEqual([{ kind: "outsideContract", operation: "searchBooks", status: 200 }]);
   });
 
@@ -493,7 +493,7 @@ describe("a language that is no code of ISO 639-1", () => {
   ] as const)("a response of %s that holds it is a fault", async (operation, method, path, send, data) => {
     mockApi.use(http[method](path, () => HttpResponse.json(data, { status: method === "post" && path === "*/books" ? 201 : 200 })));
 
-    expect(await send()).toEqual({ kind: "unreachable" });
+    expect(await send()).toEqual({ kind: "failed" });
     expect(takeFaults()).toEqual([{ kind: "outsideContract", operation, status: method === "post" && path === "*/books" ? 201 : 200 }]);
   });
 });
@@ -528,22 +528,63 @@ describe("a request that the core server does not answer within the contract", (
     },
   );
 
+  test.each(requests)("%s has failed when the core server names its fault", async (_name, method, path, send) => {
+    mockApi.use(http[method](path, () => HttpResponse.json({ code: "internal_error" }, { status: 500 })));
+
+    expect(await send()).toEqual({ kind: "failed" });
+    expect(takeFaults()).toEqual([]);
+  });
+
+  test.each([
+    ["a gateway without a core server behind it", 502],
+    ["a web server that does not know the path", 404],
+  ])("a write is unreachable behind %s", async (_name, status) => {
+    mockApi.use(http.put("*/reading-sessions/:id/stop", () => HttpResponse.html("<h1>nginx</h1>", { status })));
+
+    expect(await stopReading(readingSessionId, stop)).toEqual({ kind: "unreachable" });
+  });
+
+  test("FAULT-001 a write is unreachable, with a fault, behind a proxy that refuses without a code", async () => {
+    mockApi.use(http.put("*/reading-sessions/:id/stop", () => HttpResponse.json({ error: "denied" }, { status: 403 })));
+
+    expect(await stopReading(readingSessionId, stop)).toEqual({ kind: "unreachable" });
+    expect(takeFaults()).toEqual([{ kind: "outsideContract", operation: "stopReading", status: 403 }]);
+  });
+
+  test.each([
+    ["startReadingSession", "*/reading-sessions/:id", async () => startReadingSession(readingSessionId, start)],
+    ["stopReading", "*/reading-sessions/:id/stop", async () => stopReading(readingSessionId, stop)],
+    ["submitSummary", "*/reading-sessions/:id/summary", async () => submitSummary(readingSessionId, summary)],
+    ["finishBook", "*/books/:id/finished", async () => finishBook(bookId, { finishedAt: summary.writtenAt })],
+    [
+      "scanPages",
+      "*/reading-sessions/:id/scans/:scanId",
+      async () =>
+        scanPages(readingSessionId, bookId, { bytes: new Uint8Array([1]), mediaType: "image/jpeg" }, summary.writtenAt),
+    ],
+  ] as const)("FAULT-001 %s has failed when the refusal belongs to another operation", async (operation, path, send) => {
+    mockApi.use(http.put(path, () => HttpResponse.json({ code: "book_title_blank" }, { status: 422 })));
+
+    expect(await send()).toEqual({ kind: "failed" });
+    expect(takeFaults()).toEqual([{ kind: "outsideContract", operation, status: 422 }]);
+  });
+
   test.each(requests)(
-    "FAULT-001 %s is unreachable and a fault when the data has another shape",
+    "FAULT-001 %s has failed, with a fault, when the data has another shape",
     async (operation, method, path, send) => {
       mockApi.use(http[method](path, () => HttpResponse.json({ status: "ok" })));
 
-      expect(await send()).toEqual({ kind: "unreachable" });
+      expect(await send()).toEqual({ kind: "failed" });
       expect(takeFaults()).toEqual([{ kind: "outsideContract", operation, status: 200 }]);
     },
   );
 
   test.each(requests)(
-    "FAULT-001 %s is unreachable and a fault when the refusal has no known code",
+    "FAULT-001 %s has failed, with a fault, when the refusal has no known code",
     async (operation, method, path, send) => {
       mockApi.use(http[method](path, () => HttpResponse.json({ code: "teapot" }, { status: 418 })));
 
-      expect(await send()).toEqual({ kind: "unreachable" });
+      expect(await send()).toEqual({ kind: "failed" });
       expect(takeFaults()).toEqual([{ kind: "outsideContract", operation, status: 418 }]);
     },
   );
@@ -556,10 +597,10 @@ describe("a request that the core server does not answer within the contract", (
     ["a stop that is no text", { stoppedAt: 5 }],
     ["a summary without its moment", { summary: { text: summary.text } }],
     ["an assessment without a score", { assessment: {} }],
-  ])("getReadingSession is unreachable when the reading session has %s", async (_name, property) => {
+  ])("getReadingSession has failed when the reading session has %s", async (_name, property) => {
     mockApi.use(http.get("*/reading-sessions/:id", () => HttpResponse.json({ ...completed, ...property })));
 
-    expect(await getReadingSession(readingSessionId)).toEqual({ kind: "unreachable" });
+    expect(await getReadingSession(readingSessionId)).toEqual({ kind: "failed" });
     expect(takeFaults()).toEqual([{ kind: "outsideContract", operation: "getReadingSession", status: 200 }]);
   });
 
@@ -581,8 +622,8 @@ describe("a request that the core server does not answer within the contract", (
       http.get("*/account", () => HttpResponse.json({ code: "not_signed_in" }, { status })),
     );
 
-    expect(await stopReading(readingSessionId, stop)).toEqual({ kind: "unreachable" });
-    expect(await getAccount()).toEqual({ kind: "unreachable" });
+    expect(await stopReading(readingSessionId, stop)).toEqual({ kind: "failed" });
+    expect(await getAccount()).toEqual({ kind: "failed" });
     expect(takeFaults()).toEqual(faults);
   });
 
@@ -592,7 +633,7 @@ describe("a request that the core server does not answer within the contract", (
   ])("the code of a fault under %s is no rejection", async (_name, status, faults) => {
     mockApi.use(http.post("*/books", () => HttpResponse.json({ code: "internal_error" }, { status })));
 
-    expect(await addBook({ title: book.title, language: knownLanguage("en"), pageCount: 48 })).toEqual({ kind: "unreachable" });
+    expect(await addBook({ title: book.title, language: knownLanguage("en"), pageCount: 48 })).toEqual({ kind: "failed" });
     expect(takeFaults()).toEqual(faults);
   });
 
@@ -602,14 +643,14 @@ describe("a request that the core server does not answer within the contract", (
       http.post("*/books", () => HttpResponse.json({ code: "book_catalogue_unavailable" }, { status: 500 })),
     );
 
-    expect(await searchBooks({ text: "x", page: 1 })).toEqual({ kind: "unreachable" });
-    expect(await addBook({ title: "x", language: knownLanguage("en") })).toEqual({ kind: "unreachable" });
+    expect(await searchBooks({ text: "x", page: 1 })).toEqual({ kind: "failed" });
+    expect(await addBook({ title: "x", language: knownLanguage("en") })).toEqual({ kind: "failed" });
   });
 
-  test("listBooks is unreachable when one book has another shape", async () => {
+  test("listBooks has failed when one book has another shape", async () => {
     mockApi.use(http.get("*/books", () => HttpResponse.json({ books: [book, { id: bookId }] })));
 
-    expect(await listBooks()).toEqual({ kind: "unreachable" });
+    expect(await listBooks()).toEqual({ kind: "failed" });
     expect(takeFaults()).toEqual([{ kind: "outsideContract", operation: "listBooks", status: 200 }]);
   });
 });
@@ -632,11 +673,11 @@ describe("the answer to a write of a reading session", () => {
   );
 
   test.each(writes)(
-    "%s is unreachable and a fault when the answer names another reading session",
+    "%s has failed, with a fault, when the answer names another reading session",
     async (operation, path, send) => {
       mockApi.use(http.put(path, () => HttpResponse.json({ ...completed, id: bookId })));
 
-      expect(await send()).toEqual({ kind: "unreachable" });
+      expect(await send()).toEqual({ kind: "failed" });
       expect(takeFaults()).toEqual([{ kind: "outsideContract", operation, status: 200 }]);
     },
   );

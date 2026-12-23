@@ -99,9 +99,50 @@ test("a reader who hands in the summary sees it as submitted", async () => {
 
 test("the app handles the summary form, so the browser does not send it and load the page again", async () => {
   await deviceAfterReading();
+  enter(summaryLabel, "A fox outwits a crow.");
 
   expect(submitIsHandled("What did you read?")).toBe(true);
   expect(await heading("Well done!")).toBeDefined();
+});
+
+test.each([
+  ["blank", "  \n"],
+  ["too long", "a".repeat(4_001)],
+])("SCREEN-026 a summary that is %s is not handed in, by the button or by the Enter key", async (_name, text) => {
+  await deviceAfterReading();
+  enter(summaryLabel, text);
+
+  const handIn = screen.getByRole("button", { name: "Hand in" });
+  expect(handIn.getAttribute("aria-disabled")).toBe("true");
+  handIn.click();
+  expect(submitIsHandled("What did you read?")).toBe(true);
+
+  expect(await heading("What did you read?")).toBeDefined();
+  expect(valueOf(summaryLabel)).toBe(text);
+
+  enter(summaryLabel, "A fox outwits a crow.");
+  await waitFor(() => {
+    expect(handIn.getAttribute("aria-disabled")).not.toBe("true");
+  });
+});
+
+test("SCREEN-026 the room of the summary is counted down, and spoken once near and once past the limit", async () => {
+  await deviceAfterReading();
+  const main = screen.getByRole("main");
+  enter(summaryLabel, "a".repeat(3_499));
+  expect(main.textContent).not.toContain("characters");
+
+  enter(summaryLabel, "a".repeat(3_880));
+  await waitFor(() => {
+    expect(main.textContent).toContain("120 characters left");
+  });
+  expect(said().statuses).toEqual(["Your summary is almost as long as it can be."]);
+
+  enter(summaryLabel, "a".repeat(4_035));
+  await waitFor(() => {
+    expect(main.textContent).toContain("35 characters too many");
+  });
+  expect(said().statuses).toEqual(["Your summary is too long. Make it shorter."]);
 });
 
 test("SCREEN-004 a summary that the core server rejects comes back with its text and the message of the code", async () => {

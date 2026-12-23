@@ -58,13 +58,65 @@ export function isRejectionCode(value: unknown): value is RejectionCode {
   return value !== "not_signed_in" && isProblemCode(value);
 }
 
-/** What became of one request to the core server. */
-export type Answer<Data> =
+/**
+ * What became of one request to the core server. Only "confirmed" and
+ * "rejected" settle it: any other answer leaves open what the core server
+ * would say, so the request can be repeated.
+ */
+export type Answer<Data, Code extends RejectionCode = RejectionCode> =
   | { readonly kind: "confirmed"; readonly data: Data }
-  | { readonly kind: "rejected"; readonly code: RejectionCode }
+  | { readonly kind: "rejected"; readonly code: Code }
   | { readonly kind: "notSignedIn" }
-  /** No answer, a failure of the core server, or an answer outside the HTTP contract. */
-  | { readonly kind: "unreachable" };
+  /** The core server gave no answer: the network or something in between failed. */
+  | { readonly kind: "unreachable" }
+  /** The core server answered with a fault of its own, or outside the HTTP contract. */
+  | { readonly kind: "failed" };
+
+/**
+ * The codes with which the core server refuses each operation of a reading
+ * session. `recovery.ts` holds what follows from each, so a code that joins a
+ * list does not compile without its recovery.
+ */
+export const codesOfOperation = {
+  startReadingSession: ["request_malformed", "book_unknown", "reading_session_conflict"],
+  stopReading: [
+    "request_malformed",
+    "reading_session_unknown",
+    "reading_session_not_reading",
+    "reading_session_stopped_before_start",
+  ],
+  submitSummary: [
+    "request_malformed",
+    "reading_session_unknown",
+    "reading_session_not_awaiting_summary",
+    "summary_blank",
+    "summary_too_long",
+    "summary_written_before_stop",
+  ],
+  finishBook: ["request_malformed", "book_unknown"],
+  scanPages: [
+    "request_malformed",
+    "reading_session_unknown",
+    "reading_session_not_stopped",
+    "scan_conflict",
+    "scans_too_many",
+    "page_photo_too_large",
+    "page_photo_malformed",
+    "page_not_recognised",
+    "page_reading_unavailable",
+  ],
+  removeScan: ["request_malformed", "reading_session_unknown", "scan_conflict"],
+} as const satisfies Readonly<Record<string, readonly RejectionCode[]>>;
+
+export type SessionOperation = keyof typeof codesOfOperation;
+
+/** The codes with which the core server refuses the operation. */
+export type CodeOf<Name extends SessionOperation> = (typeof codesOfOperation)[Name][number];
+
+export function isCodeOf<Name extends SessionOperation>(operation: Name, code: unknown): code is CodeOf<Name> {
+  const codes: readonly RejectionCode[] = codesOfOperation[operation];
+  return codes.some((known) => known === code);
+}
 
 /** The roles of an account, as the HTTP contract lists them. */
 export const roles = ["reader", "parent"] as const;
@@ -103,13 +155,19 @@ export interface ReadingSessionWrites {
   startReadingSession: (
     readingSessionId: string,
     start: { readonly bookId: string; readonly startedAt: string },
-  ) => Promise<Answer<unknown>>;
-  stopReading: (readingSessionId: string, stop: { readonly stoppedAt: string }) => Promise<Answer<unknown>>;
+  ) => Promise<Answer<unknown, CodeOf<"startReadingSession">>>;
+  stopReading: (
+    readingSessionId: string,
+    stop: { readonly stoppedAt: string },
+  ) => Promise<Answer<unknown, CodeOf<"stopReading">>>;
   submitSummary: (
     readingSessionId: string,
     summary: { readonly text: string; readonly writtenAt: string },
-  ) => Promise<Answer<unknown>>;
-  finishBook: (bookId: string, finished: { readonly finishedAt: string }) => Promise<Answer<unknown>>;
+  ) => Promise<Answer<unknown, CodeOf<"submitSummary">>>;
+  finishBook: (
+    bookId: string,
+    finished: { readonly finishedAt: string },
+  ) => Promise<Answer<unknown, CodeOf<"finishBook">>>;
 }
 
 /** One page that was read on a photo. */
@@ -130,9 +188,9 @@ export interface ScanApi {
     scanId: string,
     photo: Photo,
     takenAt: string,
-  ) => Promise<Answer<ScannedPages>>;
+  ) => Promise<Answer<ScannedPages, CodeOf<"scanPages">>>;
   /** Remove the pages of a photo. A repeat, and a photo that was never stored, change nothing. */
-  removeScan: (readingSessionId: string, scanId: string) => Promise<Answer<undefined>>;
+  removeScan: (readingSessionId: string, scanId: string) => Promise<Answer<undefined, CodeOf<"removeScan">>>;
 }
 
 export interface Book {

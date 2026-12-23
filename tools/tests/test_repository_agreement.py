@@ -151,6 +151,14 @@ class BoundsOfTheCoreServer(unittest.TestCase):
             int(one(r"SUMMARY_MAX_LENGTH = ([\d_]+)", reading).replace("_", "")),
         )
 
+    def test_the_app_counts_a_summary_down_to_the_bound_of_the_core_server(self) -> None:
+        reading = read("server/domain/src/dogear_domain/reading.py")
+        room = read("web/src/logic/summary-room.ts")
+        self.assertEqual(
+            int(one(r"export const SUMMARY_MAX_LENGTH = ([\d_]+);", room).replace("_", "")),
+            int(one(r"SUMMARY_MAX_LENGTH = ([\d_]+)", reading).replace("_", "")),
+        )
+
     def test_the_bound_of_the_photos_of_a_session_is_that_of_the_core_server(self) -> None:
         reading = read("server/domain/src/dogear_domain/reading.py")
         self.assertEqual(
