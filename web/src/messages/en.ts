@@ -41,7 +41,8 @@ export const en = {
   unfinishedMany: "You did not finish {count} reading sessions.",
   unfinishedStarted: "Started on {moment}.",
   unfinishedRunning: "The time is still counting.",
-  unfinishedElsewhere: "Your text and unsent photos are on the device where you left them.",
+  endedElsewhere: "This reading session already ended on another device, so your time here is not saved.",
+  unfinishedElsewhere:"Your text and unsent photos are on the device where you left them.",
   goOnAction: "Go on",
   startAgainAction: "Start a new one",
   startAgainQuestion:

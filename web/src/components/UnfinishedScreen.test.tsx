@@ -119,6 +119,30 @@ test("SCREEN-030 several of one book each have their own way on, and the warning
   expect(main()).toContain("This deletes the 2 reading sessions you did not finish");
 });
 
+test("DEVICE-012 a reader who stops one that ended on another device is told so", async () => {
+  const { server } = await deviceOfBookworm();
+  press("Start reading The Fox and the Crow");
+  await heading("You are reading");
+  await waitFor(() => {
+    expect(server.received).toHaveLength(1);
+  });
+  await server.discardReadingSession(server.received[0]?.readingSessionId ?? "");
+
+  press("Stop reading");
+
+  const told = "This reading session already ended on another device, so your time here is not saved.";
+  await waitFor(() => {
+    expect(screen.getAllByRole("status").map(({ textContent }) => textContent)).toContain(told);
+  });
+  await heading("Books");
+  locale.value = "nl";
+  await waitFor(() => {
+    expect(screen.getAllByRole("status").map(({ textContent }) => textContent)).toContain(
+      "Deze leessessie was al beëindigd op een ander apparaat. Je leestijd van hier is niet bewaard.",
+    );
+  });
+});
+
 test("SCREEN-030 the cover of another book tells that it has one", async () => {
   const lighthouse = { ...fox, id: fakeBookId(2), title: "The Lighthouse Cat", language: knownLanguage("en") };
   const { server, logic } = await deviceOfBookworm([fox, lighthouse]);

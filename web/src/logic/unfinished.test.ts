@@ -449,7 +449,36 @@ describe("a reading session that ended on another device", () => {
     expect(app.logic.reading.rejections.value).toEqual([]);
     expect(app.logic.unsaved.sessions.value).toEqual([]);
     expect(app.logic.unfinished.action.value.label).toBe("startReading");
+    expect(app.logic.reading.endedNotice.value).toBeNull();
   });
+
+  test.each(["discarded", "handed in"] as const)(
+    "DEVICE-012 the reader who is reading in one that was %s learns that it ended, until they go on",
+    async (how) => {
+      const made = device();
+      await made.server.startReadingSession(elsewhere, { bookId: fox.id, startedAt: CLOCK_START });
+      const app = await made.open();
+      app.logic.unfinished.open();
+      app.logic.unfinished.goOn(elsewhere);
+      if (how === "discarded") {
+        await made.server.discardReadingSession(elsewhere);
+      } else {
+        await made.server.stopReading(elsewhere, { stoppedAt: laterStop });
+        await made.server.submitSummary(elsewhere, { text: "A crow.", writtenAt: laterStop });
+      }
+      made.clock.advance(30 * minutes);
+      expect(app.logic.reading.endedNotice.value).toBeNull();
+
+      app.logic.reading.stop();
+      await ask(app);
+
+      expect(app.logic.view.screen.value).toBe("books");
+      expect(app.logic.reading.endedNotice.value).toBe("endedElsewhere");
+      app.logic.unfinished.open();
+      expect(app.logic.view.screen.value).toBe("reading");
+      expect(app.logic.reading.endedNotice.value).toBeNull();
+    },
+  );
 
   test("DEVICE-012 DEVICE-007 one with a text here is kept until the reader discards it", async () => {
     const { server, app } = await withOneForLater(text);

@@ -92,6 +92,7 @@ export function Notices({ logic }: { readonly logic: Logic }): JSX.Element {
           {messages.value.sendNowAction}
         </Button>
       ) : null}
+      <Status message={logic.reading.endedNotice.value} />
       <Status message={logic.books.added.value} />
       <Status message={logic.progress.notice.value} />
       <Status message={assessmentNotice(logic)} values={{ score: logic.assessment.score.value }} />

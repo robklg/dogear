@@ -40,7 +40,8 @@ export const nl: Messages = {
   unfinishedMany: "Er zijn {count} leessessies nog niet af.",
   unfinishedStarted: "Begonnen op {moment}.",
   unfinishedRunning: "De tijd loopt nog.",
-  unfinishedElsewhere: "Je tekst en foto's die nog niet verstuurd zijn, staan op het apparaat waar je ze hebt gemaakt.",
+  endedElsewhere: "Deze leessessie was al beëindigd op een ander apparaat. Je leestijd van hier is niet bewaard.",
+  unfinishedElsewhere:"Je tekst en foto's die nog niet verstuurd zijn, staan op het apparaat waar je ze hebt gemaakt.",
   goOnAction: "Ga verder",
   startAgainAction: "Begin een nieuwe",
   startAgainQuestion:

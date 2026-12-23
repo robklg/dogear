@@ -1,5 +1,6 @@
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
 
+import type { MessageKey } from "../messages";
 import { createBackoff } from "./backoff";
 import {
   adopt,
@@ -14,6 +15,7 @@ import {
   finishBook,
   finishedWith,
   forget,
+  isEnded,
   laneOf,
   leaveSubmitted,
   markScanned,
@@ -132,6 +134,9 @@ export interface Reading {
   readonly finished: ReadonlySignal<readonly string[]>;
   /** Forget the finished reading sessions, apart from those with photos that wait. */
   readonly forgetFinished: (withPhotos: ReadonlySet<string>) => void;
+  /** That the reading session which the reader was in ended on another device, and the device forgot it. */
+  readonly endedNotice: ReadonlySignal<MessageKey | null>;
+  readonly clearEnded: () => void;
   /** Read the clock, so that the elapsed reading time follows it. */
   readonly tick: () => void;
   /** Send the pending writes now. Resolves when each is answered or has to wait. */
@@ -179,6 +184,7 @@ export function createReading(ports: ReadingPorts): Reading {
   const { writes, storage, clock, newId, owner } = ports;
   const record = signal<DeviceRecord | null>(null);
   const now = signal(clock.now());
+  const endedNotice = signal<MessageKey | null>(null);
   const retry = createBackoff(ports.scheduler);
   // For what the core server had confirmed and lacks. It grows apart from the
   // retries, so a core server that loses the same thing each time is asked ever less.
@@ -536,7 +542,18 @@ export function createReading(ports: ReadingPorts): Reading {
       if (held === null || finishedWith(held, withPhotos).length === 0) {
         return;
       }
+      const inIt = held.sessions.some(
+        (session) => session.id === held.shownId && isEnded(session) && !withPhotos.has(session.id),
+      );
       update((current) => finishedWith(current, withPhotos).reduce(forget, current));
+      // One that the reader left for later goes without a word. Of this one they saw the time count.
+      if (inIt && record.peek()?.shownId !== held.shownId) {
+        endedNotice.value = "endedElsewhere";
+      }
+    },
+    endedNotice,
+    clearEnded: () => {
+      endedNotice.value = null;
     },
     tick,
     flush,

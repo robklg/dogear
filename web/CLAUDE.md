@@ -81,9 +81,10 @@ another device.
 ### DEVICE-012 What ended on another device is forgotten
 If a reading session that is unfinished on the device was handed in or
 discarded elsewhere, then the browser app shall forget it, unless it holds
-text or unsent photos, which it keeps for the reader (DEVICE-007).
+text or unsent photos, which it keeps for the reader (DEVICE-007). It shall
+tell a reader who was in that reading session that it ended.
 Rationale: the reader decided already, and only their own work needs another
-decision.
+decision. Time that was seen counting does not vanish without a word.
 
 ### FAULT-001 A fault is recorded and told
 If the browser app meets an error that no code handles, an answer outside

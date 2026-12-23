@@ -330,6 +330,7 @@ export function createLogic(ports: LogicPorts): Logic {
     }
     if (screen !== "books") {
       books.clearAdded();
+      reading.clearEnded();
       unsaved.cancel();
     }
     if (screen === "books" || screen === "unfinished") {
