@@ -398,13 +398,13 @@ export interface ReadingSession {
   summary?: Summary;
   assessment?: Assessment;
   /**
-     * The words that count for this reading session. A page read before does not count again. Present once a page is read.
+     * The words of the pages of this reading session. A page on several photos counts once. Present once a page is read.
      * @minimum 0
      * @maximum 1000000
      */
   wordsRead?: number;
   /**
-     * The pages that add to wordsRead. Present once a page is read.
+     * The number of pages of this reading session, counted as wordsRead is. Present once a page is read.
      * @minimum 0
      * @maximum 1000
      */

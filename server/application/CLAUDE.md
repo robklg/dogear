@@ -49,7 +49,7 @@ and can differ.
 When a reader asks for a reading session, the core server shall answer with
 the number of words and of pages that it counts for it.
 Rationale: the screens show one count, and only the core server knows which
-pages were read before.
+photos show the same page.
 
 ### SCAN-010 A removed photo
 When a reader removes a photo of a reading session, the core server shall

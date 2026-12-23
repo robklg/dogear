@@ -161,7 +161,7 @@ export const en = {
   sendPhotoAgainNamed: "Send photo {number} again",
   removePhoto: "Remove",
   removePhotoNamed: "Remove photo {number}",
-  wordsSoFar: "{words} new words so far.",
+  wordsSoFar: "{words} words so far.",
   wordsTag: "{words} words",
   pageTag: "{numbers}",
   failedTag: "!",

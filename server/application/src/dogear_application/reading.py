@@ -107,8 +107,7 @@ async def view_of(work: UnitOfWork, session: ReadingSession) -> ReadingSessionVi
     scans = await work.pages.history(session.reader, session.book)
     if not any(scan.session == session.id and scan.pages for scan in scans):
         return ReadingSessionView(session, assessment)
-    finishes = await work.pages.finishes(session.reader, session.book)
-    count = read_count(scans, finishes, session.id)
+    count = read_count(scans, session.id)
     return ReadingSessionView(
         session,
         assessment,

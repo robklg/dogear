@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/preact";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { locale } from "../messages";
 import { deviceOfBookworm, heading, press, said, type Device, type OpenApp } from "../test/app";
 import { pagePhoto } from "../test/fakes";
 
@@ -52,7 +53,7 @@ test("SCAN-008 a reader photographs pages and goes on to the summary", async () 
     expect(photos()).toEqual(["Photo 1: Page 12. 11 words."]);
   });
 
-  expect(said().statuses).toContain("11 new words so far.");
+  expect(said().statuses).toContain("11 words so far.");
   expect(server.scans).toHaveLength(1);
   press("Done");
   expect(await heading("What did you read?")).toBeDefined();
@@ -146,7 +147,7 @@ test("SCAN-012 a tap on a thumbnail shows the photo with its page and words, and
   await waitFor(() => {
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
   });
-  expect(said().statuses).not.toContain("11 new words so far.");
+  expect(said().statuses).not.toContain("11 words so far.");
   await waitFor(async () => {
     const [sent] = server.scans;
     const recorded = await server.getReadingSession(sent?.readingSessionId ?? "");
@@ -221,6 +222,49 @@ test("SCAN-008 the submitted screen tells the words and the page, and a book can
   await waitFor(() => {
     expect(server.received.map((write) => write.kind)).toEqual(["start", "stop", "summary", "finish"]);
   });
+});
+
+test("SCAN-017 the camera screen tells the words in Dutch", async () => {
+  await deviceAtThePages();
+  await choosePhoto();
+  await waitFor(() => {
+    expect(said().statuses).toContain("11 words so far.");
+  });
+
+  locale.value = "nl";
+
+  await waitFor(() => {
+    expect(said().statuses).toContain("Tot nu toe 11 woorden.");
+  });
+});
+
+test("SCAN-002 a page that is read again counts again on every screen", async () => {
+  await deviceAtThePages();
+  const main = (): string | null => screen.getByRole("main").textContent;
+  const photographAndHandIn = async (): Promise<void> => {
+    await choosePhoto();
+    await waitFor(() => {
+      expect(said().statuses).toContain("11 words so far.");
+    });
+    press("Done");
+    await heading("What did you read?");
+    expect(main()).toContain("You read 1 page for");
+    fireEvent.input(screen.getByLabelText("Say in your own words what happened."), { target: { value: "A fox." } });
+    press("Hand in");
+    await heading("Well done!");
+    await waitFor(() => {
+      expect(main()).toContain("You read 11 words.");
+    });
+  };
+
+  await photographAndHandIn();
+  press("Done");
+  await heading("Books");
+  press("Start reading The Fox and the Crow");
+  await heading("You are reading");
+  press("Stop reading");
+  await heading("Show your pages");
+  await photographAndHandIn();
 });
 
 test("SCAN-008 a photo that is not sent stays in sight after the summary is handed in", async () => {

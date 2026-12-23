@@ -160,7 +160,7 @@ export const nl: Messages = {
   sendPhotoAgainNamed: "Foto {number} opnieuw versturen",
   removePhoto: "Weghalen",
   removePhotoNamed: "Foto {number} weghalen",
-  wordsSoFar: "Tot nu toe {words} nieuwe woorden.",
+  wordsSoFar: "Tot nu toe {words} woorden.",
   wordsTag: "{words} woorden",
   pageTag: "{numbers}",
   failedTag: "!",

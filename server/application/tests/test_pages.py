@@ -413,7 +413,7 @@ async def test_a_reading_session_that_is_discarded_while_a_photo_is_read_stores_
 
 
 @pytest.mark.requirement("SCAN-002")
-async def test_an_unfinished_reading_session_takes_no_words_from_the_next(
+async def test_two_reading_sessions_with_the_same_pages_both_count_them(
     reading: ReadingUseCases,
     stopped: BookId,
     page_reader: ScriptedPageReader,
@@ -433,11 +433,11 @@ async def test_an_unfinished_reading_session_takes_no_words_from_the_next(
 
     assert next_alone == (8, 13)
     assert await counts(reading, NEXT_SESSION) == (8, 13)
-    assert await counts(reading, SESSION) == (0, 13)
+    assert await counts(reading, SESSION) == (8, 13)
 
 
 @pytest.mark.requirement("SCAN-002")
-async def test_a_photo_that_arrives_late_takes_no_words_from_a_later_reading_session(
+async def test_a_photo_that_arrives_late_counts_in_its_reading_session_and_changes_no_other(
     reading: ReadingUseCases,
     stopped: BookId,
     page_reader: ScriptedPageReader,
@@ -455,7 +455,13 @@ async def test_a_photo_that_arrives_late_takes_no_words_from_a_later_reading_ses
     _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
 
     assert await counts(reading, NEXT_SESSION) == (8, 13)
-    assert await counts(reading, SESSION) == (0, 13)
+    assert await counts(reading, SESSION) == (8, 13)
+
+    # Between the two reading sessions.
+    _ = await reading.finish_book(READER, stopped, STOP + timedelta(minutes=30))
+
+    assert await counts(reading, NEXT_SESSION) == (8, 13)
+    assert await counts(reading, SESSION) == (8, 13)
 
 
 @pytest.mark.requirement("SCAN-010")

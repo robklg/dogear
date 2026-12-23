@@ -204,8 +204,8 @@ def test_the_photo_that_stands_takes_a_number_that_only_the_other_shows() -> Non
 def test_the_count_follows_the_photo_that_stands() -> None:
     scans = [photo(1, page(12, FOX)), photo(2, clipped(12, prose("fox", 30)))]
 
-    assert read_count(scans, [], SESSION.id).words == 100
-    assert read_count(scans, [], SESSION.id).pages == 1
+    assert read_count(scans, SESSION.id).words == 100
+    assert read_count(scans, SESSION.id).pages == 1
 
 
 @pytest.mark.requirement("SCAN-022")

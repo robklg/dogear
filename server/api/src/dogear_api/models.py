@@ -693,7 +693,7 @@ class ReadingSession(ContractModel):
     wordsRead: Annotated[
         int | None,
         Field(
-            description="The words that count for this reading session. A page read before does not count again. Present once a page is read.",
+            description="The words of the pages of this reading session. A page on several photos counts once. Present once a page is read.",
             examples=[412],
             ge=0,
             le=1000000,
@@ -702,7 +702,7 @@ class ReadingSession(ContractModel):
     pagesRead: Annotated[
         int | None,
         Field(
-            description="The pages that add to wordsRead. Present once a page is read.",
+            description="The number of pages of this reading session, counted as wordsRead is. Present once a page is read.",
             examples=[2],
             ge=0,
             le=1000,

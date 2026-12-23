@@ -1369,14 +1369,14 @@ components:
           format: int32
           minimum: 0
           maximum: 1000000
-          description: The words that count for this reading session. A page read before does not count again. Present once a page is read.
+          description: The words of the pages of this reading session. A page on several photos counts once. Present once a page is read.
           example: 412
         pagesRead:
           type: integer
           format: int32
           minimum: 0
           maximum: 1000
-          description: The pages that add to wordsRead. Present once a page is read.
+          description: The number of pages of this reading session, counted as wordsRead is. Present once a page is read.
           example: 2
         lastPage:
           type: integer

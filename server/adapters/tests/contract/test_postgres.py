@@ -89,7 +89,6 @@ async def test_a_held_assessment_is_given_to_no_other_unit_of_work(
     assert none_left is None
 
 
-@pytest.mark.requirement("SCAN-002")
 async def test_a_scan_without_its_moment_was_handed_in_at_the_stop_of_its_session(
     postgres: PostgresDatabase,
 ) -> None:

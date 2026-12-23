@@ -1,18 +1,16 @@
 """Derived values of reading sessions.
 
-The values of pages take every scan that one reader made of one book, and the
-moments at which the reader finished that book.
+The values of pages take every scan that one reader made of one book.
 """
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, timedelta
 from functools import cache
-from itertools import groupby
 from typing import Literal
 
 from dogear_domain.identifiers import ReadingSessionId, ScanId
-from dogear_domain.reading import AwaitingSummary, Completed, Page, Scan, text_words, word_runs
+from dogear_domain.reading import AwaitingSummary, Completed, Page, Scan, word_runs
 
 type StoppedReadingSession = AwaitingSummary | Completed
 # Gives the runs of words of a text.
@@ -23,8 +21,6 @@ type RetakeReason = Literal["cut_off", "unreadable"]
 SAME_SHARE = 0.8
 # Under this many words a page has too few runs to compare.
 SHORT_PAGE = 30
-# Fewer new words in a row, on a page read before, are a difference between two readings.
-NEW_STRETCH = 3
 
 
 def reading_time(session: StoppedReadingSession) -> timedelta:
@@ -302,95 +298,18 @@ def ordered(placed: Sequence[Placed]) -> Sequence[Placed]:
     return [entry for _, entry in sorted(enumerate(placed), key=key)]
 
 
-def uncovered_words(words: Sequence[str], known: frozenset[str]) -> int:
-    """Count the words that no known run covers, in stretches of `NEW_STRETCH` or more."""
-    covered = [False] * len(words)
-    for start in range(len(words) - 2):
-        if " ".join(words[start : start + 3]) in known:
-            covered[start : start + 3] = [True] * 3
-    stretches = (len(list(group)) for is_covered, group in groupby(covered) if not is_covered)
-    return sum(stretch for stretch in stretches if stretch >= NEW_STRETCH)
-
-
-def new_words(page: Page, before: Sequence[Page], runs: Runs) -> int:
-    """Return the words of a page that none of the pages before it holds."""
-    # Pages of two numbers are two pages, whatever they hold.
-    related = [other for other in before if same_page(page, other, runs)]
-    if not related:
-        return page.words
-    # What a page without its text held is unknown, so nothing of it counts again.
-    if page.text is None or any(other.text is None for other in related):
-        return 0
-    known = frozenset[str]().union(*(runs_of(other, runs) for other in related))
-    return uncovered_words(text_words(page.text), known)
-
-
-def handed_in_at(entry: Placed, scans: Mapping[ScanId, Scan]) -> datetime | None:
-    """When the first photo of a page was handed in, or None while the session is unfinished."""
-    moments = [scans[photo].handed_in_at for photo in entry.photos]
-    return min((moment for moment in moments if moment is not None), default=None)
-
-
-def counted_words(
-    scans: Sequence[Scan], finishes: Sequence[datetime], session: ReadingSessionId
-) -> Sequence[int]:
-    """Return the words that each page of a session adds.
-
-    A page counts once between two finishes of the book, so a page that ends
-    one session and starts the next adds only what was not read of it. What
-    was handed in before counts first, and what is unfinished counts for no
-    other session. So a session that is handed in later, or a photo that
-    arrives later, changes no count that a reader has seen.
-    """
-    # The runs of each text are worked out once for one calculation.
-    runs = cache(word_runs)
-    by_id = {scan.id: scan for scan in scans}
-
-    def read_through(stopped_at: datetime) -> int:
-        return sum(finished < stopped_at for finished in finishes)
-
-    # Every scan of a session has the stop of that session.
-    own = {read_through(scan.stopped_at) for scan in scans if scan.session == session}
-    others = [
-        scan for scan in scans if scan.session != session and read_through(scan.stopped_at) in own
-    ]
-
-    @cache
-    def pages_before(moment: datetime | None) -> Sequence[Page]:
-        """The pages of the other sessions that were handed in before the moment, or at all."""
-        before = [
-            scan
-            for scan in others
-            if scan.handed_in_at is not None
-            and (moment is None or (scan.handed_in_at, scan.session) < (moment, session))
-        ]
-        return [
-            entry.page
-            for other in dict.fromkeys(scan.session for scan in before)
-            for entry in ordered(placed_pages(before, other, runs))
-        ]
-
-    # The pages of one session are each there once, so they are compared with those of others only.
-    return [
-        new_words(entry.page, pages_before(handed_in_at(entry, by_id)), runs)
-        for entry in ordered(placed_pages(scans, session, runs))
-    ]
-
-
 @dataclass(frozen=True, slots=True)
 class ReadCount:
-    """What counts for a reading session: the words, and the pages that add them."""
+    """What counts for a reading session: the words and the pages of its passage."""
 
     words: int
     pages: int
 
 
-def read_count(
-    scans: Sequence[Scan], finishes: Sequence[datetime], session: ReadingSessionId
-) -> ReadCount:
+def read_count(scans: Sequence[Scan], session: ReadingSessionId) -> ReadCount:
     """Return what counts for a session."""
-    added = counted_words(scans, finishes, session)
-    return ReadCount(words=sum(added), pages=sum(words > 0 for words in added))
+    pages = passage(scans, session)
+    return ReadCount(words=sum(page.words for page in pages), pages=len(pages))
 
 
 def last_page(scans: Sequence[Scan], session: ReadingSessionId) -> int | None:

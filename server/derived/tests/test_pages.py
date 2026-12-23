@@ -4,7 +4,7 @@ from uuid import UUID
 
 import pytest
 
-from dogear_derived.reading import last_page, passage, read_count, words_per_minute
+from dogear_derived.reading import ReadCount, last_page, passage, read_count, words_per_minute
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId, SummaryId
 from dogear_domain.reading import (
     AwaitingSummary,
@@ -54,12 +54,12 @@ FIRST = session(1)
 SECOND = session(2)
 
 
-def words_read(scans: list[Scan], finishes: list[datetime], of: ReadingSessionId) -> int:
-    return read_count(scans, finishes, of).words
+def words_read(scans: list[Scan], of: ReadingSessionId) -> int:
+    return read_count(scans, of).words
 
 
-def pages_read(scans: list[Scan], finishes: list[datetime], of: ReadingSessionId) -> int:
-    return read_count(scans, finishes, of).pages
+def pages_read(scans: list[Scan], of: ReadingSessionId) -> int:
+    return read_count(scans, of).pages
 
 
 def scan(number: int, of: AwaitingSummary | Completed, *pages: tuple[int | None, str]) -> Scan:
@@ -232,13 +232,10 @@ def test_a_page_stays_beside_a_neighbour_that_is_photographed_again(
 
 
 @pytest.mark.requirement("SCAN-002")
-@pytest.mark.parametrize("of", [FIRST, SECOND], ids=["one session", "two sessions"])
-def test_pages_with_other_numbers_count_although_their_text_is_the_same(
-    of: Completed,
-) -> None:
-    scans = [scan(1, FIRST, (4, PAGE)), scan(2, of, (8, PAGE))]
+def test_pages_with_other_numbers_count_although_their_text_is_the_same() -> None:
+    scans = [scan(1, FIRST, (4, PAGE)), scan(2, FIRST, (8, PAGE))]
 
-    assert words_read(scans, [], FIRST.id) + words_read(scans, [], SECOND.id) == 200
+    assert words_read(scans, FIRST.id) == 200
 
 
 @pytest.mark.requirement("SCAN-013")
@@ -249,55 +246,68 @@ def test_a_page_without_a_number_takes_the_place_of_one_numbered_page_only() -> 
 
 
 @pytest.mark.requirement("SCAN-002")
-@pytest.mark.parametrize("length", [10, 25])
-def test_a_short_page_read_again_and_differently_does_not_count(length: int) -> None:
-    page = prose("owl", 0, length)
-    scans = [
-        scan(1, FIRST, (12, page)),
-        scan(2, SECOND, (12, page.replace("owl4 ", "awl4 "))),
-    ]
+@pytest.mark.parametrize(
+    ("number", "before", "after"),
+    [
+        (12, PAGE, PAGE),
+        (None, PAGE, PAGE),
+        (12, PAGE, READ_AGAIN),
+        (None, PAGE, READ_AGAIN),
+        (12, HALF, REST),
+        (12, HALF, PAGE),
+        (12, PAGE, HALF),
+    ],
+    ids=[
+        "with a number",
+        "without a number",
+        "read differently",
+        "read differently without a number",
+        "one half and then the other",
+        "a half and then the whole",
+        "the whole and then a half",
+    ],
+)
+def test_a_page_counts_in_full_in_each_session_that_holds_it(
+    number: int | None, before: str, after: str
+) -> None:
+    scans = [scan(1, FIRST, (number, before)), scan(2, SECOND, (number, after))]
 
-    assert words_read(scans, [], SECOND.id) == 0
+    assert read_count(scans, FIRST.id) == ReadCount(words=len(before.split()), pages=1)
+    assert read_count(scans, SECOND.id) == ReadCount(words=len(after.split()), pages=1)
 
 
 @pytest.mark.requirement("SCAN-002")
-def test_the_short_rest_of_a_page_counts() -> None:
-    scans = [scan(1, FIRST, (12, HALF)), scan(2, SECOND, (12, prose("fox", 50, 60)))]
+@pytest.mark.parametrize(
+    "other",
+    [FIRST, unfinished(FIRST), session(1, written_after=3 * DAY), session(3)],
+    ids=["handed in before", "unfinished", "handed in late", "handed in after"],
+)
+def test_another_session_changes_no_count(other: AwaitingSummary | Completed) -> None:
+    own = [scan(1, SECOND, (7, "a b"), (8, "c")), scan(2, SECOND, (None, PAGE))]
+    others = [scan(3, other, (7, "a b"), (9, "d")), scan(4, other, (None, PAGE))]
 
-    assert words_read(scans, [], SECOND.id) == 10
+    assert read_count([*others, *own], SECOND.id) == ReadCount(words=103, pages=3)
 
 
 @pytest.mark.requirement("SCAN-002")
-def test_the_short_rest_counts_although_it_starts_before_the_end_of_what_was_read() -> None:
-    scans = [scan(1, FIRST, (12, HALF)), scan(2, SECOND, (12, prose("fox", 47, 75)))]
+@pytest.mark.parametrize("number", [12, None], ids=["with a number", "without a number"])
+def test_a_page_whose_text_is_absent_counts_in_its_session_and_in_a_later_one(
+    number: int | None,
+) -> None:
+    stored = scan(1, FIRST, (number, PAGE))
+    stored = replace(stored, pages=tuple(replace(page, text=None) for page in stored.pages))
+    scans = [stored, scan(2, SECOND, (number, PAGE))]
 
-    assert words_read(scans, [], SECOND.id) == 25
-
-
-@pytest.mark.requirement("SCAN-002")
-def test_a_rest_under_a_fifth_of_the_page_counts() -> None:
-    scans = [scan(1, FIRST, (12, prose("fox", 0, 85))), scan(2, SECOND, (12, PAGE))]
-
-    assert words_read(scans, [], SECOND.id) == 15
-    assert pages_read(scans, [], SECOND.id) == 1
+    assert words_read(scans, FIRST.id) == 100
+    assert words_read(scans, SECOND.id) == 100
 
 
 @pytest.mark.requirement("SCAN-002")
 def test_two_equal_pages_of_one_photo_both_count() -> None:
     scans = [scan(1, FIRST, (None, "run fox run"), (None, "run fox run"))]
 
-    assert words_read(scans, [], FIRST.id) == 6
-    assert pages_read(scans, [], FIRST.id) == 2
-
-
-@pytest.mark.requirement("SCAN-002")
-def test_a_photo_of_an_earlier_session_that_arrives_after_the_finish_counts_before_it() -> None:
-    finished = [FIRST.stopped_at + timedelta(hours=1)]
-    late = replace(scan(1, FIRST, (7, "a b")), taken_at=finished[0] + DAY)
-    scans = [late, scan(2, SECOND, (7, "a b"))]
-
-    assert words_read(scans, finished, FIRST.id) == 2
-    assert words_read(scans, finished, SECOND.id) == 2
+    assert words_read(scans, FIRST.id) == 6
+    assert pages_read(scans, FIRST.id) == 2
 
 
 @pytest.mark.requirement("SCAN-013")
@@ -313,105 +323,14 @@ def test_the_shorter_page_is_the_one_with_fewer_words() -> None:
 def test_the_words_of_a_session_are_those_of_its_pages() -> None:
     scans = [scan(1, FIRST, (1, "one two three"), (2, "four five")), scan(2, FIRST, (3, "six"))]
 
-    assert words_read(scans, [], FIRST.id) == 6
+    assert words_read(scans, FIRST.id) == 6
 
 
 @pytest.mark.requirement("SCAN-002")
 def test_a_page_number_counts_once_in_a_session() -> None:
     scans = [scan(1, FIRST, (1, "one two")), scan(2, FIRST, (1, "one two"), (2, "three"))]
 
-    assert words_read(scans, [], FIRST.id) == 3
-
-
-@pytest.mark.requirement("SCAN-002")
-def test_a_page_counted_in_an_earlier_session_does_not_count_again() -> None:
-    scans = [scan(2, SECOND, (7, "a b"), (8, "c")), scan(1, FIRST, (7, "a b"))]
-
-    assert words_read(scans, [], FIRST.id) == 2
-    assert words_read(scans, [], SECOND.id) == 1
-
-
-@pytest.mark.requirement("SCAN-002")
-def test_after_the_book_is_finished_a_page_counts_again() -> None:
-    scans = [scan(1, FIRST, (7, "a b")), scan(2, SECOND, (7, "a b"))]
-    finished = [FIRST.stopped_at + timedelta(hours=1)]
-
-    assert words_read(scans, finished, FIRST.id) == 2
-    assert words_read(scans, finished, SECOND.id) == 2
-
-
-@pytest.mark.requirement("SCAN-002")
-def test_an_unfinished_session_takes_no_words_from_another_and_counts_its_own_new_ones() -> None:
-    scans = [scan(1, unfinished(FIRST), (7, "a b"), (8, "c")), scan(2, SECOND, (7, "a b"))]
-
-    assert words_read(scans, [], SECOND.id) == 2
-    assert words_read(scans, [], FIRST.id) == 1
-
-
-@pytest.mark.requirement("SCAN-002")
-def test_two_unfinished_sessions_take_no_words_from_each_other() -> None:
-    scans = [
-        scan(1, unfinished(FIRST), (7, "a b")),
-        scan(2, unfinished(SECOND), (7, "a b")),
-    ]
-
-    assert words_read(scans, [], FIRST.id) == 2
-    assert words_read(scans, [], SECOND.id) == 2
-
-
-@pytest.mark.requirement("SCAN-002")
-def test_a_session_handed_in_late_leaves_the_count_of_the_one_before_it() -> None:
-    late = session(1, written_after=3 * DAY)
-    scans = [scan(1, late, (7, "a b"), (8, "c")), scan(2, SECOND, (7, "a b"))]
-
-    assert words_read(scans, [], SECOND.id) == 2
-    assert words_read(scans, [], late.id) == 1
-
-
-@pytest.mark.requirement("SCAN-002")
-@pytest.mark.parametrize("number", [7, None], ids=["with a number", "without a number"])
-def test_a_photo_that_arrives_late_counts_only_what_no_session_counted_meanwhile(
-    number: int | None,
-) -> None:
-    arrived = SECOND.summary.written_at + DAY
-    late = replace(scan(2, FIRST, (number, "a b"), (9, "d")), handed_in_at=arrived)
-    scans = [scan(1, FIRST, (8, "c")), late, scan(3, SECOND, (number, "a b"), (8, "c"))]
-
-    assert words_read(scans, [], SECOND.id) == 2
-    assert words_read(scans, [], FIRST.id) == 2
-
-
-@pytest.mark.requirement("SCAN-002")
-def test_a_page_photographed_again_after_a_later_session_still_counts() -> None:
-    again = replace(scan(2, FIRST, (7, "a b")), handed_in_at=SECOND.summary.written_at + DAY)
-    scans = [scan(1, FIRST, (7, "a b")), again, scan(3, SECOND, (7, "a b"))]
-
-    assert words_read(scans, [], FIRST.id) == 2
-    assert words_read(scans, [], SECOND.id) == 0
-
-
-@pytest.mark.requirement("SCAN-002")
-@pytest.mark.parametrize("is_handed_in", [True, False], ids=["handed in", "unfinished"])
-def test_a_session_stopped_before_the_finish_belongs_to_the_reading_before_it(
-    *, is_handed_in: bool
-) -> None:
-    late = session(1, written_after=3 * DAY)
-    finished = [late.stopped_at + timedelta(hours=1)]
-    of = late if is_handed_in else unfinished(late)
-    scans = [scan(1, of, (7, "a b")), scan(2, SECOND, (7, "a b"))]
-
-    assert words_read(scans, finished, late.id) == 2
-    assert words_read(scans, finished, SECOND.id) == 2
-
-
-@pytest.mark.requirement("SCAN-002")
-def test_of_two_sessions_handed_in_at_one_moment_one_counts_a_page() -> None:
-    first = session(1, written_after=DAY)
-    scans = [scan(1, first, (7, "a b")), scan(2, SECOND, (7, "a b"))]
-
-    assert first.summary.written_at == SECOND.summary.written_at
-    assert words_read(scans, [], first.id) == 2
-    assert words_read(scans, [], SECOND.id) == 0
+    assert words_read(scans, FIRST.id) == 3
 
 
 @pytest.mark.requirement("SCAN-002")
@@ -419,63 +338,16 @@ def test_pages_without_a_number_count_unless_the_session_has_the_same_text() -> 
     scans = [
         scan(1, FIRST, (None, "a b"), (None, "c d e")),
         scan(2, FIRST, (None, "a b")),
-        scan(3, SECOND, (None, "a b")),
     ]
 
-    assert words_read(scans, [], FIRST.id) == 5
-    assert words_read(scans, [], SECOND.id) == 0
+    assert words_read(scans, FIRST.id) == 5
 
 
 @pytest.mark.requirement("SCAN-002")
 def test_a_page_photographed_again_in_its_session_counts_as_last_read() -> None:
     scans = [scan(1, FIRST, (12, "cut off")), scan(2, FIRST, (12, "the whole of the page"))]
 
-    assert words_read(scans, [], FIRST.id) == 5
-
-
-@pytest.mark.requirement("SCAN-002")
-@pytest.mark.parametrize("number", [12, None], ids=["numbered", "without a number"])
-def test_the_rest_of_a_page_counts_in_a_later_session(number: int | None) -> None:
-    scans = [scan(1, FIRST, (12, HALF)), scan(2, SECOND, (number, REST))]
-
-    assert words_read(scans, [], SECOND.id) == 50
-    assert pages_read(scans, [], SECOND.id) == 1
-
-
-@pytest.mark.requirement("SCAN-002")
-@pytest.mark.parametrize("number", [12, None], ids=["numbered", "without a number"])
-def test_the_whole_of_a_page_adds_what_was_not_counted_of_it(number: int | None) -> None:
-    scans = [scan(1, FIRST, (number, HALF)), scan(2, SECOND, (number, PAGE))]
-
-    assert words_read(scans, [], SECOND.id) == 50
-
-
-@pytest.mark.requirement("SCAN-002")
-@pytest.mark.parametrize(
-    "again", [PAGE, READ_AGAIN, HALF], ids=["same text", "read differently", "a part of it"]
-)
-def test_a_page_read_again_in_a_later_session_does_not_count(again: str) -> None:
-    scans = [scan(1, FIRST, (None, PAGE)), scan(2, SECOND, (None, again))]
-
-    assert words_read(scans, [], SECOND.id) == 0
-    assert pages_read(scans, [], SECOND.id) == 0
-
-
-@pytest.mark.requirement("SCAN-002")
-@pytest.mark.parametrize(
-    ("number", "again", "counted"),
-    [(12, READ_AGAIN, 0), (None, PAGE, 0), (None, READ_AGAIN, 100)],
-    ids=["numbered", "same text", "read differently without a number"],
-)
-def test_a_page_without_its_text_is_known_by_its_number_or_equal_text(
-    number: int | None, again: str, counted: int
-) -> None:
-    first = scan(1, FIRST, (number, PAGE))
-    first = replace(first, pages=tuple(replace(page, text=None) for page in first.pages))
-    scans = [first, scan(2, SECOND, (number, again))]
-
-    assert words_read(scans, [], FIRST.id) == 100
-    assert words_read(scans, [], SECOND.id) == counted
+    assert words_read(scans, FIRST.id) == 5
 
 
 @pytest.mark.requirement("SCAN-002")
@@ -483,12 +355,12 @@ def test_a_page_without_its_text_is_known_by_its_number_or_equal_text(
 def test_two_readings_of_a_page_in_one_session_count_once() -> None:
     scans = [scan(1, FIRST, (None, PAGE)), scan(2, FIRST, (None, READ_AGAIN))]
 
-    assert words_read(scans, [], FIRST.id) == 100
-    assert pages_read(scans, [], FIRST.id) == 1
+    assert words_read(scans, FIRST.id) == 100
+    assert pages_read(scans, FIRST.id) == 1
 
 
 def test_a_session_without_a_scan_has_no_word() -> None:
-    assert words_read([], [], FIRST.id) == 0
+    assert words_read([], FIRST.id) == 0
     assert last_page([], FIRST.id) is None
 
 

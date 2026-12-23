@@ -563,7 +563,6 @@ class PageContract:
         assert found == replace(SCANNED, pages=())
         assert (kept, count) == (other, 2)
 
-    @pytest.mark.requirement("SCAN-002")
     async def test_the_scans_of_a_session_are_handed_in_once_and_those_of_another_are_not(
         self, database: Database
     ) -> None:
