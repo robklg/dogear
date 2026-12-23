@@ -178,6 +178,9 @@ page_words: Column[int] = Column("words", Integer, nullable=False)
 page_digest: Column[str] = Column("digest", Text, nullable=False)
 # Absent for a page whose text an earlier version removed.
 page_text: Column[str | None] = Column("text", Text, nullable=True)
+# Absent for a page that an earlier version stored.
+page_framing: Column[str | None] = Column("framing", Text, nullable=True)
+page_legibility: Column[str | None] = Column("legibility", Text, nullable=True)
 pages = Table(
     "pages",
     metadata,
@@ -187,6 +190,8 @@ pages = Table(
     page_words,
     page_digest,
     page_text,
+    page_framing,
+    page_legibility,
 )
 
 finished_reader: Column[UUID] = Column("reader_id", ForeignKey(account_id), primary_key=True)

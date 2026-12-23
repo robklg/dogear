@@ -107,8 +107,23 @@ SCANNED = Scan(
     taken_at=NOW + 21 * MINUTE,
     model="model-p",
     pages=(
-        Page(number=12, words=2, digest=PageDigest("a" * 64), text=PageText("A fox.")),
-        Page(number=None, words=2, digest=PageDigest("b" * 64), text=PageText("The end.")),
+        Page(
+            number=12,
+            words=2,
+            digest=PageDigest("a" * 64),
+            text=PageText("A fox."),
+            framing="partial",
+            legibility="poor",
+        ),
+        # A page that an earlier version stored.
+        Page(
+            number=None,
+            words=2,
+            digest=PageDigest("b" * 64),
+            text=PageText("The end."),
+            framing=None,
+            legibility=None,
+        ),
     ),
 )
 

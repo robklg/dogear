@@ -11,12 +11,14 @@ from dogear_adapters.worker_client import HttpPageReader
 from dogear_application.ports import ReadPages
 from dogear_domain.language import Language
 from dogear_domain.photo import Photo
+from dogear_domain.reading import ReadPage
 from dogear_domain.rejection import Rejected
 from dogear_logs import request_id
 from dogear_logs.lines import JsonLines
 
 PHOTO = Photo(content=b"\xff\xd8\xff pages", media_type="image/jpeg")
-ANSWER = {"pages": [{"number": 3, "text": "A sentence of the book."}], "model_id": "m"}
+PAGE = {"number": 3, "text": "A sentence of the book.", "framing": "partial", "legibility": "poor"}
+ANSWER = {"pages": [PAGE], "model_id": "m"}
 
 
 def page_reader(handler: httpx.MockTransport) -> HttpPageReader:
@@ -35,7 +37,8 @@ async def test_the_worker_receives_the_photo_and_the_language_and_nothing_else()
     with request_id.fresh() as attempt:
         read = await page_reader(httpx.MockTransport(answer)).read(PHOTO, Language("nl"))
 
-    assert read == ReadPages(pages=[(3, "A sentence of the book.")], model="m")
+    page = ReadPage(number=3, text="A sentence of the book.", framing="partial", legibility="poor")
+    assert read == ReadPages(pages=[page], model="m")
     assert [(request.method, request.url.path) for request in requests] == [
         ("POST", "/page-readings")
     ]
@@ -54,6 +57,10 @@ async def test_the_worker_receives_the_photo_and_the_language_and_nothing_else()
         httpx.Response(500),
         httpx.Response(422, json={"code": "request_malformed"}),
         httpx.Response(200, json={"pages": "A sentence of the book."}),
+        httpx.Response(
+            200,
+            json={"pages": [{"number": 3, "text": "A sentence of the book."}], "model_id": "m"},
+        ),
     ],
 )
 @pytest.mark.requirement("PRIV-003")

@@ -7,11 +7,26 @@ import pytest
 
 from dogear_logs.lines import JsonLines
 from dogear_worker.page_reading import ATTEMPTS, read_pages
-from dogear_worker.ports import BrokenOutput, PageReader, PagesRead, ProviderUnavailable
-from dogear_worker_contract.page_reading import PageReadingResponse, ReadPage
+from dogear_worker.ports import BrokenOutput, PageRead, PageReader, PagesRead, ProviderUnavailable
+from dogear_worker_contract.page_reading import (
+    Framing,
+    Legibility,
+    PageReadingResponse,
+    ReadPage,
+)
 
-GOOD = PagesRead(pages=[(12, "The fox waits."), (None, "The end.")], model_id="model-a")
-TOO_MANY = PagesRead(pages=[(1, "a"), (2, "b"), (3, "c")], model_id="model-a")
+
+def page(
+    number: int | None, text: str, framing: str = "whole", legibility: str = "clear"
+) -> PageRead:
+    return PageRead(number=number, text=text, framing=framing, legibility=legibility)
+
+
+GOOD = PagesRead(
+    pages=[page(12, "The fox waits."), page(None, "The end.", "partial", "partly")],
+    model_id="model-a",
+)
+TOO_MANY = PagesRead(pages=[page(1, "a"), page(2, "b"), page(3, "c")], model_id="model-a")
 SENTENCE = "a sentence of the book"
 
 
@@ -38,14 +53,32 @@ async def test_pages_that_keep_the_format_are_answered() -> None:
     answer = await read(reader)
 
     assert answer == PageReadingResponse(
-        pages=[ReadPage(number=12, text="The fox waits."), ReadPage(number=None, text="The end.")],
+        pages=[
+            ReadPage(number=12, text="The fox waits.", framing="whole", legibility="clear"),
+            ReadPage(number=None, text="The end.", framing="partial", legibility="partly"),
+        ],
         model_id="model-a",
     )
     assert reader.told == [()]
 
 
+@pytest.mark.requirement("SCAN-018")
+@pytest.mark.parametrize("framing", ["whole", "partial", "clipped"])
+@pytest.mark.parametrize("legibility", ["clear", "partly", "poor"])
+async def test_a_page_is_answered_with_its_framing_and_its_legibility(
+    framing: Framing, legibility: Legibility
+) -> None:
+    read_page = page(12, "The fox waits.", framing, legibility)
+
+    answer = await read(ScriptedReader([PagesRead(pages=[read_page], model_id="m")]))
+
+    assert isinstance(answer, PageReadingResponse)
+    assert [(each.framing, each.legibility) for each in answer.pages] == [(framing, legibility)]
+
+
 async def test_a_page_without_text_is_left_out() -> None:
-    reader = ScriptedReader([PagesRead(pages=[(1, "  "), (2, "Text.")], model_id="m")])
+    blank = page(1, "  ", "clipped", "poor")
+    reader = ScriptedReader([PagesRead(pages=[blank, page(2, "Text.")], model_id="m")])
 
     answer = await read(reader)
 
@@ -58,7 +91,15 @@ async def test_a_page_without_text_is_left_out() -> None:
     ("output", "rule"),
     [
         (TOO_MANY, "pages: at most 2"),
-        (PagesRead(pages=[(0, "Text.")], model_id="m"), "number: at least 1"),
+        (PagesRead(pages=[page(0, "Text.")], model_id="m"), "number: at least 1"),
+        (
+            PagesRead(pages=[page(1, "Text.", framing="cut")], model_id="m"),
+            "framing: one of 'whole', 'partial' or 'clipped'",
+        ),
+        (
+            PagesRead(pages=[page(1, "Text.", legibility="")], model_id="m"),
+            "legibility: one of 'clear', 'partly' or 'poor'",
+        ),
         (BrokenOutput(("the output is not the JSON of the format",)), "the output is not the JSON"),
     ],
 )
@@ -78,7 +119,7 @@ async def test_output_that_breaks_the_format_is_asked_again_naming_the_broken_ru
 async def test_output_that_keeps_breaking_the_format_is_unavailable(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    broken = PagesRead(pages=[(0, SENTENCE)], model_id="m")
+    broken = PagesRead(pages=[page(0, SENTENCE, framing=SENTENCE)], model_id="m")
     reader = ScriptedReader([broken] * ATTEMPTS)
 
     assert await read(reader) == ProviderUnavailable()

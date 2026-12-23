@@ -44,6 +44,7 @@ from dogear_domain.accounts import Account
 from dogear_domain.books import Author, Book, BookTitle, Recognition, new_cover
 from dogear_domain.identifiers import ReadingSessionId
 from dogear_domain.language import Language
+from dogear_domain.reading import ReadPage
 from dogear_domain.rejection import Rejected
 
 CONTRACT = Path(__file__).parents[4] / "api" / "openapi.yaml"
@@ -241,7 +242,12 @@ def wiring(database_url: str) -> Wiring:
         assessor=ScriptedAssessor(),
         recogniser=ScriptedRecogniser(answer=OWLS),
         page_reader=ScriptedPageReader(
-            answer=ReadPages(pages=[(1, "The fox waits.")], model="fixed")
+            answer=ReadPages(
+                pages=[
+                    ReadPage(number=1, text="The fox waits.", framing="whole", legibility="clear")
+                ],
+                model="fixed",
+            )
         ),
         catalogue=ScriptedCatalogue(candidates=[FOX], covers={COVER_ID: cover}),
         hasher=PlainHasher(),

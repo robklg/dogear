@@ -13,7 +13,7 @@ from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
 from dogear_domain.language import Language
 from dogear_domain.photo import Photo
-from dogear_domain.reading import Scan
+from dogear_domain.reading import ReadPage, Scan
 from dogear_domain.rejection import Rejected
 
 READER = AccountId(UUID(int=101))
@@ -28,7 +28,20 @@ FINISHED = STOP + timedelta(hours=1)
 TAKEN = STOP + timedelta(minutes=1)
 TAKEN_AFTER = TAKEN + timedelta(seconds=5)
 PHOTO = b"\xff\xd8\xff\xe0 two pages"
-TWO_PAGES = ReadPages(pages=[(12, "A fox sees a crow."), (13, "The crow sings.")], model="a-model")
+
+
+def one_page(number: int | None, text: str) -> ReadPages:
+    page = ReadPage(number=number, text=text, framing="whole", legibility="clear")
+    return ReadPages(pages=[page], model="a-model")
+
+
+TWO_PAGES = ReadPages(
+    pages=[
+        ReadPage(number=12, text="A fox sees a crow.", framing="whole", legibility="clear"),
+        ReadPage(number=13, text="The crow sings.", framing="clipped", legibility="partly"),
+    ],
+    model="a-model",
+)
 
 
 @pytest.fixture
@@ -68,6 +81,10 @@ async def test_the_pages_of_a_photo_are_stored_with_their_words_and_the_model(
 
     assert isinstance(scan, Scan)
     assert [(page.number, page.words) for page in scan.pages] == [(12, 5), (13, 3)]
+    assert [(page.framing, page.legibility) for page in scan.pages] == [
+        ("whole", "clear"),
+        ("clipped", "partly"),
+    ]
     assert scan.model == "a-model"
     assert database.state.scans == {SCAN: scan}
     assert page_reader.read_in == ["nl"]
@@ -158,9 +175,9 @@ async def test_pages_follow_the_order_in_which_their_photos_were_taken(
     database: MemoryDatabase,
 ) -> None:
     # The photo that was taken later is answered first.
-    page_reader.answer = ReadPages(pages=[(None, "The end.")], model="a-model")
+    page_reader.answer = one_page(None, "The end.")
     _ = await reading.scan(READER, SESSION, SECOND_SCAN, PHOTO, TAKEN_AFTER)
-    page_reader.answer = ReadPages(pages=[(None, "Once upon a time.")], model="a-model")
+    page_reader.answer = one_page(None, "Once upon a time.")
     _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
 
     async with database.begin() as work:
@@ -204,9 +221,9 @@ async def test_a_reading_session_without_pages_tells_no_count(reading: ReadingUs
 async def test_the_photo_of_a_page_that_was_taken_last_counts(
     reading: ReadingUseCases, page_reader: ScriptedPageReader
 ) -> None:
-    page_reader.answer = ReadPages(pages=[(12, "The whole of the page.")], model="a-model")
+    page_reader.answer = one_page(12, "The whole of the page.")
     _ = await reading.scan(READER, SESSION, SECOND_SCAN, PHOTO, TAKEN_AFTER)
-    page_reader.answer = ReadPages(pages=[(12, "Cut off.")], model="a-model")
+    page_reader.answer = one_page(12, "Cut off.")
     _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
 
     assert await counts(reading, SESSION) == (5, 12)
@@ -261,7 +278,7 @@ async def test_a_removed_photo_loses_its_pages_and_their_words(
 ) -> None:
     page_reader.answer = TWO_PAGES
     _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
-    page_reader.answer = ReadPages(pages=[(14, "The fox leaves.")], model="a-model")
+    page_reader.answer = one_page(14, "The fox leaves.")
     _ = await reading.scan(READER, SESSION, SECOND_SCAN, PHOTO, TAKEN_AFTER)
 
     assert await reading.remove_scan(READER, SESSION, SCAN) is None

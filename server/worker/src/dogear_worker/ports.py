@@ -26,13 +26,20 @@ class LlmProvider(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class PageRead:
+    """One page as a model read it, with its printed number."""
+
+    number: int | None
+    text: str
+    framing: str
+    legibility: str
+
+
+@dataclass(frozen=True, slots=True)
 class PagesRead:
-    """The pages as a model read them, as printed number and text.
+    """The pages as a model read them. The worker contract decides whether they are usable."""
 
-    The worker contract decides whether they are usable.
-    """
-
-    pages: Sequence[tuple[int | None, str]]
+    pages: Sequence[PageRead]
     model_id: str
 
 

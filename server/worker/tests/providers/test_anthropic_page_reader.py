@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict
 
 from dogear_logs.lines import JsonLines
 from dogear_worker.page_reading import TIME_LIMIT_SECONDS, read_pages
-from dogear_worker.ports import BrokenOutput, PagesRead, ProviderUnavailable
+from dogear_worker.ports import BrokenOutput, PageRead, PagesRead, ProviderUnavailable
 from dogear_worker.providers.anthropic_page_reader import (
     DEFAULT_PAGE_MODEL,
     TIMEOUT_SECONDS,
@@ -23,7 +23,9 @@ from dogear_worker_contract.page_reading import PageReadingResponse
 PHOTO = b"\xff\xd8\xff-the-photo-bytes"
 PHOTO_BASE64 = base64.b64encode(PHOTO).decode()
 SENTENCE = "The first owl woke before the others."
-ANSWER = {"pages": [{"number": 12, "text": SENTENCE}, {"number": None, "text": "The end."}]}
+FIRST_PAGE = {"number": 12, "text": SENTENCE, "framing": "whole", "legibility": "clear"}
+SECOND_PAGE = {"number": None, "text": "The end.", "framing": "clipped", "legibility": "poor"}
+ANSWER = {"pages": [FIRST_PAGE, SECOND_PAGE]}
 AT_ONCE = {"retry-after-ms": "1"}
 
 type Handler = Callable[[httpx2.Request], httpx2.Response]
@@ -160,7 +162,54 @@ async def test_a_request_carries_no_identity() -> None:
 async def test_the_pages_of_the_answer_are_read() -> None:
     answer = await read(reader_on(Captured(message(json.dumps(ANSWER)))))
 
-    assert answer == PagesRead(pages=((12, SENTENCE), (None, "The end.")), model_id="model-served")
+    assert answer == PagesRead(
+        pages=(
+            PageRead(number=12, text=SENTENCE, framing="whole", legibility="clear"),
+            PageRead(number=None, text="The end.", framing="clipped", legibility="poor"),
+        ),
+        model_id="model-served",
+    )
+
+
+@pytest.mark.requirement("SCAN-018")
+async def test_the_model_is_asked_for_the_framing_and_the_legibility_of_each_page() -> None:
+    captured = Captured(message(json.dumps(ANSWER)))
+
+    _ = await read(reader_on(captured))
+
+    sent = captured.requests[0].content.decode()
+    assert '"enum":["whole","partial","clipped"]' in sent
+    assert '"enum":["clear","partly","poor"]' in sent
+    for value in ("whole", "partial", "clipped", "clear", "partly", "poor"):
+        assert f"'{value}'" in captured.instructions
+
+
+@pytest.mark.requirement("SCAN-006")
+async def test_a_framing_outside_its_values_is_asked_again_naming_the_values() -> None:
+    odd = {"pages": [{**FIRST_PAGE, "framing": "crooked"}]}
+    captured = Captured(message(json.dumps(odd)), message(json.dumps(ANSWER)))
+
+    answer = await read_pages(reader_on(captured), PHOTO, "image/jpeg", "nl")
+
+    assert isinstance(answer, PageReadingResponse)
+    assert "rules: framing: one of 'whole', 'partial' or 'clipped'" in captured.instructions
+    assert "crooked" not in captured.instructions
+
+
+@pytest.mark.requirement("SCAN-006")
+async def test_a_page_without_its_judgement_is_asked_again_naming_what_is_missing() -> None:
+    bare = {"pages": [{"number": 1, "text": SENTENCE}]}
+    captured = Captured(message(json.dumps(bare)), message(json.dumps(ANSWER)))
+
+    answer = await read_pages(reader_on(captured), PHOTO, "image/jpeg", "nl")
+
+    assert isinstance(answer, PageReadingResponse)
+    for rule in (
+        "framing: one of 'whole', 'partial' or 'clipped'",
+        "legibility: one of 'clear', 'partly' or 'poor'",
+    ):
+        assert rule in captured.instructions
+    assert SENTENCE not in captured.instructions
 
 
 async def test_an_answer_without_a_page_is_read_as_no_page() -> None:
@@ -176,9 +225,10 @@ async def test_an_answer_without_a_page_is_read_as_no_page() -> None:
         message('{"pages": [{"number": 1, "text": "The', stop_reason="max_tokens"),
         message(json.dumps(ANSWER), stop_reason="schema_enforcement_failed"),
         message("Sorry, I cannot say."),
-        message(json.dumps({"pages": [{"number": "one", "text": SENTENCE}]})),
+        message(json.dumps({"pages": [{**FIRST_PAGE, "number": "one"}]})),
+        message(json.dumps({"pages": [SENTENCE]})),
     ],
-    ids=["cut off", "schema not enforced", "no JSON", "outside the schema"],
+    ids=["cut off", "schema not enforced", "no JSON", "outside the schema", "no object"],
 )
 async def test_an_answer_that_is_not_in_the_format_is_asked_again_with_the_rule(
     response: httpx2.Response,

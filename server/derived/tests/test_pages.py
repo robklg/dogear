@@ -9,6 +9,7 @@ from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanI
 from dogear_domain.reading import (
     AwaitingSummary,
     Completed,
+    ReadPage,
     Scan,
     Summary,
     SummaryText,
@@ -62,8 +63,12 @@ def pages_read(scans: list[Scan], finishes: list[datetime], of: ReadingSessionId
 
 
 def scan(number: int, of: AwaitingSummary | Completed, *pages: tuple[int | None, str]) -> Scan:
+    read = [
+        ReadPage(number=printed, text=text, framing="whole", legibility="clear")
+        for printed, text in pages
+    ]
     scanned = new_scan(
-        ScanId(UUID(int=number)), of, pages, "a-model", of.stopped_at + timedelta(seconds=number)
+        ScanId(UUID(int=number)), of, read, "a-model", of.stopped_at + timedelta(seconds=number)
     )
     assert isinstance(scanned, Scan)
     # A device with a connection hands in the summary when it is written.

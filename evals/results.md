@@ -1,5 +1,8 @@
 # Results of the evaluation
 
+The first part is about the check of a summary, the last section about the
+framing and the legibility of a page.
+
 Measurements of one full run, on 2026-12-23, with the texts, cases,
 instructions and code of commit `eef3b46`. A later run is compared with these.
 
@@ -62,3 +65,40 @@ run in the background. Cost is per reading session, notes and check.
 belongs in a new run. The raw answers of a run are in `.work/evals/<run>/`,
 which git does not hold; `RUN=<run>` reuses each answer whose request is
 unchanged.
+
+## Framing and legibility of a page
+
+Measured on 2026-12-23 with `claude-haiku-5-5` at effort low and the
+instructions of the page reader in the commit that adds this section. The 14
+photos are private and not in the repository. All 23 pages on them are whole
+and clear. The bad photos were made from them. The wording was tuned on five
+photos, and the scores in the table are those of the other nine. A first
+wording met the rule on the same nine photos, with 17 of 18 side cuts and 32 of
+32 blurred pages found. It read more pieces of neighbouring pages on the tuning
+photos, so a second one replaced it, and the table shows that one.
+
+| Photos | Rule, fixed before the first run | Result |
+|---|---|---|
+| Good, 48 pages read | at most 1 `clipped` or `poor` | 0 |
+| Good, 48 pages read | at most 2 `partial` | 0 |
+| A side cut off, 18 pages read | at least 80 % `clipped` | 15 (83 %), the others `partial` |
+| Heavily blurred, 32 pages | at least 80 % `poor` or no page | 29 (91 %), the others `partly` |
+| Good, words against the instructions without judgement | at most 1 % apart | 0.03 % |
+| Good, median wait against the same | at most 1 s longer | 0.1 s longer |
+
+What the results do not show:
+
+- With the lower part cut off, 28 of 32 pages were called `clipped` and 4
+  `partial`. The cut went through tilted lines, so both can be right. The two
+  values do not tell a page that was read in part from a badly taken photo.
+- The three blurred pages that were called `partly` held 53 to 213 invented
+  words, almost none of them from the page. The instructions without judgement
+  invent text on blurred photos too. A rule that marks only `poor` misses such
+  a page.
+- On three tuning photos of one page with a side cut off, read 20 times each,
+  the model read a piece of the neighbouring page in 21 of 60 readings, against
+  27 without judgement. It called such a piece `clipped`.
+- One other reading of these three photos lost most of a page: 29 words of
+  about 170. It happened in none of the 60 readings above.
+- Photos by one person, with one phone and in good focus. No photo has a
+  slight blur, a glare or a finger on the text.

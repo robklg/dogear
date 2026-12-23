@@ -6,10 +6,17 @@ It serves local runs and tests of the whole app. It reads one invented page.
 from collections.abc import Sequence
 from typing import override
 
-from dogear_worker.ports import BrokenOutput, PageReader, PagesRead, ProviderUnavailable
+from dogear_worker.ports import BrokenOutput, PageRead, PageReader, PagesRead, ProviderUnavailable
 
 FIXED_PAGES = PagesRead(
-    pages=((1, "The first owl woke before the others and counted the stars."),),
+    pages=(
+        PageRead(
+            number=1,
+            text="The first owl woke before the others and counted the stars.",
+            framing="whole",
+            legibility="clear",
+        ),
+    ),
     model_id="fixed",
 )
 

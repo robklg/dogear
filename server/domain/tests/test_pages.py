@@ -12,9 +12,12 @@ from dogear_domain.reading import (
     Page,
     PageText,
     Reading,
+    ReadPage,
     Summary,
     SummaryText,
     count_words,
+    framing_named,
+    legibility_named,
     may_scan,
     new_scan,
     word_runs,
@@ -79,10 +82,13 @@ def test_a_reading_session_takes_no_more_than_sixty_photos() -> None:
     assert may_scan(AWAITING_SUMMARY, scans_so_far=60) == Rejected("scans_too_many")
 
 
+def read(number: int | None, text: str) -> ReadPage:
+    return ReadPage(number=number, text=text, framing="whole", legibility="clear")
+
+
 def test_a_scan_holds_each_page_with_its_words_and_the_model_that_read_it() -> None:
-    scan = new_scan(
-        SCAN, AWAITING_SUMMARY, [(12, " A fox. "), (None, "The end")], "a-model", SCANNED
-    )
+    pages = [read(12, " A fox. "), read(None, "The end")]
+    scan = new_scan(SCAN, AWAITING_SUMMARY, pages, "a-model", SCANNED)
 
     assert not isinstance(scan, Rejected)
     assert (scan.id, scan.session, scan.stopped_at, scan.taken_at, scan.model) == (
@@ -98,13 +104,48 @@ def test_a_scan_holds_each_page_with_its_words_and_the_model_that_read_it() -> N
     ]
 
 
+@pytest.mark.requirement("SCAN-001")
+def test_each_page_of_a_scan_keeps_its_own_framing_and_legibility() -> None:
+    left = ReadPage(number=12, text="A fox.", framing="partial", legibility="partly")
+    blank = ReadPage(number=None, text=" ", framing="whole", legibility="clear")
+    right = ReadPage(number=13, text="The end.", framing="clipped", legibility="poor")
+
+    scan = new_scan(SCAN, AWAITING_SUMMARY, [left, blank, right], "m", SCANNED)
+
+    assert not isinstance(scan, Rejected)
+    assert [(page.number, page.framing, page.legibility) for page in scan.pages] == [
+        (12, "partial", "partly"),
+        (13, "clipped", "poor"),
+    ]
+
+
+@pytest.mark.parametrize("name", ["", "Whole", "clear"])
+def test_a_name_that_is_no_framing_is_none(name: str) -> None:
+    assert framing_named(name) is None
+    assert framing_named("clipped") == "clipped"
+
+
+@pytest.mark.parametrize("name", ["", "Poor", "whole"])
+def test_a_name_that_is_no_legibility_is_none(name: str) -> None:
+    assert legibility_named(name) is None
+    assert legibility_named("poor") == "poor"
+
+
 def test_pages_of_the_same_text_have_the_same_digest() -> None:
-    scan = new_scan(SCAN, AWAITING_SUMMARY, [(None, "A fox."), (None, " A fox. ")], "m", SCANNED)
+    pages = [read(None, "A fox."), read(None, " A fox. ")]
+    scan = new_scan(SCAN, AWAITING_SUMMARY, pages, "m", SCANNED)
 
     assert not isinstance(scan, Rejected)
     first, second = scan.pages
     assert first.digest == second.digest
-    assert first == Page(number=None, words=2, digest=first.digest, text=PageText("A fox."))
+    assert first == Page(
+        number=None,
+        words=2,
+        digest=first.digest,
+        text=PageText("A fox."),
+        framing="whole",
+        legibility="clear",
+    )
 
 
 @pytest.mark.requirement("SCAN-013")
@@ -115,7 +156,7 @@ def test_the_runs_of_three_words_ignore_case_punctuation_and_line_breaks() -> No
 
 @pytest.mark.parametrize("number", [0, -1, 100_001])
 def test_a_number_that_no_page_can_have_is_left_out(number: int) -> None:
-    scan = new_scan(SCAN, AWAITING_SUMMARY, [(number, "A fox.")], "m", SCANNED)
+    scan = new_scan(SCAN, AWAITING_SUMMARY, [read(number, "A fox.")], "m", SCANNED)
 
     assert not isinstance(scan, Rejected)
     assert scan.pages[0].number is None
@@ -123,10 +164,10 @@ def test_a_number_that_no_page_can_have_is_left_out(number: int) -> None:
 
 @pytest.mark.parametrize(
     "pages",
-    [[], [(1, "   ")], [(1, "— …")], [(1, "a " * PAGE_TEXT_MAX_LENGTH)]],
+    [[], [read(1, "   ")], [read(1, "— …")], [read(1, "a " * PAGE_TEXT_MAX_LENGTH)]],
     ids=["no page", "blank", "no word", "too long"],
 )
-def test_a_photo_without_a_readable_page_is_refused(pages: list[tuple[int, str]]) -> None:
+def test_a_photo_without_a_readable_page_is_refused(pages: list[ReadPage]) -> None:
     scan = new_scan(SCAN, AWAITING_SUMMARY, pages, "m", SCANNED)
 
     assert scan == Rejected("page_not_recognised")

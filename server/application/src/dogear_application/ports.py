@@ -33,6 +33,7 @@ from dogear_domain.reading import (
     FinishedBook,
     Reading,
     ReadingSession,
+    ReadPage,
     Scan,
     SummaryText,
     UnfinishedReadingSession,
@@ -269,9 +270,9 @@ class Assessments(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class ReadPages:
-    """The pages that a model read on a photo, as printed number and text, before the checks."""
+    """The pages that a model read on a photo, before the checks."""
 
-    pages: Sequence[tuple[int | None, str]]
+    pages: Sequence[ReadPage]
     model: str
 
 

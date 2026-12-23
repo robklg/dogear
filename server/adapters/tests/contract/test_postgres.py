@@ -14,7 +14,17 @@ from dogear_domain.accounts import Account, AccountName
 from dogear_domain.books import Book, BookTitle
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId, SummaryId
 from dogear_domain.language import Language
-from dogear_domain.reading import AwaitingSummary, Completed, Reading, Scan, Summary, SummaryText
+from dogear_domain.reading import (
+    AwaitingSummary,
+    Completed,
+    Page,
+    PageDigest,
+    PageText,
+    Reading,
+    Scan,
+    Summary,
+    SummaryText,
+)
 from dogear_logs.lines import line_of
 
 NOW = datetime(2026, 3, 14, 16, 0, tzinfo=UTC)
@@ -112,6 +122,59 @@ async def test_a_scan_without_its_moment_was_handed_in_at_the_stop_of_its_sessio
         after = await work.pages.scan(scan.id)
 
     assert (before, after) == (scan, replace(scan, handed_in_at=NOW))
+
+
+@pytest.mark.requirement("SCAN-001")
+@pytest.mark.parametrize(
+    ("statement", "fault"),
+    [
+        ("UPDATE pages SET framing = 'crooked'", "unknown framing"),
+        ("UPDATE pages SET legibility = 'crooked'", "unknown legibility"),
+    ],
+)
+async def test_a_stored_judgement_that_does_not_exist_is_a_fault(
+    postgres: PostgresDatabase, statement: str, fault: str
+) -> None:
+    session = completed(1)
+    page = Page(
+        number=1,
+        words=2,
+        digest=PageDigest("a" * 64),
+        text=PageText("A fox."),
+        framing="whole",
+        legibility="clear",
+    )
+    scan = Scan(
+        id=ScanId(UUID(int=7)),
+        session=session.id,
+        stopped_at=NOW,
+        handed_in_at=None,
+        taken_at=NOW,
+        model="a-model",
+        pages=(page,),
+    )
+    async with postgres.begin() as work:
+        _ = await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+        await work.books.add(BOOK, NOW)
+        _ = await work.reading_sessions.add(
+            Reading(id=session.id, reader=session.reader, book=session.book, started_at=NOW)
+        )
+        await work.reading_sessions.record_stop(
+            AwaitingSummary(
+                id=session.id,
+                reader=session.reader,
+                book=session.book,
+                started_at=NOW,
+                stopped_at=NOW,
+            )
+        )
+        _ = await work.pages.add(scan)
+    async with postgres.engine.begin() as connection:
+        _ = await connection.execute(text(statement))
+
+    with pytest.raises(ValueError, match=fault):
+        async with postgres.begin() as work:
+            _ = await work.pages.scan(scan.id)
 
 
 async def test_an_error_of_the_database_holds_no_parameter_of_its_statement(

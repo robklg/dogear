@@ -17,6 +17,9 @@ PAGES_PER_PHOTO = 2
 PAGE_TEXT_MAX_LENGTH = 10_000
 PAGE_NUMBER_MAX = 100_000
 
+type Framing = Literal["whole", "partial", "clipped"]
+type Legibility = Literal["clear", "partly", "poor"]
+
 
 class PageReadingRequest(Message):
     photo: Annotated[str, Field(min_length=1, max_length=PHOTO_BASE64_MAX_LENGTH)]
@@ -27,6 +30,8 @@ class PageReadingRequest(Message):
 class ReadPage(Message):
     number: Annotated[int, Field(ge=1, le=PAGE_NUMBER_MAX)] | None
     text: Annotated[str, Field(min_length=1, max_length=PAGE_TEXT_MAX_LENGTH)]
+    framing: Framing
+    legibility: Legibility
 
 
 class PageReadingResponse(Message):

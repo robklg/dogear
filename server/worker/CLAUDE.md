@@ -51,6 +51,12 @@ shall refuse to start.
 Rationale: a photo of a page leaves the instance only where the configuration
 says so.
 
+### SCAN-018 A page is judged
+When the assessment worker reads a page, the assessment worker shall answer
+with its framing and its legibility.
+Rationale: a reader can photograph a page again only while the book is at
+hand, so the first reading has to tell that a page is cut off or unreadable.
+
 ## Decisions
 
 - A page reader is a class in `providers/` that implements the `PageReader`

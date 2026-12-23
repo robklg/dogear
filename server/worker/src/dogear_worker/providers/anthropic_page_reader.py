@@ -6,15 +6,16 @@ the photo or the text of a page (PRIV-003, PRIV-005).
 """
 
 from collections.abc import Sequence
-from typing import override
+from typing import Annotated, override
 
 from anthropic import AnthropicError, AsyncAnthropic, DefaultAsyncHttpxClient, transform_schema
 from anthropic.types import JSONOutputFormatParam, MessageParam, TextBlockParam
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from dogear_logs.events import get_logger, quiet
-from dogear_worker.ports import BrokenOutput, PageReader, PagesRead, ProviderUnavailable
+from dogear_worker.ports import BrokenOutput, PageRead, PageReader, PagesRead, ProviderUnavailable
 from dogear_worker.providers.anthropic_messages import image_block, is_defect
+from dogear_worker_contract.page_reading import Framing, Legibility
 
 logger = get_logger(__name__)
 # The SDK writes the whole request, photo included, to a debug line.
@@ -38,14 +39,37 @@ INSTRUCTIONS = (
     "leave out a neighbouring page that the edge of the photo cuts off, also the "
     "few words of it that are legible. Include headings and footnotes. When the photo shows "
     "no page of a book, give an empty list. The book is written in the language with the "
-    "ISO 639-1 code '{language}'."
+    "ISO 639-1 code '{language}'. "
+    "Then judge each page that you transcribed. A neighbouring page is not judged and not "
+    "transcribed: leave it out. The framing of a page is 'whole' when all text of the "
+    "page is in the photo, also when the edge of the paper is not, or when the page holds a "
+    "picture or little text; 'partial' when lines above or below are outside the photo and "
+    "each line in the photo is complete; 'clipped' when the edge of the photo cuts words or "
+    "letters off its lines. Its legibility is 'clear' when you can read every word in the "
+    "photo; 'partly' when you cannot read a few words, for instance under a finger or in a "
+    "glare; 'poor' when you cannot read many words."
 )
+FRAMINGS: tuple[Framing, ...] = ("whole", "partial", "clipped")
+LEGIBILITIES: tuple[Legibility, ...] = ("clear", "partly", "poor")
+JUDGEMENT_RULES = {
+    "framing": "framing: one of 'whole', 'partial' or 'clipped'",
+    "legibility": "legibility: one of 'clear', 'partly' or 'poor'",
+}
 BROKEN = " Your answer before this one broke these rules: {rules}. Keep them this time."
 
 
+# The schema carries this docstring to the model, so a change to it changes the instructions.
 class TranscribedPage(BaseModel):
+    """The model judges a page after it transcribed it, so the order of the fields matters.
+
+    The schema names the values of a judgement. The worker contract checks them, so that a
+    model that breaks them is told which ones exist.
+    """
+
     number: int | None
     text: str
+    framing: Annotated[str, Field(json_schema_extra={"enum": list(FRAMINGS)})]
+    legibility: Annotated[str, Field(json_schema_extra={"enum": list(LEGIBILITIES)})]
 
 
 class Transcription(BaseModel):
@@ -102,10 +126,20 @@ class AnthropicPageReader(PageReader):
         answer = "".join(block.text for block in response.content if block.type == "text")
         try:
             transcription = Transcription.model_validate_json(answer)
-        except ValidationError:
-            return BrokenOutput(("output: the JSON of the format",))
+        except ValidationError as error:
+            missing = {each["loc"][-1] for each in error.errors() if each["type"] == "missing"}
+            rules = (rule for name, rule in JUDGEMENT_RULES.items() if name in missing)
+            return BrokenOutput(("output: the JSON of the format", *rules))
         return PagesRead(
-            pages=tuple((page.number, page.text) for page in transcription.pages),
+            pages=tuple(
+                PageRead(
+                    number=page.number,
+                    text=page.text,
+                    framing=page.framing,
+                    legibility=page.legibility,
+                )
+                for page in transcription.pages
+            ),
             model_id=response.model,
         )
 

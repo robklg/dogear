@@ -10,6 +10,7 @@ from dogear_api import models
 from dogear_api.composition import Wiring
 from dogear_application.ports import ReadPages
 from dogear_domain.photo import PHOTO_MAX_BYTES
+from dogear_domain.reading import ReadPage
 from dogear_logs.lines import JsonLines
 
 SESSION = "/reading-sessions/018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f"
@@ -19,7 +20,13 @@ ENCODED = base64.b64encode(PHOTO).decode()
 TAKEN = "2026-03-14T16:21:00Z"
 BODY = {"photo": ENCODED, "mediaType": "image/jpeg", "takenAt": TAKEN}
 SENTENCE = "The owl counted the stars."
-READ = ReadPages(pages=[(12, SENTENCE), (None, "The end.")], model="model-p")
+READ = ReadPages(
+    pages=[
+        ReadPage(number=12, text=SENTENCE, framing="whole", legibility="clear"),
+        ReadPage(number=None, text="The end.", framing="clipped", legibility="poor"),
+    ],
+    model="model-p",
+)
 FINISHED = {"finishedAt": "2026-03-14T16:30:00Z"}
 
 

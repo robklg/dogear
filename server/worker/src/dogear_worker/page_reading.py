@@ -7,6 +7,7 @@ number of times. A log line holds a number, never the text of a page.
 
 import asyncio
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict
 
 from pydantic import ValidationError
 
@@ -23,6 +24,7 @@ RULES = {
     "string_too_long": "at most {max_length} characters",
     "greater_than_equal": "at least {ge}",
     "less_than_equal": "at most {le}",
+    "literal_error": "one of {expected}",
 }
 
 
@@ -35,7 +37,7 @@ def broken_rule(location: tuple[int | str, ...], kind: str, limits: Mapping[str,
 
 def checked(read: PagesRead) -> PageReadingResponse | BrokenOutput:
     try:
-        pages = [ReadPage(number=number, text=text) for number, text in read.pages if text.strip()]
+        pages = [ReadPage.model_validate(asdict(page)) for page in read.pages if page.text.strip()]
         return PageReadingResponse(pages=pages, model_id=read.model_id)
     except ValidationError as error:
         rules = (

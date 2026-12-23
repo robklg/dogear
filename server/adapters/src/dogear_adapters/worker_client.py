@@ -27,7 +27,7 @@ from dogear_domain.books import (
 )
 from dogear_domain.language import Language
 from dogear_domain.photo import Photo
-from dogear_domain.reading import SummaryText
+from dogear_domain.reading import ReadPage, SummaryText
 from dogear_domain.rejection import Rejected
 from dogear_logs import request_id
 from dogear_logs.events import get_logger
@@ -184,9 +184,16 @@ class HttpPageReader(PageReader):
             return page_reader_unavailable("unreachable", error)
         except ValidationError as error:
             return page_reader_unavailable("answer_outside_contract", error)
-        return ReadPages(
-            pages=[(page.number, page.text) for page in answer.pages], model=answer.model_id
-        )
+        pages = [
+            ReadPage(
+                number=page.number,
+                text=page.text,
+                framing=page.framing,
+                legibility=page.legibility,
+            )
+            for page in answer.pages
+        ]
+        return ReadPages(pages=pages, model=answer.model_id)
 
 
 def recogniser_unavailable(

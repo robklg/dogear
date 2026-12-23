@@ -7,12 +7,12 @@ nothing about people.
 
 ## Next
 
-- **Grades of a page.** The page reader grades each page: `framing` (`whole`,
-  `partial`, `clipped`) and `legibility` (`clear`, `partly`, `poor`). Grades
-  are stored per page and nothing shows. Measure the false alarms on real
-  photos.
 - **Take a page again.** Mark only `clipped` and `poor` pages, and a `partial`
-  page in the middle of a passage; a page read in part is normal use. The
+  page in the middle of a passage; a page read in part is normal use. Decide
+  first how to treat a page of which only the lower lines are missing: the page
+  reader mostly calls it `clipped`, and it sometimes reads a piece of a
+  neighbouring page as a clipped page. A blurred page that it calls `partly`
+  can hold invented text (`evals/results.md`). The
   newest reading wins unless it is `clipped` or `poor` and an earlier one is
   not. A photo taken from the mark wins and replaces that page only, and
   removes nothing.

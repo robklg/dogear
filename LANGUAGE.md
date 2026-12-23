@@ -45,9 +45,13 @@ _Avoid_: excerpt, fragment, book text
 
 **Page**: One page of a book, with its number where it prints one.
 
+**Framing**: How much of a page its photo shows: whole, partial (lines above or below are missing) or clipped (the edge of the photo cuts words off).
+
+**Legibility**: How well the words of a page can be read on its photo: clear, partly or poor.
+
 **Spread**: Two facing pages of an open book.
 
-**Scan**: One photo of one or two pages, as the number, the text and the word count of each page that was read on it. The photo is not stored.
+**Scan**: One photo of one or two pages, as the number, the text, the word count, the framing and the legibility of each page that was read on it. The photo is not stored.
 
 **Finished book**: The fact that a reader read a book to the end.
 

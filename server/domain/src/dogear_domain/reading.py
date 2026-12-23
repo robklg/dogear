@@ -30,6 +30,11 @@ PAGE_NUMBER_MAX = 100_000
 # A word that a line break divides: "hun-\ngry".
 HYPHENATION = re.compile(r"(?<=\w)-\n\s*(?=\w)")
 
+type Framing = Literal["whole", "partial", "clipped"]
+type Legibility = Literal["clear", "partly", "poor"]
+FRAMINGS: tuple[Framing, ...] = ("whole", "partial", "clipped")
+LEGIBILITIES: tuple[Legibility, ...] = ("clear", "partly", "poor")
+
 PageText = NewType("PageText", str)
 # Tells apart two pages without a number, also where the text is absent.
 PageDigest = NewType("PageDigest", str)
@@ -85,13 +90,28 @@ type ReadingSession = UnfinishedReadingSession | Completed
 
 
 @dataclass(frozen=True, slots=True)
+class ReadPage:
+    """One page as a model answered it, before the checks."""
+
+    number: int | None
+    text: str
+    framing: Framing
+    legibility: Legibility
+
+
+@dataclass(frozen=True, slots=True)
 class Page:
-    """One page as a model read it. An earlier version removed the text of some pages."""
+    """One page as a model read it.
+
+    An earlier version removed the text of some pages, and stored no framing and no legibility.
+    """
 
     number: int | None
     words: int
     digest: PageDigest
     text: PageText | None
+    framing: Framing | None
+    legibility: Legibility | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,26 +186,41 @@ def may_scan(
             assert_never(session)
 
 
-def new_page(number: int | None, text: str) -> Page | None:
+def framing_named(name: str) -> Framing | None:
+    return next((framing for framing in FRAMINGS if framing == name), None)
+
+
+def legibility_named(name: str) -> Legibility | None:
+    return next((legibility for legibility in LEGIBILITIES if legibility == name), None)
+
+
+def new_page(read: ReadPage) -> Page | None:
     """The page, or None when the text holds no word or is longer than a page can be."""
-    stripped = text.strip()
+    stripped = read.text.strip()
     words = count_words(stripped)
     if not words or len(stripped) > PAGE_TEXT_MAX_LENGTH:
         return None
+    number = read.number
     printed = number if number is not None and 0 < number <= PAGE_NUMBER_MAX else None
-    digest = PageDigest(sha256(" ".join(stripped.split()).encode()).hexdigest())
-    return Page(number=printed, words=words, digest=digest, text=PageText(stripped))
+    return Page(
+        number=printed,
+        words=words,
+        digest=PageDigest(sha256(" ".join(stripped.split()).encode()).hexdigest()),
+        text=PageText(stripped),
+        framing=read.framing,
+        legibility=read.legibility,
+    )
 
 
 def new_scan(
     scan_id: ScanId,
     session: AwaitingSummary | Completed,
-    read: Sequence[tuple[int | None, str]],
+    read: Sequence[ReadPage],
     model: str,
     taken_at: datetime,
 ) -> Scan | Rejected[PageRejection]:
-    """The scan of the pages that a model read, as numbers and texts, before it is handed in."""
-    pages = tuple(page for number, text in read if (page := new_page(number, text)) is not None)
+    """The scan of the pages that a model read, before it is handed in."""
+    pages = tuple(page for each in read if (page := new_page(each)) is not None)
     if not pages:
         return Rejected("page_not_recognised")
     return Scan(
