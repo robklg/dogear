@@ -61,6 +61,8 @@ export interface Scanning {
   readonly sending: ReadonlySignal<boolean>;
   /** Whether a photo or a removal waits that another attempt can deliver. */
   readonly waiting: ReadonlySignal<boolean>;
+  /** Whether a photo waits that another attempt can deliver, so its pages are not read yet. */
+  readonly unread: ReadonlySignal<boolean>;
   /** How often the core server has gained or lost pages. It never goes down. */
   readonly changes: ReadonlySignal<number>;
   /** What the way on to the summary says: skip, while there is nothing to count. */
@@ -458,7 +460,13 @@ export function createScanning(ports: ScanningPorts): Scanning {
 
   void ports.store.all().then(restore);
 
+  const unread = computed(() => {
+    const account = ports.account.value;
+    return taken.value.some((photo) => photo.accountId === account && canDeliver(photo.outcome));
+  });
+
   return {
+    unread,
     wake,
     photos,
     changes,
@@ -469,7 +477,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
     waiting: computed(() => {
       const account = ports.account.value;
       return (
-        taken.value.some((photo) => photo.accountId === account && canDeliver(photo.outcome)) ||
+        unread.value ||
         removals.value.some((removal) => removal.accountId === account && !underWay.value.has(removal.id))
       );
     }),

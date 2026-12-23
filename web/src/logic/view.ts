@@ -39,6 +39,11 @@ export interface View {
   readonly unsentNotice: ReadonlySignal<MessageKey | null>;
   /** Whether something waits on the device that another attempt can deliver, so the reader can send it now. */
   readonly offersSendNow: ReadonlySignal<boolean>;
+  /**
+   * That pages are not read yet, or null. The screens of the pages and of the submitted reading session show each
+   * such photo themselves, and a waiting write is told by `unsentNotice`.
+   */
+  readonly unreadNotice: ReadonlySignal<MessageKey | null>;
   /** Leave the screen of the submitted reading session, for the books. */
   readonly showBooks: () => void;
 }
@@ -48,7 +53,7 @@ export interface ViewPorts {
   readonly reading: Pick<Reading, "session" | "elapsedMilliseconds" | "waitingWrites" | "rejections" | "leaveSubmitted">;
   readonly books: Pick<Books, "titleOf" | "coverOf">;
   readonly navigation: Pick<Navigation, "route" | "home">;
-  readonly scanning: Pick<Scanning, "pages" | "sending" | "waiting">;
+  readonly scanning: Pick<Scanning, "pages" | "sending" | "waiting" | "unread">;
 }
 
 // The sentence by the number of pages: none read on the device, one, or more.
@@ -95,9 +100,15 @@ export function createView({ signIn, reading, books, navigation, scanning }: Vie
     navigation.route.value === "household" && !isParent(signIn.state.value) ? "account" : navigation.route.value,
   );
 
+  const screen = computed(() => screenFor(signIn.state.value, session.value, confirmedAccountId.value, route.value));
+
   return {
     isParent: computed(() => isParent(signIn.state.value)),
-    screen: computed(() => screenFor(signIn.state.value, session.value, confirmedAccountId.value, route.value)),
+    screen,
+    unreadNotice: computed(() => {
+      const told = screen.value === "scan" || screen.value === "submitted" || reading.waitingWrites.value.length > 0;
+      return scanning.unread.value && !told ? "pagesUnreadNotice" : null;
+    }),
     checkingNotice: computed(() => (signIn.unanswered.value ? "serverUnreachable" : "serverChecking")),
     bookTitle: computed(() => books.titleOf(bookIdOf(session.value)) ?? ""),
     bookCover: computed(() => books.coverOf(bookIdOf(session.value))),

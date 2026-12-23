@@ -26,6 +26,7 @@ function photos(): (string | null)[] {
 }
 
 const sendNow = "Send now";
+const unread = "Some pages are not read yet.";
 
 test("DEVICE-005 a photo is still there after a reload", async () => {
   const { close, open } = await deviceAtThePages();
@@ -76,6 +77,24 @@ test("SCREEN-025 the reader can send what waits now", async () => {
     expect(photos()).toEqual(["Photo 1: Page 12. 11 words."]);
   });
   expect(screen.queryByRole("button", { name: sendNow })).toBeNull();
+});
+
+test("SCREEN-025 away from the photos, the app says that pages are not read yet", async () => {
+  const { server } = await deviceAtThePages();
+  server.goDown();
+  await choosePhoto();
+  await screen.findByRole("button", { name: sendNow });
+  expect(said().statuses).not.toContain(unread);
+
+  press("Done");
+  await heading("What did you read?");
+  expect(said().statuses).toContain(unread);
+
+  server.comeUp();
+  press(sendNow);
+  await waitFor(() => {
+    expect(said().statuses).not.toContain(unread);
+  });
 });
 
 test("SCREEN-025 a write that waits can be sent now, and the focus stays on the screen", async () => {

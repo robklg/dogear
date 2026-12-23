@@ -28,5 +28,6 @@ test("DEVICE-005 a photographed page is still there after a reload", async ({ pa
   await expect(photo).toHaveAccessibleName(/^Photo 1: .*words\.$/);
 
   await page.reload();
+  await expectScreen(page, "Show your pages");
   await expect(photo).toHaveAccessibleName(/^Photo 1: .*words\.$/);
 });

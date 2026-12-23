@@ -120,7 +120,7 @@ test("SCAN-012 a tap on a thumbnail shows the photo with its page and words, and
   const { server } = await deviceAtThePages();
   await choosePhoto();
   await waitFor(() => {
-    expect(tags()).toEqual(["p. 12"]);
+    expect(tags()).toEqual(["12"]);
   });
   const thumbnail = screen.getByRole("button", { name: "Photo 1: Page 12. 11 words." });
   thumbnail.focus();
@@ -159,7 +159,7 @@ test("SCAN-012 details that the phone closes can be opened again", async () => {
   await deviceAtThePages();
   await choosePhoto();
   await waitFor(() => {
-    expect(tags()).toEqual(["p. 12"]);
+    expect(tags()).toEqual(["12"]);
   });
   press("Photo 1: Page 12. 11 words.");
 
