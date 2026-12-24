@@ -109,6 +109,19 @@ describe("the photos that were taken", () => {
     expect(scanning.opened.value).toBeNull();
   });
 
+  test.each([
+    ["the left page", pages([undefined, 107], [125, 170]), "124–125"],
+    ["the right page", pages([126, 201], [undefined, 128]), "126–127"],
+    ["both pages", pages([undefined, 107], [undefined, 170]), ""],
+    ["the page before page 1", pages([undefined, 40], [1, 170]), "1"],
+  ])("SCAN-012 a photo tells the number that %s does not print, by the page beside it", async (_name, answer, numbers) => {
+    const { scanning } = made([answer]);
+    scanning.add(PHOTO);
+    await settled();
+
+    expect(scanning.photos.value[0]?.numbers).toBe(numbers);
+  });
+
   test("SCAN-010 a removed photo leaves the list and the words, and the core server is told", async () => {
     const { scanning, removed } = made([pages([12, 200]), pages([13, 100])]);
     scanning.add(PHOTO);

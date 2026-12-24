@@ -207,8 +207,10 @@ Rationale: a reader sees that each photo was taken without scrolling.
 
 ### SCAN-012 A photo can be looked at and removed
 When a reader taps a thumbnail, the browser app shall show the photo with its
-page numbers and words, and let the reader remove it.
-Rationale: a reader checks a photo and takes a bad one again.
+page numbers and words, and let the reader remove it. A page that prints no
+number has the one that follows from the page beside it.
+Rationale: a reader checks a photo and takes a bad one again. A photo of two
+pages that names one looks as if the other was not read.
 
 ### SCAN-021 A marked photo can be taken again
 While the core server names a photo to take again, the browser app shall mark

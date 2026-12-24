@@ -222,8 +222,13 @@ function wordsOf(pages: readonly ScannedPage[]): number {
   return pages.reduce((sum, page) => sum + page.words, 0);
 }
 
-function numbersOf(pages: readonly ScannedPage[]): string {
-  return pages.flatMap((page) => (page.number === undefined ? [] : [String(page.number)])).join("–");
+/** The page numbers of a photo. A page that prints none has the number before or after that of the page beside it. */
+function numbersOf(pages: readonly ScannedPage[]): readonly number[] {
+  const place = pages.findIndex((page) => page.number !== undefined);
+  const printed = pages[place]?.number;
+  return printed === undefined
+    ? []
+    : pages.map((page, index) => page.number ?? printed + index - place).filter((number) => number > 0);
 }
 
 const REASONS: Readonly<Record<PhotoToRetake["reason"], MessageKey>> = {
@@ -258,7 +263,7 @@ function shown({ id, image, outcome }: Taken, index: number): PagePhoto {
     case "sending":
       return { ...unread, message: "pageSending", busy: true, retry: false, failed: false };
     case "read": {
-      const numbers = numbersOf(outcome.pages);
+      const numbers = numbersOf(outcome.pages).join("–");
       const numbered = numbers !== "";
       return {
         ...unread,
@@ -440,8 +445,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
     const byId = new Map(photos.value.map((photo) => [photo.id, photo]));
     const placed = ofSession.value.map(({ id, outcome }) => ({
       id,
-      numbers:
-        outcome.kind === "read" ? outcome.pages.flatMap((page) => (page.number === undefined ? [] : [page.number])) : [],
+      numbers: outcome.kind === "read" ? numbersOf(outcome.pages) : [],
       isUsed: !notUsed.value.has(id),
     }));
     return withGaps(placed, missingNotice.value?.places ?? []).flatMap((item): StripItem[] => {
