@@ -220,9 +220,13 @@ run cost $4.73.
 
 What the results do not show:
 
-- The rule also asks for some 20 consecutive photographed pages, and these are
-  not measured yet. On nine breaks of photographed pages, five next pages and
-  four gaps, the chosen check gave seven right answers, two "unclear" and none
-  wrong.
+- On 21 consecutive photographed pages the chosen check met the rule: "runs on"
+  for 18 of 20 next pages and "does not" for none, "does not" for 35 of 37 gaps
+  and "runs on" for one, the most that the rule allows. The other three were
+  "unclear". The median wait was 1.4 s, the slowest 4.0 s, the cost $0.0057. It
+  ran on over a page number that was read wrongly and over two pages without
+  story text. These are pages of one book in one language, private and not in
+  the repository.
+- Sonnet at effort medium called two of these gaps "runs on", so it fails there.
 - A model wrote the stories, and their pages hold no picture, caption or
   chapter title.
