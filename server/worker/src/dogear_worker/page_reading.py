@@ -12,7 +12,7 @@ from dataclasses import asdict
 from pydantic import ValidationError
 
 from dogear_logs.events import get_logger
-from dogear_worker.ports import BrokenOutput, PageReader, PagesRead, ProviderUnavailable
+from dogear_worker.ports import BrokenOutput, PageRead, PageReader, PagesRead, ProviderUnavailable
 from dogear_worker_contract.page_reading import PageReadingResponse, ReadPage
 
 logger = get_logger(__name__)
@@ -36,10 +36,27 @@ def broken_rule(location: tuple[int | str, ...], kind: str, limits: Mapping[str,
     return f"{where}: {kind if rule is None else rule.format_map(limits)}"
 
 
+def is_page(page: PageRead) -> bool:
+    """Whether the page has text, or is certainly without: a picture or a blank page.
+
+    A strip of a neighbouring page and a blurred page can look empty too.
+    """
+    return bool(page.text.strip()) or (page.framing == "whole" and page.legibility == "clear")
+
+
 def checked(read: PagesRead) -> PageReadingResponse | BrokenOutput:
+    """The answer, without the pages that have no text where one of those breaks the format."""
+    answer = validated([page for page in read.pages if is_page(page)], read.model_id)
+    with_text = [page for page in read.pages if page.text.strip()]
+    if isinstance(answer, BrokenOutput) and with_text:
+        return validated(with_text, read.model_id)
+    return answer
+
+
+def validated(read: Sequence[PageRead], model_id: str) -> PageReadingResponse | BrokenOutput:
     try:
-        pages = [ReadPage.model_validate(asdict(page)) for page in read.pages if page.text.strip()]
-        return PageReadingResponse(pages=pages, model_id=read.model_id)
+        pages = [ReadPage.model_validate(asdict(page)) for page in read]
+        return PageReadingResponse(pages=pages, model_id=model_id)
     except ValidationError as error:
         rules = (
             broken_rule(each["loc"], each["type"], each.get("ctx", {})) for each in error.errors()

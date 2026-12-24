@@ -9,6 +9,8 @@ from dogear_domain.reading import (
     SCAN_LIMIT,
     AwaitingSummary,
     Completed,
+    Framing,
+    Legibility,
     Page,
     PageText,
     Reading,
@@ -107,16 +109,39 @@ def test_a_scan_holds_each_page_with_its_words_and_the_model_that_read_it() -> N
 @pytest.mark.requirement("SCAN-001")
 def test_each_page_of_a_scan_keeps_its_own_framing_and_legibility() -> None:
     left = ReadPage(number=12, text="A fox.", framing="partial", legibility="partly")
-    blank = ReadPage(number=None, text=" ", framing="whole", legibility="clear")
     right = ReadPage(number=13, text="The end.", framing="clipped", legibility="poor")
 
-    scan = new_scan(SCAN, AWAITING_SUMMARY, [left, blank, right], "m", SCANNED)
+    scan = new_scan(SCAN, AWAITING_SUMMARY, [left, right], "m", SCANNED)
 
     assert not isinstance(scan, Rejected)
     assert [(page.number, page.framing, page.legibility) for page in scan.pages] == [
         (12, "partial", "partly"),
         (13, "clipped", "poor"),
     ]
+
+
+@pytest.mark.requirement("SCAN-032")
+@pytest.mark.parametrize("text", ["", "   ", "— …"])
+def test_a_whole_and_clear_page_without_a_word_is_a_page_of_no_words(text: str) -> None:
+    scan = new_scan(SCAN, AWAITING_SUMMARY, [read(None, text)], "m", SCANNED)
+
+    assert not isinstance(scan, Rejected)
+    assert [(page.words, page.text) for page in scan.pages] == [(0, "")]
+
+
+@pytest.mark.requirement("SCAN-032")
+@pytest.mark.parametrize(
+    ("framing", "legibility"),
+    [("whole", "poor"), ("whole", "partly"), ("clipped", "clear"), ("partial", "clear")],
+)
+def test_a_page_whose_words_may_be_unseen_is_no_page_without_text(
+    framing: Framing, legibility: Legibility
+) -> None:
+    unseen = ReadPage(number=12, text="", framing=framing, legibility=legibility)
+    scan = new_scan(SCAN, AWAITING_SUMMARY, [unseen, read(13, "The end.")], "m", SCANNED)
+
+    assert not isinstance(scan, Rejected)
+    assert [page.number for page in scan.pages] == [13]
 
 
 @pytest.mark.parametrize("name", ["", "Whole", "clear"])
@@ -164,8 +189,12 @@ def test_a_number_that_no_page_can_have_is_left_out(number: int) -> None:
 
 @pytest.mark.parametrize(
     "pages",
-    [[], [read(1, "   ")], [read(1, "— …")], [read(1, "a " * PAGE_TEXT_MAX_LENGTH)]],
-    ids=["no page", "blank", "no word", "too long"],
+    [
+        [],
+        [ReadPage(number=1, text=" ", framing="whole", legibility="poor")],
+        [read(1, "a " * PAGE_TEXT_MAX_LENGTH)],
+    ],
+    ids=["no page", "unreadable", "too long"],
 )
 def test_a_photo_without_a_readable_page_is_refused(pages: list[ReadPage]) -> None:
     scan = new_scan(SCAN, AWAITING_SUMMARY, pages, "m", SCANNED)

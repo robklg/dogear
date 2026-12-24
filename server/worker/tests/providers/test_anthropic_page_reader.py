@@ -138,6 +138,7 @@ async def test_the_instructions_name_the_language_and_leave_out_neighbouring_pag
         "footnotes",
         "page number",
         "Never invent",
+        "holds only a picture",
     ):
         assert part in captured.instructions
     assert "broke" not in captured.instructions

@@ -26,8 +26,8 @@ Rationale: a model that reads on over a gap tells what happened in it, and the
 text of a blurred page is often made up.
 
 ### FOLLOW-008 Which reading sessions come before
-The core server shall take as earlier the handed-in reading sessions of the
-reader and the book since its last finish, by the middle page number where each
+The core server shall take as earlier the handed-in reading sessions with text of
+the reader and the book since its last finish, by the middle page number where each
 has numbers, else by the moment of the stop.
 Rationale: a reader can read parts of a book in another order, and one misread
 number changes no middle.
@@ -46,10 +46,18 @@ least 80 % of the runs of three words of the shorter one.
 Rationale: a reader takes a photo again, and two readings of one page differ.
 
 ### SCAN-030 Two pages with one number
-Where two whole and clear pages of 30 words or more show the same number and
-share less than 20 % of the runs of three words of the shorter one, the core
-server shall take them as two pages.
-Rationale: one of the numbers was read wrongly, and no page is lost to that.
+Where two whole and clear pages, of which one has 30 words or more, show the
+same number and share less than 20 % of the runs of three words of the shorter
+one, or that one has none, the core server shall take them as two pages.
+Rationale: one of the numbers was read wrongly, and no page is lost to that, also
+not to a caption or a picture.
+
+### SCAN-033 A page without text on two photos
+Where two pages without text do not show the same number, the core server shall
+take them as one page only where they lie on the same side of one page that both
+photos show, or by SCAN-022.
+Rationale: nothing on a picture page tells it from another one, and a picture
+that is photographed twice counts once.
 
 ### SCAN-031 The page that keeps the number
 Where two pages of a passage show one number, the core server shall keep it for
@@ -62,8 +70,8 @@ Rationale: the pages around a number tell whether it was read rightly.
 ### SCAN-022 A retake takes the place of a bad page
 When SCAN-013 matches a page of a retake with no page, the core server shall
 take it as one page with a page of the photo that was taken again: one to take
-again (SCAN-019), at the same place first, or one at the same place that is too
-short to compare.
+again (SCAN-019), at the same place first, or one that is too short to compare,
+with the same number or at the same place.
 Rationale: a bad photo often shows no page number or a wrong one, and text that
 is not on the page. No other page is lost to a retake.
 
@@ -76,15 +84,21 @@ repaired.
 ### SCAN-014 The best photo of a page
 When a reading session has several photos of one page, the core server shall
 keep the best one, and of equals the one that was taken last. From the worst:
-poor, clipped, partly legible, partial, any other. Of two that are clipped or
-partial alike and not poor, the one with more words is better.
+without text, poor, clipped, partly legible, partial, any other. Of two that are
+clipped or partial alike and not poor, the one with more words is better.
 Rationale: a reader takes a page again because the earlier photo was not good,
 and a worse photo spoils no good one.
+
+### SCAN-034 A retake that shows a picture
+When a retake shows a page without text in place of a page of poor legibility,
+the core server shall keep the page without text.
+Rationale: a model makes up words on a blurred picture. Without the retake, the
+number of the picture may be misread.
 
 ### SCAN-019 A photo to take again
 The core server shall name each photo of a reading session that gives the
 passage a clipped page, a page whose legibility is not clear, or a partial page
-that is neither the first nor the last of the passage, with the reason.
+that is neither the first nor the last with text, with the reason.
 Rationale: a page read in part starts or ends a passage. A page that is cut off,
 blurred or under a hand gives wrong text or lacks some.
 

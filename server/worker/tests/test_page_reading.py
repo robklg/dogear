@@ -76,14 +76,42 @@ async def test_a_page_is_answered_with_its_framing_and_its_legibility(
     assert [(each.framing, each.legibility) for each in answer.pages] == [(framing, legibility)]
 
 
-async def test_a_page_without_text_is_left_out() -> None:
-    blank = page(1, "  ", "clipped", "poor")
-    reader = ScriptedReader([PagesRead(pages=[blank, page(2, "Text.")], model_id="m")])
+@pytest.mark.requirement("SCAN-032")
+@pytest.mark.parametrize(
+    ("framing", "legibility", "numbers"),
+    [
+        ("whole", "clear", [1, 2]),
+        ("clipped", "clear", [2]),
+        ("partial", "clear", [2]),
+        ("whole", "partly", [2]),
+        ("clipped", "poor", [2]),
+    ],
+)
+async def test_a_page_without_text_is_answered_only_where_it_is_whole_and_clear(
+    framing: Framing, legibility: Legibility, numbers: list[int]
+) -> None:
+    empty = page(1, "", framing, legibility)
+    reader = ScriptedReader([PagesRead(pages=[empty, page(2, "Text.")], model_id="m")])
 
     answer = await read(reader)
 
     assert isinstance(answer, PageReadingResponse)
-    assert [page.number for page in answer.pages] == [2]
+    assert [page.number for page in answer.pages] == numbers
+
+
+@pytest.mark.requirement("SCAN-006")
+@pytest.mark.parametrize(
+    "empty", [page(None, "", "clipped"), page(None, ""), page(0, "")], ids=["cut", "third", "zero"]
+)
+async def test_an_empty_page_that_breaks_the_format_costs_no_text(empty: PageRead) -> None:
+    pages = [empty, page(2, "Text."), page(3, "More.")]
+    reader = ScriptedReader([PagesRead(pages=pages, model_id="m")])
+
+    answer = await read(reader)
+
+    assert isinstance(answer, PageReadingResponse)
+    assert [page.number for page in answer.pages] == [2, 3]
+    assert len(reader.told) == 1
 
 
 @pytest.mark.requirement("SCAN-006")

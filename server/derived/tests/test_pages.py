@@ -131,8 +131,10 @@ def test_one_number_is_one_page_where_a_photo_may_show_other_words(
 
 
 @pytest.mark.requirement("SCAN-030")
-def test_one_number_is_one_page_where_a_text_is_short() -> None:
-    assert texts([scan(1, FIRST, (12, prose("owl", 0, 29))), scan(2, FIRST, (12, PAGE))]) == [PAGE]
+def test_one_number_is_one_page_where_both_texts_are_short() -> None:
+    short, other = prose("owl", 0, 29), prose("fox", 0, 29)
+
+    assert texts([scan(1, FIRST, (12, short)), scan(2, FIRST, (12, other))]) == [other]
 
 
 @pytest.mark.requirement("SCAN-031")
@@ -195,11 +197,12 @@ def test_a_photo_taken_again_replaces_one_of_two_pages_with_one_number() -> None
 
 
 @pytest.mark.requirement("SCAN-013")
-def test_a_short_page_replaces_the_last_of_two_pages_with_one_number() -> None:
-    short = prose("owl", 0, 29)
-    scans = [scan(1, FIRST, (18, PAGE)), scan(2, FIRST, (18, OTHER)), scan(3, FIRST, (18, short))]
+def test_a_page_seen_in_part_is_the_last_of_two_pages_with_one_number() -> None:
+    third = scan(3, FIRST, (18, prose("owl", 0, 29)))
+    part = replace(third, pages=[replace(page, framing="partial") for page in third.pages])
+    scans = [scan(1, FIRST, (18, PAGE)), scan(2, FIRST, (18, OTHER)), part]
 
-    assert texts(scans) == [PAGE, short]
+    assert texts(scans) == [PAGE, OTHER]
 
 
 @pytest.mark.requirement("SCAN-013")

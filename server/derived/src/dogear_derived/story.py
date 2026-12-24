@@ -5,30 +5,40 @@ The values take every scan that one reader made of one book.
 
 from collections.abc import Sequence
 from datetime import datetime
+from functools import cache
 from itertools import pairwise
 
-from dogear_derived.reading import missing_pages, passage, without_poor_numbers
+from dogear_derived.reading import (
+    MissingPages,
+    Placed,
+    missing_pages,
+    ordered,
+    passage,
+    placed_pages,
+    without_poor_numbers,
+)
 from dogear_domain.identifiers import ReadingSessionId
-from dogear_domain.reading import Page, Scan
+from dogear_domain.reading import Page, Scan, word_runs
 
 
 def passage_parts(scans: Sequence[Scan], session: ReadingSessionId) -> Sequence[Sequence[Page]]:
     """The passage, divided where pages are absent.
 
     Pages are absent where one is missing, is unreadable or has no stored
-    text: the text of a blurred page is often made up.
+    text: the text of a blurred page is often made up. A picture or a blank
+    page is there and tells nothing.
     """
     scans = [without_poor_numbers(scan) for scan in scans]
-    pages = passage(scans, session)
-    divided = divisions(pages, scans, session)
+    placed = ordered(placed_pages(scans, session, cache(word_runs)))
+    divided = divisions(placed, missing_pages(scans, session))
     parts: list[list[Page]] = [[]]
-    for index, page in enumerate(pages):
+    for index, entry in enumerate(placed):
         if index in divided:
             parts.append([])
-        if is_unreadable(page):
+        if is_unreadable(entry.page):
             parts.append([])
-        else:
-            parts[-1].append(page)
+        elif entry.page.words:
+            parts[-1].append(entry.page)
     return [part for part in parts if part]
 
 
@@ -36,23 +46,20 @@ def is_unreadable(page: Page) -> bool:
     return page.legibility == "poor" or page.text is None
 
 
-def divisions(pages: Sequence[Page], scans: Sequence[Scan], session: ReadingSessionId) -> set[int]:
+def divisions(placed: Sequence[Placed], missing: Sequence[MissingPages]) -> set[int]:
     """The places in the passage before which pages are missing.
 
     Between two numbered pages with a missing one, a page without a number can
     lie on either side of it, so it is divided from both. No page lies between
     the pages of one photo.
     """
-    missing = missing_pages(scans, session)
-    numbered = [(index, page.number) for index, page in enumerate(pages) if page.number]
-    # By their text: the passage can give a page another number than its photo, or none.
-    photos = [{shown.digest for shown in scan.pages} for scan in scans if scan.session == session]
+    numbered = [(index, each.page.number) for index, each in enumerate(placed) if each.page.number]
     return {
         place
         for (first, low), (second, high) in pairwise(numbered)
         if any(low <= gap.after and gap.before <= high for gap in missing)
         for place in range(first + 1, second + 1)
-        if not any({pages[place - 1].digest, pages[place].digest} <= photo for photo in photos)
+        if placed[place - 1].photos.keys().isdisjoint(placed[place].photos)
     }
 
 
@@ -68,14 +75,19 @@ def earlier_sessions(
     """The handed-in reading sessions that come before this one, the earliest first.
 
     Since the book was last finished. By their middle page number where each
-    has numbers, so that one misread number does no harm, else by the stop.
+    has numbers, so that one misread number does no harm, else by the stop. One
+    with only pictures tells nothing, so it is none of them.
     """
     stops = {scan.session: scan.stopped_at for scan in scans}
 
     def round_of(other: ReadingSessionId) -> datetime | None:
         return max((moment for moment in finishes if moment <= stops[other]), default=None)
 
-    handed_in = {scan.session for scan in scans if scan.handed_in_at and scan.pages}
+    handed_in = {
+        scan.session
+        for scan in scans
+        if scan.handed_in_at and any(page.words for page in scan.pages)
+    }
     others = [
         other for other in handed_in if other != session and round_of(other) == round_of(session)
     ]

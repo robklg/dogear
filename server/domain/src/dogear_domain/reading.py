@@ -105,7 +105,7 @@ class ReadPage:
 
 @dataclass(frozen=True, slots=True)
 class Page:
-    """One page as a model read it.
+    """One page as a model read it. A picture or a blank page has no words and an empty text.
 
     An earlier version removed the text of some pages, and stored no framing and no legibility.
     """
@@ -327,11 +327,16 @@ def legibility_named(name: str) -> Legibility | None:
 
 
 def new_page(read: ReadPage) -> Page | None:
-    """The page, or None when the text holds no word or is longer than a page can be."""
+    """The page, or None when its words are unseen or its text is longer than a page can be."""
     stripped = read.text.strip()
     words = count_words(stripped)
-    if not words or len(stripped) > PAGE_TEXT_MAX_LENGTH:
+    if len(stripped) > PAGE_TEXT_MAX_LENGTH:
         return None
+    if not words:
+        # A picture or a blank page, unless the photo hides the words.
+        if read.framing != "whole" or read.legibility != "clear":
+            return None
+        stripped = ""
     number = read.number
     printed = number if number is not None and 0 < number <= PAGE_NUMBER_MAX else None
     return Page(

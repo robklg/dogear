@@ -29,7 +29,8 @@ class PageReadingRequest(Message):
 
 class ReadPage(Message):
     number: Annotated[int, Field(ge=1, le=PAGE_NUMBER_MAX)] | None
-    text: Annotated[str, Field(min_length=1, max_length=PAGE_TEXT_MAX_LENGTH)]
+    # Empty for a page with only a picture, and for a blank page.
+    text: Annotated[str, Field(max_length=PAGE_TEXT_MAX_LENGTH)]
     framing: Framing
     legibility: Legibility
 

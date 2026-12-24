@@ -35,6 +35,12 @@ not stopped, and for one that has 60 recorded photos.
 Rationale: pages are read after reading, and a bound keeps the cost of one
 reading session predictable.
 
+### SCAN-032 A page without text
+When a page that was read on a photo holds no word, the core server shall store
+it as a page of zero words where it is whole and clear, and else leave it out.
+Rationale: a reader reads a page with only a picture too, and without it a page
+would seem to be missing. A blurred page can look empty.
+
 ### FOLLOW-003 A note has its quote
 The core server shall use a story note only when its quote is in the passage,
 whatever the case, spacing and punctuation, with the number of the page where
