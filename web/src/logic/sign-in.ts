@@ -12,6 +12,7 @@ import {
   type Scheduler,
 } from "./ports";
 import { isRecord, isString } from "./shape";
+import { isTier } from "./tiers";
 import { readStored, removeStored, writeStored } from "./stored";
 
 export type SignInState =
@@ -53,13 +54,18 @@ function accountOf(value: unknown): Account | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { id, name, role, bookLanguages = [] } = value;
-  if (!isString(id) || !isString(name) || !isRole(role) || !Array.isArray(bookLanguages)) {
+  // An account that an earlier version stored has no book languages and no tier.
+  const { id, name, role, bookLanguages = [], tier = "navigator" } = value;
+  if (!isString(id) || !isString(name) || !isRole(role) || !Array.isArray(bookLanguages) || !isTier(tier)) {
     return null;
   }
-  // An account that an earlier version stored has no book languages.
   const codes: unknown[] = bookLanguages;
-  return codes.every(isLanguageCode) ? { id, name, role, bookLanguages: codes } : null;
+  return codes.every(isLanguageCode) ? { id, name, role, bookLanguages: codes, tier } : null;
+}
+
+/** The account as the device holds it: never with a birth date or what a parent gave. */
+function held({ id, name, role, bookLanguages, tier }: Account): Account {
+  return { id, name, role, bookLanguages, tier };
 }
 
 export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
@@ -95,7 +101,8 @@ export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
     return result;
   }
 
-  function signedIn(account: Account): void {
+  function signedIn(answered: Account): void {
+    const account = held(answered);
     retry.reset();
     unanswered.value = false;
     writeStored(storage, ACCOUNT_KEY, account);

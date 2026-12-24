@@ -34,6 +34,8 @@ export const ProblemCode = {
   not_signed_in: 'not_signed_in',
   not_a_parent: 'not_a_parent',
   account_not_found: 'account_not_found',
+  account_not_a_reader: 'account_not_a_reader',
+  birth_date_out_of_range: 'birth_date_out_of_range',
   credentials_rejected: 'credentials_rejected',
   book_title_blank: 'book_title_blank',
   book_title_too_long: 'book_title_too_long',
@@ -64,6 +66,7 @@ export const ProblemCode = {
   summary_blank: 'summary_blank',
   summary_too_long: 'summary_too_long',
   summary_written_before_stop: 'summary_written_before_stop',
+  reading_session_completed_before_stop: 'reading_session_completed_before_stop',
   reading_session_not_stopped: 'reading_session_not_stopped',
   scan_conflict: 'scan_conflict',
   scans_too_many: 'scans_too_many',
@@ -140,6 +143,18 @@ export const AccountRole = {
 } as const;
 
 /**
+ * A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.
+ */
+export type Tier = typeof Tier[keyof typeof Tier];
+
+
+export const Tier = {
+  starter: 'starter',
+  explorer: 'explorer',
+  navigator: 'navigator',
+} as const;
+
+/**
  * The identity with which a reader or a parent signs in.
  */
 export interface Account {
@@ -151,6 +166,28 @@ export interface Account {
   role: AccountRole;
   /** The languages of the books of the account, the first one first. The list is empty until the account sets it. */
   bookLanguages: string[];
+  tier: Tier;
+  /** The birth date of a reader. Present only for a parent, once it is set. */
+  birthDate?: string;
+  givenTier?: Tier;
+  tierByAge?: Tier;
+}
+
+/**
+ * The birth date of a reader and the tier a parent gives. A value that is left out is cleared.
+ */
+export interface TierSettings {
+  /** The birth date of the reader. The core server holds its bounds. */
+  birthDate?: string;
+  givenTier?: Tier;
+}
+
+/**
+ * That a reader handed in a reading session without a summary.
+ */
+export interface Completion {
+  /** The moment the reader handed in. */
+  completedAt: string;
 }
 
 /**
@@ -416,7 +453,7 @@ export interface MissingBetweenPhotos {
 }
 
 /**
- * A timed period in which a reader reads one book. It ends with a summary.
+ * A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.
  */
 export interface ReadingSession {
   /** The identifier of the reading session. */

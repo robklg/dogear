@@ -29,7 +29,7 @@ interface Device {
 
 type Read = (readingSessionId: string) => Promise<Answer<RecordedReadingSession>>;
 
-function deviceThatReads(read: Read): Device {
+function deviceThatReads(read: Read, scoreFollows = true): Device {
   const scheduler = fakeScheduler();
   const readingSessionId = signal<string | null>(null);
   const maySend = signal(true);
@@ -44,6 +44,7 @@ function deviceThatReads(read: Read): Device {
     },
     scheduler,
     readingSessionId,
+    scoreFollows: signal(scoreFollows),
     maySend,
     onNotSignedIn: () => {
       expired += 1;
@@ -56,6 +57,21 @@ function deviceThatReads(read: Read): Device {
 function device(...answers: Answer<RecordedReadingSession>[]): Device {
   return deviceThatReads(async () => Promise.resolve(answers.shift() ?? unreachable));
 }
+
+test("SCREEN-031 a reading session without a summary is asked for once, and waits for no score", async () => {
+  const { scheduler, readingSessionId, assessment, asked } = deviceThatReads(
+    async () => Promise.resolve(unassessed),
+    false,
+  );
+
+  readingSessionId.value = first;
+  await settled();
+
+  expect(scheduler.delays()).toEqual([]);
+  expect(asked).toEqual([first]);
+  expect(assessment.notice.value).toBeNull();
+  expect(assessment.recorded.value).toEqual({ state: "completed" });
+});
 
 test("a score that arrived stays while the reading session cannot be asked for again", async () => {
   const { readingSessionId, assessment } = device(assessed, unreachable);

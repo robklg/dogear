@@ -5,17 +5,18 @@ type checker. A migration under ``migrations`` creates what is declared here;
 a contract test fails when the two differ.
 
 Facts are inserted once. The state of a reading session follows from its
-rows: no stop means reading, a stop without a summary means awaiting summary,
-a summary means completed.
+rows: no stop means reading, a stop without a summary or a hand-in means
+awaiting summary, a summary or a hand-in means completed.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Column,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -43,6 +44,8 @@ account_name: Column[str] = Column("name", Text, nullable=False)
 account_name_key: Column[str] = Column("name_key", Text, nullable=False, unique=True)
 account_role: Column[str] = Column("role", Text, nullable=False)
 account_password_hash: Column[str] = Column("password_hash", Text, nullable=False)
+account_birth_date: Column[date | None] = Column("birth_date", Date, nullable=True)
+account_given_tier: Column[str | None] = Column("given_tier", Text, nullable=True)
 accounts = Table(
     "accounts",
     metadata,
@@ -51,7 +54,10 @@ accounts = Table(
     account_name_key,
     account_role,
     account_password_hash,
+    account_birth_date,
+    account_given_tier,
     CheckConstraint("role IN ('reader', 'parent')", name="role"),
+    CheckConstraint("given_tier IN ('starter', 'explorer', 'navigator')", name="given_tier"),
 )
 
 # The book languages of an account, in order. The database checks the format
@@ -106,6 +112,9 @@ session_started_at: Column[datetime] = Column("started_at", DateTime(timezone=Tr
 session_stopped_at: Column[datetime | None] = Column(
     "stopped_at", DateTime(timezone=True), nullable=True
 )
+session_completed_at: Column[datetime | None] = Column(
+    "completed_without_summary_at", DateTime(timezone=True), nullable=True
+)
 reading_sessions = Table(
     "reading_sessions",
     metadata,
@@ -114,6 +123,7 @@ reading_sessions = Table(
     session_book,
     session_started_at,
     session_stopped_at,
+    session_completed_at,
     CheckConstraint("stopped_at >= started_at", name="moments_in_order"),
 )
 

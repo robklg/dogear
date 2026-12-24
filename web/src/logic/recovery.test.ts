@@ -29,6 +29,12 @@ const table: Readonly<Record<SessionOperation, Readonly<Record<string, Recovery>
     summary_too_long: "edit",
     summary_written_before_stop: "keep",
   },
+  completeWithoutSummary: {
+    request_malformed: "keep",
+    reading_session_unknown: "fromStart",
+    reading_session_not_awaiting_summary: "fromStop",
+    reading_session_completed_before_stop: "keep",
+  },
   finishBook: { request_malformed: "keep", book_unknown: "keep" },
   scanPages: {
     request_malformed: "keep",
@@ -49,6 +55,7 @@ const operations: readonly SessionOperation[] = [
   "discardReadingSession",
   "stopReading",
   "submitSummary",
+  "completeWithoutSummary",
   "finishBook",
   "scanPages",
   "removeScan",

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -7,10 +8,13 @@ from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, Summa
 from dogear_domain.reading import (
     AwaitingSummary,
     Completed,
+    CompletedWithoutSummary,
     Reading,
     Summary,
     SummaryText,
     complete_with_summary,
+    complete_without_summary,
+    may_discard,
     start_reading,
     stop_reading,
 )
@@ -159,3 +163,60 @@ def test_a_summary_longer_than_the_maximum_is_refused() -> None:
     completed = complete_with_summary(AWAITING_SUMMARY, SUMMARY, "a" * 4001, at=WRITTEN)
 
     assert completed == Rejected("summary_too_long")
+
+
+HANDED_IN = CompletedWithoutSummary(
+    id=SESSION,
+    reader=READER,
+    book=BOOK,
+    started_at=START,
+    stopped_at=STOP,
+    completed_at=WRITTEN,
+)
+
+
+@pytest.mark.requirement("SES-008")
+@pytest.mark.parametrize("at", [STOP, WRITTEN])
+def test_a_stopped_session_is_completed_without_a_summary(at: datetime) -> None:
+    completed = complete_without_summary(AWAITING_SUMMARY, at=at)
+
+    assert completed == replace(HANDED_IN, completed_at=at)
+
+
+@pytest.mark.requirement("SES-008")
+@pytest.mark.parametrize("session", [READING, COMPLETED], ids=["reading", "with a summary"])
+def test_only_a_stopped_session_is_completed_without_a_summary(
+    session: Reading | Completed,
+) -> None:
+    completed = complete_without_summary(session, at=WRITTEN)
+
+    assert completed == Rejected("reading_session_not_awaiting_summary")
+
+
+@pytest.mark.requirement("SES-002")
+def test_a_hand_in_before_the_stop_is_refused() -> None:
+    completed = complete_without_summary(AWAITING_SUMMARY, at=STOP - timedelta(seconds=1))
+
+    assert completed == Rejected("reading_session_completed_before_stop")
+
+
+@pytest.mark.requirement("SES-003")
+def test_a_repeated_hand_in_at_the_same_moment_returns_the_recorded_state() -> None:
+    assert complete_without_summary(HANDED_IN, at=WRITTEN) == HANDED_IN
+
+
+@pytest.mark.requirement("SES-003")
+def test_a_repeated_hand_in_at_another_moment_is_refused() -> None:
+    completed = complete_without_summary(HANDED_IN, at=WRITTEN + timedelta(seconds=1))
+
+    assert completed == Rejected("reading_session_not_awaiting_summary")
+
+
+@pytest.mark.requirement("SES-001")
+def test_a_handed_in_session_takes_no_summary_and_no_stop() -> None:
+    summarised = complete_with_summary(HANDED_IN, SUMMARY, TEXT, at=WRITTEN)
+    stopped = stop_reading(HANDED_IN, at=STOP)
+
+    assert summarised == Rejected("reading_session_not_awaiting_summary")
+    assert stopped == Rejected("reading_session_not_reading")
+    assert may_discard(HANDED_IN) == Rejected("reading_session_completed")

@@ -95,6 +95,18 @@ class AccountsService(Protocol[PrincipalT_contra]):
         Handle PUT /accounts/{accountId}/book-languages.
         """
 
+    @abstractmethod
+    async def set_tier(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        accountId: UUID,
+        body: models.TierSettings,
+    ) -> models.Account | HTTPResult[models.Account | models.Problem | models.Fault] | Response:
+        """
+        Handle PUT /accounts/{accountId}/tier.
+        """
+
 
 class BooksService(Protocol[PrincipalT_contra]):
     """Implement the books operations: subclass this Protocol, or give an object its methods."""
@@ -314,4 +326,20 @@ class ReadingService(Protocol[PrincipalT_contra]):
     ):
         """
         Handle PUT /reading-sessions/{readingSessionId}/summary.
+        """
+
+    @abstractmethod
+    async def complete_without_summary(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        readingSessionId: UUID,
+        body: models.Completion,
+    ) -> (
+        models.ReadingSession
+        | HTTPResult[models.ReadingSession | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle PUT /reading-sessions/{readingSessionId}/completion.
         """

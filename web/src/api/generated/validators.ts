@@ -32,7 +32,11 @@ export const SignInResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the account.')),
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
-  bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.'))
+  bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
 
@@ -43,7 +47,11 @@ export const GetAccountResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the account.')),
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
-  bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.'))
+  bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
 
@@ -56,7 +64,11 @@ export const ListAccountsResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the account.')),
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
-  bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.'))
+  bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
 }), v.description('The identity with which a reader or a parent signs in.'))), v.description('The accounts, ordered by name.'))
 }), v.description('The accounts of the household.'))
 
@@ -69,7 +81,27 @@ export const SetBookLanguagesResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the account.')),
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
-  bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.'))
+  bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
+}), v.description('The identity with which a reader or a parent signs in.'))
+
+
+/**
+ * Both values replace the earlier ones, and one that is left out is cleared. The tier of an account is the higher of the tier of its age and the given tier, and the highest one without a birth date. Only a parent sets them, and only for a reader.
+ * @summary Set the birth date of a reader and the tier a parent gives
+ */
+export const SetTierResponse = v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the account.')),
+  name: v.pipe(v.string(), v.description('The name of the account.')),
+  role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
+  bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
 
@@ -150,7 +182,7 @@ export const RecogniseTextResponse = v.pipe(v.object({
 
 /**
  * The list tells no words and no pages. A request for one reading session does.
- * @summary List the reading sessions without a summary of the account that is signed in
+ * @summary List the reading sessions of the account that is signed in that are not handed in
  */
 export const ListUnfinishedReadingSessionsResponse = v.pipe(v.object({
   readingSessions: v.pipe(v.array(v.pipe(v.object({
@@ -183,7 +215,7 @@ export const ListUnfinishedReadingSessionsResponse = v.pipe(v.object({
   afterScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo before the missing page.')),
   beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
 }), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
-}), v.description('A timed period in which a reader reads one book. It ends with a summary.'))), v.description('The reading sessions, in the order in which they started.'))
+}), v.description('A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.'))), v.description('The reading sessions, in the order in which they started.'))
 }), v.description('The unfinished reading sessions of a reader.'))
 
 
@@ -221,7 +253,7 @@ export const StartReadingSessionResponse = v.pipe(v.object({
   afterScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo before the missing page.')),
   beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
 }), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
-}), v.description('A timed period in which a reader reads one book. It ends with a summary.'))
+}), v.description('A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.'))
 
 
 /**
@@ -257,7 +289,7 @@ export const GetReadingSessionResponse = v.pipe(v.object({
   afterScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo before the missing page.')),
   beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
 }), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
-}), v.description('A timed period in which a reader reads one book. It ends with a summary.'))
+}), v.description('A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.'))
 
 
 /**
@@ -294,7 +326,7 @@ export const StopReadingResponse = v.pipe(v.object({
   afterScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo before the missing page.')),
   beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
 }), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
-}), v.description('A timed period in which a reader reads one book. It ends with a summary.'))
+}), v.description('A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.'))
 
 
 /**
@@ -343,4 +375,41 @@ export const SubmitSummaryResponse = v.pipe(v.object({
   afterScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo before the missing page.')),
   beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
 }), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
-}), v.description('A timed period in which a reader reads one book. It ends with a summary.'))
+}), v.description('A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.'))
+
+
+/**
+ * A repeat with the same content returns the recorded reading session.
+ * @summary Complete a reading session without a summary
+ */
+export const CompleteWithoutSummaryResponse = v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the reading session.')),
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the reader reads.')),
+  state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  summary: v.exactOptional(v.pipe(v.object({
+  text: v.pipe(v.string(), v.description('The text of the summary.')),
+  writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
+}), v.description('The summary of a completed reading session.'))),
+  assessment: v.exactOptional(v.pipe(v.object({
+  score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the summary reflects what the reader read.'))
+}), v.description('The judgement of a summary. Present once the assessment worker has answered.'))),
+  wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words of the pages of this reading session. A page on several photos counts once. Present once a page is read.'))),
+  pagesRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000), v.description('The number of pages of this reading session, counted as wordsRead is. Present once a page is read.'))),
+  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.'))),
+  photosToRetake: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
+}), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
+  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
+  before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
+  count: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2), v.description('How many pages are missing. Fewer than lie between the two numbers where a photo shows a page without its number.'))
+}), v.description('Pages between two page numbers that no photo shows.'))), v.maxLength(120), v.description('Where pages of this reading session are missing, in the order of the book. Present while there is one.'))),
+  missingBetweenPhotos: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  afterScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo before the missing page.')),
+  beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
+}), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
+}), v.description('A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.'))

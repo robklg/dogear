@@ -288,6 +288,8 @@ export interface FakeCoreServer
   rejectNextBook: (code: RejectionCode) => void;
   /** Refuse the next change of book languages with the code, as the core server does for a list outside its bounds. */
   rejectNextBookLanguages: (code: RejectionCode) => void;
+  /** Refuse the next change of a tier with the code. */
+  rejectNextTier: (code: RejectionCode) => void;
   /** Keep back the assessments not given yet, as an assessment worker that has not answered. */
   withholdAssessments: () => void;
   /** Give every summary its assessment, as the assessment worker does when it answers. */
@@ -372,6 +374,7 @@ export function fakeCoreServer(
   const unanswered = new Set<string>();
   let bookRejection: RejectionCode | null = null;
   let bookLanguagesRejection: RejectionCode | null = null;
+  let tierRejection: RejectionCode | null = null;
   let assessing = true;
   let reachable = true;
   let paused: Promise<void> = Promise.resolve();
@@ -552,6 +555,24 @@ export function fakeCoreServer(
           (account) => core.setBookLanguages(account, accountId, { bookLanguages: [...bookLanguages] }),
         ),
       ),
+    setTier: async (accountId, settings) =>
+      answer((sender) =>
+        injected(
+          sender,
+          () => {
+            const code = tierRejection;
+            tierRejection = null;
+            return code;
+          },
+          (account) => core.setTier(account, accountId, settings),
+        ),
+      ),
+    // It counts as a "summary" write: both hand in the reading session.
+    completeWithoutSummary: async (readingSessionId, completion) =>
+      answerToSession(
+        "completeWithoutSummary",
+        await write("summary", readingSessionId, completion, core.completeWithoutSummary),
+      ),
     startReadingSession: async (readingSessionId, start) =>
       answerToSession("startReadingSession", await write("start", readingSessionId, start, core.startReadingSession)),
     stopReading: async (readingSessionId, stop) =>
@@ -609,6 +630,9 @@ export function fakeCoreServer(
     },
     rejectNextBookLanguages: (code) => {
       bookLanguagesRejection = code;
+    },
+    rejectNextTier: (code) => {
+      tierRejection = code;
     },
     withholdAssessments: () => {
       assessing = false;

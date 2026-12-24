@@ -1,8 +1,9 @@
 """Reading sessions and the summaries that complete them.
 
-A reading session has three states, each its own type: ``Reading``, then
-``AwaitingSummary``, then ``Completed``. A transition returns the next state
-and leaves its input unchanged.
+A reading session has three states, ``Reading``, then ``AwaitingSummary``,
+then completed, which is ``Completed`` with a summary or
+``CompletedWithoutSummary``. A transition returns the next state and leaves
+its input unchanged.
 
 The device of the reader records each moment and sends it, repeatedly when
 an answer is lost. A transition therefore takes the moment as ``at``, refuses
@@ -51,6 +52,9 @@ type DiscardRejection = Literal["reading_session_completed"]
 SummaryText = NewType("SummaryText", str)
 type StopRejection = Literal["reading_session_not_reading", "reading_session_stopped_before_start"]
 type SummaryTextRejection = Literal["summary_blank", "summary_too_long"]
+type CompletionRejection = Literal[
+    "reading_session_not_awaiting_summary", "reading_session_completed_before_stop"
+]
 type SummaryRejection = (
     Literal["reading_session_not_awaiting_summary", "summary_written_before_stop"]
     | SummaryTextRejection
@@ -91,8 +95,20 @@ class Completed:
     summary: Summary
 
 
+@dataclass(frozen=True, slots=True)
+class CompletedWithoutSummary:
+    id: ReadingSessionId
+    reader: AccountId
+    book: BookId
+    started_at: datetime
+    stopped_at: datetime
+    completed_at: datetime
+
+
 type UnfinishedReadingSession = Reading | AwaitingSummary
-type ReadingSession = UnfinishedReadingSession | Completed
+# A completed reading session is one that was handed in.
+type HandedInReadingSession = Completed | CompletedWithoutSummary
+type ReadingSession = UnfinishedReadingSession | HandedInReadingSession
 
 
 @dataclass(frozen=True, slots=True)
@@ -311,7 +327,7 @@ def may_discard(session: ReadingSession) -> UnfinishedReadingSession | Rejected[
     match session:
         case Reading() | AwaitingSummary():
             return session
-        case Completed():
+        case Completed() | CompletedWithoutSummary():
             return Rejected("reading_session_completed")
         case _:
             assert_never(session)
@@ -319,11 +335,11 @@ def may_discard(session: ReadingSession) -> UnfinishedReadingSession | Rejected[
 
 def may_scan(
     session: ReadingSession, scans_so_far: int
-) -> AwaitingSummary | Completed | Rejected[ScanRejection]:
+) -> AwaitingSummary | HandedInReadingSession | Rejected[ScanRejection]:
     match session:
         case Reading():
             return Rejected("reading_session_not_stopped")
-        case AwaitingSummary() | Completed():
+        case AwaitingSummary() | Completed() | CompletedWithoutSummary():
             if scans_so_far >= SCAN_LIMIT:
                 return Rejected("scans_too_many")
             return session
@@ -368,7 +384,7 @@ def new_page(read: ReadPage) -> Page | None:
 
 def new_scan(
     scan_id: ScanId,
-    session: AwaitingSummary | Completed,
+    session: AwaitingSummary | HandedInReadingSession,
     read: Sequence[ReadPage],
     model: str,
     taken_at: datetime,
@@ -421,7 +437,7 @@ def stop_reading(
             if at == session.stopped_at:
                 return session
             return Rejected("reading_session_not_reading")
-        case Completed():
+        case Completed() | CompletedWithoutSummary():
             return Rejected("reading_session_not_reading")
         case _:
             assert_never(session)
@@ -449,7 +465,32 @@ def complete_with_summary(
             if text.strip() == session.summary.text and at == session.summary.written_at:
                 return session
             return Rejected("reading_session_not_awaiting_summary")
-        case Reading():
+        case Reading() | CompletedWithoutSummary():
+            return Rejected("reading_session_not_awaiting_summary")
+        case _:
+            assert_never(session)
+
+
+def complete_without_summary(
+    session: ReadingSession, at: datetime
+) -> CompletedWithoutSummary | Rejected[CompletionRejection]:
+    match session:
+        case AwaitingSummary():
+            if at < session.stopped_at:
+                return Rejected("reading_session_completed_before_stop")
+            return CompletedWithoutSummary(
+                id=session.id,
+                reader=session.reader,
+                book=session.book,
+                started_at=session.started_at,
+                stopped_at=session.stopped_at,
+                completed_at=at,
+            )
+        case CompletedWithoutSummary():
+            if at == session.completed_at:
+                return session
+            return Rejected("reading_session_not_awaiting_summary")
+        case Reading() | Completed():
             return Rejected("reading_session_not_awaiting_summary")
         case _:
             assert_never(session)

@@ -25,12 +25,14 @@ import { isRecord, isString } from "../logic/shape";
 import * as client from "./generated/client";
 import type {
   BookFinished,
+  Completion,
   Credentials,
   NewBook,
   NewSummary,
   ReadingSession,
   ReadingStart,
   ReadingStop,
+  TierSettings,
 } from "./generated/client.schemas";
 import * as contract from "./generated/validators";
 
@@ -240,6 +242,16 @@ export async function setBookLanguages(
   );
 }
 
+/** Replace the birth date and the given tier of a reader. Only a parent may. */
+export async function setTier(accountId: string, settings: TierSettings): Promise<Answer<Account>> {
+  return answerTo(
+    "setTier",
+    async () => client.setTier(accountId, settings, inTime()),
+    200,
+    shaped(accountSchema),
+  );
+}
+
 /** The books of the household, in the order in which they were added. */
 export async function listBooks(): Promise<Answer<readonly Book[]>> {
   const answer = await answerTo(
@@ -358,6 +370,19 @@ export async function submitSummary(
   );
 }
 
+/** Hand in a stopped reading session without a summary. */
+export async function completeWithoutSummary(
+  readingSessionId: string,
+  completion: Completion,
+): Promise<Answer<WrittenReadingSession, CodeOf<"completeWithoutSummary">>> {
+  return answerToSession(
+    "completeWithoutSummary",
+    async () => client.completeWithoutSummary(readingSessionId, completion, inTime()),
+    200,
+    names(readingSessionId),
+  );
+}
+
 /** The pages that a model reads on a photo. The core server keeps nothing of the photo. */
 export async function scanPages(
   readingSessionId: string,
@@ -399,7 +424,7 @@ export async function finishBook(
   return answerToSession("finishBook", async () => client.finishBook(bookId, finished, inTime()), 204, isNoContent);
 }
 
-/** Delete a reading session that has no summary. A later start with its identifier is refused. */
+/** Delete a reading session that is not handed in. A later start with its identifier is refused. */
 export async function discardReadingSession(
   readingSessionId: string,
 ): Promise<Answer<undefined, CodeOf<"discardReadingSession">>> {
@@ -411,7 +436,7 @@ export async function discardReadingSession(
   );
 }
 
-/** The reading sessions of the signed-in account that have no summary, in the order in which they started. */
+/** The reading sessions of the signed-in account that are not handed in, in the order in which they started. */
 export async function listUnfinishedReadingSessions(): Promise<Answer<readonly ReadingSession[]>> {
   const answer = await answerTo(
     "listUnfinishedReadingSessions",

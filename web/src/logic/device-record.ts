@@ -109,7 +109,7 @@ export interface HeldSession {
    * earlier version of the app reads no reading session with an item in `fineMissing` that it does not know.
    */
   readonly fineBetweenPhotos?: readonly MissingBetweenPhotos[];
-  /** The summary that the reader handed in, or null. */
+  /** The summary that the reader handed in, or null. An empty text: handed in without a summary. */
   readonly summary: { readonly text: string; readonly writtenAt: string } | null;
   /** Whether the reader left the screen of the submitted reading session. */
   readonly left: boolean;
@@ -375,13 +375,17 @@ export function changeDraft(record: DeviceRecord, text: string): DeviceRecord {
   return changeSession(record, shown.id, (session) => ({ ...session, draft }));
 }
 
-/** Hand in the draft. A draft that is blank or too long stays the draft. */
-export function submitSummary(record: DeviceRecord, now: number): DeviceRecord {
+/**
+ * Hand in the draft. A draft that is too long stays the draft, and so does a
+ * blank one, unless the summary may be left out.
+ */
+export function submitSummary(record: DeviceRecord, now: number, mayBeBlank = false): DeviceRecord {
   const shown = readingSessionOf(record);
-  if (shown.kind !== "awaitingSummary" || !canHandIn(shown.draft)) {
+  if (shown.kind !== "awaitingSummary" || !canHandIn(shown.draft, mayBeBlank)) {
     return record;
   }
-  const summary = { text: shown.draft, writtenAt: momentNotBefore(shown.stoppedAt, now) };
+  const text = shown.draft.trim() === "" ? "" : shown.draft;
+  const summary = { text, writtenAt: momentNotBefore(shown.stoppedAt, now) };
   return changeSession({ ...record, shownId: shown.id }, shown.id, (session) => ({
     ...session,
     draft: "",
@@ -467,8 +471,13 @@ function withDraftOfSummary(session: HeldSession): HeldSession {
     : { ...session, draft: session.summary.text, summary: null, scanned: true, left: false };
 }
 
+/** The operation that sends this step of the reading session. */
+function operationFor(session: HeldSession, step: Step): SessionOperation {
+  return step === "summary" && session.summary?.text === "" ? "completeWithoutSummary" : operationOf[step];
+}
+
 function afterRefusal(session: HeldSession, step: Step, code: RejectionCode, isShown: boolean): HeldSession {
-  switch (recoveryOf(operationOf[step], code)) {
+  switch (recoveryOf(operationFor(session, step), code)) {
     case "wait":
       return refused(session, step, code, false);
     case "fromStart":
@@ -620,7 +629,7 @@ export function isEnded({ refusal, summary }: HeldSession): boolean {
   }
   return (
     refusal.code === "reading_session_discarded" ||
-    (refusal.code === "reading_session_not_awaiting_summary" && summary === null)
+    (refusal.code === "reading_session_not_awaiting_summary" && (summary?.text ?? "") === "")
   );
 }
 
@@ -640,7 +649,7 @@ export function endedElsewhere(record: DeviceRecord, id: string): DeviceRecord {
 
 /** Whether a reading session ended elsewhere and the device holds no text of the reader for it. */
 function isEndedWithoutText(session: HeldSession): boolean {
-  return isEnded(session) && session.summary === null && session.draft.trim() === "";
+  return isEnded(session) && (session.summary?.text ?? "") === "" && session.draft.trim() === "";
 }
 
 /**

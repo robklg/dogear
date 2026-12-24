@@ -160,6 +160,8 @@ export interface ReadingPorts {
   readonly owner: ReadonlySignal<Owner | null>;
   /** Called when the core server answers a write with "not signed in". */
   readonly onNotSignedIn: () => void;
+  /** Whether the account has to write a summary to hand in. */
+  readonly summaryAsked: ReadonlySignal<boolean>;
   /** Called before the record drops a reading session that was not handed in, in this tab or in another. */
   readonly onDiscarded: (readingSessionId: string) => void;
 }
@@ -292,6 +294,10 @@ export function createReading(ports: ReadingPorts): Reading {
       case "stop":
         return writes.stopReading(write.readingSessionId, { stoppedAt: write.stoppedAt });
       case "summary":
+        // An empty text stands for a reading session that is handed in without a summary.
+        if (write.text === "") {
+          return writes.completeWithoutSummary(write.readingSessionId, { completedAt: write.writtenAt });
+        }
         return writes.submitSummary(write.readingSessionId, {
           text: write.text,
           writtenAt: write.writtenAt,
@@ -490,7 +496,7 @@ export function createReading(ports: ReadingPorts): Reading {
       update((current) => changeDraft(current, text));
     },
     submit: () => {
-      act((current) => submitSummary(current, now.peek()));
+      act((current) => submitSummary(current, now.peek(), !ports.summaryAsked.peek()));
     },
     markScanned: (scanned) => {
       update((current) => markScanned(current, scanned));

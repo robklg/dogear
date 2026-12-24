@@ -28,12 +28,13 @@ import { takeFaults } from "./faults";
 import { createLogic, type Account, type Book, type KeyValueStorage, type Logic } from ".";
 import { knownLanguage } from "../mock/language";
 
-const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [] };
+const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [], tier: "navigator" };
 const storyteller: Account = {
   id: "00000000-0000-4000-8000-00000000000c",
   name: "storyteller",
   role: "reader",
   bookLanguages: [],
+  tier: "navigator",
 };
 const asBookworm = { name: bookworm.name, password: PASSWORD };
 const asStoryteller = { name: storyteller.name, password: PASSWORD };

@@ -73,6 +73,7 @@ export function SummaryScreen({ logic }: { readonly logic: Logic }): JSX.Element
         value={logic.view.draft.value}
         onChange={logic.reading.changeDraft}
       />
+      {logic.view.summaryOptional.value ? <p>{text.summaryOptional}</p> : null}
     </ScreenFrame>
   );
 }

@@ -17,6 +17,7 @@ import type {
   BookSearch,
   CandidateList,
   CatalogueUnavailableResponse,
+  Completion,
   CoverResponse,
   CoverUnknownResponse,
   Credentials,
@@ -38,6 +39,7 @@ import type {
   RecognitionUnavailableResponse,
   RefusedResponse,
   Scan,
+  TierSettings,
   Unavailable
 } from './client.schemas';
 
@@ -470,6 +472,76 @@ export const setBookLanguages = async (accountId: string,
 
   const data: setBookLanguagesResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as setBookLanguagesResponse
+}
+
+
+
+export type setTierResponse200 = {
+  data: Account
+  status: 200
+}
+
+export type setTierResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type setTierResponse403 = {
+  data: NotAParentResponse
+  status: 403
+}
+
+export type setTierResponse404 = {
+  data: AccountUnknownResponse
+  status: 404
+}
+
+export type setTierResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type setTierResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type setTierResponseSuccess = (setTierResponse200) & {
+  headers: Headers;
+};
+export type setTierResponseError = (setTierResponse401 | setTierResponse403 | setTierResponse404 | setTierResponse422 | setTierResponse500) & {
+  headers: Headers;
+};
+
+export type setTierResponse = (setTierResponseSuccess | setTierResponseError)
+
+export const getSetTierUrl = (accountId: string,) => {
+
+
+
+
+  return `/api/accounts/${accountId}/tier`
+}
+
+/**
+ * Both values replace the earlier ones, and one that is left out is cleared. The tier of an account is the higher of the tier of its age and the given tier, and the highest one without a birth date. Only a parent sets them, and only for a reader.
+ * @summary Set the birth date of a reader and the tier a parent gives
+ */
+export const setTier = async (accountId: string,
+    tierSettings: TierSettings, options?: RequestInit): Promise<setTierResponse> => {
+
+  const res = await fetch(getSetTierUrl(accountId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', tierSettings, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setTierResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as setTierResponse
 }
 
 
@@ -948,7 +1020,7 @@ export const getListUnfinishedReadingSessionsUrl = () => {
 
 /**
  * The list tells no words and no pages. A request for one reading session does.
- * @summary List the reading sessions without a summary of the account that is signed in
+ * @summary List the reading sessions of the account that is signed in that are not handed in
  */
 export const listUnfinishedReadingSessions = async ( options?: RequestInit): Promise<listUnfinishedReadingSessionsResponse> => {
 
@@ -1517,6 +1589,76 @@ export const submitSummary = async (readingSessionId: string,
 
   const data: submitSummaryResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as submitSummaryResponse
+}
+
+
+
+export type completeWithoutSummaryResponse200 = {
+  data: ReadingSession
+  status: 200
+}
+
+export type completeWithoutSummaryResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type completeWithoutSummaryResponse404 = {
+  data: ReadingSessionUnknownResponse
+  status: 404
+}
+
+export type completeWithoutSummaryResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type completeWithoutSummaryResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type completeWithoutSummaryResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type completeWithoutSummaryResponseSuccess = (completeWithoutSummaryResponse200) & {
+  headers: Headers;
+};
+export type completeWithoutSummaryResponseError = (completeWithoutSummaryResponse401 | completeWithoutSummaryResponse404 | completeWithoutSummaryResponse409 | completeWithoutSummaryResponse422 | completeWithoutSummaryResponse500) & {
+  headers: Headers;
+};
+
+export type completeWithoutSummaryResponse = (completeWithoutSummaryResponseSuccess | completeWithoutSummaryResponseError)
+
+export const getCompleteWithoutSummaryUrl = (readingSessionId: string,) => {
+
+
+
+
+  return `/api/reading-sessions/${readingSessionId}/completion`
+}
+
+/**
+ * A repeat with the same content returns the recorded reading session.
+ * @summary Complete a reading session without a summary
+ */
+export const completeWithoutSummary = async (readingSessionId: string,
+    completion: Completion, options?: RequestInit): Promise<completeWithoutSummaryResponse> => {
+
+  const res = await fetch(getCompleteWithoutSummaryUrl(readingSessionId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', completion, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: completeWithoutSummaryResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as completeWithoutSummaryResponse
 }
 
 

@@ -10,6 +10,7 @@ import type {
   BookLanguages,
   BookPhoto,
   BookSearch,
+  Completion,
   Credentials,
   NewBook,
   NewSummary,
@@ -22,9 +23,11 @@ import type {
   RecognitionText,
   Scan,
   ScannedPage,
+  TierSettings,
 } from "../api/generated/client.schemas";
 import { languageCodeOf, type LanguageCode } from "../logic/languages";
 import type { Account, Book, CandidatePage } from "../logic/ports";
+import { tiers, type Tier } from "../logic/tiers";
 import { candidatesFor, knowsCover } from "./catalogue";
 import { coverBytes } from "./cover";
 
@@ -32,6 +35,8 @@ export interface RecordedReadingSession {
   /** The account that started the reading session. */
   readonly accountId: string;
   readonly readingSession: ReadingSession;
+  /** When the reader handed it in without a summary. */
+  readonly completedAt?: string;
   /** The pages of each photo, by the identifier of the photo. */
   readonly scans?: Readonly<Record<string, readonly ScannedPage[]>>;
   /** The photos that are cut off. */
@@ -75,6 +80,7 @@ export const BOOK_LANGUAGES_MAX = 10;
 export const SUMMARY_MAX_LENGTH = 4000;
 export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
 export const SCAN_LIMIT = 60;
+export const OLDEST_AGE = 120;
 
 /** The page that every photo of pages shows. */
 const SCANNED: readonly ScannedPage[] = [{ number: 12, words: 11 }];
@@ -212,6 +218,46 @@ function byName(one: Account, other: Account): number {
   return one.id < other.id ? -1 : one.id > other.id ? 1 : 0;
 }
 
+// The age limits of server/derived (tiers.py).
+const AGE_FROM: Readonly<Record<Tier, number>> = { starter: 0, explorer: 9, navigator: 12 };
+
+/** The day so many years later than a day of the form YYYY-MM-DD, in the same form. */
+function yearsLater(day: string, years: number): string {
+  return `${String(Number(day.slice(0, 4)) + years).padStart(4, "0")}${day.slice(4)}`;
+}
+
+/** The account as the core server holds it after a parent set these, or the code of the refusal. */
+function withTier(account: Account, { birthDate, givenTier }: TierSettings): Account | ProblemCode {
+  const { id, name, role, bookLanguages } = account;
+  const today = new Date().toISOString().slice(0, 10);
+  const tomorrow = new Date(Date.now() + 24 * 3_600_000).toISOString().slice(0, 10);
+  if (birthDate !== undefined && (birthDate > tomorrow || birthDate < yearsLater(today, -OLDEST_AGE))) {
+    return "birth_date_out_of_range";
+  }
+  const tierByAge =
+    birthDate === undefined
+      ? undefined
+      : (tiers.filter((tier) => yearsLater(birthDate, AGE_FROM[tier]) <= today).at(-1) ?? "starter");
+  const byAge = tierByAge ?? "navigator";
+  const tier = givenTier !== undefined && tiers.indexOf(givenTier) > tiers.indexOf(byAge) ? givenTier : byAge;
+  return {
+    id,
+    name,
+    role,
+    bookLanguages,
+    tier,
+    ...(birthDate === undefined ? {} : { birthDate }),
+    ...(givenTier === undefined ? {} : { givenTier }),
+    ...(tierByAge === undefined ? {} : { tierByAge }),
+  };
+}
+
+/** The account as the viewer is told of it: only a parent learns a birth date and a given tier. */
+function toldTo(viewer: Account, account: Account): Account {
+  const { id, name, role, bookLanguages, tier } = account;
+  return viewer.role === "parent" ? account : { id, name, role, bookLanguages, tier };
+}
+
 /** The codes of the book languages, or the code of the refusal. As the core server: the list is checked as a whole, then each code. */
 function bookLanguageCodes(texts: readonly string[]): readonly LanguageCode[] | ProblemCode {
   if (texts.length === 0) {
@@ -270,6 +316,8 @@ export interface CoreServer {
   readonly listAccounts: (sender: Account | null) => Outcome<readonly Account[]>;
   /** An account sets its own book languages, and a parent those of every account. */
   readonly setBookLanguages: (sender: Account | null, accountId: string, body: BookLanguages) => Outcome<Account>;
+  /** Only a parent may set them, and only for a reader. A value that is left out is cleared. */
+  readonly setTier: (sender: Account | null, accountId: string, settings: TierSettings) => Outcome<Account>;
   readonly listBooks: (sender: Account | null) => Outcome<readonly Book[]>;
   readonly addBook: (sender: Account | null, book: NewBook) => Outcome<Book>;
   readonly searchBooks: (sender: Account | null, search: BookSearch) => Outcome<CandidatePage>;
@@ -292,6 +340,11 @@ export interface CoreServer {
     readingSessionId: string,
     summary: NewSummary,
   ) => Outcome<ReadingSession>;
+  readonly completeWithoutSummary: (
+    sender: Account | null,
+    readingSessionId: string,
+    completion: Completion,
+  ) => Outcome<ReadingSession>;
   readonly getReadingSession: (sender: Account | null, readingSessionId: string) => Outcome<ReadingSession>;
   /** The pages that a model reads on a photo. */
   readonly scanPages: (
@@ -303,11 +356,11 @@ export interface CoreServer {
   /** The pages of a photo are gone. The photo still counts. */
   readonly removeScan: (sender: Account | null, readingSessionId: string, scanId: string) => Outcome<null>;
   readonly finishBook: (sender: Account | null, bookId: string, finished: BookFinished) => Outcome<null>;
-  /** The reading sessions of the sender without a summary, in the order in which they started. */
+  /** The reading sessions of the sender that are not handed in, in the order in which they started. */
   readonly listUnfinishedReadingSessions: (sender: Account | null) => Outcome<readonly ReadingSession[]>;
   /** The reading session is gone, and its identifier starts no other. */
   readonly discardReadingSession: (sender: Account | null, readingSessionId: string) => Outcome<null>;
-  /** The assessment worker answers: every completed reading session gets its assessment. */
+  /** The assessment worker answers: every summary gets its assessment. */
   readonly assessSummaries: () => void;
 }
 
@@ -447,7 +500,8 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       change((household) => ({ ...household, signedIn: null }));
       return confirmed(null);
     },
-    getAccount: (sender) => asSignedIn(sender, (account) => confirmed(currentOf(account))),
+    getAccount: (sender) =>
+      asSignedIn(sender, (account) => confirmed(toldTo(currentOf(account), currentOf(account)))),
     listAccounts: (sender) =>
       asSignedIn(sender, (account) =>
         account.role === "parent"
@@ -474,9 +528,31 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
           signedIn: household.signedIn?.id === accountId ? changed : household.signedIn,
           accounts: household.accounts.map((other) => (other.id === accountId ? changed : other)),
         }));
+        return confirmed(toldTo(account, changed));
+      }),
+    setTier: (sender, accountId, settings) =>
+      asSignedIn(sender, (account) => {
+        if (account.role !== "parent") {
+          return refused("not_a_parent");
+        }
+        const target = store.read().accounts.find((other) => other.id === accountId);
+        if (target === undefined) {
+          return refused("account_not_found");
+        }
+        if (target.role !== "reader") {
+          return refused("account_not_a_reader");
+        }
+        const changed = withTier(target, settings);
+        if (typeof changed === "string") {
+          return refused(changed);
+        }
+        change((household) => ({
+          ...household,
+          accounts: household.accounts.map((other) => (other.id === accountId ? changed : other)),
+        }));
         return confirmed(changed);
       }),
-    listBooks: (sender) => asSignedIn(sender, () => confirmed(store.read().books)),
+    listBooks:(sender) => asSignedIn(sender, () => confirmed(store.read().books)),
     addBook: (sender, newBook) =>
       asSignedIn(sender, () => {
         const title = newBook.title.trim();
@@ -600,6 +676,24 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       }),
     stopReading: (sender, readingSessionId, { stoppedAt }) => step(sender, readingSessionId, stopAt(stoppedAt)),
     submitSummary: (sender, readingSessionId, summary) => step(sender, readingSessionId, summarize(summary)),
+    completeWithoutSummary: (sender, readingSessionId, { completedAt }) => {
+      const before = recorded(readingSessionId);
+      const outcome = step(sender, readingSessionId, (readingSession) => {
+        if (readingSession.state !== "awaiting_summary") {
+          return isSameMoment(completedAt, before?.completedAt)
+            ? readingSession
+            : "reading_session_not_awaiting_summary";
+        }
+        return readingSession.stoppedAt !== undefined && isBefore(completedAt, readingSession.stoppedAt)
+          ? "reading_session_completed_before_stop"
+          : { ...readingSession, state: "completed" };
+      });
+      const found = recorded(readingSessionId);
+      if (outcome.kind === "confirmed" && found !== undefined && before?.readingSession.state === "awaiting_summary") {
+        record({ ...found, completedAt });
+      }
+      return outcome;
+    },
     getReadingSession: (sender, readingSessionId) => {
       const outcome = step(sender, readingSessionId, (readingSession) => readingSession);
       const found = recorded(readingSessionId);
@@ -709,7 +803,7 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       change((household) => ({
         ...household,
         readingSessions: household.readingSessions.map((other) =>
-          other.readingSession.state === "completed" && other.readingSession.assessment === undefined
+          other.readingSession.summary !== undefined && other.readingSession.assessment === undefined
             ? { ...other, readingSession: { ...other.readingSession, assessment: { score: SCORE } } }
             : other,
         ),

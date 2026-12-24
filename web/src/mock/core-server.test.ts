@@ -27,8 +27,8 @@ function unchecked(text: string): LanguageCode {
   return text as LanguageCode;
 }
 
-const bookworm = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [] } as const;
-const storyteller = { id: "00000000-0000-4000-8000-00000000000c", name: "storyteller", role: "parent", bookLanguages: [] } as const;
+const bookworm = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [], tier: "navigator" } as const;
+const storyteller = { id: "00000000-0000-4000-8000-00000000000c", name: "storyteller", role: "parent", bookLanguages: [], tier: "navigator" } as const;
 
 const first = "00000000-0000-4000-8000-000000000001";
 const unknownBook = "00000000-0000-4000-8000-0000000000ff";
@@ -575,6 +575,7 @@ describe("the book languages and the household, as the core server answers them"
       name,
       role: "reader" as const,
       bookLanguages: [],
+      tier: "navigator" as const,
     }));
     const server = fakeCoreServer([storyteller, ...accounts]);
     await dataOf(server.signIn({ name: storyteller.name, password: PASSWORD }));

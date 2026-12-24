@@ -35,12 +35,14 @@ const bookworm: Account = {
   name: "bookworm",
   role: "reader",
   bookLanguages: [],
+  tier: "navigator",
 };
 const storyteller: Account = {
   id: "00000000-0000-4000-8000-00000000000c",
   name: "storyteller",
   role: "parent",
   bookLanguages: [],
+  tier: "navigator",
 };
 
 interface Device {

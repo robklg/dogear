@@ -14,7 +14,13 @@ from dogear_api.services.problems import ProblemCode, refused
 from dogear_application.reading import ReadingSessionView, ReadingUseCases, Retake
 from dogear_domain.accounts import Account
 from dogear_domain.identifiers import BookId, ReadingSessionId, ScanId
-from dogear_domain.reading import AwaitingSummary, Completed, Reading, Scan
+from dogear_domain.reading import (
+    AwaitingSummary,
+    Completed,
+    CompletedWithoutSummary,
+    Reading,
+    Scan,
+)
 from dogear_domain.rejection import Rejected
 
 type Answer = models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response
@@ -71,6 +77,14 @@ def state_model(view: ReadingSessionView) -> models.ReadingSession:
                 id=session.id,
                 bookId=session.book,
                 state="awaiting_summary",
+                startedAt=session.started_at,
+                stoppedAt=session.stopped_at,
+            )
+        case CompletedWithoutSummary():
+            return models.ReadingSession(
+                id=session.id,
+                bookId=session.book,
+                state="completed",
                 startedAt=session.started_at,
                 stoppedAt=session.stopped_at,
             )
@@ -143,6 +157,16 @@ class ReadingSessions(ReadingService[Account]):
         return answer(
             await self.use_cases.stop(
                 principal.id, ReadingSessionId(readingSessionId), body.stoppedAt
+            )
+        )
+
+    @override
+    async def complete_without_summary(
+        self, *, principal: Account, readingSessionId: UUID, body: models.Completion
+    ) -> Answer:
+        return answer(
+            await self.use_cases.complete_without_summary(
+                principal.id, ReadingSessionId(readingSessionId), body.completedAt
             )
         )
 

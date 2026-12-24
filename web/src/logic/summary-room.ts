@@ -14,10 +14,10 @@ function lengthOf(text: string): number {
   return Array.from(text.trim()).length;
 }
 
-/** Whether the text can be handed in: it is not blank, and within the limit. */
-export function canHandIn(text: string): boolean {
+/** Whether the text can be handed in: within the limit, and not blank unless it may be left out. */
+export function canHandIn(text: string, mayBeBlank = false): boolean {
   const length = lengthOf(text);
-  return length > 0 && length <= SUMMARY_MAX_LENGTH;
+  return (length > 0 || mayBeBlank) && length <= SUMMARY_MAX_LENGTH;
 }
 
 /** How many characters are left or too many, or null while the limit is far. */

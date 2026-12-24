@@ -49,6 +49,13 @@ const recoveries: Recoveries = {
     summary_too_long: "edit",
     summary_written_before_stop: "keep",
   },
+  completeWithoutSummary: {
+    request_malformed: "keep",
+    reading_session_unknown: "fromStart",
+    // It lacks the stop, or it holds a summary. The answer to the stop tells which.
+    reading_session_not_awaiting_summary: "fromStop",
+    reading_session_completed_before_stop: "keep",
+  },
   finishBook: {
     request_malformed: "keep",
     book_unknown: "keep",

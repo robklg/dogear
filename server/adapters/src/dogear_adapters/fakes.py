@@ -53,7 +53,7 @@ from dogear_application.ports import (
     UnitOfWork,
     WrittenNotes,
 )
-from dogear_domain.accounts import Account, AccountName
+from dogear_domain.accounts import Account, AccountName, BirthDate, Tier
 from dogear_domain.assessment import Assessment
 from dogear_domain.books import (
     Book,
@@ -69,6 +69,7 @@ from dogear_domain.photo import Photo
 from dogear_domain.reading import (
     AwaitingSummary,
     Completed,
+    CompletedWithoutSummary,
     EventNote,
     FinishedBook,
     PageBreak,
@@ -346,6 +347,14 @@ class MemoryAccounts(Accounts):
         )
 
     @override
+    async def set_tier(
+        self, account: AccountId, birth_date: BirthDate | None, given_tier: Tier | None
+    ) -> None:
+        credential = self.state.credentials[account]
+        changed = replace(credential.account, birth_date=birth_date, given_tier=given_tier)
+        self.state.credentials[account] = replace(credential, account=changed)
+
+    @override
     async def account(self, account: AccountId) -> Account | None:
         credential = self.state.credentials.get(account)
         return None if credential is None else credential.account
@@ -409,11 +418,15 @@ class MemoryReadingSessions(ReadingSessions):
         self.state.sessions[session.id] = session
 
     @override
+    async def record_completion(self, session: CompletedWithoutSummary) -> None:
+        self.state.sessions[session.id] = session
+
+    @override
     async def unfinished(self, reader: AccountId) -> Sequence[UnfinishedReadingSession]:
         found = [
             session
             for session in self.state.sessions.values()
-            if session.reader == reader and not isinstance(session, Completed)
+            if session.reader == reader and isinstance(session, Reading | AwaitingSummary)
         ]
         return sorted(found, key=lambda session: (session.started_at, session.id))
 

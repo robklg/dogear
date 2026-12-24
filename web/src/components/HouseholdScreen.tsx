@@ -6,6 +6,7 @@ import { fill, messages } from "../messages";
 import { BookLanguages } from "./BookLanguages";
 import { Alert, Status } from "./ui/Notice";
 import { ScreenFrame } from "./ui/ScreenFrame";
+import { TierSettings } from "./TierSettings";
 
 function MemberSection({ member }: { readonly member: Member }): JSX.Element {
   const text = messages.value;
@@ -14,6 +15,7 @@ function MemberSection({ member }: { readonly member: Member }): JSX.Element {
     <section aria-labelledby={nameId}>
       <h2 id={nameId}>{member.name}</h2>
       <p class="hint">{member.role === "parent" ? text.roleParent : text.roleReader}</p>
+      {member.tier === null ? null : <TierSettings editor={member.tier} />}
       <BookLanguages editor={member.editor} title={fill(text.bookLanguagesOf, { name: member.name })} level={3} />
     </section>
   );

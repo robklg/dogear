@@ -107,6 +107,7 @@ paths:
                 name: bookworm
                 role: reader
                 bookLanguages: [nl, en]
+                tier: navigator
         "401":
           description: The name or the password is wrong.
           content:
@@ -155,6 +156,7 @@ paths:
                 name: bookworm
                 role: reader
                 bookLanguages: []
+                tier: navigator
         "401":
           $ref: "#/components/responses/NotSignedIn"
         "500":
@@ -178,6 +180,7 @@ paths:
                     name: bookworm
                     role: reader
                     bookLanguages: [nl, en]
+                    tier: navigator
         "401":
           $ref: "#/components/responses/NotSignedIn"
         "403":
@@ -216,6 +219,55 @@ paths:
                 name: bookworm
                 role: reader
                 bookLanguages: [nl, en]
+                tier: navigator
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          $ref: "#/components/responses/NotAParent"
+        "404":
+          $ref: "#/components/responses/AccountUnknown"
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
+  /accounts/{accountId}/tier:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+    put:
+      operationId: setTier
+      summary: Set the birth date of a reader and the tier a parent gives
+      description: >-
+        Both values replace the earlier ones, and one that is left out is cleared.
+        The tier of an account is the higher of the tier of its age and the given
+        tier, and the highest one without a birth date. Only a parent sets them,
+        and only for a reader.
+      tags: [accounts]
+      requestBody:
+        description: The birth date of the reader and the tier a parent gives.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TierSettings"
+            example:
+              birthDate: "2017-03-14"
+              givenTier: navigator
+      responses:
+        "200":
+          description: The account with its new values.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+              example:
+                id: 018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d
+                name: bookworm
+                role: reader
+                bookLanguages: [nl]
+                tier: navigator
+                birthDate: "2017-03-14"
+                givenTier: navigator
+                tierByAge: explorer
         "401":
           $ref: "#/components/responses/NotSignedIn"
         "403":
@@ -425,7 +477,7 @@ paths:
   /reading-sessions:
     get:
       operationId: listUnfinishedReadingSessions
-      summary: List the reading sessions without a summary of the account that is signed in
+      summary: List the reading sessions of the account that is signed in that are not handed in
       description: The list tells no words and no pages. A request for one reading session does.
       tags: [reading]
       responses:
@@ -761,6 +813,52 @@ paths:
           $ref: "#/components/responses/Refused"
         "500":
           $ref: "#/components/responses/Fault"
+  /reading-sessions/{readingSessionId}/completion:
+    parameters:
+      - $ref: "#/components/parameters/ReadingSessionId"
+    put:
+      operationId: completeWithoutSummary
+      summary: Complete a reading session without a summary
+      description: A repeat with the same content returns the recorded reading session.
+      tags: [reading]
+      requestBody:
+        description: The moment the reader handed in the reading session.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Completion"
+            example:
+              completedAt: "2026-03-14T16:25:00Z"
+      responses:
+        "200":
+          description: The reading session is complete. It gets no assessment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadingSession"
+              example:
+                id: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+                bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                state: completed
+                startedAt: "2026-03-14T16:00:00Z"
+                stoppedAt: "2026-03-14T16:20:00Z"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/ReadingSessionUnknown"
+        "409":
+          description: The reading session does not await a summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: reading_session_not_awaiting_summary
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
 components:
   securitySchemes:
     signIn:
@@ -943,6 +1041,8 @@ components:
             - not_signed_in
             - not_a_parent
             - account_not_found
+            - account_not_a_reader
+            - birth_date_out_of_range
             - credentials_rejected
             - book_title_blank
             - book_title_too_long
@@ -973,6 +1073,7 @@ components:
             - summary_blank
             - summary_too_long
             - summary_written_before_stop
+            - reading_session_completed_before_stop
             - reading_session_not_stopped
             - scan_conflict
             - scans_too_many
@@ -1022,7 +1123,7 @@ components:
       type: object
       description: The identity with which a reader or a parent signs in.
       additionalProperties: false
-      required: [id, name, role, bookLanguages]
+      required: [id, name, role, bookLanguages, tier]
       properties:
         id:
           type: string
@@ -1046,6 +1147,48 @@ components:
             type: string
             description: A code of ISO 639-1. The core server holds the bound.
             example: nl
+        tier:
+          $ref: "#/components/schemas/Tier"
+        birthDate:
+          type: string
+          format: date
+          description: The birth date of a reader. Present only for a parent, once it is set.
+          example: "2017-03-14"
+        givenTier:
+          $ref: "#/components/schemas/Tier"
+        tierByAge:
+          $ref: "#/components/schemas/Tier"
+    Tier:
+      type: string
+      enum: [starter, explorer, navigator]
+      description: >-
+        A named level that decides what a reader is asked. As givenTier the one a
+        parent gave, and as tierByAge the one of the age alone; both present only
+        for a parent.
+      example: explorer
+    TierSettings:
+      type: object
+      description: The birth date of a reader and the tier a parent gives. A value that is left out is cleared.
+      additionalProperties: false
+      properties:
+        birthDate:
+          type: string
+          format: date
+          description: The birth date of the reader. The core server holds its bounds.
+          example: "2017-03-14"
+        givenTier:
+          $ref: "#/components/schemas/Tier"
+    Completion:
+      type: object
+      description: That a reader handed in a reading session without a summary.
+      additionalProperties: false
+      required: [completedAt]
+      properties:
+        completedAt:
+          type: string
+          format: date-time
+          description: The moment the reader handed in.
+          example: "2026-03-14T16:25:00Z"
     AccountList:
       type: object
       description: The accounts of the household.
@@ -1060,6 +1203,7 @@ components:
               name: bookworm
               role: reader
               bookLanguages: [nl, en]
+              tier: navigator
           items:
             $ref: "#/components/schemas/Account"
     BookLanguages:
@@ -1331,7 +1475,7 @@ components:
           example: "2026-03-14T16:20:00Z"
     ReadingSession:
       type: object
-      description: A timed period in which a reader reads one book. It ends with a summary.
+      description: A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.
       additionalProperties: false
       required: [id, bookId, state, startedAt]
       properties:

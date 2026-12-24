@@ -503,3 +503,23 @@ async def test_an_unknown_book_cannot_be_finished(reading: ReadingUseCases) -> N
     finished = await reading.finish_book(READER, BookId(UUID(int=999)), FINISHED)
 
     assert finished == Rejected("book_unknown")
+
+
+@pytest.mark.requirement("SES-008")
+@pytest.mark.usefixtures("stopped")
+async def test_the_photos_of_a_hand_in_without_a_summary_count_as_handed_in(
+    reading: ReadingUseCases,
+    page_reader: ScriptedPageReader,
+    database: MemoryDatabase,
+    clock: FixedClock,
+) -> None:
+    page_reader.answer = TWO_PAGES
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+
+    _ = await reading.complete_without_summary(READER, SESSION, FINISHED)
+    handed_in_at = clock.now()
+    clock.advance(timedelta(minutes=1))
+    _ = await reading.scan(READER, SESSION, SECOND_SCAN, PHOTO, TAKEN_AFTER)
+
+    assert database.state.scans[SCAN].handed_in_at == handed_in_at
+    assert database.state.scans[SECOND_SCAN].handed_in_at == clock.now()

@@ -268,3 +268,41 @@ async def test_a_page_count_that_is_no_whole_number_is_malformed(
     response = await reader.post("/books", json=body)
 
     assert (response.status_code, problem(response)) == (422, "request_malformed")
+
+
+@pytest.mark.requirement("SES-008")
+async def test_a_reader_hands_in_a_reading_session_without_a_summary(
+    reader: httpx.AsyncClient,
+) -> None:
+    _ = await started(reader)
+    _ = await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP})
+    body = {"completedAt": "2026-03-14T16:25:00Z"}
+
+    handed_in = await reader.put(f"{SESSION}/completion", json=body)
+    repeated = await reader.put(f"{SESSION}/completion", json=body)
+    unfinished = await reader.get("/reading-sessions")
+    discarded = await reader.delete(SESSION)
+
+    assert session(handed_in).state == "completed"
+    assert "summary" not in handed_in.json()
+    assert "assessment" not in handed_in.json()
+    assert repeated.json() == handed_in.json()
+    assert unfinished.json() == {"readingSessions": []}
+    assert problem(discarded) == "reading_session_completed"
+
+
+@pytest.mark.requirement("SES-002")
+@pytest.mark.requirement("API-001")
+async def test_a_refused_hand_in_names_the_reason_as_a_code(reader: httpx.AsyncClient) -> None:
+    _ = await started(reader)
+    body = {"completedAt": "2026-03-14T16:10:00Z"}
+
+    while_reading = await reader.put(f"{SESSION}/completion", json=body)
+    _ = await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP})
+    early = await reader.put(f"{SESSION}/completion", json=body)
+
+    assert (while_reading.status_code, problem(while_reading)) == (
+        409,
+        "reading_session_not_awaiting_summary",
+    )
+    assert (early.status_code, problem(early)) == (422, "reading_session_completed_before_stop")

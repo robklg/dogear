@@ -50,6 +50,7 @@ export function SubmittedScreen({ logic }: { readonly logic: Logic }): JSX.Eleme
       <Read logic={logic} />
       <Unread logic={logic} />
       {logic.view.summarySaved.value ? <p>{text.summarySaved}</p> : null}
+      {logic.view.readingSaved.value ? <p>{text.readingSaved}</p> : null}
       <Summary logic={logic} />
       {bookId === null ? null : <FinishBook logic={logic} bookId={bookId} />}
     </ScreenFrame>

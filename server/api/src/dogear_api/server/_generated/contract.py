@@ -21,6 +21,7 @@ OperationDependencies = TypedDict(
         "get_account": Sequence[params.Depends],
         "list_accounts": Sequence[params.Depends],
         "set_book_languages": Sequence[params.Depends],
+        "set_tier": Sequence[params.Depends],
         "list_books": Sequence[params.Depends],
         "add_book": Sequence[params.Depends],
         "get_book_cover": Sequence[params.Depends],
@@ -37,6 +38,7 @@ OperationDependencies = TypedDict(
         "remove_scan": Sequence[params.Depends],
         "finish_book": Sequence[params.Depends],
         "submit_summary": Sequence[params.Depends],
+        "complete_without_summary": Sequence[params.Depends],
     },
     total=False,
 )
@@ -118,6 +120,21 @@ class ListAccounts:
 
 class SetBookLanguages:
     """Plans of the set_book_languages operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.Account),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "403": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class SetTier:
+    """Plans of the set_tier operation."""
 
     RESPONSES: Final = OperationResponses(
         responses={
@@ -348,6 +365,21 @@ class FinishBook:
 
 class SubmitSummary:
     """Plans of the submit_summary operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.ReadingSession),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "409": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class CompleteWithoutSummary:
+    """Plans of the complete_without_summary operation."""
 
     RESPONSES: Final = OperationResponses(
         responses={

@@ -4,6 +4,7 @@
 from typing import Annotated, Literal
 from pydantic import AwareDatetime, ConfigDict, Field, RootModel, SecretStr
 from dogear_api.contract_model import ContractModel
+from datetime import date
 from uuid import UUID
 
 
@@ -26,6 +27,8 @@ class Problem(ContractModel):
             "not_signed_in",
             "not_a_parent",
             "account_not_found",
+            "account_not_a_reader",
+            "birth_date_out_of_range",
             "credentials_rejected",
             "book_title_blank",
             "book_title_too_long",
@@ -56,6 +59,7 @@ class Problem(ContractModel):
             "summary_blank",
             "summary_too_long",
             "summary_written_before_stop",
+            "reading_session_completed_before_stop",
             "reading_session_not_stopped",
             "scan_conflict",
             "scans_too_many",
@@ -101,53 +105,37 @@ class Credentials(ContractModel):
     ]
 
 
-class Account(ContractModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    id: Annotated[
-        UUID,
+class Tier(RootModel[Literal["starter", "explorer", "navigator"]]):
+    root: Annotated[
+        Literal["starter", "explorer", "navigator"],
         Field(
-            description="The identifier of the account.",
-            examples=["018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d"],
-        ),
-    ]
-    name: Annotated[str, Field(description="The name of the account.", examples=["bookworm"])]
-    role: Annotated[
-        Literal["reader", "parent"],
-        Field(
-            description="Whether the account belongs to a reader or to a parent.",
-            examples=["reader"],
-        ),
-    ]
-    bookLanguages: Annotated[
-        list[str],
-        Field(
-            description="The languages of the books of the account, the first one first. The list is empty until the account sets it.",
-            examples=[["nl", "en"]],
+            description="A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.",
+            examples=["explorer"],
         ),
     ]
 
 
-class AccountList(ContractModel):
+class TierSettings(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    accounts: Annotated[
-        list[Account],
+    birthDate: Annotated[
+        date | None,
         Field(
-            description="The accounts, ordered by name.",
-            examples=[
-                [
-                    {
-                        "id": "018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d",
-                        "name": "bookworm",
-                        "role": "reader",
-                        "bookLanguages": ["nl", "en"],
-                    }
-                ]
-            ],
+            description="The birth date of the reader. The core server holds its bounds.",
+            examples=["2017-03-14"],
         ),
+    ] = None
+    givenTier: Tier | None = None
+
+
+class Completion(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    completedAt: Annotated[
+        AwareDatetime,
+        Field(description="The moment the reader handed in.", examples=["2026-03-14T16:25:00Z"]),
     ]
 
 
@@ -687,6 +675,67 @@ class SignInPostResponse200SetCookieHeader(RootModel[str]):
 
 
 type SignOutPostCookieDogearSignInParameter = str
+
+
+class Account(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the account.",
+            examples=["018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d"],
+        ),
+    ]
+    name: Annotated[str, Field(description="The name of the account.", examples=["bookworm"])]
+    role: Annotated[
+        Literal["reader", "parent"],
+        Field(
+            description="Whether the account belongs to a reader or to a parent.",
+            examples=["reader"],
+        ),
+    ]
+    bookLanguages: Annotated[
+        list[str],
+        Field(
+            description="The languages of the books of the account, the first one first. The list is empty until the account sets it.",
+            examples=[["nl", "en"]],
+        ),
+    ]
+    tier: Tier
+    birthDate: Annotated[
+        date | None,
+        Field(
+            description="The birth date of a reader. Present only for a parent, once it is set.",
+            examples=["2017-03-14"],
+        ),
+    ] = None
+    givenTier: Tier | None = None
+    tierByAge: Tier | None = None
+
+
+class AccountList(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    accounts: Annotated[
+        list[Account],
+        Field(
+            description="The accounts, ordered by name.",
+            examples=[
+                [
+                    {
+                        "id": "018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d",
+                        "name": "bookworm",
+                        "role": "reader",
+                        "bookLanguages": ["nl", "en"],
+                        "tier": "navigator",
+                    }
+                ]
+            ],
+        ),
+    ]
 
 
 class CandidateList(ContractModel):

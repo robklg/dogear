@@ -3,7 +3,7 @@
 import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 from dogear_application.ports import (
@@ -15,13 +15,20 @@ from dogear_application.ports import (
     TokenDigest,
     Tokens,
 )
+from dogear_derived.tiers import tier_by_age, tier_of
 from dogear_domain.accounts import (
     Account,
     AccountNameRejection,
     AccountRejection,
+    BirthDateRejection,
     Role,
+    Tier,
+    TierRejection,
     may_manage,
+    may_set_tier,
     parse_account_name,
+    parse_birth_date,
+    takes_a_tier,
 )
 from dogear_domain.identifiers import AccountId
 from dogear_domain.language import BookLanguagesRejection, parse_book_languages
@@ -103,6 +110,42 @@ class AccountUseCases:
                 return languages
             await work.accounts.set_book_languages(account_id, languages)
         return replace(account, book_languages=languages)
+
+    async def set_tier(
+        self,
+        principal: Account,
+        account_id: AccountId,
+        birth_date: date | None,
+        given_tier: Tier | None,
+    ) -> Account | Rejected[TierRejection | BirthDateRejection]:
+        """Replace the birth date and the given tier of a reader. None clears one."""
+        if not may_set_tier(principal):
+            return Rejected("not_a_parent")
+        async with self.database.begin() as work:
+            account = await work.accounts.account(account_id)
+            if account is None:
+                return Rejected("account_not_found")
+            if not takes_a_tier(account):
+                return Rejected("account_not_a_reader")
+            born = None
+            if birth_date is not None:
+                born = parse_birth_date(birth_date, self._today())
+                if isinstance(born, Rejected):
+                    return born
+            await work.accounts.set_tier(account_id, born, given_tier)
+        return replace(account, birth_date=born, given_tier=given_tier)
+
+    def tier_of(self, account: Account) -> Tier:
+        return tier_of(account, self._today())
+
+    def tier_by_age(self, account: Account) -> Tier | None:
+        """The tier of the age alone, or None without a birth date."""
+        if account.birth_date is None:
+            return None
+        return tier_by_age(account.birth_date, self._today())
+
+    def _today(self) -> date:
+        return self.clock.now().astimezone(UTC).date()
 
     async def household(
         self, principal: Account

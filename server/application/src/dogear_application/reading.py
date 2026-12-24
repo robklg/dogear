@@ -42,8 +42,11 @@ from dogear_domain.photo import Photo, PhotoFault, parse_photo
 from dogear_domain.reading import (
     AwaitingSummary,
     Completed,
+    CompletedWithoutSummary,
+    CompletionRejection,
     DiscardRejection,
     FinishedBook,
+    HandedInReadingSession,
     Page,
     PageBreak,
     PageRejection,
@@ -54,6 +57,7 @@ from dogear_domain.reading import (
     StopRejection,
     SummaryRejection,
     complete_with_summary,
+    complete_without_summary,
     may_discard,
     may_scan,
     new_scan,
@@ -204,7 +208,7 @@ class ReadingUseCases:
             return await view_of(work, session)
 
     async def unfinished(self, reader: AccountId) -> Sequence[ReadingSessionView]:
-        """The reading sessions of the reader without a summary, without what was read in them."""
+        """The reading sessions of the reader not handed in, without what was read in them."""
         async with self.database.begin() as work:
             sessions = await work.reading_sessions.unfinished(reader)
         return [ReadingSessionView(session, assessment=None) for session in sessions]
@@ -256,6 +260,22 @@ class ReadingUseCases:
                 await work.reading_sessions.record_summary(completed)
                 await work.pages.hand_in(session_id, now)
                 await work.assessments.enqueue(completed.summary.id, now)
+            return await view_of(work, completed)
+
+    async def complete_without_summary(
+        self, reader: AccountId, session_id: ReadingSessionId, at: datetime
+    ) -> ReadingSessionView | Rejected[CompletionRejection | Unknown]:
+        """Hand in a reading session without a summary. Who may do so, the app decides."""
+        async with self.database.begin() as work:
+            session = await owned_session(work, reader, session_id)
+            if isinstance(session, Rejected):
+                return session
+            completed = complete_without_summary(session, at)
+            if isinstance(completed, Rejected):
+                return completed
+            if completed != session:
+                await work.reading_sessions.record_completion(completed)
+                await work.pages.hand_in(session_id, self.clock.now())
             return await view_of(work, completed)
 
     async def scan(
@@ -352,7 +372,7 @@ class ReadingUseCases:
         photo: Photo,
         language: Language,
         scan_id: ScanId,
-        session: AwaitingSummary | Completed,
+        session: AwaitingSummary | HandedInReadingSession,
         taken_at: datetime,
     ) -> Scan | Rejected[NewScanRejection]:
         read = await self.page_reader.read(photo, language)
@@ -374,7 +394,7 @@ class ReadingUseCases:
             stopped = may_scan(session, await work.pages.count(session_id))
             if isinstance(stopped, Rejected):
                 return stopped
-            is_handed_in = isinstance(stopped, Completed)
+            is_handed_in = isinstance(stopped, Completed | CompletedWithoutSummary)
             stored = replace(scan, handed_in_at=self.clock.now() if is_handed_in else None)
             if not await work.pages.add(stored):
                 return Rejected("scan_conflict")

@@ -25,12 +25,14 @@ const parent: Account = {
   name: "Storyteller",
   role: "parent",
   bookLanguages: [english],
+  tier: "navigator",
 };
 const child: Account = {
   id: "00000000-0000-4000-8000-00000000000a",
   name: "Bookworm",
   role: "reader",
   bookLanguages: [],
+  tier: "navigator",
 };
 
 interface Device {

@@ -26,7 +26,9 @@ import type {
   UuidSource,
 } from "./ports";
 import { createReading, recordKey, version1Key, type Owner, type Reading } from "./reading";
+import { summaryOf } from "./screen";
 import { ACCOUNT_KEY, createSignIn, type SignIn } from "./sign-in";
+import { asksSummary } from "./tiers";
 import { createSignInForm, type SignInForm } from "./sign-in-form";
 import { createSignOut, type SignOut } from "./sign-out";
 import { createUnfinished, type Unfinished } from "./unfinished";
@@ -46,6 +48,7 @@ export type { Language, LanguageCode } from "./languages";
 export { rejectionMessage } from "./message-keys";
 export type { BookLanguagesEditor } from "./book-languages";
 export type { Household, Member } from "./household";
+export type { TierEditor } from "./tier-editor";
 export type {
   Account,
   AccountApi,
@@ -167,7 +170,14 @@ export function createLogic(ports: LogicPorts): Logic {
         return null;
     }
   });
+  // While the core server confirms the sign-in once more, the tier of the account of the device counts.
+  const summaryAsked = computed(() => {
+    const state = signIn.state.value;
+    const account = state.kind === "signedIn" ? state.account : state.kind === "unknown" ? state.lastAccount : null;
+    return asksSummary(account?.tier ?? "navigator");
+  });
   const reading = createReading({
+    summaryAsked,
     writes: api,
     storage,
     clock,
@@ -273,6 +283,7 @@ export function createLogic(ports: LogicPorts): Logic {
     reads,
     scheduler,
     readingSessionId: computed(() => submissionToAssess(reading.session.value, reading.pendingWrites.value)),
+    scoreFollows: computed(() => summaryOf(reading.session.value) !== ""),
     maySend: computed(() => owner.value?.maySend === true),
     onNotSignedIn: signIn.expire,
   });
@@ -319,7 +330,7 @@ export function createLogic(ports: LogicPorts): Logic {
     onNotSignedIn: signIn.expire,
   });
   const signInForm = createSignInForm(signIn);
-  const view = createView({ signIn, reading, books, navigation, scanning, unfinished });
+  const view = createView({ signIn, reading, books, navigation, scanning, unfinished, summaryAsked });
   // What a form says belongs to the visit of its screen, and the sign-in form
   // holds a password. What a person typed stays for the way back.
   view.screen.subscribe((screen) => {

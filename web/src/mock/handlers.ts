@@ -6,6 +6,8 @@ import type { RequestHandler } from "msw";
 import {
   getAddBookMockHandler,
   getAddBookResponseMock,
+  getCompleteWithoutSummaryMockHandler,
+  getCompleteWithoutSummaryResponseMock,
   getDogearMock,
   getGetAccountMockHandler,
   getGetAccountResponseMock,
@@ -21,6 +23,8 @@ import {
   getSearchBooksResponseMock,
   getSetBookLanguagesMockHandler,
   getSetBookLanguagesResponseMock,
+  getSetTierMockHandler,
+  getSetTierResponseMock,
   getSignInMockHandler,
   getSignInResponseMock,
   getStartReadingSessionMockHandler,
@@ -36,12 +40,18 @@ const LANGUAGE = "en";
 
 export function mockApiHandlers(): RequestHandler[] {
   return [
-    getSignInMockHandler(() => getSignInResponseMock({ bookLanguages: [LANGUAGE] })),
-    getGetAccountMockHandler(() => getGetAccountResponseMock({ bookLanguages: [LANGUAGE] })),
+    // A random tier would change what the app asks of a reader from run to run.
+    getSignInMockHandler(() => getSignInResponseMock({ bookLanguages: [LANGUAGE], tier: "navigator" })),
+    getGetAccountMockHandler(() => getGetAccountResponseMock({ bookLanguages: [LANGUAGE], tier: "navigator" })),
     getListAccountsMockHandler(() => ({
       accounts: getListAccountsResponseMock().accounts.map((account) => ({ ...account, bookLanguages: [LANGUAGE] })),
     })),
     getSetBookLanguagesMockHandler(() => getSetBookLanguagesResponseMock({ bookLanguages: [LANGUAGE] })),
+    getSetTierMockHandler(() => getSetTierResponseMock({ bookLanguages: [LANGUAGE] })),
+    getCompleteWithoutSummaryMockHandler(({ params }) => ({
+      ...getCompleteWithoutSummaryResponseMock(),
+      id: params.readingSessionId,
+    })),
     // A random whole number is beyond the 32 bits of a page count, and a random
     // identifier does not match the pattern of a cover.
     getListBooksMockHandler(() => ({

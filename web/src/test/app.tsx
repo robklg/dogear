@@ -26,6 +26,7 @@ export const bookworm: Account = {
   name: "Bookworm",
   role: "reader",
   bookLanguages: [knownLanguage("en"), knownLanguage("fr"), knownLanguage("de")],
+  tier: "navigator",
 };
 export const fox: Book = {
   id: fakeBookId(1),

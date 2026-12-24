@@ -25,18 +25,21 @@ const parent: Account = {
   name: "Storyteller",
   role: "parent",
   bookLanguages: [english, german],
+  tier: "navigator",
 };
 const child: Account = {
   id: "00000000-0000-4000-8000-00000000000a",
   name: "Bookworm",
   role: "reader",
   bookLanguages: [english],
+  tier: "navigator",
 };
 const sibling: Account = {
   id: "00000000-0000-4000-8000-00000000000b",
   name: "Alice",
   role: "reader",
   bookLanguages: [],
+  tier: "navigator",
 };
 
 /** The app open on a household of a parent and two readers, with the named account signed in. */

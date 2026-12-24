@@ -20,7 +20,7 @@ import {
 } from "../test/fakes";
 import { createLogic, type Account, type Book } from ".";
 
-const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [] };
+const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [], tier: "navigator" };
 const storyteller: Account = { ...bookworm, id: "00000000-0000-4000-8000-00000000000c", name: "storyteller" };
 const lighthouse: Book = { id: fakeBookId(1), title: "The Lighthouse Cat", language: knownLanguage("en"), hasCover: false };
 const fox: Book = { ...lighthouse, id: fakeBookId(2), title: "The Fox and the Crow" };

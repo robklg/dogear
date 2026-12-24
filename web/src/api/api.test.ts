@@ -27,6 +27,8 @@ import {
   getBookCover,
   listAccounts,
   setBookLanguages,
+  setTier,
+  completeWithoutSummary,
   getReadingSession,
   listBooks,
   recognisePhoto,
@@ -52,6 +54,7 @@ const account = {
   name: "bookworm",
   role: "reader" as const,
   bookLanguages: ["en"],
+  tier: "navigator" as const,
 };
 const book = { id: bookId, title: "The Fox and the Crow", language: "en", pageCount: 48, hasCover: false };
 const candidate = {
@@ -81,6 +84,13 @@ const requests = [
     "put",
     "*/accounts/:id/book-languages",
     async () => setBookLanguages(account.id, [knownLanguage("en")]),
+  ],
+  ["setTier", "put", "*/accounts/:id/tier", async () => setTier(account.id, { birthDate: "2018-03-14" })],
+  [
+    "completeWithoutSummary",
+    "put",
+    "*/reading-sessions/:id/completion",
+    async () => completeWithoutSummary(readingSessionId, { completedAt: summary.writtenAt }),
   ],
   ["listBooks", "get", "*/books", async () => listBooks()],
   ["addBook", "post", "*/books", async () => addBook({ title: book.title, language: book.language })],

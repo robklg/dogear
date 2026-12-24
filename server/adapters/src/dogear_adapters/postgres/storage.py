@@ -9,7 +9,7 @@ import asyncio
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import assert_never, override
 from uuid import UUID
 
@@ -32,7 +32,9 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
 from dogear_adapters.postgres.schema import (
+    account_birth_date,
     account_book_languages,
+    account_given_tier,
     account_id,
     account_language,
     account_name,
@@ -109,6 +111,7 @@ from dogear_adapters.postgres.schema import (
     scan_taken_at,
     scans,
     session_book,
+    session_completed_at,
     session_reader,
     session_started_at,
     session_stopped_at,
@@ -143,7 +146,15 @@ from dogear_application.ports import (
     TokenDigest,
     UnitOfWork,
 )
-from dogear_domain.accounts import Account, AccountName, Role, role_named
+from dogear_domain.accounts import (
+    Account,
+    AccountName,
+    BirthDate,
+    Role,
+    Tier,
+    role_named,
+    tier_named,
+)
 from dogear_domain.assessment import Assessment, ModelId, Origin, RubricVersion, Score
 from dogear_domain.books import Author, Book, BookTitle, Cover, PageCount
 from dogear_domain.identifiers import (
@@ -160,6 +171,7 @@ from dogear_domain.reading import (
     BreakAnswer,
     CharacterNote,
     Completed,
+    CompletedWithoutSummary,
     EventNote,
     FinishedBook,
     Framing,
@@ -246,12 +258,28 @@ account_languages = type_coerce(
 ).label("book_languages")
 
 
-def account_of(identifier: UUID, name: str, role: str, languages: Sequence[str] | None) -> Account:
+def tier_stored(stored: str) -> Tier:
+    tier = tier_named(stored)
+    if tier is None:
+        raise ValueError(f"the database holds an unknown tier: {stored}")
+    return tier
+
+
+def account_of(
+    identifier: UUID,
+    name: str,
+    role: str,
+    languages: Sequence[str] | None,
+    tiering: tuple[date | None, str | None],
+) -> Account:
+    birth_date, given_tier = tiering
     return Account(
         id=AccountId(identifier),
         name=AccountName(name),
         role=role_of(role),
         book_languages=tuple(stored_language(code) for code in languages or ()),
+        birth_date=None if birth_date is None else BirthDate(birth_date),
+        given_tier=None if given_tier is None else tier_stored(given_tier),
     )
 
 
@@ -280,13 +308,19 @@ class PostgresAccounts(Accounts):
     @override
     async def credential_by_name(self, name: AccountName) -> Credential | None:
         statement = select(
-            account_id, account_name, account_role, account_languages, account_password_hash
+            account_id,
+            account_name,
+            account_role,
+            account_languages,
+            account_birth_date,
+            account_given_tier,
+            account_password_hash,
         ).where(account_name_key == name.lower())
         row = (await self.connection.execute(statement)).one_or_none()
         if row is None:
             return None
-        identifier, stored_name, role, languages, password_hash = row
-        account = account_of(identifier, stored_name, role, languages)
+        identifier, stored_name, role, languages, born, given, password_hash = row
+        account = account_of(identifier, stored_name, role, languages, (born, given))
         return Credential(account=account, password_hash=PasswordHash(password_hash))
 
     @override
@@ -301,15 +335,22 @@ class PostgresAccounts(Accounts):
     @override
     async def account_by_sign_in(self, digest: TokenDigest, at: datetime) -> Account | None:
         statement = (
-            select(account_id, account_name, account_role, account_languages)
+            select(
+                account_id,
+                account_name,
+                account_role,
+                account_languages,
+                account_birth_date,
+                account_given_tier,
+            )
             .join_from(sign_ins, accounts, sign_in_account == account_id)
             .where(sign_in_digest == digest, sign_in_expires_at > at)
         )
         row = (await self.connection.execute(statement)).one_or_none()
         if row is None:
             return None
-        identifier, name, role, languages = row
-        return account_of(identifier, name, role, languages)
+        identifier, name, role, languages, born, given = row
+        return account_of(identifier, name, role, languages, (born, given))
 
     @override
     async def end_sign_in(self, digest: TokenDigest) -> None:
@@ -333,25 +374,46 @@ class PostgresAccounts(Accounts):
             )
 
     @override
-    async def account(self, account: AccountId) -> Account | None:
-        statement = select(account_id, account_name, account_role, account_languages).where(
-            account_id == account
+    async def set_tier(
+        self, account: AccountId, birth_date: BirthDate | None, given_tier: Tier | None
+    ) -> None:
+        statement = (
+            update(accounts)
+            .where(account_id == account)
+            .values({account_birth_date: birth_date, account_given_tier: given_tier})
         )
+        _ = await self.connection.execute(statement)
+
+    @override
+    async def account(self, account: AccountId) -> Account | None:
+        statement = select(
+            account_id,
+            account_name,
+            account_role,
+            account_languages,
+            account_birth_date,
+            account_given_tier,
+        ).where(account_id == account)
         row = (await self.connection.execute(statement)).one_or_none()
         if row is None:
             return None
-        identifier, name, role, languages = row
-        return account_of(identifier, name, role, languages)
+        identifier, name, role, languages, born, given = row
+        return account_of(identifier, name, role, languages, (born, given))
 
     @override
     async def household(self) -> tuple[Account, ...]:
-        statement = select(account_id, account_name, account_role, account_languages).order_by(
-            collate(func.lower(account_name), "C"), account_id
-        )
+        statement = select(
+            account_id,
+            account_name,
+            account_role,
+            account_languages,
+            account_birth_date,
+            account_given_tier,
+        ).order_by(collate(func.lower(account_name), "C"), account_id)
         rows = (await self.connection.execute(statement)).all()
         return tuple(
-            account_of(identifier, name, role, languages)
-            for identifier, name, role, languages in rows
+            account_of(identifier, name, role, languages, (born, given))
+            for identifier, name, role, languages, born, given in rows
         )
 
 
@@ -489,16 +551,30 @@ class PostgresReadingSessions(ReadingSessions):
     async def stored(self, session_id: ReadingSessionId, *, held: bool) -> ReadingSession | None:
         """Return the session, with a lock on its row when it is held for a transition."""
         started = select(
-            session_reader, session_book, session_started_at, session_stopped_at
+            session_reader,
+            session_book,
+            session_started_at,
+            session_stopped_at,
+            session_completed_at,
         ).where(session_key == session_id)
         if held:
             started = started.with_for_update()
         row = (await self.connection.execute(started)).one_or_none()
         if row is None:
             return None
-        awaiting = without_summary((session_id, *row))
+        reader, book, started_at, stopped_at, completed_at = row
+        awaiting = without_summary((session_id, reader, book, started_at, stopped_at))
         if isinstance(awaiting, Reading):
             return awaiting
+        if completed_at is not None:
+            return CompletedWithoutSummary(
+                id=awaiting.id,
+                reader=awaiting.reader,
+                book=awaiting.book,
+                started_at=awaiting.started_at,
+                stopped_at=awaiting.stopped_at,
+                completed_at=utc(completed_at),
+            )
         written = select(summary_id, summary_text, summary_written_at).where(
             summary_session == session_id
         )
@@ -539,12 +615,25 @@ class PostgresReadingSessions(ReadingSessions):
         _ = await self.connection.execute(statement)
 
     @override
+    async def record_completion(self, session: CompletedWithoutSummary) -> None:
+        statement = (
+            update(reading_sessions)
+            .where(session_key == session.id)
+            .values({session_completed_at: session.completed_at})
+        )
+        _ = await self.connection.execute(statement)
+
+    @override
     async def unfinished(self, reader: AccountId) -> Sequence[UnfinishedReadingSession]:
         statement = (
             select(
                 session_key, session_reader, session_book, session_started_at, session_stopped_at
             )
-            .where(session_reader == reader, ~exists().where(summary_session == session_key))
+            .where(
+                session_reader == reader,
+                session_completed_at.is_(None),
+                ~exists().where(summary_session == session_key),
+            )
             .order_by(session_started_at, session_key)
         )
         rows = (await self.connection.execute(statement)).all()

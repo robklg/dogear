@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from typing import Literal, NewType, Protocol, runtime_checkable
 from uuid import UUID
 
-from dogear_domain.accounts import Account, AccountName
+from dogear_domain.accounts import Account, AccountName, BirthDate, Tier
 from dogear_domain.assessment import Assessment
 from dogear_domain.books import (
     Book,
@@ -31,6 +31,7 @@ from dogear_domain.reading import (
     AwaitingSummary,
     BreakAnswer,
     Completed,
+    CompletedWithoutSummary,
     FinishedBook,
     NoteContent,
     PageBreak,
@@ -119,6 +120,12 @@ class Accounts(Protocol):
 
     async def set_book_languages(self, account: AccountId, languages: tuple[Language, ...]) -> None:
         """Replace the book languages of the account, in the order given."""
+        ...
+
+    async def set_tier(
+        self, account: AccountId, birth_date: BirthDate | None, given_tier: Tier | None
+    ) -> None:
+        """Replace the birth date and the given tier of the account. None clears one."""
         ...
 
     async def account(self, account: AccountId) -> Account | None: ...
@@ -228,12 +235,16 @@ class ReadingSessions(Protocol):
 
     async def record_summary(self, session: Completed) -> None: ...
 
+    async def record_completion(self, session: CompletedWithoutSummary) -> None:
+        """Store that the session was handed in without a summary."""
+        ...
+
     async def unfinished(self, reader: AccountId) -> Sequence[UnfinishedReadingSession]:
-        """Return the reader's sessions without a summary, in the order in which they started."""
+        """Return the reader's sessions not handed in, in the order in which they started."""
         ...
 
     async def discard(self, session_id: ReadingSessionId) -> None:
-        """Delete the session, which has no summary, with its scans and pages, if it is stored.
+        """Delete the session, which is not handed in, with its scans and pages, if it is stored.
 
         The identifier is remembered. A repeat changes nothing.
         """

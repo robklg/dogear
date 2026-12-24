@@ -88,6 +88,8 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.finishBook(first, { finishedAt: startedAt })).toEqual(notSignedIn);
   expect(await api.listUnfinishedReadingSessions()).toEqual(notSignedIn);
   expect(await api.discardReadingSession(first)).toEqual(notSignedIn);
+  expect(await api.setTier(first, {})).toEqual(notSignedIn);
+  expect(await api.completeWithoutSummary(first, { completedAt: writtenAt })).toEqual(notSignedIn);
   const notAsked = handlers.filter((handler) => !handler.isUsed).map((handler) => handler.info.header);
   expect(
     notAsked,
@@ -112,6 +114,34 @@ test("a sign-out ends the sign-in, also after the page is loaded again", async (
   loadPage(storage);
 
   expect(await api.getAccount()).toEqual(notSignedIn);
+});
+
+test("a parent sets the tier of a reader, and only a parent is told the birth date", async () => {
+  loadPage();
+  const bookworm = await signIn("Bookworm");
+  await signIn("Parent");
+
+  const set = await api.setTier(bookworm, { birthDate: `${String(new Date().getFullYear() - 5)}-01-01` });
+
+  expect(set).toMatchObject({ kind: "confirmed", data: { tier: "starter", tierByAge: "starter" } });
+  await signIn("Bookworm");
+  const own = await api.getAccount();
+  expect(own).toMatchObject({ kind: "confirmed", data: { tier: "starter" } });
+  expect(own.kind === "confirmed" ? Object.keys(own.data) : []).not.toContain("birthDate");
+});
+
+test("a stopped reading session is handed in without a summary, and gets no score", async () => {
+  await reading();
+  await api.stopReading(first, { stoppedAt });
+
+  expect(await api.completeWithoutSummary(first, { completedAt: writtenAt })).toMatchObject({ kind: "confirmed" });
+  expect(await api.completeWithoutSummary(first, { completedAt: writtenAt })).toMatchObject({ kind: "confirmed" });
+  expect(await api.completeWithoutSummary(first, { completedAt: later })).toEqual(
+    rejected("reading_session_not_awaiting_summary"),
+  );
+  await recorded();
+  expect(await recorded()).toMatchObject({ state: "completed" });
+  expect(await recorded()).not.toHaveProperty("assessment");
 });
 
 test("two names are two accounts, and a name is the same account every time", async () => {

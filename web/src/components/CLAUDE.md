@@ -162,7 +162,8 @@ the next retry.
 ### SCREEN-026 The room for a summary is shown
 While a summary is near or past the longest that the core server takes, the
 summary screen shall show how many characters are left or too many, and it
-shall hand in only a summary that is not blank and within that length.
+shall hand in only a summary that is within that length and, except by
+SCREEN-031, not blank.
 Rationale: a reader learns of the limit while they write, and no text is cut
 off.
 
@@ -192,6 +193,19 @@ app shall offer only to go on with it, or to discard it after a warning and
 start a new one.
 Rationale: a reading session is finished or given up by the choice of the
 reader, and never by accident.
+
+### SCREEN-031 A summary can be left out
+Where the tier of the account asks no summary, the summary screen shall say
+so and hand in a blank one as a reading session without a summary.
+Rationale: writing is a lot to ask of some readers, and their reading counts
+without it.
+
+### SCREEN-032 A parent sets the tier
+Where the signed-in account is a parent, the household screen shall offer for
+each reader the birth date and, where there is one, the tiers above that of
+the age.
+Rationale: a parent knows how old a reader is, and whether they can do more
+than others of that age.
 
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, the browser app shall let the

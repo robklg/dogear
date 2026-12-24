@@ -34,7 +34,9 @@ export interface View {
   /** The hint under the question of the summary. The one place that chooses it, for a hint per age range later. */
   readonly summaryHint: ReadonlySignal<MessageKey>;
   readonly draft: ReadonlySignal<string>;
-  /** Whether the draft can be handed in: it is not blank, and within the limit. */
+  /** Whether the reader can hand in without writing. */
+  readonly summaryOptional: ReadonlySignal<boolean>;
+  /** Whether the draft can be handed in: within the limit, and not blank unless a summary is optional. */
   readonly canHandIn: ReadonlySignal<boolean>;
   /** How many characters the summary still has, or has too many: a message and its value. Null far from the limit. */
   readonly summaryRoom: ReadonlySignal<{ readonly message: MessageKey; readonly values: { readonly count: string } } | null>;
@@ -43,6 +45,8 @@ export interface View {
   readonly summary: ReadonlySignal<string>;
   /** Whether the device holds a submitted summary whose reading session the core server has not refused. */
   readonly summarySaved: ReadonlySignal<boolean>;
+  /** The same for a reading session that was handed in without a summary. */
+  readonly readingSaved: ReadonlySignal<boolean>;
   /** That writes stay on the device after a failed attempt, and why, or null. */
   readonly unsentNotice: ReadonlySignal<MessageKey | null>;
   /** What the books screen says of its books: why it has none, or that they come from the device in an outage, or null. */
@@ -70,6 +74,8 @@ export interface ViewPorts {
   readonly navigation: Pick<Navigation, "route" | "home">;
   readonly scanning: Pick<Scanning, "pages" | "sending" | "waiting" | "unread">;
   readonly unfinished: Pick<Unfinished, "sessions">;
+  /** Whether the account has to write a summary to hand in. */
+  readonly summaryAsked: ReadonlySignal<boolean>;
 }
 
 // The sentence by the number of pages: none read on the device, one, or more.
@@ -104,7 +110,8 @@ function isParent(state: SignInState): boolean {
   }
 }
 
-export function createView({ signIn, reading, books, navigation, scanning, unfinished }: ViewPorts): View {
+export function createView(ports: ViewPorts): View {
+  const { signIn, reading, books, navigation, scanning, unfinished, summaryAsked } = ports;
   const { session } = reading;
 
   const route = computed<Route>(() => {
@@ -151,7 +158,8 @@ export function createView({ signIn, reading, books, navigation, scanning, unfin
     }),
     summaryHint: computed(() => "summaryHint"),
     draft,
-    canHandIn: computed(() => canHandIn(draft.value)),
+    summaryOptional: computed(() => !summaryAsked.value),
+    canHandIn: computed(() => canHandIn(draft.value, !summaryAsked.value)),
     summaryRoom: computed(() => {
       if (room.value === null) {
         return null;
@@ -161,7 +169,12 @@ export function createView({ signIn, reading, books, navigation, scanning, unfin
     }),
     summaryRoomNotice: computed(() => (room.value === null ? null : ROOM[room.value.kind].notice)),
     summary: computed(() => summaryOf(session.value)),
-    summarySaved: computed(() => summaryIsSaved(session.value, reading.sessions.value)),
+    summarySaved: computed(
+      () => summaryOf(session.value) !== "" && summaryIsSaved(session.value, reading.sessions.value),
+    ),
+    readingSaved: computed(
+      () => summaryOf(session.value) === "" && summaryIsSaved(session.value, reading.sessions.value),
+    ),
     unsentNotice,
     booksNotice: computed(() => {
       // The notice of the unsent writes says already that the core server is out of reach.

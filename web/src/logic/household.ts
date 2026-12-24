@@ -5,13 +5,16 @@ import { createBookLanguagesEditor, type BookLanguagesEditor } from "./book-lang
 import type { LanguageCode } from "./languages";
 import { failureMessage } from "./message-keys";
 import type { Account, AccountApi } from "./ports";
+import { createTierEditor, type TierEditor } from "./tier-editor";
 
-/** An account of the household, with the editor of its book languages. */
+/** An account of the household, with the editors of what a parent sets for it. */
 export interface Member {
   readonly id: string;
   readonly name: string;
   readonly role: Account["role"];
   readonly editor: BookLanguagesEditor;
+  /** Null for an account that takes no tier: that of a parent. */
+  readonly tier: TierEditor | null;
 }
 
 export interface Household {
@@ -24,7 +27,7 @@ export interface Household {
 }
 
 export interface HouseholdPorts {
-  readonly api: Pick<AccountApi, "listAccounts" | "setBookLanguages">;
+  readonly api: Pick<AccountApi, "listAccounts" | "setBookLanguages" | "setTier">;
   /** Whether the core server left the check of the sign-in unanswered. */
   readonly unanswered: ReadonlySignal<boolean>;
   /** The language of the app, which stands for an account without book languages. */
@@ -47,6 +50,7 @@ export function createHousehold({ api, unanswered, fallback, onConfirmed, onNotS
       id: account.id,
       name: account.name,
       role: account.role,
+      tier: account.role === "reader" ? createTierEditor({ api, account, onNotSignedIn }) : null,
       editor: createBookLanguagesEditor({
         api,
         accountId: () => account.id,

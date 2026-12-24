@@ -7,6 +7,8 @@ import { http, HttpResponse, type JsonBodyType, type PathParams, type RequestHan
 
 import type {
   BookLanguages,
+  Completion,
+  TierSettings,
   BookFinished,
   BookPhoto,
   BookSearch,
@@ -65,10 +67,13 @@ function isHousehold(value: unknown): value is Household {
 function completed(household: Household): Household {
   const stored: readonly (Omit<Book, "hasCover"> & { readonly hasCover?: boolean })[] = household.books;
   const earlier: { readonly accounts?: readonly Account[]; readonly discarded?: readonly string[] } = household;
+  // An account that an earlier session stored has no tier.
+  const accounts: readonly (Omit<Account, "tier"> & { readonly tier?: Account["tier"] })[] =
+    earlier.accounts ?? (household.signedIn === null ? [] : [household.signedIn]);
   return {
     ...household,
     discarded: earlier.discarded ?? [],
-    accounts: earlier.accounts ?? (household.signedIn === null ? [] : [household.signedIn]),
+    accounts: accounts.map((account) => ({ ...account, tier: account.tier ?? "navigator" })),
     books: stored.map((book) => ({ ...book, hasCover: book.hasCover ?? false })),
   };
 }
@@ -145,6 +150,7 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
         name,
         role: name.toLowerCase() === "parent" ? "parent" : "reader",
         bookLanguages: [],
+        tier: "navigator",
       }),
       // So that a person who tries the app sees a photo to take again.
       isCutOff: (nth) => nth === 2,
@@ -166,6 +172,14 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
     }),
     http.put<AccountPath, BookLanguages>("*/accounts/:accountId/book-languages", async ({ params, request }) =>
       respond(server.setBookLanguages(server.signedIn(), params.accountId, await request.json())),
+    ),
+    http.put<AccountPath, TierSettings>("*/accounts/:accountId/tier", async ({ params, request }) =>
+      respond(server.setTier(server.signedIn(), params.accountId, await request.json())),
+    ),
+    http.put<ReadingSessionPath, Completion>(
+      "*/reading-sessions/:readingSessionId/completion",
+      async ({ params, request }) =>
+        respond(server.completeWithoutSummary(server.signedIn(), params.readingSessionId, await request.json())),
     ),
     http.get("*/books", () => {
       const listed = server.listBooks(server.signedIn());

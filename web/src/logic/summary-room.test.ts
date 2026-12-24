@@ -23,3 +23,12 @@ test.each([
 test("SCREEN-026 the limit is that of the core server", () => {
   expect(SUMMARY_MAX_LENGTH).toBe(4_000);
 });
+
+test.each([
+  ["nothing", "", true],
+  ["spaces only", "  \n ", true],
+  ["a short text", "A fox.", true],
+  ["one character too many", letters(4_001), false],
+])("SCREEN-031 a reader who may leave the summary out hands in %s", (_name, text, allowed) => {
+  expect(canHandIn(text, true)).toBe(allowed);
+});

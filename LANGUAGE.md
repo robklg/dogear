@@ -18,6 +18,10 @@ _Avoid_: tenant, organisation
 **Account**: The identity with which a reader or a parent signs in.
 _Avoid_: user, login
 
+**Birth date**: The day a reader was born. Only a parent sets it and sees it.
+
+**Tier**: A named level that decides what a reader is asked, by their age or as a parent gave it.
+
 ## Reading
 
 **Book**: A work a reader is reading or has read, with its properties such as page count and word count.
@@ -34,10 +38,10 @@ _Avoid_: user, login
 
 **Recognition**: The title, the author, the translator, the ISBN and the language of a book, as an LLM reads them from a photo of its cover or from a search text. A part it cannot read is missing. It is not stored.
 
-**Reading session**: A timed period in which a reader reads one book. It ends with a summary.
+**Reading session**: A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or, where the tier asks none, without.
 _Avoid_: sitting, reading block
 
-**Unfinished reading session**: A reading session without a summary. It plays no part in a derived value of another one. A reader goes on with it or discards it.
+**Unfinished reading session**: A reading session that is not handed in. It plays no part in a derived value of another one. A reader goes on with it or discards it.
 _Avoid_: open reading session, abandon
 
 **Passage**: The text a reader read during one reading session, as the pages of its scans, each page once, in order.

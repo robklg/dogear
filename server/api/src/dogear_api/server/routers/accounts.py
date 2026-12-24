@@ -271,13 +271,75 @@ def _add_set_book_languages(
     )
 
 
+def _add_set_tier(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    accounts: AccountsService[PrincipalT] = wiring.services["accounts"]
+    set_tier_handler = checked(
+        accounts.set_tier,
+        "The accounts.set_tier method of PUT /accounts/{accountId}/tier",
+        ("principal", "accountId", "body"),
+        asynchronous=True,
+    )
+
+    set_tier_authorize = wiring.authorizer()
+
+    async def set_tier_principal(
+        *,
+        sign_in: Annotated[str | None, Security(sign_in_1)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in},
+            set_tier_authorize,
+            "APIKey",
+        )
+
+    async def set_tier(
+        *,
+        principal: Annotated[PrincipalT, Depends(set_tier_principal)],
+        accountId: Annotated[
+            UUID, Path(alias="accountId", description="The identifier of an account.")
+        ],
+        body: Annotated[models.TierSettings, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await set_tier_handler(
+                principal=principal,
+                accountId=accountId,
+                body=body,
+            ),
+            contract.SetTier.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/accounts/{accountId}/tier",
+        set_tier,
+        methods=["PUT"],
+        status_code=200,
+        response_model=models.Account,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="setTier",
+        tags=["accounts"],
+        summary="Set the birth date of a reader and the tier a parent gives",
+        description="Both values replace the earlier ones, and one that is left out is cleared. The tier of an account is the higher of the tier of its age and the given tier, and the highest one without a birth date. Only a parent sets them, and only for a reader.",
+        response_description="The account with its new values.",
+        dependencies=wiring.dependencies.get("set_tier"),
+    )
+
+
 LITERAL_ROUTES: Final = (
     ("sign_in", _add_sign_in),
     ("sign_out", _add_sign_out),
     ("get_account", _add_get_account),
     ("list_accounts", _add_list_accounts),
 )
-TEMPLATED_ROUTES: Final = (("set_book_languages", _add_set_book_languages),)
+TEMPLATED_ROUTES: Final = (
+    ("set_book_languages", _add_set_book_languages),
+    ("set_tier", _add_set_tier),
+)
 
 
 def build_router(

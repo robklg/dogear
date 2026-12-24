@@ -1,3 +1,4 @@
+from datetime import date
 from uuid import uuid4
 
 import pytest
@@ -5,13 +6,20 @@ import pytest
 from dogear_domain.accounts import (
     NAME_MAX_LENGTH,
     ROLES,
+    TIERS,
     Account,
     AccountName,
+    BirthDate,
     Role,
+    Tier,
     listed_role,
     may_manage,
+    may_set_tier,
     parse_account_name,
+    parse_birth_date,
     role_named,
+    takes_a_tier,
+    tier_named,
 )
 from dogear_domain.identifiers import AccountId
 from dogear_domain.rejection import Rejected
@@ -71,3 +79,51 @@ def test_a_reader_manages_no_other_account() -> None:
 @pytest.mark.parametrize("role", ROLES)
 def test_a_parent_manages_every_account(role: Role) -> None:
     assert may_manage(account_of("parent"), account_of(role).id)
+
+
+TODAY = date(2026, 3, 14)
+
+
+@pytest.mark.requirement("TIER-002")
+@pytest.mark.parametrize(
+    "born", [TODAY, date(2026, 3, 15), date(1906, 3, 14)], ids=["today", "tomorrow", "120 years"]
+)
+def test_a_birth_date_within_its_bounds_is_kept(born: date) -> None:
+    assert parse_birth_date(born, TODAY) == BirthDate(born)
+
+
+@pytest.mark.requirement("TIER-002")
+@pytest.mark.parametrize(
+    "born", [date(2026, 3, 16), date(1906, 3, 13)], ids=["after tomorrow", "over 120 years"]
+)
+def test_a_birth_date_outside_its_bounds_is_refused(born: date) -> None:
+    assert parse_birth_date(born, TODAY) == Rejected("birth_date_out_of_range")
+
+
+@pytest.mark.requirement("TIER-002")
+def test_the_bounds_hold_on_a_leap_day() -> None:
+    leap_day = date(2020, 2, 29)
+
+    assert parse_birth_date(date(1900, 3, 1), leap_day) == BirthDate(date(1900, 3, 1))
+    assert parse_birth_date(date(1900, 2, 28), leap_day) == Rejected("birth_date_out_of_range")
+
+
+@pytest.mark.requirement("TIER-003")
+@pytest.mark.parametrize(("role", "may"), [("parent", True), ("reader", False)])
+def test_only_a_parent_sets_a_tier(role: Role, *, may: bool) -> None:
+    assert may_set_tier(account_of(role)) is may
+
+
+@pytest.mark.requirement("TIER-003")
+@pytest.mark.parametrize(("role", "has"), [("reader", True), ("parent", False)])
+def test_only_a_reader_takes_a_tier(role: Role, *, has: bool) -> None:
+    assert takes_a_tier(account_of(role)) is has
+
+
+@pytest.mark.parametrize("tier", TIERS)
+def test_a_tier_is_found_by_its_name(tier: Tier) -> None:
+    assert tier_named(tier) == tier
+
+
+def test_an_unknown_name_names_no_tier() -> None:
+    assert tier_named("expert") is None

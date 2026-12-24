@@ -1,6 +1,7 @@
 // What the logic needs from outside. main.tsx passes in the browser and the
 // API module; tests pass in fakes.
 import type { LanguageCode } from "./languages";
+import type { Tier } from "./tiers";
 
 /** The codes with which the core server refuses a request, as the HTTP contract lists them. */
 export const problemCodes = [
@@ -28,6 +29,9 @@ export const problemCodes = [
   "book_languages_repeated",
   "not_a_parent",
   "account_not_found",
+  "account_not_a_reader",
+  "birth_date_out_of_range",
+  "reading_session_completed_before_stop",
   "reading_session_unknown",
   "reading_session_conflict",
   "reading_session_discarded",
@@ -101,6 +105,12 @@ export const codesOfOperation = {
     "summary_too_long",
     "summary_written_before_stop",
   ],
+  completeWithoutSummary: [
+    "request_malformed",
+    "reading_session_unknown",
+    "reading_session_not_awaiting_summary",
+    "reading_session_completed_before_stop",
+  ],
   finishBook: ["request_malformed", "book_unknown"],
   scanPages: [
     "request_malformed",
@@ -141,6 +151,20 @@ export interface Account {
   readonly role: Role;
   /** The languages of the books of the account, the first one first. Empty until the account sets them. */
   readonly bookLanguages: readonly LanguageCode[];
+  /** What the account is asked. */
+  readonly tier: Tier;
+  /** The birth date of a reader, as the core server tells it to a parent only. */
+  readonly birthDate?: string;
+  /** The tier that a parent gave, told to a parent only. */
+  readonly givenTier?: Tier;
+  /** The tier of the age alone, told to a parent only, where there is a birth date. */
+  readonly tierByAge?: Tier;
+}
+
+/** The birth date and the given tier that replace the earlier ones. One that is left out is cleared. */
+export interface TierSettings {
+  readonly birthDate?: string;
+  readonly givenTier?: Tier;
 }
 
 export interface Credentials {
@@ -156,6 +180,8 @@ export interface AccountApi {
   listAccounts: () => Promise<Answer<readonly Account[]>>;
   /** Replace the book languages of an account. An account sets its own, and a parent those of every account. */
   setBookLanguages: (accountId: string, bookLanguages: readonly LanguageCode[]) => Promise<Answer<Account>>;
+  /** Only a parent may set them, and only for a reader. */
+  setTier: (accountId: string, settings: TierSettings) => Promise<Answer<Account>>;
 }
 
 /** The idempotent writes of a reading session. A moment is an ISO 8601 date-time. */
@@ -172,11 +198,15 @@ export interface ReadingSessionWrites {
     readingSessionId: string,
     summary: { readonly text: string; readonly writtenAt: string },
   ) => Promise<Answer<unknown, CodeOf<"submitSummary">>>;
+  completeWithoutSummary: (
+    readingSessionId: string,
+    completion: { readonly completedAt: string },
+  ) => Promise<Answer<unknown, CodeOf<"completeWithoutSummary">>>;
   finishBook: (
     bookId: string,
     finished: { readonly finishedAt: string },
   ) => Promise<Answer<unknown, CodeOf<"finishBook">>>;
-  /** Delete a reading session that has no summary. A later start with its identifier is refused. */
+  /** Delete a reading session that is not handed in. A later start with its identifier is refused. */
   discardReadingSession: (readingSessionId: string) => Promise<Answer<unknown, CodeOf<"discardReadingSession">>>;
 }
 
@@ -407,7 +437,7 @@ export interface ReadingSessionReads {
   getReadingSession: (readingSessionId: string) => Promise<Answer<RecordedReadingSession>>;
 }
 
-/** A reading session without a summary, as the core server lists it. */
+/** A reading session that is not handed in, as the core server lists it. */
 export interface UnfinishedReadingSession {
   readonly id: string;
   readonly bookId: string;

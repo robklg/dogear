@@ -75,6 +75,42 @@ export function TextField({ label, hint, field, onChange, secret, ...rest }: Tex
   );
 }
 
+/**
+ * A field for a day of the calendar, as YYYY-MM-DD. The browser shows it in the form of the device.
+ *
+ * It tells a value when the person leaves it or presses Enter: while they type,
+ * the browser gives a date for each digit, and none for a part that is erased.
+ */
+export function DateField({ label, hint, value, onChange }: FieldProps): JSX.Element {
+  const commit = (field: HTMLInputElement): void => {
+    // A date that is left incomplete is not the wish to clear it, so the field shows the value again.
+    if (field.validity.badInput) {
+      field.value = value;
+    } else {
+      onChange(field.value);
+    }
+  };
+  return (
+    <Labelled label={label} hint={hint}>
+      {(described) => (
+        <input
+          {...described}
+          type="date"
+          value={value}
+          onBlur={(event) => {
+            commit(event.currentTarget);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              commit(event.currentTarget);
+            }
+          }}
+        />
+      )}
+    </Labelled>
+  );
+}
+
 const VISIBLE_ROWS = 8;
 
 interface TextAreaProps extends FieldProps {

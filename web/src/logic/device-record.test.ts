@@ -518,3 +518,53 @@ describe("the moment of the last change of a stored record", () => {
     expect(parseStoredRecord(stored, accountId)).toEqual({ record: drafted, changedAt: 0 });
   });
 });
+
+const completionWrite = { kind: "summary", readingSessionId: first, text: "", writtenAt } as const;
+const handedInBlank = submitSummary(changeDraft(awaitingSummary, "  "), t0 + 25 * minutes, true);
+
+describe("a reading session without a summary", () => {
+  test("SCREEN-031 a blank summary that may be left out is handed in without a text", () => {
+    expect(readingSessionOf(handedInBlank)).toMatchObject({ kind: "submitted", summary: "" });
+    expect(pendingWritesOf(handedInBlank).at(-1)).toEqual(completionWrite);
+    expect(parseStoredRecord(storedForm({ record: handedInBlank, changedAt: t0 }), accountId)?.record).toEqual(
+      handedInBlank,
+    );
+  });
+
+  test("SCREEN-031 a text is handed in as a summary, also where it may be left out", () => {
+    expect(submitSummary(drafted, t0 + 25 * minutes, true)).toEqual(submitted);
+  });
+
+  test("SCREEN-026 a blank summary that is asked stays the draft", () => {
+    const blank = changeDraft(awaitingSummary, "  ");
+
+    expect(submitSummary(blank, t0 + 25 * minutes)).toBe(blank);
+  });
+
+  test("DEVICE-006 a hand-in that the core server does not await is sent after the stop once more", () => {
+    const stopped = allConfirmed(handedInBlank, startWrite, stopWrite);
+
+    const lacksStop = settle(stopped, completionWrite, refusedWith("reading_session_not_awaiting_summary"));
+
+    expect(kindsToSend(lacksStop)).toEqual(["stop first", "summary first"]);
+  });
+
+  test("DEVICE-007 a hand-in before the stop, by a wrong clock, is kept and told", () => {
+    const stopped = allConfirmed(handedInBlank, startWrite, stopWrite);
+
+    const settled = settle(stopped, completionWrite, refusedWith("reading_session_completed_before_stop"));
+
+    expect(kindsToSend(settled)).toEqual([]);
+    expect(rejectionsOf(settled)).toMatchObject([{ code: "reading_session_completed_before_stop" }]);
+  });
+
+  test("DEVICE-012 a hand-in without a text that another device made first is forgotten without a word", () => {
+    const started = allConfirmed(handedInBlank, startWrite);
+    const past = settle(started, stopWrite, refusedWith("reading_session_not_reading"));
+
+    const refused = settle(past, completionWrite, refusedWith("reading_session_not_awaiting_summary"));
+
+    expect(rejectionsOf(refused)).toEqual([]);
+    expect(finishedWith(refused, new Set())).toEqual([first]);
+  });
+});

@@ -8,7 +8,7 @@ from dogear_application.books import BookUseCases
 from dogear_application.reading import ReadingSessionView, ReadingUseCases
 from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId
-from dogear_domain.reading import AwaitingSummary, Completed, Reading
+from dogear_domain.reading import AwaitingSummary, Completed, CompletedWithoutSummary, Reading
 from dogear_domain.rejection import Rejected
 
 READER = AccountId(UUID(int=101))
@@ -247,3 +247,80 @@ async def test_a_repeated_summary_queues_no_second_assessment(
 
     assert repeated == view
     assert len(database.pending_summaries()) == 1
+
+
+async def handed_in(reading: ReadingUseCases, book: BookId) -> ReadingSessionView:
+    _ = await reading.start(READER, SESSION, book, START)
+    _ = await reading.stop(READER, SESSION, STOP)
+    view = await reading.complete_without_summary(READER, SESSION, WRITTEN)
+    assert isinstance(view, ReadingSessionView)
+    return view
+
+
+@pytest.mark.requirement("SES-008")
+async def test_a_stopped_reading_session_is_handed_in_without_a_summary(
+    reading: ReadingUseCases, book: BookId, database: MemoryDatabase
+) -> None:
+    view = await handed_in(reading, book)
+
+    assert isinstance(view.session, CompletedWithoutSummary)
+    assert view.session.completed_at == WRITTEN
+    assert await reading.get(READER, SESSION) == view
+    assert database.pending_summaries() == []
+
+
+@pytest.mark.requirement("SES-003")
+async def test_a_repeated_hand_in_without_a_summary_changes_nothing(
+    reading: ReadingUseCases, book: BookId
+) -> None:
+    view = await handed_in(reading, book)
+
+    assert await reading.complete_without_summary(READER, SESSION, WRITTEN) == view
+
+
+@pytest.mark.requirement("SES-008")
+async def test_a_reading_session_takes_one_of_a_summary_and_a_hand_in_without_one(
+    reading: ReadingUseCases, book: BookId
+) -> None:
+    refused = Rejected("reading_session_not_awaiting_summary")
+    _ = await handed_in(reading, book)
+
+    assert await reading.submit_summary(READER, SESSION, TEXT, WRITTEN) == refused
+
+
+@pytest.mark.requirement("SES-008")
+async def test_a_reading_session_with_a_summary_is_not_handed_in_without_one(
+    reading: ReadingUseCases, book: BookId
+) -> None:
+    view = await completed(reading, book)
+
+    refused = await reading.complete_without_summary(READER, SESSION, WRITTEN)
+
+    assert refused == Rejected("reading_session_not_awaiting_summary")
+    assert await reading.get(READER, SESSION) == view
+
+
+@pytest.mark.requirement("SES-002")
+@pytest.mark.requirement("SES-004")
+async def test_a_refused_hand_in_changes_nothing(reading: ReadingUseCases, book: BookId) -> None:
+    _ = await reading.start(READER, SESSION, book, START)
+    stopped = await reading.stop(READER, SESSION, STOP)
+
+    early = await reading.complete_without_summary(READER, SESSION, STOP - timedelta(seconds=1))
+    foreign = await reading.complete_without_summary(OTHER_READER, SESSION, WRITTEN)
+
+    assert early == Rejected("reading_session_completed_before_stop")
+    assert foreign == Rejected("reading_session_unknown")
+    assert await reading.get(READER, SESSION) == stopped
+
+
+@pytest.mark.requirement("SES-006")
+@pytest.mark.requirement("SES-007")
+async def test_a_reading_session_without_a_summary_is_finished(
+    reading: ReadingUseCases, book: BookId
+) -> None:
+    view = await handed_in(reading, book)
+
+    assert await reading.unfinished(READER) == []
+    assert await reading.discard(READER, SESSION) == Rejected("reading_session_completed")
+    assert await reading.get(READER, SESSION) == view

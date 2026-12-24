@@ -14,12 +14,13 @@ import { takeFaults } from "./faults";
 import { roles, type Account, type AccountApi, type Answer } from "./ports";
 import { createSignIn, type SignIn } from "./sign-in";
 
-const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [] };
+const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [], tier: "navigator" };
 const storyteller: Account = {
   id: "00000000-0000-4000-8000-00000000000c",
   name: "storyteller",
   role: "parent",
   bookLanguages: [],
+  tier: "navigator",
 };
 const asBookworm = { name: bookworm.name, password: PASSWORD };
 const asStoryteller = { name: storyteller.name, password: PASSWORD };
@@ -54,6 +55,27 @@ test("a check finds the account whose sign-in the browser holds", async () => {
   await signIn.check();
 
   expect(signIn.state.value).toEqual({ kind: "signedIn", account: bookworm });
+});
+
+test("the device keeps the tier of an account, and never a birth date", async () => {
+  const { server, storage, signIn, restarted } = device();
+  const ofParent = { birthDate: "2018-03-14", givenTier: "explorer", tierByAge: "starter" } as const;
+  // A parent is told their own account with these, so one of a parent holds them here.
+  const account: Account = { ...storyteller, id: "00000000-0000-4000-8000-00000000000d", tier: "explorer" };
+  server.holdSignIn({ ...account, ...ofParent });
+
+  await signIn.check();
+
+  expect(storage.getItem("dogear.account")).not.toContain("2018");
+  expect(restarted().state.value).toEqual({ kind: "unknown", lastAccount: account });
+});
+
+test("an account that an earlier version stored counts as one of the highest tier", () => {
+  const { storage, restarted } = device();
+  const { id, name, role, bookLanguages } = bookworm;
+  storage.setItem("dogear.account", JSON.stringify({ id, name, role, bookLanguages }));
+
+  expect(restarted().state.value).toEqual({ kind: "unknown", lastAccount: bookworm });
 });
 
 test("a check finds that no account is signed in", async () => {
@@ -260,6 +282,7 @@ function deviceWithHeldChecks(): Device & { readonly checks: ((answer: Answer<Ac
     signOut: async () => server.signOut(),
     listAccounts: async () => server.listAccounts(),
     setBookLanguages: async (accountId, bookLanguages) => server.setBookLanguages(accountId, bookLanguages),
+    setTier: async (accountId, settings) => server.setTier(accountId, settings),
     getAccount: async () =>
       new Promise((resolve) => {
         checks.push(resolve);

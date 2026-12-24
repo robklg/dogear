@@ -6,7 +6,7 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import { CoverView } from "../components/CoverView";
 import { Button } from "../components/ui/Button";
 import { Cover } from "../components/ui/Cover";
-import { SelectField, TextArea, TextField } from "../components/ui/Field";
+import { DateField, SelectField, TextArea, TextField } from "../components/ui/Field";
 import { Figure } from "../components/ui/Figure";
 import { Icon } from "../components/ui/Icon";
 import { Link } from "../components/ui/Link";
@@ -164,6 +164,7 @@ function Components(): JSX.Element {
       <Samples of="Fields">
         <TextField label="Text field" value="" onChange={nothing} />
         <TextField label="Text field with a hint" hint="The hint describes the field." value="A value" onChange={nothing} />
+        <DateField label="Date field" value="2018-03-14" onChange={nothing} />
         <SelectField label="Select field" value="en" options={languages} onChange={nothing} />
         <TextArea label="Text area" value="A fox outwits a crow." onChange={nothing} />
         <TextArea label="Text area near its limit" room="120 characters left" value="A fox outwits a crow." onChange={nothing} />

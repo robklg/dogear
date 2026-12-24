@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+from datetime import date
 from uuid import uuid4
 
 import httpx
@@ -6,6 +7,7 @@ import pytest
 
 from dogear_api import models
 from dogear_api.composition import Wiring, build_app
+from dogear_domain.accounts import Account, Role
 
 CREDENTIALS = {"name": "Bookworm", "password": "open sesame"}
 
@@ -259,3 +261,137 @@ async def test_a_parent_lists_every_account_with_its_languages(
 @pytest.mark.requirement("ACC-007")
 async def test_the_household_needs_a_sign_in(client: httpx.AsyncClient) -> None:
     assert (await client.get("/accounts")).status_code == httpx.codes.UNAUTHORIZED
+
+
+PARENT_CREDENTIALS = {"name": "Parent", "password": "open sesame"}
+SETTINGS = {"birthDate": "2017-03-14", "givenTier": "navigator"}
+
+
+async def account_id_of(wiring: Wiring, name: str, role: Role) -> str:
+    created = await wiring.accounts.create(name, role, "open sesame")
+    assert isinstance(created, Account)
+    return str(created.id)
+
+
+async def signed_in_as_parent(wiring: Wiring, client: httpx.AsyncClient) -> None:
+    _ = await account_id_of(wiring, "Parent", "parent")
+    assert (await client.post("/sign-in", json=PARENT_CREDENTIALS)).status_code == httpx.codes.OK
+
+
+@pytest.mark.requirement("TIER-004")
+async def test_a_parent_gets_the_birth_date_and_the_given_tier_of_a_reader(
+    wiring: Wiring, client: httpx.AsyncClient
+) -> None:
+    reader_id = await account_id_of(wiring, "Bookworm", "reader")
+    await signed_in_as_parent(wiring, client)
+
+    response = await client.put(f"/accounts/{reader_id}/tier", json=SETTINGS)
+    listed = await client.get("/accounts")
+
+    changed = models.Account.model_validate_json(response.content)
+    assert response.status_code == httpx.codes.OK
+    assert changed.birthDate == date(2017, 3, 14)
+    assert changed.givenTier == models.Tier("navigator")
+    assert changed.tierByAge == models.Tier("explorer")
+    assert changed.tier.root == "navigator"
+    accounts = models.AccountList.model_validate_json(listed.content).accounts
+    assert [found for found in accounts if found.name == "Bookworm"] == [changed]
+
+
+@pytest.mark.requirement("TIER-004")
+async def test_a_reader_gets_the_tier_and_never_the_birth_date(
+    wiring: Wiring, client: httpx.AsyncClient
+) -> None:
+    reader_id = await account_id_of(wiring, "Bookworm", "reader")
+    await signed_in_as_parent(wiring, client)
+    _ = await client.put(f"/accounts/{reader_id}/tier", json={"birthDate": "2017-03-14"})
+
+    sign_in = await client.post("/sign-in", json=CREDENTIALS)
+    own = await client.get("/account")
+    changed = await client.put(
+        f"/accounts/{reader_id}/book-languages", json={"bookLanguages": ["nl"]}
+    )
+
+    for response in (sign_in, own, changed):
+        assert response.status_code == httpx.codes.OK
+        account = models.Account.model_validate_json(response.content)
+        assert account.tier.root == "explorer"
+        assert "birthDate" not in response.json()
+        assert "givenTier" not in response.json()
+        assert "tierByAge" not in response.json()
+
+
+@pytest.mark.requirement("TIER-001")
+async def test_an_account_without_a_birth_date_has_the_highest_tier(
+    reader: httpx.AsyncClient,
+) -> None:
+    response = await reader.get("/account")
+
+    assert models.Account.model_validate_json(response.content).tier.root == "navigator"
+
+
+@pytest.mark.requirement("API-001")
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"birthDate": None},
+        {"givenTier": None},
+        {"birthDate": 0},
+        {"birthDate": "0"},
+        {"birthDate": "2017-03-14T00:00:00Z"},
+    ],
+)
+async def test_a_tier_setting_of_another_type_is_malformed(
+    wiring: Wiring, client: httpx.AsyncClient, body: dict[str, object]
+) -> None:
+    reader_id = await account_id_of(wiring, "Bookworm", "reader")
+    await signed_in_as_parent(wiring, client)
+
+    response = await client.put(f"/accounts/{reader_id}/tier", json=body)
+
+    assert (response.status_code, problem(response)) == (422, "request_malformed")
+
+
+@pytest.mark.requirement("TIER-003")
+@pytest.mark.requirement("API-001")
+@pytest.mark.parametrize(
+    ("who", "body", "refusal"),
+    [
+        (("reader", "reader"), SETTINGS, (403, "not_a_parent")),
+        (("reader", "unknown"), SETTINGS, (403, "not_a_parent")),
+        (("parent", "parent"), SETTINGS, (422, "account_not_a_reader")),
+        (("parent", "unknown"), SETTINGS, (404, "account_not_found")),
+        (("parent", "reader"), {"birthDate": "2999-01-01"}, (422, "birth_date_out_of_range")),
+        (("parent", "reader"), {"givenTier": "expert"}, (422, "request_malformed")),
+        ((None, "reader"), SETTINGS, (401, "not_signed_in")),
+    ],
+    ids=[
+        "a reader themselves",
+        "a reader, unknown account",
+        "a parent for a parent",
+        "unknown account",
+        "out of range",
+        "unknown tier",
+        "not signed in",
+    ],
+)
+async def test_a_tier_that_cannot_be_set_is_refused_with_a_code(
+    wiring: Wiring,
+    client: httpx.AsyncClient,
+    who: tuple[str | None, str],
+    body: dict[str, str],
+    refusal: tuple[int, str],
+) -> None:
+    role, target = who
+    ids = {
+        "reader": await account_id_of(wiring, "Bookworm", "reader"),
+        "parent": await account_id_of(wiring, "Parent", "parent"),
+        "unknown": str(uuid4()),
+    }
+    if role is not None:
+        credentials = CREDENTIALS if role == "reader" else PARENT_CREDENTIALS
+        _ = await client.post("/sign-in", json=credentials)
+
+    response = await client.put(f"/accounts/{ids[target]}/tier", json=body)
+
+    assert (response.status_code, problem(response)) == refusal

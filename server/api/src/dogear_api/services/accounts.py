@@ -18,13 +18,23 @@ from dogear_domain.rejection import Rejected
 COOKIE_NAME = "dogear_sign_in"
 
 
-def account_model(account: Account) -> models.Account:
-    return models.Account(
+def account_model(account: Account, viewer: Account, use_cases: AccountUseCases) -> models.Account:
+    """The account as ``viewer`` may see it: a birth date and a given tier only for a parent."""
+    model = models.Account(
         id=account.id,
         name=account.name,
         role=account.role,
         bookLanguages=list(account.book_languages),
+        tier=models.Tier(use_cases.tier_of(account)),
     )
+    if viewer.role == "parent" and account.birth_date is not None:
+        model.birthDate = account.birth_date
+        by_age = use_cases.tier_by_age(account)
+        if by_age is not None:
+            model.tierByAge = models.Tier(by_age)
+    if viewer.role == "parent" and account.given_tier is not None:
+        model.givenTier = models.Tier(account.given_tier)
+    return model
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,7 +69,7 @@ class Accounts(AccountsService[Account]):
         lifetime = int(SIGN_IN_LIFETIME.total_seconds())
         return HTTPResult(
             200,
-            account_model(signed_in.account),
+            account_model(signed_in.account, signed_in.account, self.use_cases),
             headers={"set-cookie": self.cookie.header(signed_in.token, lifetime)},
         )
 
@@ -75,7 +85,7 @@ class Accounts(AccountsService[Account]):
     async def get_account(
         self, *, principal: Account
     ) -> models.Account | HTTPResult[models.Account | models.Problem] | Response:
-        return account_model(principal)
+        return account_model(principal, principal, self.use_cases)
 
     @override
     async def list_accounts(
@@ -88,7 +98,9 @@ class Accounts(AccountsService[Account]):
         household = await self.use_cases.household(principal)
         if isinstance(household, Rejected):
             return refused(household.code)
-        return models.AccountList(accounts=[account_model(account) for account in household])
+        return models.AccountList(
+            accounts=[account_model(account, principal, self.use_cases) for account in household]
+        )
 
     @override
     async def set_book_languages(
@@ -99,4 +111,19 @@ class Accounts(AccountsService[Account]):
         )
         if isinstance(changed, Rejected):
             return refused(changed.code)
-        return account_model(changed)
+        return account_model(changed, principal, self.use_cases)
+
+    @override
+    async def set_tier(
+        self, *, principal: Account, accountId: UUID, body: models.TierSettings
+    ) -> models.Account | HTTPResult[models.Account | models.Problem | models.Fault] | Response:
+        # A value is cleared by leaving it out: the contract knows no null.
+        if any(getattr(body, name) is None for name in body.model_fields_set):
+            return refused("request_malformed")
+        given = None if body.givenTier is None else body.givenTier.root
+        changed = await self.use_cases.set_tier(
+            principal, AccountId(accountId), body.birthDate, given
+        )
+        if isinstance(changed, Rejected):
+            return refused(changed.code)
+        return account_model(changed, principal, self.use_cases)

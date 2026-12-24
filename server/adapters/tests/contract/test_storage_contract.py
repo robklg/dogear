@@ -6,7 +6,7 @@ tested on the fake behaves the same on the real database.
 
 import asyncio
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
 import pytest
@@ -20,7 +20,7 @@ from dogear_application.ports import (
     PendingAssessment,
     TokenDigest,
 )
-from dogear_domain.accounts import ROLES, Account, AccountName, Role
+from dogear_domain.accounts import ROLES, Account, AccountName, BirthDate, Role, Tier
 from dogear_domain.assessment import Assessment, ModelId, Origin, RubricVersion, Score
 from dogear_domain.books import Author, Book, BookTitle, Cover, PageCount
 from dogear_domain.identifiers import (
@@ -35,6 +35,7 @@ from dogear_domain.language import Language
 from dogear_domain.reading import (
     AwaitingSummary,
     Completed,
+    CompletedWithoutSummary,
     FinishedBook,
     Page,
     PageDigest,
@@ -89,6 +90,14 @@ COMPLETED = Completed(
     started_at=NOW,
     stopped_at=AWAITING.stopped_at,
     summary=SUMMARY,
+)
+HANDED_IN = CompletedWithoutSummary(
+    id=READING.id,
+    reader=ACCOUNT.id,
+    book=BOOK.id,
+    started_at=NOW,
+    stopped_at=AWAITING.stopped_at,
+    completed_at=SUMMARY.written_at,
 )
 ASSESSMENT = Assessment(
     id=AssessmentId(UUID(int=5)),
@@ -376,6 +385,59 @@ class StorageContract:
 
         assert list(listed) == [waits, reads]
         assert list(none) == []
+
+    @pytest.mark.requirement("SES-008")
+    async def test_a_reading_session_without_a_summary_is_read_back_and_is_not_unfinished(
+        self, database: Database
+    ) -> None:
+        async with database.begin() as work:
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            await work.books.add(BOOK, NOW)
+            _ = await work.reading_sessions.add(READING)
+            await work.reading_sessions.record_stop(AWAITING)
+            await work.reading_sessions.record_completion(HANDED_IN)
+
+        async with database.begin() as work:
+            held = await work.reading_sessions.get(READING.id)
+            read = await work.reading_sessions.read(READING.id)
+            unfinished = await work.reading_sessions.unfinished(ACCOUNT.id)
+
+        assert (held, read) == (HANDED_IN, HANDED_IN)
+        assert list(unfinished) == []
+
+    @pytest.mark.requirement("TIER-003")
+    async def test_the_tier_settings_of_an_account_are_set_replaced_and_cleared(
+        self, database: Database
+    ) -> None:
+        born = BirthDate(date(2017, 3, 14))
+        later = BirthDate(date(2015, 1, 31))
+        async with database.begin() as work:
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            await work.accounts.record_sign_in(DIGEST, ACCOUNT.id, NOW + MINUTE)
+
+        async def stored() -> list[Account | None]:
+            async with database.begin() as work:
+                credential = await work.accounts.credential_by_name(ACCOUNT.name)
+                assert credential is not None
+                (listed,) = await work.accounts.household()
+                return [
+                    credential.account,
+                    listed,
+                    await work.accounts.account(ACCOUNT.id),
+                    await work.accounts.account_by_sign_in(DIGEST, NOW),
+                ]
+
+        settings: list[tuple[BirthDate | None, Tier | None]] = [
+            (born, "navigator"),
+            (later, "explorer"),
+            (None, None),
+        ]
+        for birth_date, given in settings:
+            async with database.begin() as work:
+                await work.accounts.set_tier(ACCOUNT.id, birth_date, given)
+
+            expected = replace(ACCOUNT, birth_date=birth_date, given_tier=given)
+            assert await stored() == [expected] * 4
 
     @pytest.mark.requirement("SES-007")
     async def test_a_discarded_session_is_gone_and_its_identifier_is_remembered(

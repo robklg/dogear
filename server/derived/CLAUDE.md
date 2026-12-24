@@ -6,6 +6,13 @@ nothing and is synchronous.
 
 ## Requirements
 
+### TIER-001 The tier of a reader
+The core server shall derive the tier of an account as the higher of the tier of
+its age and the tier a parent gave it, and as the highest tier where it has no
+birth date.
+Rationale: a parent can ask more of a reader than their age does. An account
+without a birth date is asked as before.
+
 ### SES-005 Reading time of a reading session
 The core server shall compute the reading time of a reading session that has
 stopped as the time between the moment of its start and the moment of its

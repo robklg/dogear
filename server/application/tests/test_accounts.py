@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from uuid import uuid4
 
 import pytest
@@ -209,3 +209,99 @@ async def test_a_parent_gets_every_account_ordered_by_name(accounts: AccountUseC
     assert isinstance(household, tuple)
     assert [found.name for found in household] == ["Ann", "Mia", "Zoe"]
     assert [found.book_languages for found in household] == [(), ("nl", "en"), ()]
+
+
+BORN = date(2017, 3, 14)
+# The day of the clock of the tests.
+TODAY = date(2026, 3, 14)
+
+
+@pytest.mark.requirement("TIER-003")
+async def test_a_parent_sets_the_birth_date_and_the_tier_of_a_reader(
+    accounts: AccountUseCases,
+) -> None:
+    parent = await account_of(accounts, "Parent", "parent")
+    result = await signed_in(accounts)
+
+    changed = await accounts.set_tier(parent, result.account.id, BORN, "navigator")
+
+    assert isinstance(changed, Account)
+    assert (changed.birth_date, changed.given_tier) == (BORN, "navigator")
+    assert await accounts.signed_in_account(result.token) == changed
+
+
+@pytest.mark.requirement("TIER-003")
+async def test_values_that_are_left_out_are_cleared(accounts: AccountUseCases) -> None:
+    parent = await account_of(accounts, "Parent", "parent")
+    reader = await account_of(accounts, "Reader", "reader")
+    _ = await accounts.set_tier(parent, reader.id, BORN, "navigator")
+
+    changed = await accounts.set_tier(parent, reader.id, None, None)
+
+    assert changed == reader
+
+
+@pytest.mark.requirement("TIER-003")
+@pytest.mark.parametrize("target", ["own", "another", "unknown"])
+async def test_a_reader_cannot_set_a_tier(accounts: AccountUseCases, target: str) -> None:
+    reader = await account_of(accounts, "Reader", "reader")
+    other = await account_of(accounts, "Other", "reader")
+    ids = {"own": reader.id, "another": other.id, "unknown": AccountId(uuid4())}
+
+    refused = await accounts.set_tier(reader, ids[target], BORN, None)
+
+    assert refused == Rejected("not_a_parent")
+
+
+@pytest.mark.requirement("TIER-003")
+async def test_a_parent_account_takes_no_birth_date(accounts: AccountUseCases) -> None:
+    parent = await account_of(accounts, "Parent", "parent")
+    other = await account_of(accounts, "Other", "parent")
+
+    assert await accounts.set_tier(parent, parent.id, BORN, None) == Rejected(
+        "account_not_a_reader"
+    )
+    assert await accounts.set_tier(parent, other.id, None, "navigator") == Rejected(
+        "account_not_a_reader"
+    )
+
+
+@pytest.mark.requirement("TIER-003")
+async def test_a_parent_who_sets_the_tier_of_an_unknown_account_is_refused(
+    accounts: AccountUseCases,
+) -> None:
+    parent = await account_of(accounts, "Parent", "parent")
+
+    refused = await accounts.set_tier(parent, AccountId(uuid4()), BORN, None)
+
+    assert refused == Rejected("account_not_found")
+
+
+@pytest.mark.requirement("TIER-002")
+async def test_a_refused_birth_date_changes_nothing(accounts: AccountUseCases) -> None:
+    parent = await account_of(accounts, "Parent", "parent")
+    reader = await account_of(accounts, "Reader", "reader")
+    _ = await accounts.set_tier(parent, reader.id, BORN, None)
+
+    refused = await accounts.set_tier(parent, reader.id, TODAY + timedelta(days=2), None)
+
+    assert refused == Rejected("birth_date_out_of_range")
+    household = await accounts.household(parent)
+    assert isinstance(household, tuple)
+    assert [found.birth_date for found in household] == [None, BORN]
+
+
+@pytest.mark.requirement("TIER-001")
+async def test_the_tier_of_an_account_follows_the_day_of_the_clock(
+    accounts: AccountUseCases, clock: FixedClock
+) -> None:
+    parent = await account_of(accounts, "Parent", "parent")
+    reader = await account_of(accounts, "Reader", "reader")
+    born = date(2017, 3, 15)
+    changed = await accounts.set_tier(parent, reader.id, born, None)
+    assert isinstance(changed, Account)
+
+    before = accounts.tier_of(changed)
+    clock.advance(timedelta(days=1))
+
+    assert (before, accounts.tier_of(changed)) == ("starter", "explorer")

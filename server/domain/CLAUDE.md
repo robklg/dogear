@@ -12,14 +12,14 @@ Rationale: reading time and the summary are facts, and a fact is recorded
 once.
 
 ### SES-002 Moments in order
-If a reading session would stop before it started, or its summary would be
-written before the stop, then the core server shall refuse the moment.
+If a reading session would stop before it started, or be handed in before the
+stop, then the core server shall refuse the moment.
 Rationale: the device of the reader records the moments, its clock can be
 wrong, and derived values need a reading time of zero or more.
 
 ### SES-003 A repeated request
-When a stop or a summary is repeated with the same content, the core server
-shall answer with the recorded state.
+When a stop, a summary or a hand-in without a summary is repeated with the same
+content, the core server shall answer with the recorded state.
 Rationale: the browser app repeats a request until the core server confirms
 it, so a lost answer neither loses nor duplicates a fact.
 
@@ -77,6 +77,26 @@ account of the household.
 If an account that is not a parent asks for the accounts of the household, then
 the core server shall refuse it with `not_a_parent`.
 Rationale: a reader sees no other account.
+
+### TIER-002 Bounds of a birth date
+If a birth date lies after tomorrow or more than 120 years ago, then the core
+server shall refuse it.
+Rationale: an age decides what a reader is asked. Time zones ahead of the core
+server reach tomorrow first.
+
+### TIER-003 Who sets a tier
+If an account that is not a parent sets a birth date or a tier, or a parent sets
+one for a parent's account, then the core server shall refuse it.
+Rationale: a reader does not decide what they are asked, and only a reader has a
+tier.
+
+### SES-008 A reading session without a summary
+When a reader hands in a stopped reading session without a summary, the core
+server shall complete it at that moment, whatever the tier, and make no
+assessment pending.
+Rationale: the app decides who may leave out a summary. A reader can send days
+later, after a birthday or a change by a parent, and a refusal would leave the
+reading session stuck.
 
 ### ASM-001 Origin of an assessment
 The core server shall record with every assessment the model and the rubric

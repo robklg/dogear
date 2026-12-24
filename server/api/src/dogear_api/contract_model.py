@@ -1,6 +1,7 @@
 """The base of every generated model of the HTTP contract."""
 
 import re
+from datetime import date
 from typing import get_args
 
 from pydantic import AwareDatetime, BaseModel, TypeAdapter, model_validator
@@ -8,6 +9,7 @@ from pydantic import AwareDatetime, BaseModel, TypeAdapter, model_validator
 # The date of a moment in RFC 3339 and the sign after it. Pydantic also reads
 # a text of digits, as the seconds since 1970.
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}[Tt ]")
+FULL_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 PROPERTIES = TypeAdapter(dict[str, object])
 
 
@@ -18,6 +20,10 @@ def is_converted(annotation: object, value: object) -> bool:
     if AwareDatetime in named:
         return isinstance(value, int | float) or (
             isinstance(value, str) and DATE.match(value) is None
+        )
+    if date in named:
+        return isinstance(value, int | float) or (
+            isinstance(value, str) and FULL_DATE.fullmatch(value) is None
         )
     return int in named and isinstance(value, str | bool)
 

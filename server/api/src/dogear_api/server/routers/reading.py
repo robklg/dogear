@@ -70,7 +70,7 @@ def _add_list_unfinished_reading_sessions(
         response_model_exclude_unset=True,
         operation_id="listUnfinishedReadingSessions",
         tags=["reading"],
-        summary="List the reading sessions without a summary of the account that is signed in",
+        summary="List the reading sessions of the account that is signed in that are not handed in",
         description="The list tells no words and no pages. A request for one reading session does.",
         response_description="The unfinished reading sessions, in the order in which they started.",
         dependencies=wiring.dependencies.get("list_unfinished_reading_sessions"),
@@ -581,6 +581,69 @@ def _add_submit_summary(
     )
 
 
+def _add_complete_without_summary(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    complete_without_summary_handler = checked(
+        reading.complete_without_summary,
+        "The reading.complete_without_summary method of PUT /reading-sessions/{readingSessionId}/completion",
+        ("principal", "readingSessionId", "body"),
+        asynchronous=True,
+    )
+
+    complete_without_summary_authorize = wiring.authorizer()
+
+    async def complete_without_summary_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            complete_without_summary_authorize,
+            "APIKey",
+        )
+
+    async def complete_without_summary(
+        *,
+        principal: Annotated[PrincipalT, Depends(complete_without_summary_principal)],
+        readingSessionId: Annotated[
+            UUID,
+            Path(
+                alias="readingSessionId",
+                description="The identifier of a reading session. The browser app chooses it.",
+            ),
+        ],
+        body: Annotated[models.Completion, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await complete_without_summary_handler(
+                principal=principal,
+                readingSessionId=readingSessionId,
+                body=body,
+            ),
+            contract.CompleteWithoutSummary.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/reading-sessions/{readingSessionId}/completion",
+        complete_without_summary,
+        methods=["PUT"],
+        status_code=200,
+        response_model=models.ReadingSession,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="completeWithoutSummary",
+        tags=["reading"],
+        summary="Complete a reading session without a summary",
+        description="A repeat with the same content returns the recorded reading session.",
+        response_description="The reading session is complete. It gets no assessment.",
+        dependencies=wiring.dependencies.get("complete_without_summary"),
+    )
+
+
 LITERAL_ROUTES: Final = (
     ("list_unfinished_reading_sessions", _add_list_unfinished_reading_sessions),
 )
@@ -593,6 +656,7 @@ TEMPLATED_ROUTES: Final = (
     ("remove_scan", _add_remove_scan),
     ("finish_book", _add_finish_book),
     ("submit_summary", _add_submit_summary),
+    ("complete_without_summary", _add_complete_without_summary),
 )
 
 

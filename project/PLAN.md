@@ -7,9 +7,6 @@ nothing about people.
 
 ## Next
 
-- **Tiers.** The account holds a birth date. Named tiers with adjustable age
-  limits decide what a reader is asked, and a parent can give a reader a
-  higher tier. Default: under 12 a quiz only, from 12 a summary first.
 - **The language of an answer.** Pages are never translated. A parent sets a
   mode per reader and book language, and a reader may choose a harder one: Own
   (the summary, the quiz and the feedback in the reader's own language), Mixed
@@ -28,11 +25,12 @@ nothing about people.
   so the check waits for the pages: the core server has to learn which photos
   are still to come, and what to judge when one never arrives. Three
   multiple-choice questions cover what was missed; under 12 they are always
-  asked. The questions fit the age of the reader; decide whether they also
+  asked, and take the place of a summary that the tier lets a reader leave
+  out. The questions fit the age of the reader; decide whether they also
   follow the reader's level, and what shows that level. An evaluation of these
   questions compares story notes with key points again, because the first one
   (`evals/results.md`) could not tell them apart. A complete summary gets the full score at once. Code
-  computes the score: stars for the younger tiers, points from 12. A wrong
+  computes the score: stars or points, as the tier says (at first points from 12). A wrong
   answer points to the page. The output of the model is checked against its
   format and asked again. While the questions of a quiz without a summary are
   made, the reader sees the words they read count up, and "still processing" up
@@ -48,11 +46,9 @@ nothing about people.
 - **The timer after sign-out.** Decide whether a reading session keeps
   running when its reader signs out, and state it as a requirement.
 - **A summary hint per age range.** The summary screen shows one hint under
-  its question. Decide where a reader's age range is kept, and write a hint
-  per range. `view.summaryHint` in `web/src/logic/view.ts` is the one place
-  that chooses the hint.
-- **A blank summary.** Decide whether a reader may end a reading session
-  without a summary, and state it as a requirement.
+  its question. Write a hint per tier of the account.
+  `view.summaryHint` in `web/src/logic/view.ts` is the one place that chooses
+  the hint.
 - **The screens of a parent.** Decide what a parent sees of a reader's
   progress. A parent gets the screens of a reader and the household screen.
 

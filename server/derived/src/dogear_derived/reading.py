@@ -12,9 +12,15 @@ from itertools import pairwise
 from typing import Literal
 
 from dogear_domain.identifiers import ReadingSessionId, ScanId
-from dogear_domain.reading import AwaitingSummary, Completed, Page, Scan, word_runs
+from dogear_domain.reading import (
+    AwaitingSummary,
+    HandedInReadingSession,
+    Page,
+    Scan,
+    word_runs,
+)
 
-type StoppedReadingSession = AwaitingSummary | Completed
+type StoppedReadingSession = AwaitingSummary | HandedInReadingSession
 # Gives the runs of words of a text.
 type Runs = Callable[[str], frozenset[str]]
 type RetakeReason = Literal["cut_off", "unreadable"]

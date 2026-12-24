@@ -17,6 +17,7 @@ import type {
 
 import {
   getAddBookResponseMock,
+  getCompleteWithoutSummaryResponseMock,
   getGetAccountResponseMock,
   getGetBookCoverResponseMock,
   getGetCatalogueCoverResponseMock,
@@ -31,6 +32,7 @@ import {
   getScanPagesResponseMock,
   getSearchBooksResponseMock,
   getSetBookLanguagesResponseMock,
+  getSetTierResponseMock,
   getSignInResponseMock,
   getStartReadingSessionResponseMock,
   getStopReadingResponseMock,
@@ -47,6 +49,7 @@ import type {
   BookPhoto,
   BookSearch,
   CandidateList,
+  Completion,
   CoverResponse,
   Credentials,
   Health,
@@ -59,10 +62,11 @@ import type {
   ReadingStop,
   RecognisedResponse,
   RecognitionText,
-  Scan
+  Scan,
+  TierSettings
 } from './client.schemas';
 
-export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getListUnfinishedReadingSessionsResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getScanPagesResponseMock, getSubmitSummaryResponseMock } from './client.faker';
+export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getSetTierResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getListUnfinishedReadingSessionsResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getScanPagesResponseMock, getSubmitSummaryResponseMock, getCompleteWithoutSummaryResponseMock } from './client.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -142,6 +146,18 @@ export const getSetBookLanguagesMockHandler = (overrideResponse?: Account | ((in
     return HttpResponse.json(overrideResponse !== undefined
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getSetBookLanguagesResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getSetTierMockHandler = (overrideResponse?: Account | ((info: Parameters<HttpResponseResolver<{ accountId: string }, TierSettings>>[0]) => Promise<Account> | Account), options?: RequestHandlerOptions) => {
+  return http.put<{ accountId: string }, TierSettings>('*/accounts/:accountId/tier', async (info: Parameters<HttpResponseResolver<{ accountId: string }, TierSettings>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getSetTierResponseMock(),
       { status: 200
       })
   }, options)
@@ -334,6 +350,18 @@ export const getSubmitSummaryMockHandler = (overrideResponse?: ReadingSession | 
       })
   }, options)
 }
+
+export const getCompleteWithoutSummaryMockHandler = (overrideResponse?: ReadingSession | ((info: Parameters<HttpResponseResolver<{ readingSessionId: string }, Completion>>[0]) => Promise<ReadingSession> | ReadingSession), options?: RequestHandlerOptions) => {
+  return http.put<{ readingSessionId: string }, Completion>('*/reading-sessions/:readingSessionId/completion', async (info: Parameters<HttpResponseResolver<{ readingSessionId: string }, Completion>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getCompleteWithoutSummaryResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
 export const getDogearMock = () => [
   getGetHealthMockHandler(),
   getGetReadinessMockHandler(),
@@ -342,6 +370,7 @@ export const getDogearMock = () => [
   getGetAccountMockHandler(),
   getListAccountsMockHandler(),
   getSetBookLanguagesMockHandler(),
+  getSetTierMockHandler(),
   getListBooksMockHandler(),
   getAddBookMockHandler(),
   getGetBookCoverMockHandler(),
@@ -357,4 +386,5 @@ export const getDogearMock = () => [
   getScanPagesMockHandler(),
   getRemoveScanMockHandler(),
   getFinishBookMockHandler(),
-  getSubmitSummaryMockHandler()]
+  getSubmitSummaryMockHandler(),
+  getCompleteWithoutSummaryMockHandler()]

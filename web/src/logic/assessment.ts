@@ -34,6 +34,8 @@ export interface AssessmentPorts {
   readonly scheduler: Scheduler;
   /** The submitted reading session on the device whose assessment to ask for, or null. */
   readonly readingSessionId: ReadonlySignal<string | null>;
+  /** Whether that reading session was handed in with a summary, so a score follows. */
+  readonly scoreFollows: ReadonlySignal<boolean>;
   /** Whether the core server confirmed the sign-in of the account of the reading session. */
   readonly maySend: ReadonlySignal<boolean>;
   /** Called when the core server answers a request with "not signed in". */
@@ -66,17 +68,16 @@ export function submissionToAssess(
   return isAnswered ? session.id : null;
 }
 
-// The assessment worker answers some time after the summary, so a completed
-// reading session without an assessment is asked for again.
-function isFinal(readingSession: RecordedReadingSession): boolean {
-  return readingSession.state !== "completed" || readingSession.assessment !== undefined;
-}
-
-function assessmentOf(read: ReadState, readingSession: RecordedReadingSession | null): AssessmentState {
+function assessmentOf(
+  read: ReadState,
+  readingSession: RecordedReadingSession | null,
+  scoreFollows: boolean,
+): AssessmentState {
   if (read.kind === "idle") {
     return NONE;
   }
-  if (read.kind === "refused" || (read.kind === "loaded" && readingSession?.state !== "completed")) {
+  const isWithoutSummary = !scoreFollows || (read.kind === "loaded" && readingSession?.state !== "completed");
+  if (read.kind === "refused" || isWithoutSummary) {
     return ABSENT;
   }
   // A score stays while the reading session is asked for again, also in vain.
@@ -91,9 +92,12 @@ export function createAssessment(ports: AssessmentPorts): Assessment {
     maySend: ports.maySend,
     request: ports.reads.getReadingSession,
     onNotSignedIn: ports.onNotSignedIn,
-    isFinal,
+    // The assessment worker answers some time after the summary, so a completed
+    // reading session without an assessment is asked for again.
+    isFinal: (readingSession) =>
+      !ports.scoreFollows.peek() || readingSession.state !== "completed" || readingSession.assessment !== undefined,
   });
-  const state = computed(() => assessmentOf(read.state.value, read.value.value));
+  const state = computed(() => assessmentOf(read.state.value, read.value.value, ports.scoreFollows.value));
 
   return {
     state,
