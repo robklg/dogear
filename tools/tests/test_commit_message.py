@@ -160,6 +160,23 @@ class CommandLine(Repository):
         self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
         self.assertIn("cannot run", result.stderr)
 
+    def test_a_link_to_an_agent_session_is_rejected_anywhere_in_a_message(self) -> None:
+        link = "https://claude.ai/code/" + "session_abc"
+        for message in (
+            f"feat: add timer\n\nClaude-Session: {link}\n",
+            f"feat: add timer\n\nFound in {link} today.\n",
+            f'Revert "x"\n\n{link}\n',
+        ):
+            with self.subTest(message=message):
+                result = self.check("file", self.message_file(message))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("commit message: a link to an agent session", result.stderr)
+                self.assertNotIn("session_abc", result.stderr)
+        self.commit(f"feat: add timer\n\n{link}")
+        stored = self.check("range", "HEAD")
+        self.assertEqual(stored.returncode, 1)
+        self.assertIn("a link to an agent session", stored.stderr)
+
     def test_revision_range_checks_the_message_of_each_commit(self) -> None:
         self.commit("chore: first")
         self.commit("Updated some stuff")

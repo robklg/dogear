@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Check that the first line of a commit message follows Conventional Commits.
+"""Check the first line of a commit message, and refuse a link to an agent session.
 
 Goal: the history reads as a list of changes of the product, each with its
-kind. The first line of a message is ``<type>: <what changed>``. A scope in
+kind, and holds no link to a session of a coding agent, which is private to the
+person who ran it. The first line of a message is ``<type>: <what changed>``. A scope in
 parentheses and ``!`` for a breaking change may follow the type.
 
 A message that git writes itself is exempt: a merge, a revert, a revert of a
@@ -43,6 +44,8 @@ TYPES = (
 )
 FORM = re.compile(rf"^(?:{'|'.join(TYPES)})(?:\([^()\s]+\))?!?: \S")
 WRITTEN_BY_GIT = re.compile(r'^(?:Merge |(?:Revert|Reapply) "|(?:fixup|squash|amend)! )')
+# A session is private to the person who ran it; the repository is public.
+SESSION_LINK = re.compile(r"claude\.ai/code/session|^Claude-Session:", re.IGNORECASE)
 ADVICE = (
     "Write the first line as `<type>: <what changed>`, such as"
     " `feat: show the reading time of a book`.\n"
@@ -61,19 +64,22 @@ STARTS_AS_COMMENT = (
 )
 
 
-def first_line(message: str, *, edited: bool) -> str | None:
-    """Return the first line that git keeps of a message, or None when it keeps none.
+def kept_lines(message: str, *, edited: bool) -> list[str]:
+    """Return the lines that git keeps of a message.
 
     Git removes the comments of a message that was edited. It stores any
-    other message as written, so there the first line that is not blank counts.
+    other message as written.
     """
     if edited:
-        lines = (
+        return [
             line for _, line, is_comment in privacy_check.edited_lines(message) if not is_comment
-        )
-    else:
-        lines = iter(message.splitlines())
-    return next((line for line in lines if line.strip()), None)
+        ]
+    return message.splitlines()
+
+
+def first_line(message: str, *, edited: bool) -> str | None:
+    """Return the first line that git keeps of a message, or None when it keeps none."""
+    return next((line for line in kept_lines(message, edited=edited) if line.strip()), None)
 
 
 def follows_the_form(line: str) -> bool:
@@ -81,14 +87,17 @@ def follows_the_form(line: str) -> bool:
 
 
 def findings(name: str, message: str, *, edited: bool = False) -> list[str]:
-    """Return what is wrong with the first line of a message.
+    """Return what is wrong with a message.
 
     A message without a line passes: git itself refuses it.
     """
+    found: list[str] = []
+    if any(SESSION_LINK.search(line) for line in kept_lines(message, edited=edited)):
+        found.append(f"{name}: a link to an agent session. Remove the line that holds it.")
     line = first_line(message, edited=edited)
     if line is None or follows_the_form(line):
-        return []
-    found = [f"{name}: the first line does not follow Conventional Commits."]
+        return found
+    found.append(f"{name}: the first line does not follow Conventional Commits.")
     if line.startswith(privacy_check.COMMENT_PREFIX):
         found.append(STARTS_AS_COMMENT)
     return found
