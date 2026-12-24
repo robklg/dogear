@@ -101,9 +101,105 @@ def texts(scans: list[Scan]) -> list[str | None]:
 @pytest.mark.requirement("SCAN-013")
 @pytest.mark.requirement("SCAN-014")
 def test_two_photos_of_a_page_number_are_one_page_and_the_last_counts() -> None:
-    scans = [scan(2, FIRST, (12, OTHER)), scan(1, FIRST, (12, PAGE))]
+    half_the_same = HALF + " " + prose("crow", 50, 100)
+    scans = [scan(2, FIRST, (12, half_the_same)), scan(1, FIRST, (12, PAGE))]
 
-    assert texts(scans) == [OTHER]
+    assert texts(scans) == [half_the_same]
+
+
+@pytest.mark.requirement("SCAN-030")
+@pytest.mark.parametrize(("shared", "pages"), [(22, 1), (21, 2)])
+def test_one_number_on_two_pages_of_another_text_is_two_pages(shared: int, pages: int) -> None:
+    """Of the 98 runs of three words, 22 words share 20 and 21 words share 19."""
+    other = prose("fox", 0, shared) + " " + prose("crow", shared, 100)
+
+    assert pages_read([scan(1, FIRST, (12, PAGE)), scan(2, FIRST, (12, other))], FIRST.id) == pages
+
+
+@pytest.mark.requirement("SCAN-030")
+@pytest.mark.parametrize(
+    "seen",
+    [{"legibility": "partly"}, {"legibility": "poor"}, {"framing": "partial"}, {"framing": None}],
+)
+def test_one_number_is_one_page_where_a_photo_may_show_other_words(
+    seen: dict[str, str | None],
+) -> None:
+    first = scan(1, FIRST, (12, PAGE))
+    bad = replace(first, pages=[replace(page, **seen) for page in first.pages])
+
+    assert texts([bad, scan(2, FIRST, (12, OTHER))]) == [OTHER]
+
+
+@pytest.mark.requirement("SCAN-030")
+def test_one_number_is_one_page_where_a_text_is_short() -> None:
+    assert texts([scan(1, FIRST, (12, prose("owl", 0, 29))), scan(2, FIRST, (12, PAGE))]) == [PAGE]
+
+
+@pytest.mark.requirement("SCAN-031")
+@pytest.mark.parametrize(
+    ("photos", "expected"),
+    [
+        ([[(15, "a")], [(18, "b")], [(18, "c"), (19, "d")]], [15, None, 18, 19]),
+        ([[(17, "a")], [(18, "b")], [(18, "c")], [(20, "d")]], [17, 18, None, 20]),
+        ([[(15, "a")], [(18, "b")], [(18, "c")], [(21, "d")]], [15, None, None, 21]),
+        ([[(17, "a"), (18, "b")], [(18, "c"), (19, "d")]], [17, None, None, 19]),
+        ([[(18, "c")], [(15, "a")], [(18, "b")], [(18, "c"), (19, "d")]], [15, None, 18, 19]),
+    ],
+    ids=["before the next", "after the one before", "neither fits", "both fit", "a facing page"],
+)
+def test_of_two_pages_with_one_number_the_one_that_fits_its_neighbour_keeps_it(
+    photos: list[list[tuple[int, str]]], expected: list[int | None]
+) -> None:
+    scans = [
+        scan(nth, FIRST, *[(number, prose(name, 0, 100)) for number, name in pages])
+        for nth, pages in enumerate(photos, 1)
+    ]
+
+    assert numbers(scans) == expected
+    assert words_read(scans, FIRST.id) == 100 * len(expected)
+
+
+@pytest.mark.requirement("SCAN-013")
+@pytest.mark.parametrize("retake_of", [None, ScanId(UUID(int=2))], ids=["added", "a retake"])
+def test_a_page_whose_number_is_read_rightly_the_second_time_is_one_page(
+    retake_of: ScanId | None,
+) -> None:
+    again = replace(scan(4, FIRST, (16, READ_AGAIN)), retake_of=retake_of)
+    scans = [
+        scan(1, FIRST, (15, prose("a", 0, 100))),
+        scan(2, FIRST, (18, PAGE)),
+        scan(3, FIRST, (18, OTHER), (19, prose("b", 0, 100))),
+        again,
+    ]
+
+    assert numbers(scans) == [15, 16, 18, 19]
+    assert texts(scans)[1] == READ_AGAIN
+
+
+def test_a_number_that_fits_no_page_still_tells_how_far_a_reader_is() -> None:
+    scans = [scan(1, FIRST, (15, "a")), scan(2, FIRST, (18, PAGE)), scan(3, FIRST, (18, OTHER))]
+
+    assert numbers(scans) == [15, None, None]
+    assert last_page(scans, FIRST.id) == 18
+
+
+@pytest.mark.requirement("SCAN-013")
+def test_a_photo_taken_again_replaces_one_of_two_pages_with_one_number() -> None:
+    scans = [
+        scan(1, FIRST, (18, PAGE)),
+        scan(2, FIRST, (18, OTHER)),
+        scan(3, FIRST, (18, READ_AGAIN)),
+    ]
+
+    assert texts(scans) == [READ_AGAIN, OTHER]
+
+
+@pytest.mark.requirement("SCAN-013")
+def test_a_short_page_replaces_the_last_of_two_pages_with_one_number() -> None:
+    short = prose("owl", 0, 29)
+    scans = [scan(1, FIRST, (18, PAGE)), scan(2, FIRST, (18, OTHER)), scan(3, FIRST, (18, short))]
+
+    assert texts(scans) == [PAGE, short]
 
 
 @pytest.mark.requirement("SCAN-013")

@@ -119,6 +119,22 @@ def test_a_page_without_a_number_before_the_first_numbered_one_silences_nothing(
     assert missing(*taken(blank("a"), at(12), at(14))) == [(12, 14, 1)]
 
 
+@pytest.mark.requirement("SCAN-031")
+def test_a_page_with_the_number_of_another_is_placed_by_the_photos_around_it() -> None:
+    misread = page(18, "sixteen")
+    ending = photo(3, at(18), at(19))
+
+    assert missing(photo(1, at(15)), photo(2, misread), ending) == [(15, 18, 1)]
+    assert missing(photo(1, at(16)), photo(2, misread), ending) == []
+
+
+@pytest.mark.requirement("SCAN-031")
+def test_two_pages_with_one_number_that_fits_neither_name_no_missing_page() -> None:
+    scans = taken(at(15), page(18, "a"), page(18, "b"), at(20), at(22))
+
+    assert missing(*scans) == [(20, 22, 1)]
+
+
 @pytest.mark.requirement("SCAN-027")
 def test_a_stray_number_names_no_page() -> None:
     assert missing(*taken(at(12), at(13), at(74), at(14))) == []

@@ -92,6 +92,13 @@ def test_a_passage_is_not_divided_between_facing_pages() -> None:
     assert [len(part) for part in passage_parts(scans, session(1))] == [2, 2]
 
 
+@pytest.mark.requirement("FOLLOW-007")
+def test_facing_pages_stay_together_where_one_number_was_read_wrongly() -> None:
+    scans = [photo(1, page(11), page(12)), photo(2, page(12, "fourteen"), page(15))]
+
+    assert [len(part) for part in passage_parts(scans, session(1))] == [2, 2]
+
+
 @pytest.mark.requirement("FOLLOW-002")
 @pytest.mark.parametrize(
     ("before", "own"),

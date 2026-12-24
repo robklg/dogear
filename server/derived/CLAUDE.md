@@ -40,10 +40,24 @@ answered in any order.
 
 ### SCAN-013 One page on two photos
 The core server shall take as one page two pages of different photos of a
-reading session that have the same number or, where one has no number, that
-have equal text or, from 30 words each, share at least 80 % of the runs of
-three words of the shorter one.
+reading session that have the same number, apart from those of SCAN-030, or,
+where one has no number, that have equal text or, from 30 words each, share at
+least 80 % of the runs of three words of the shorter one.
 Rationale: a reader takes a photo again, and two readings of one page differ.
+
+### SCAN-030 Two pages with one number
+Where two whole and clear pages of 30 words or more show the same number and
+share less than 20 % of the runs of three words of the shorter one, the core
+server shall take them as two pages.
+Rationale: one of the numbers was read wrongly, and no page is lost to that.
+
+### SCAN-031 The page that keeps the number
+Where two pages of a passage show one number, the core server shall keep it for
+the only one that it fits: by the facing page, else by the pages photographed
+before and after. It shall treat each other page as one without a number
+(SCAN-013, SCAN-026), and name no missing page around them when it fits none or
+several.
+Rationale: the pages around a number tell whether it was read rightly.
 
 ### SCAN-022 A retake takes the place of a bad page
 When SCAN-013 matches a page of a retake with no page, the core server shall

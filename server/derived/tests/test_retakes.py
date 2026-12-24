@@ -100,7 +100,7 @@ def removed(scan: Scan) -> Scan:
         (poor(12, FOX), page(12, CROW, "clipped", "poor"), CROW),
         (page(12, FOX), partial(12, CROW), FOX),
         (partial(12, FOX), page(12, CROW), CROW),
-        (page(12, FOX), page(12, CROW), CROW),
+        (page(12, FOX), page(12, FOX + " " + CROW), FOX + " " + CROW),
     ],
     ids=[
         "good after clipped",

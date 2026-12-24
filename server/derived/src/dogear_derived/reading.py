@@ -21,6 +21,8 @@ type RetakeReason = Literal["cut_off", "unreadable"]
 
 # Two pages that share this much of the shorter one's runs of words are one page.
 SAME_SHARE = 0.8
+# Two pages that share less than this are two, also where both show the same number.
+OTHER_SHARE = 0.2
 # Under this many words a page has too few runs to compare.
 SHORT_PAGE = 30
 # Between two numbers that lie further apart than this leaves room for, one of them is wrong.
@@ -54,6 +56,8 @@ class Placed:
     page: Page
     # The photo that gives the page.
     given_by: ScanId
+    # The number that the photos show on this page and on another, where nothing tells which has it.
+    number_in_doubt: int | None = None
 
 
 def badness(page: Page) -> int:
@@ -107,17 +111,35 @@ def shares_text(one: Page, other: Page, runs: Runs) -> bool:
     """
     if one.digest == other.digest:
         return True
+    share = shared_part(one, other, runs)
+    return share is not None and share >= SAME_SHARE
+
+
+def shared_part(one: Page, other: Page, runs: Runs) -> float | None:
+    """The part of the shorter page's runs that the other has, None where there is too little."""
     if min(one.words, other.words) < SHORT_PAGE:
-        return False
+        return None
     ours, theirs = runs_of(one, runs), runs_of(other, runs)
     # By words: a page that repeats itself has few runs of its own, also when it is long.
     shorter = ours if one.words <= other.words else theirs
-    return len(shorter) > 0 and len(ours & theirs) >= SAME_SHARE * len(shorter)
+    return len(ours & theirs) / len(shorter) if shorter else None
+
+
+def holds_other_text(one: Page, other: Page, runs: Runs) -> bool:
+    """Whether two pages are certainly not one, whatever numbers were read on them.
+
+    Two photos of one page can show other lines of it, and a model makes up
+    words that it cannot read, so only whole and clear pages tell.
+    """
+    if any(page.framing != "whole" or page.legibility != "clear" for page in (one, other)):
+        return False
+    share = shared_part(one, other, runs)
+    return share is not None and share < OTHER_SHARE
 
 
 def same_page(one: Page, other: Page, runs: Runs) -> bool:
     if one.number is not None and other.number is not None:
-        return one.number == other.number
+        return one.number == other.number and not holds_other_text(one, other, runs)
     return shares_text(one, other, runs)
 
 
@@ -145,7 +167,68 @@ def placed_pages(scans: Sequence[Scan], session: ReadingSessionId, runs: Runs) -
         original = taken_again(scan, own)
         for new, earlier in retaken(placed, unmatched, original, before):
             placed = joined(placed, earlier, new, is_linked=True)
+    placed = without_repeated_numbers(sorted(placed, key=lambda entry: entry.place), runs)
     return sorted(placed, key=lambda entry: entry.place)
+
+
+def without_repeated_numbers(placed: Sequence[Placed], runs: Runs) -> list[Placed]:
+    """The placed pages, where a number of two pages stays with the one that it fits."""
+    showing: dict[int, list[Placed]] = {}
+    for entry in placed:
+        if entry.page.number is not None:
+            showing.setdefault(entry.page.number, []).append(entry)
+    kept = [entry for entry in placed if entry.page.number is None]
+    cleared: list[Placed] = []
+    for number, entries in showing.items():
+        fitting = [entry for entry in entries if fits_facing_page(placed, entry)] or [
+            entry for entry in entries if fits_photo_order(placed, entry)
+        ]
+        right = entries if len(entries) == 1 else fitting if len(fitting) == 1 else []
+        kept.extend(right)
+        doubt = None if right else number
+        cleared.extend(
+            replace(entry, page=replace(entry.page, number=None), number_in_doubt=doubt)
+            for entry in entries
+            if entry not in right
+        )
+    for entry in cleared:
+        kept = with_cleared(kept, entry, runs)
+    return kept
+
+
+def with_cleared(placed: Sequence[Placed], cleared: Placed, runs: Runs) -> list[Placed]:
+    """The placed pages with one that lost its number, joined with another photo of it, if any.
+
+    Its number told it apart from that photo until now.
+    """
+    for other in placed:
+        is_apart = cleared.photos.keys().isdisjoint(other.photos)
+        if is_apart and shares_text(cleared.page, other.page, runs):
+            rest = [entry for entry in placed if entry is not other]
+            return joined(rest, [cleared], other)
+    return [*placed, cleared]
+
+
+def fits_facing_page(placed: Sequence[Placed], entry: Placed) -> bool:
+    """Whether the number of a page goes with that of the page beside it on a photo."""
+    return any(
+        other is not entry
+        and other.page.number is not None
+        and entry.page.number == other.page.number + position - other.photos[photo]
+        for other in placed
+        for photo, position in entry.photos.items()
+        if photo in other.photos
+    )
+
+
+def fits_photo_order(placed: Sequence[Placed], entry: Placed) -> bool:
+    """Whether the number of a page follows the one photographed before it, or precedes the next."""
+    if entry.page.number is None:
+        return False
+    numbered = [(each.place, each.page.number) for each in placed if each.page.number is not None]
+    before = [number for place, number in numbered if place < entry.place]
+    after = [number for place, number in numbered if place > entry.place]
+    return before[-1:] == [entry.page.number - 1] or after[:1] == [entry.page.number + 1]
 
 
 def taken_again(retake: Scan, scans: Mapping[ScanId, Scan]) -> Scan | None:
@@ -174,7 +257,11 @@ def matching(placed: Sequence[Placed], new: Placed, runs: Runs) -> Sequence[Plac
     # A page without a number can match pages of several numbers. It replaces one.
     numbers = [entry.page.number for entry in earlier if entry.page.number is not None]
     number = new.page.number or (numbers[-1] if numbers else None)
-    return [entry for entry in earlier if entry.page.number in (None, number)]
+    same = [entry for entry in earlier if number is not None and entry.page.number == number]
+    # Two pages can show one number, where one of them was read wrongly. It replaces one of these.
+    alike = [entry for entry in same if shares_text(entry.page, new.page, runs)]
+    replaced = (alike or same)[-1:]
+    return [entry for entry in earlier if entry.page.number is None or entry in replaced]
 
 
 def may_be_same(old: Page, new: Page) -> bool:
@@ -317,9 +404,13 @@ def read_count(scans: Sequence[Scan], session: ReadingSessionId) -> ReadCount:
 
 
 def last_page(scans: Sequence[Scan], session: ReadingSessionId) -> int | None:
-    """Return the highest page number of the passage of a session."""
-    numbers = (page.number for page in passage(scans, session) if page.number is not None)
-    return max(numbers, default=None)
+    """Return the highest page number of the passage of a session.
+
+    A number that two pages show counts: one of them has it.
+    """
+    placed = placed_pages(scans, session, cache(word_runs))
+    numbers = (entry.page.number or entry.number_in_doubt for entry in placed)
+    return max((number for number in numbers if number is not None), default=None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -391,6 +482,8 @@ def missing_pages(scans: Sequence[Scan], session: ReadingSessionId) -> Sequence[
         if first.photos.keys() & second.photos.keys():
             continue
         start, end = sorted((first.place, second.place))
+        if any(entry.number_in_doubt and start < entry.place < end for entry in placed):
+            continue
         fillers = {place for place in (*unnumbered, *strays) if start < place < end}
         fillers.update(
             place

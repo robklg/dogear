@@ -45,12 +45,14 @@ def divisions(pages: Sequence[Page], scans: Sequence[Scan], session: ReadingSess
     """
     missing = missing_pages(scans, session)
     numbered = [(index, page.number) for index, page in enumerate(pages) if page.number]
+    # By their text: the passage can give a page another number than its photo, or none.
+    photos = [{shown.digest for shown in scan.pages} for scan in scans if scan.session == session]
     return {
         place
         for (first, low), (second, high) in pairwise(numbered)
         if any(low <= gap.after and gap.before <= high for gap in missing)
         for place in range(first + 1, second + 1)
-        if not any(pages[place - 1] in scan.pages and pages[place] in scan.pages for scan in scans)
+        if not any({pages[place - 1].digest, pages[place].digest} <= photo for photo in photos)
     }
 
 
