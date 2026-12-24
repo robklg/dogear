@@ -134,16 +134,20 @@ one photographed passage of seven pages of a Dutch book, written on
 ### Absent pages
 
 Where pages are absent, the worker marks the place and tells the writer to say
-nothing about it (`ABSENT_PAGES`, `story-notes-1`). Measured with Haiku 5.5,
-not with Sonnet 5.6, on
-2026-12-24: from each of the 12 reading sessions a stretch with an essential
-event was cut, and the writer wrote notes twice. The judge, Fable 5.2, said
-whether a note states the cut event. The rule, fixed before the run: at most 1
-of 24.
+nothing about it (`ABSENT_PAGES`, `story-notes-1`). Measured on 2026-12-24: from
+each of the 12 reading sessions a stretch with an essential event was cut, and
+the writer wrote notes twice. The judge, Fable 5.2, said whether a note states
+the cut event. The rule, fixed before the run: at most 1 of 24.
 
-- **0 of 24** notes stated the cut event.
-- The judge found the event in the notes of the whole session 12 of 12 times.
-- Cost: $1.65.
+| Writer | Notes that state the cut event | Cost of the run |
+|---|---|---|
+| Sonnet 5.6 | 0 of 23; the 24th was not judged, and cannot change the outcome | $2.29 |
+| Haiku 5.5 | 0 of 24 | $1.65 |
+
+- The judge found the event in the Haiku notes of the whole session 12 of 12
+  times.
+- One passage of 13,299 words from these stories, about 44 pages, took Sonnet
+  37 s and $0.13. The worker gives a request 80 s.
 
 ## Running it again
 
