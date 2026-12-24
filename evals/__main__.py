@@ -15,6 +15,8 @@ from evals.cases import JUDGE_PAIRS, TEXTS, load_judge_pairs, load_texts
 from evals.memory import evaluate_memory
 from evals.memory_report import names_of_letters, render_memory, side_by_side
 from evals.models import Model
+from evals.page_break_report import render_breaks
+from evals.page_breaks import Book, book_cases, evaluate_breaks
 from evals.report import render
 from evals.run import evaluate
 from evals.session import Session
@@ -22,7 +24,7 @@ from evals.session import Session
 KEY = "ANTHROPIC_API_KEY"
 BOUND = 15.0
 USAGE_FAULT = 2
-SETS = ("check", "memory")
+SETS = ("check", "memory", "breaks")
 
 
 class Arguments(argparse.Namespace):
@@ -62,6 +64,14 @@ def run_memory(
     return render_memory(results)
 
 
+def run_breaks(session: Callable[[], Session], names: tuple[str, ...], places: Places) -> str:
+    stories = story_cases.load_stories(places.stories, names)
+    # The reading sessions of a story follow each other, so they are one text.
+    books = [Book(held.name, held.language, "\n\n".join(held.sessions)) for held in stories]
+    cases = [case for book in books for case in book_cases(book)]
+    return render_breaks(asyncio.run(evaluate_breaks(session(), cases)))
+
+
 def main(
     argv: Sequence[str],
     environ: Mapping[str, str],
@@ -90,6 +100,8 @@ def main(
 
     if arguments.set == "memory":
         report = run_memory(session, names, places, directory)
+    elif arguments.set == "breaks":
+        report = run_breaks(session, names, places)
     else:
         report = run_check(session, names, places)
     _ = (directory / "report.md").write_text(report, encoding="utf-8")

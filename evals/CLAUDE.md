@@ -2,8 +2,9 @@
 
 Known texts with known answers. `texts/` chooses the model and the order of the
 steps that check a summary; `stories/` (`make eval SET=memory`) what the check
-knows of earlier reading sessions. `make eval` takes `ANTHROPIC_API_KEY` from
-the shell and costs money, so it is no part of `make check`.
+knows of earlier reading sessions, and, cut into pages (`SET=breaks`), whether a
+text runs on. `make eval` takes `ANTHROPIC_API_KEY` from the shell and costs
+money, so it is no part of `make check`.
 
 ## Requirements
 
@@ -35,13 +36,14 @@ a favourite.
 - Decision rule of `texts/`: a configuration finds at least 70 % of the
   planted mistakes and missing events. Among those, fewer false accusations
   win. A difference of one case is a tie, decided by needless questions, then
-  waiting time, then cost. When none reaches 70 %, none wins.
-- A choice needs two complete repetitions. A configuration takes part with two
-  answers or more on nine cases in ten, and those that take part are compared
-  on the cases that all of them answered.
+  waiting time, then cost.
+- `page_break_decision.py` states the rule for `SET=breaks`.
+- The other choices need two complete repetitions. A configuration takes part
+  with two answers or more on nine cases in ten, and is compared on the cases
+  that all of those answered.
 - The rule and the cases stay as they are once a full run has used them.
 - The worker's instructions for story notes are measured; the rest are here.
 - Sonnet 5.6 writes the story notes and checks the summary. `results.md`
-  holds the measurements and the fallbacks.
+  holds measurements and fallbacks.
 - A text is in the public domain or written for this set, and names no title
   and no real person.

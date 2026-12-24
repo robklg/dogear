@@ -1,8 +1,9 @@
 # Results of the evaluation
 
 The first part is about the check of a summary. "Memory of earlier reading
-sessions" compares what that check knows of the book so far. The last section is
-about the framing and the legibility of a page.
+sessions" compares what that check knows of the book so far. The last two
+sections are about the framing and the legibility of a page, and about whether
+the text runs on from page to page.
 
 Measurements of one full run, on 2026-12-23, with the texts, cases,
 instructions and code of commit `eef3b46`. A later run is compared with these.
@@ -193,3 +194,35 @@ What the results do not show:
   about 170. It happened in none of the 60 readings above.
 - Photos by one person, with one phone and in good focus. No photo has a
   slight blur, a glare or a finger on the text.
+
+## Whether the text runs on
+
+Measured on 2026-12-24 with `make eval SET=breaks`, on the three stories cut
+into pages of 120 and 250 words. The instructions are those of the commit that
+adds this section. Their first wording was kept after a trial on 65 breaks of
+`texts/`. A gap is a break where one page or two are left out.
+
+| Check | Next page "runs on" | Next page "does not" | Gap "does not" | Gap "runs on" | Median wait | Cost |
+|---|---|---|---|---|---|---|
+| Limit to withdraw a warning | at least 70 % | – | – | at most 5 % | 3 s | – |
+| Limit to raise a warning | – | at most 0.5 % | at least 50 % | – | 3 s | – |
+| Code alone | 262 of 306 | 0 | 0 of 290 | 230 | – | – |
+| Haiku, low | 303 of 306 | 1 | 21 of 290 | 258 | 0.6 s | $0.0002 |
+| Haiku, medium | 302 of 306 | 1 | 103 of 290 | 176 | 0.9 s | $0.0002 |
+| **Sonnet, low** | 304 of 306 | 0 | 288 of 290 | 0 | 1.2 s | $0.0037 |
+| Sonnet, medium | 303 of 306 | 0 | 289 of 290 | 0 | 1.3 s | $0.0039 |
+
+The rule chooses `claude-sonnet-5-6` at effort low for both uses. Both efforts
+gave 592 right answers and no wrong one, so waiting time decided. Its four other
+answers were "unclear", each at a break between two whole sentences. Its slowest
+answer took 4.2 s, and 95 % came within 2.1 s. Each request got an answer. The
+run cost $4.73.
+
+What the results do not show:
+
+- The rule also asks for some 20 consecutive photographed pages, and these are
+  not measured yet. On nine breaks of photographed pages, five next pages and
+  four gaps, the chosen check gave seven right answers, two "unclear" and none
+  wrong.
+- A model wrote the stories, and their pages hold no picture, caption or
+  chapter title.
