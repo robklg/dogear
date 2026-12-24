@@ -63,6 +63,14 @@ nothing about people.
 
 ## Later
 
+- **The language of the app is a choice.** The app follows the language of the
+  browser, so a person whose browser is set to English cannot use the app in
+  Dutch. Offer the languages of the app on the account screen, for the account
+  itself and, for a parent, for each account of the household. The choice is
+  stored with the account, so it holds on every device. Without a choice, and
+  before the sign-in, the browser decides. Decide whether the device also
+  remembers the last choice, for the sign-in screen, and whether this is the
+  same setting as the reader's own language in "The language of an answer".
 - **Read on in an unfinished reading session.** After "Finish later", "Go on"
   leads to the photos or the summary only, so a reader who wants to read
   further in the same reading session cannot start the timer again. Offer
