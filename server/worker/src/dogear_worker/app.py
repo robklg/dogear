@@ -18,15 +18,19 @@ from dogear_worker.kept_photos import (
     KeepingPageReader,
     is_in_repository,
 )
+from dogear_worker.page_break_instructions import DEFAULT_MODEL as DEFAULT_PAGE_BREAK_MODEL
+from dogear_worker.page_breaks import check_page_break
 from dogear_worker.page_reading import read_pages
 from dogear_worker.ports import (
     LlmProvider,
     NoteWriter,
+    PageBreakChecker,
     PageReader,
     ProviderUnavailable,
     Recogniser,
 )
 from dogear_worker.providers.anthropic_note_writer import AnthropicNoteWriter
+from dogear_worker.providers.anthropic_page_break_checker import AnthropicPageBreakChecker
 from dogear_worker.providers.anthropic_page_reader import (
     DEFAULT_PAGE_MODEL,
     AnthropicPageReader,
@@ -38,9 +42,11 @@ from dogear_worker.providers.anthropic_recogniser import (
 )
 from dogear_worker.providers.fixed import FixedProvider
 from dogear_worker.providers.fixed_note_writer import FixedNoteWriter
+from dogear_worker.providers.fixed_page_break_checker import FixedPageBreakChecker
 from dogear_worker.providers.fixed_page_reader import FixedPageReader
 from dogear_worker.providers.fixed_recogniser import FixedRecogniser
 from dogear_worker.providers.no_note_writer import NoNoteWriter
+from dogear_worker.providers.no_page_break_checker import NoPageBreakChecker
 from dogear_worker.providers.no_page_reader import NoPageReader
 from dogear_worker.providers.no_recogniser import NoRecogniser
 from dogear_worker.recognition import recognise_photo, recognise_text
@@ -54,6 +60,11 @@ from dogear_worker_contract.book_recognition import (
     PhotoRecognitionRequest,
     RecognitionResponse,
     TextRecognitionRequest,
+)
+from dogear_worker_contract.page_break import (
+    PAGE_BREAK_PATH,
+    PageBreakRequest,
+    PageBreakResponse,
 )
 from dogear_worker_contract.page_reading import (
     PAGE_READING_PATH,
@@ -78,6 +89,7 @@ PHOTO_MODEL_VARIABLE = "DOGEAR_PHOTO_MODEL"
 TEXT_MODEL_VARIABLE = "DOGEAR_TEXT_MODEL"
 PAGE_READER_VARIABLE = "DOGEAR_PAGE_READER"
 PAGE_MODEL_VARIABLE = "DOGEAR_PAGE_MODEL"
+PAGE_BREAK_MODEL_VARIABLE = "DOGEAR_PAGE_BREAK_MODEL"
 STORY_NOTE_MODEL_VARIABLE = "DOGEAR_STORY_NOTE_MODEL"
 ANTHROPIC_KEY_VARIABLE = "ANTHROPIC_API_KEY"
 SERVICE_UNAVAILABLE = 503
@@ -150,6 +162,17 @@ class PageReadings:
 
 
 @dataclass(frozen=True, slots=True)
+class PageBreakChecks:
+    checker: PageBreakChecker
+
+    async def check(self, request: PageBreakRequest) -> PageBreakResponse | Response:
+        answer = await check_page_break(self.checker, request)
+        if isinstance(answer, ProviderUnavailable):
+            return problem(SERVICE_UNAVAILABLE, "page_break_checker_unavailable")
+        return answer
+
+
+@dataclass(frozen=True, slots=True)
 class StoryNoteWritings:
     writer: NoteWriter
 
@@ -182,6 +205,7 @@ def build_app(
     recogniser: Recogniser,
     page_reader: PageReader | None = None,
     note_writer: NoteWriter | None = None,
+    page_break_checker: PageBreakChecker | None = None,
 ) -> FastAPI:
     app = FastAPI(
         openapi_url=None,
@@ -214,6 +238,12 @@ def build_app(
         PageReadings(page_reader or NoPageReader()).read,
         methods=["POST"],
         response_model=PageReadingResponse,
+    )
+    app.add_api_route(
+        PAGE_BREAK_PATH,
+        PageBreakChecks(page_break_checker or NoPageBreakChecker()).check,
+        methods=["POST"],
+        response_model=PageBreakResponse,
     )
     app.add_api_route(
         STORY_NOTES_PATH,
@@ -314,6 +344,23 @@ def note_writer_from(environment: Mapping[str, str]) -> NoteWriter:
             raise ConfigurationError(f"{PAGE_READER_VARIABLE} names no known page reader: {name!r}")
 
 
+def page_break_checker_from(environment: Mapping[str, str]) -> PageBreakChecker:
+    """Page breaks lie between pages that are read, so one setting chooses both."""
+    name = environment.get(PAGE_READER_VARIABLE, "")
+    match name:
+        case "fixed":
+            return FixedPageBreakChecker()
+        case "none":
+            return NoPageBreakChecker()
+        case "anthropic":
+            return AnthropicPageBreakChecker(
+                api_key=anthropic_key(environment, PAGE_READER_VARIABLE),
+                model=environment.get(PAGE_BREAK_MODEL_VARIABLE) or DEFAULT_PAGE_BREAK_MODEL,
+            )
+        case _:
+            raise ConfigurationError(f"{PAGE_READER_VARIABLE} names no known page reader: {name!r}")
+
+
 def create_app() -> FastAPI:
     """The application that the worker process runs."""
     return build_app(
@@ -321,4 +368,5 @@ def create_app() -> FastAPI:
         recogniser_from(os.environ),
         page_reader_from(os.environ),
         note_writer_from(os.environ),
+        page_break_checker_from(os.environ),
     )

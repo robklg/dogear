@@ -5,10 +5,10 @@ from uuid import UUID
 import httpx
 import pytest
 
-from dogear_adapters.fakes import ScriptedPageReader
+from dogear_adapters.fakes import ScriptedPageBreakChecker, ScriptedPageReader
 from dogear_api import models
 from dogear_api.composition import Wiring
-from dogear_application.ports import ReadPages
+from dogear_application.ports import CheckedBreak, ReadPages
 from dogear_domain.photo import PHOTO_MAX_BYTES
 from dogear_domain.reading import ReadPage
 from dogear_logs.lines import JsonLines
@@ -125,6 +125,29 @@ async def test_a_session_names_the_missing_pages_until_they_are_photographed(
 
     assert with_gap.json()["missingPages"] == [{"after": 12, "before": 14, "count": 1}]
     assert "missingPages" not in complete.json()
+
+
+@pytest.mark.requirement("SCAN-036")
+async def test_a_session_without_page_numbers_names_the_photos_around_a_missing_page(
+    reader: httpx.AsyncClient,
+    page_reader: ScriptedPageReader,
+    page_break_checker: ScriptedPageBreakChecker,
+) -> None:
+    _ = await stopped(reader)
+    page_break_checker.answers["The fox", "leaves."] = CheckedBreak("does_not", "m", "v")
+    later = {**BODY, "takenAt": "2026-03-14T16:22:00Z"}
+    after = f"{SESSION}/scans/{UUID(int=9)}"
+    for scan, body, text in [(SCAN, BODY, "The fox"), (after, later, "leaves.")]:
+        page = ReadPage(number=None, text=text, framing="whole", legibility="clear")
+        page_reader.answer = ReadPages(pages=[page], model="model-p")
+        _ = await reader.put(scan, json=body)
+
+    session = await reader.get(SESSION)
+
+    assert session.json()["missingBetweenPhotos"] == [
+        {"afterScanId": SCAN.rpartition("/")[2], "beforeScanId": str(UUID(int=9))}
+    ]
+    assert "missingPages" not in session.json()
 
 
 async def test_a_retake_of_something_that_is_no_identifier_is_refused(

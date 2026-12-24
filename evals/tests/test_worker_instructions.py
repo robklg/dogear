@@ -1,11 +1,29 @@
-"""What the worker asks a model for story notes is what the evaluation measured."""
+"""What the worker asks a model is what the evaluation measured."""
 
-from dogear_worker.story_note_instructions import STORY_NOTES, StoryNotes
+import pytest
+
+from dogear_worker.page_break_instructions import DEFAULT_MODEL, EFFORT, MAX_TOKENS, PAGE_BREAK
+from dogear_worker.story_note_instructions import STORY_NOTES, StoryNotes, language_name
 from dogear_worker.story_notes import instructions_of, material_of
 from dogear_worker_contract import story_notes as contract
+from evals.cases import Language
 from evals.memory_instructions import for_book, with_earlier, written
+from evals.page_breaks import CHECKERS, BreakCase, request_of
 
 PASSAGE = "The crow held a piece of cheese."
+
+
+@pytest.mark.parametrize("language", ["nl", "en", "fr"])
+def test_the_worker_checks_a_page_break_as_the_checker_that_won(language: Language) -> None:
+    (winner,) = (checker for checker in CHECKERS if checker.name == "sonnet, low")
+    measured = request_of(winner, BreakCase("a place", language, "A fox", "came.", 0))
+
+    assert measured is not None
+    assert (measured.model, measured.effort) == (DEFAULT_MODEL, EFFORT)
+    assert (measured.max_tokens, measured.instructions) == (
+        MAX_TOKENS,
+        PAGE_BREAK.format(book=language_name(language)),
+    )
 
 
 def test_for_a_passage_without_absent_pages_the_worker_asks_as_measured() -> None:

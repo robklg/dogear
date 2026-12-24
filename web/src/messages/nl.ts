@@ -185,6 +185,8 @@ export const nl: Messages = {
   missingFour: "Bladzijden {first}, {second}, {third} en {fourth} lijken te ontbreken.",
   missingBetween: "Er lijkt een bladzijde tussen {after} en {before} te ontbreken.",
   missingSome: "Er lijken {count} bladzijden te ontbreken.",
+  missingBetweenPhotos: "Er lijkt een bladzijde te ontbreken tussen twee foto's.",
+  missingPlaces: "Op {count} plekken lijken bladzijden te ontbreken.",
   missingViewLabel: "Ontbrekende bladzijde",
   missingMark: "?",
   missingAddAction: "Foto toevoegen",

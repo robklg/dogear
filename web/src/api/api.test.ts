@@ -765,9 +765,11 @@ describe("a request that the core server does not answer in time", () => {
   const neverAnswers = async (): Promise<never> => new Promise(() => undefined);
 
   // The core server may take ten seconds to ask the catalogue, 20 to have a photo read, 8 to have a text read
-  // and 50 to have the pages on a photo read.
+  // and 50 to have the pages on a photo read, with two rounds of 8 for its page breaks.
   const timeouts: Readonly<Record<string, number>> = {
-    scanPages: 55_000,
+    scanPages: 70_000,
+    // Without the photo, the page breaks around it are checked too.
+    removeScan: 26_000,
     searchBooks: 15_000,
     addBook: 15_000,
     recognisePhoto: 25_000,

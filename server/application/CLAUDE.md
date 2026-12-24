@@ -27,8 +27,8 @@ started, or that a browser lost.
 
 ### SES-007 A discarded reading session is deleted
 When a reader discards a reading session that has no summary, the core server
-shall delete it with its scans, pages and story notes, and refuse a later start with its
-identifier.
+shall delete it with its scans, pages, page breaks and story notes, and refuse a
+later start with its identifier.
 Rationale: the reader decides that it is gone, and another device that still
 holds it sends it again (DEVICE-006).
 
@@ -63,6 +63,18 @@ When a photo is sent as a retake, the core server shall store of which photo it
 is one, and remove nothing of that photo.
 Rationale: when the reader removes the retake, the earlier page counts again.
 
+### SCAN-038 A photo waits for its page breaks
+When a photo is stored or removed, the core server shall have each page break of
+SCAN-037 checked that has no answer, and store the answers with the model and
+the version of the instructions, before it answers.
+Rationale: a warning that shows and then vanishes confuses a reader, and an
+answer that is stored is not paid for twice.
+
+### SCAN-039 A failed check changes nothing
+If the assessment worker gives no answer on a page break, then the core server
+shall store the photo and name the missing pages as without that check.
+Rationale: the check helps where it works, and a photo is never lost to it.
+
 ### ASM-002 Every summary gets its assessment
 When a summary is stored, the core server shall make its assessment pending
 in the same unit of work.
@@ -84,9 +96,9 @@ again later and holds up no other assessment, and no second instance makes
 the same attempt meanwhile.
 
 ### FOLLOW-001 Story notes of a passage
-When the pages of a reading session change, the core server shall have the
-story notes of its whole passage written in the language of the book,
-5 seconds after the last change.
+When the pages of a reading session or the answers on its page breaks change, the
+core server shall have the story notes of its whole passage written in the
+language of the book, 5 seconds after the last change.
 Rationale: a summary is checked against the story so far, and the photos of one
 sitting come shortly after each other.
 

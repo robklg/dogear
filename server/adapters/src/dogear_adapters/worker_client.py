@@ -12,7 +12,10 @@ from pydantic import ValidationError
 
 from dogear_application.ports import (
     AssessorRejection,
+    CheckedBreak,
     Judgement,
+    PageBreakChecker,
+    PageBreakRejection,
     PageReader,
     PageReaderRejection,
     ReadPages,
@@ -37,6 +40,7 @@ from dogear_domain.reading import (
     EventNote,
     NoteContent,
     OpenQuestionNote,
+    PageText,
     ReadPage,
     SummaryText,
 )
@@ -49,6 +53,11 @@ from dogear_worker_contract.book_recognition import (
     PhotoRecognitionRequest,
     RecognitionResponse,
     TextRecognitionRequest,
+)
+from dogear_worker_contract.page_break import (
+    PAGE_BREAK_PATH,
+    PageBreakRequest,
+    PageBreakResponse,
 )
 from dogear_worker_contract.page_reading import (
     PAGE_READING_PATH,
@@ -215,6 +224,68 @@ class HttpPageReader(PageReader):
             for page in answer.pages
         ]
         return ReadPages(pages=pages, model=answer.model_id)
+
+
+def page_break_checker_unavailable(
+    reason: LiteralString,
+    error: BaseException,
+    status: int | None = None,
+    problem: ProblemCode | None = None,
+) -> Rejected[PageBreakRejection]:
+    """An outage of the page break checker: the page numbers alone decide."""
+    logger.warning(
+        "page_break_checker_gave_no_answer",
+        reason=reason,
+        status=status,
+        problem=problem,
+        cause=error,
+    )
+    return Rejected("page_break_checker_unavailable")
+
+
+def page_break_checker_refused(error: httpx.HTTPStatusError) -> Rejected[PageBreakRejection]:
+    status = error.response.status_code
+    problem = problem_of(error.response)
+    if BAD_REQUEST <= status < INTERNAL_SERVER_ERROR:
+        # The core server sent a request outside the worker contract: a defect.
+        logger.error(
+            "page_break_checker_refused_request", status=status, problem=problem, cause=error
+        )
+        return Rejected("page_break_checker_unavailable")
+    return page_break_checker_unavailable("status", error, status, problem)
+
+
+@dataclass(frozen=True, slots=True)
+class HttpPageBreakChecker(PageBreakChecker):
+    """Checks a page break through the worker. A log line holds codes, never a text."""
+
+    client: httpx.AsyncClient
+    time_limit: timedelta
+
+    @override
+    async def check(
+        self, language: Language, first: PageText, second: PageText
+    ) -> CheckedBreak | Rejected[PageBreakRejection]:
+        request = PageBreakRequest(language=language, first=first, second=second)
+        try:
+            async with asyncio.timeout(self.time_limit.total_seconds()):
+                response = await self.client.post(
+                    PAGE_BREAK_PATH,
+                    content=request.model_dump_json(),
+                    headers={"content-type": "application/json", **request_id.header()},
+                )
+            answer = PageBreakResponse.model_validate_json(response.raise_for_status().content)
+        except (TimeoutError, httpx.TimeoutException) as error:
+            return page_break_checker_unavailable("timeout", error)
+        except httpx.HTTPStatusError as error:
+            return page_break_checker_refused(error)
+        except httpx.HTTPError as error:
+            return page_break_checker_unavailable("unreachable", error)
+        except ValidationError as error:
+            return page_break_checker_unavailable("answer_outside_contract", error)
+        return CheckedBreak(
+            answer=answer.answer, model=answer.model_id, instructions=answer.instructions_version
+        )
 
 
 def story_note_writer_unavailable(

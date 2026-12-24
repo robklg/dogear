@@ -7,9 +7,9 @@ from uuid import UUID
 
 import pytest
 
+from dogear_derived.missing import missing_pages
 from dogear_derived.reading import (
     ReadCount,
-    missing_pages,
     passage,
     photos_not_used,
     photos_to_retake,

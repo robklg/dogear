@@ -253,6 +253,8 @@ export interface FakeCoreServer
   cutOffNextScan: () => void;
   /** The next photo shows the page with this number, which the fake records. */
   nextScanShows: (page: number) => void;
+  /** The next photo shows a page without a number, whose text does or does not run on from the photo before. */
+  nextScanHasNoNumber: (text: "runsOn" | "jumps") => void;
   /** The books of the household, in the order in which they were added. */
   readonly books: readonly Book[];
   /** The texts of the searches that reached the core server, in the order of their arrival. */
@@ -326,7 +328,8 @@ export function fakeCoreServer(
 ): FakeCoreServer {
   let household: Household = { ...EMPTY_HOUSEHOLD, accounts, books: householdBooks };
   let nextScanIsCutOff = false;
-  let nextScanPage: number | null = null;
+  let nextScanPage: ScannedPage | null = null;
+  let nextScanJumps = false;
   const core = createCoreServer(
     {
       read: () => household,
@@ -347,7 +350,12 @@ export function fakeCoreServer(
       pagesOfScan: () => {
         const page = nextScanPage;
         nextScanPage = null;
-        return page === null ? null : [{ number: page, words: 11 }];
+        return page === null ? null : [page];
+      },
+      isJump: () => {
+        const isJump = nextScanJumps;
+        nextScanJumps = false;
+        return isJump;
       },
     },
   );
@@ -429,7 +437,11 @@ export function fakeCoreServer(
       nextScanIsCutOff = true;
     },
     nextScanShows: (page) => {
-      nextScanPage = page;
+      nextScanPage = { number: page, words: 11 };
+    },
+    nextScanHasNoNumber: (text) => {
+      nextScanPage = { words: 11 };
+      nextScanJumps = text === "jumps";
     },
     scanPages: async (readingSessionId, scanId, photo, takenAt, retakeOf) => {
       scans.push({ readingSessionId, scanId, ...(retakeOf === undefined ? {} : { retakeOf }) });

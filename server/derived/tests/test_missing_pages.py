@@ -6,7 +6,8 @@ from uuid import UUID
 
 import pytest
 
-from dogear_derived.reading import MissingPages, missing_pages
+from dogear_derived.missing import missing_pages
+from dogear_derived.reading import MissingPages
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
 from dogear_domain.reading import AwaitingSummary, Legibility, ReadPage, Scan, new_scan
 

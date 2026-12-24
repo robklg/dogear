@@ -110,7 +110,7 @@ async def material(work: UnitOfWork, session_id: ReadingSessionId) -> Material |
     sets = await work.story_notes.of_book(session.reader, session.book)
     # A set that is unusable is one that is tried again: it is no memory yet.
     noted = {each.session: each.notes for each in sets if is_usable(each.notes)}
-    parts = passage_parts(scans, session_id)
+    parts = passage_parts(scans, session_id, await work.page_breaks.of_session(session_id))
     earlier = earlier_sessions(scans, finishes, session_id) if parts else ()
     before = [
         [note.content for note in not_in_passage(noted.get(each, ()), parts)] for each in earlier

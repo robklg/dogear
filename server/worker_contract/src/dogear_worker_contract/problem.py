@@ -12,6 +12,7 @@ type ProblemCode = Literal[
     "llm_provider_unavailable",
     "recogniser_unavailable",
     "page_reader_unavailable",
+    "page_break_checker_unavailable",
     "story_note_writer_unavailable",
 ]
 

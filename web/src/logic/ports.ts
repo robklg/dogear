@@ -377,7 +377,18 @@ export interface RecordedReadingSession {
   readonly photosNotUsed?: readonly string[];
   /** Present while pages are missing between photographed pages. */
   readonly missingPages?: readonly MissingPages[];
+  /** Present while a page is missing between photos of which no page prints a number. */
+  readonly missingBetweenPhotos?: readonly MissingBetweenPhotos[];
 }
+
+/** Two photos between which the text does not run on. */
+export interface MissingBetweenPhotos {
+  readonly afterScanId: string;
+  readonly beforeScanId: string;
+}
+
+/** A place where pages are missing: between two page numbers, or between two photos without them. */
+export type MissingPlace = MissingPages | MissingBetweenPhotos;
 
 /** Pages between two page numbers that no photo shows. */
 export interface MissingPages {

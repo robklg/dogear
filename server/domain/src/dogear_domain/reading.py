@@ -38,6 +38,8 @@ type Framing = Literal["whole", "partial", "clipped"]
 type Legibility = Literal["clear", "partly", "poor"]
 FRAMINGS: tuple[Framing, ...] = ("whole", "partial", "clipped")
 LEGIBILITIES: tuple[Legibility, ...] = ("clear", "partly", "poor")
+type BreakAnswer = Literal["runs_on", "does_not", "unclear"]
+BREAK_ANSWERS: tuple[BreakAnswer, ...] = ("runs_on", "does_not", "unclear")
 
 PageText = NewType("PageText", str)
 # Tells apart two pages without a number, also where the text is absent.
@@ -135,6 +137,17 @@ class Scan:
     pages: Sequence[Page]
     # The photo that this one was taken in place of. It may be unknown, or of another session.
     retake_of: ScanId | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PageBreak:
+    """Whether the text runs on from the end of one page to the start of another, by a model."""
+
+    first: PageDigest
+    second: PageDigest
+    answer: BreakAnswer
+    model: str
+    instructions: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -324,6 +337,10 @@ def framing_named(name: str) -> Framing | None:
 
 def legibility_named(name: str) -> Legibility | None:
     return next((legibility for legibility in LEGIBILITIES if legibility == name), None)
+
+
+def break_answer_named(name: str) -> BreakAnswer | None:
+    return next((answer for answer in BREAK_ANSWERS if answer == name), None)
 
 
 def new_page(read: ReadPage) -> Page | None:

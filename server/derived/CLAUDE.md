@@ -20,8 +20,9 @@ Rationale: a reader photographs what they read, and a page that is read again is
 read. A page on two photos is in the passage once (SCAN-013).
 
 ### FOLLOW-007 Absent pages are told
-The core server shall divide a passage where a page is missing or its
-legibility is poor, and leave out the page of poor legibility.
+The core server shall divide a passage where a page is missing, where without page
+numbers the text does not run on, or where the legibility of a page is poor, and
+leave out the page of poor legibility.
 Rationale: a model that reads on over a gap tells what happened in it, and the
 text of a blurred page is often made up.
 
@@ -119,8 +120,8 @@ and a reader photographs in the order of the book.
 ### SCAN-027 Missing pages
 Where two page numbers leave room for one or two pages more than may belong
 between them, counting each page of a stray number that was photographed there,
-the core server shall name those as missing. A stray number is one that no other
-page number comes within three of.
+the core server shall name those as missing, unless SCAN-035 withdraws them. A
+stray number is one that no other page number comes within three of.
 Rationale: a stray number is mostly read wrongly, and so is a larger jump.
 
 ### SCAN-029 No doubtful missing page
@@ -130,3 +131,25 @@ while more pages without a number were photographed between two numbers than
 they leave room for.
 Rationale: then the photos do not tell what is missing, and a false warning is
 worse than a missed one.
+
+### SCAN-035 The text withdraws a missing page
+Where the text runs on between the pages with text around missing pages,
+directly or in the order of the photos over the pages photographed between, the
+core server shall name no missing page there.
+Rationale: a number is misread, or the page holds only a picture. The text of
+two pages that follow each other shows it.
+
+### SCAN-036 Missing pages without page numbers
+Where no photo of a reading session shows a page number, the core server shall
+name a missing page at each of at most three breaks between photos over which the
+text does not run on, unless another photographed page may belong there, or all
+pages may run on in another order.
+Rationale: a forgotten page is photographed after the others, photos in no order
+of the book tell nothing, and a false warning is worse than a missed one.
+
+### SCAN-037 Which page breaks are checked
+The core server shall have a page break checked only where its answer can change
+what SCAN-035 or SCAN-036 names, and only between two whole and clear pages with
+text of different photos.
+Rationale: a check costs money and time, and a page that is cut off ends or
+starts at the wrong word.

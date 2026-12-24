@@ -406,6 +406,16 @@ export interface MissingPages {
 }
 
 /**
+ * Two photos between which the text does not run on.
+ */
+export interface MissingBetweenPhotos {
+  /** The identifier of the photo before the missing page. */
+  afterScanId: string;
+  /** The identifier of the photo after the missing page. */
+  beforeScanId: string;
+}
+
+/**
  * A timed period in which a reader reads one book. It ends with a summary.
  */
 export interface ReadingSession {
@@ -454,6 +464,11 @@ export interface ReadingSession {
      * @maxItems 120
      */
   missingPages?: MissingPages[];
+  /**
+     * Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.
+     * @maxItems 3
+     */
+  missingBetweenPhotos?: MissingBetweenPhotos[];
 }
 
 /**

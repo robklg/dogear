@@ -32,6 +32,7 @@ from dogear_adapters.fakes import (
     PlainHasher,
     ScriptedAssessor,
     ScriptedCatalogue,
+    ScriptedPageBreakChecker,
     ScriptedPageReader,
     ScriptedRecogniser,
     ScriptedStoryNoteWriter,
@@ -250,6 +251,7 @@ def wiring(database_url: str) -> Wiring:
                 model="fixed",
             )
         ),
+        page_break_checker=ScriptedPageBreakChecker(),
         story_note_writer=ScriptedStoryNoteWriter(),
         catalogue=ScriptedCatalogue(candidates=[FOX], covers={COVER_ID: cover}),
         hasher=PlainHasher(),

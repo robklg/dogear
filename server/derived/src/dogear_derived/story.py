@@ -5,32 +5,33 @@ The values take every scan that one reader made of one book.
 
 from collections.abc import Sequence
 from datetime import datetime
-from functools import cache
 from itertools import pairwise
 
+from dogear_derived.missing import missing_pages, places_of_jumps, readable_pages
 from dogear_derived.reading import (
     MissingPages,
     Placed,
-    missing_pages,
     ordered,
     passage,
-    placed_pages,
     without_poor_numbers,
 )
 from dogear_domain.identifiers import ReadingSessionId
-from dogear_domain.reading import Page, Scan, word_runs
+from dogear_domain.reading import Page, PageBreak, Scan
 
 
-def passage_parts(scans: Sequence[Scan], session: ReadingSessionId) -> Sequence[Sequence[Page]]:
+def passage_parts(
+    scans: Sequence[Scan], session: ReadingSessionId, breaks: Sequence[PageBreak] = ()
+) -> Sequence[Sequence[Page]]:
     """The passage, divided where pages are absent.
 
     Pages are absent where one is missing, is unreadable or has no stored
     text: the text of a blurred page is often made up. A picture or a blank
-    page is there and tells nothing.
+    page is there and tells nothing. Without page numbers the passage is
+    divided wherever its text does not run on, also where a later photo does.
     """
-    scans = [without_poor_numbers(scan) for scan in scans]
-    placed = ordered(placed_pages(scans, session, cache(word_runs)))
-    divided = divisions(placed, missing_pages(scans, session))
+    placed = ordered(readable_pages(scans, session))
+    divided = divisions(placed, missing_pages(scans, session, breaks))
+    divided |= places_of_jumps(placed, breaks)
     parts: list[list[Page]] = [[]]
     for index, entry in enumerate(placed):
         if index in divided:

@@ -1413,6 +1413,31 @@ components:
             - after: 12
               before: 14
               count: 1
+        missingBetweenPhotos:
+          type: array
+          description: Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/MissingBetweenPhotos"
+          example:
+            - afterScanId: 018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2b
+              beforeScanId: 018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2c
+    MissingBetweenPhotos:
+      type: object
+      description: Two photos between which the text does not run on.
+      additionalProperties: false
+      required: [afterScanId, beforeScanId]
+      properties:
+        afterScanId:
+          type: string
+          format: uuid
+          description: The identifier of the photo before the missing page.
+          example: 018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2b
+        beforeScanId:
+          type: string
+          format: uuid
+          description: The identifier of the photo after the missing page.
+          example: 018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2c
     MissingPages:
       type: object
       description: Pages between two page numbers that no photo shows.

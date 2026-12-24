@@ -155,6 +155,36 @@ test("SCAN-028 the panel of the placeholder closes and changes nothing", async (
   expect(row()).toContain(MISSING);
 });
 
+test("SCAN-028 in a book without page numbers the placeholder stands between two photos, until it is fine", async () => {
+  const between = "A page seems to be missing between two photos.";
+  const made = await deviceOfBookworm();
+  press("Start reading The Fox and the Crow");
+  await heading("You are reading");
+  made.clock.advance(20 * 60_000);
+  press("Stop reading");
+  await heading("Show your pages");
+  for (const [index, text] of (["runsOn", "jumps", "runsOn"] as const).entries()) {
+    made.server.nextScanHasNoNumber(text);
+    await choosePhoto();
+    await waitFor(() => {
+      expect(made.server.scans).toHaveLength(index + 1);
+    });
+  }
+  await waitFor(() => {
+    expect(said().statuses).toContain(between);
+  });
+  expect(row()).toHaveLength(4);
+  expect(row()[1]).toBe(between);
+
+  press(between);
+  press("It's fine like this");
+
+  await waitFor(() => {
+    expect(row()).toHaveLength(3);
+  });
+  expect(said().statuses).not.toContain(between);
+});
+
 test("SCAN-028 a photo to take again comes first", async () => {
   await deviceWithAGap(true);
   expect(said().statuses).not.toContain(MISSING);

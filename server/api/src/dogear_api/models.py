@@ -464,6 +464,26 @@ class ReadingStop(ContractModel):
     ]
 
 
+class MissingBetweenPhotos(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    afterScanId: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the photo before the missing page.",
+            examples=["018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2b"],
+        ),
+    ]
+    beforeScanId: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the photo after the missing page.",
+            examples=["018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2c"],
+        ),
+    ]
+
+
 class MissingPages(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -772,6 +792,21 @@ class ReadingSession(ContractModel):
             description="Where pages of this reading session are missing, in the order of the book. Present while there is one.",
             examples=[[{"after": 12, "before": 14, "count": 1}]],
             max_length=120,
+        ),
+    ] = None
+    missingBetweenPhotos: Annotated[
+        list[MissingBetweenPhotos] | None,
+        Field(
+            description="Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.",
+            examples=[
+                [
+                    {
+                        "afterScanId": "018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2b",
+                        "beforeScanId": "018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2c",
+                    }
+                ]
+            ],
+            max_length=3,
         ),
     ] = None
 

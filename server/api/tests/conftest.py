@@ -12,6 +12,7 @@ from dogear_adapters.fakes import (
     PlainHasher,
     ScriptedAssessor,
     ScriptedCatalogue,
+    ScriptedPageBreakChecker,
     ScriptedPageReader,
     ScriptedRecogniser,
     ScriptedStoryNoteWriter,
@@ -39,16 +40,23 @@ def page_reader() -> ScriptedPageReader:
 
 
 @pytest.fixture
+def page_break_checker() -> ScriptedPageBreakChecker:
+    return ScriptedPageBreakChecker()
+
+
+@pytest.fixture
 def wiring(
     catalogue: ScriptedCatalogue,
     recogniser: ScriptedRecogniser,
     page_reader: ScriptedPageReader,
+    page_break_checker: ScriptedPageBreakChecker,
 ) -> Wiring:
     return Wiring(
         database=MemoryDatabase(),
         assessor=ScriptedAssessor(),
         recogniser=recogniser,
         page_reader=page_reader,
+        page_break_checker=page_break_checker,
         story_note_writer=ScriptedStoryNoteWriter(),
         catalogue=catalogue,
         hasher=PlainHasher(),

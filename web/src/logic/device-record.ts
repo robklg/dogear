@@ -2,9 +2,12 @@
 // the core server has confirmed it, and the finished books. The record is one
 // value, so the browser's storage holds a reading session and what is still to
 // send of it together.
+import { isBetweenNumbers, isBetweenPhotos } from "./missing-pages";
 import {
   isRejectionCode,
+  type MissingBetweenPhotos,
   type MissingPages,
+  type MissingPlace,
   type RejectionCode,
   type SessionOperation,
   type UnfinishedReadingSession,
@@ -33,6 +36,7 @@ export type DeviceReadingSession =
       readonly scanned: boolean;
       /** The missing pages that the reader called fine, if any. */
       readonly fineMissing?: readonly MissingPages[];
+      readonly fineBetweenPhotos?: readonly MissingBetweenPhotos[];
     } & Stopped)
   | ({ readonly kind: "submitted"; readonly summary: string; readonly left: boolean } & Stopped);
 
@@ -100,6 +104,11 @@ export interface HeldSession {
   readonly scanned: boolean;
   /** The missing pages that the reader called fine. Missing while there are none. */
   readonly fineMissing?: readonly MissingPages[];
+  /**
+   * The same for places between photos without page numbers. It is a field of its own, because an
+   * earlier version of the app reads no reading session with an item in `fineMissing` that it does not know.
+   */
+  readonly fineBetweenPhotos?: readonly MissingBetweenPhotos[];
   /** The summary that the reader handed in, or null. */
   readonly summary: { readonly text: string; readonly writtenAt: string } | null;
   /** Whether the reader left the screen of the submitted reading session. */
@@ -178,11 +187,17 @@ function asShown(session: HeldSession): Exclude<DeviceReadingSession, { readonly
 }
 
 function awaitingSummary(
-  { draft, scanned, fineMissing }: HeldSession,
+  { draft, scanned, fineMissing, fineBetweenPhotos }: HeldSession,
   stopped: Stopped,
 ): Exclude<DeviceReadingSession, { readonly kind: "none" }> {
-  const shown = { kind: "awaitingSummary", ...stopped, draft, scanned } as const;
-  return fineMissing === undefined ? shown : { ...shown, fineMissing };
+  return {
+    kind: "awaitingSummary",
+    ...stopped,
+    draft,
+    scanned,
+    ...(fineMissing === undefined ? {} : { fineMissing }),
+    ...(fineBetweenPhotos === undefined ? {} : { fineBetweenPhotos }),
+  };
 }
 
 const NO_READING_SESSION: DeviceReadingSession = { kind: "none" };
@@ -325,14 +340,17 @@ export function markScanned(record: DeviceRecord, scanned: boolean): DeviceRecor
 }
 
 /** The reader says that these missing pages are fine: they are not told of them again. */
-export function acceptMissing(record: DeviceRecord, places: readonly MissingPages[]): DeviceRecord {
+export function acceptMissing(record: DeviceRecord, places: readonly MissingPlace[]): DeviceRecord {
   const shown = readingSessionOf(record);
   if (shown.kind !== "awaitingSummary") {
     return record;
   }
+  const between = places.filter(isBetweenPhotos);
+  const numbered = places.filter(isBetweenNumbers);
   return changeSession(record, shown.id, (session) => ({
     ...session,
-    fineMissing: [...(session.fineMissing ?? []), ...places],
+    ...(numbered.length === 0 ? {} : { fineMissing: [...(session.fineMissing ?? []), ...numbered] }),
+    ...(between.length === 0 ? {} : { fineBetweenPhotos: [...(session.fineBetweenPhotos ?? []), ...between] }),
   }));
 }
 
@@ -734,8 +752,11 @@ function sessionOf(value: unknown): HeldSession | null {
   const summary = summaryOf(value["summary"]);
   // Stored only where the reader called missing pages fine.
   const fineMissing = "fineMissing" in value ? everyItemOf(value["fineMissing"], missingOf) : undefined;
+  const fineBetweenPhotos =
+    "fineBetweenPhotos" in value ? everyItemOf(value["fineBetweenPhotos"], betweenOf) : undefined;
   if (
     fineMissing === null ||
+    fineBetweenPhotos === null ||
     !isString(id) ||
     !(bookId === null || isString(bookId)) ||
     !isMomentOrNull(startedAt) ||
@@ -765,7 +786,16 @@ function sessionOf(value: unknown): HeldSession | null {
     stopPassed,
     refusal,
     ...(fineMissing === undefined ? {} : { fineMissing }),
+    ...(fineBetweenPhotos === undefined ? {} : { fineBetweenPhotos }),
   };
+}
+
+function betweenOf(value: unknown): MissingBetweenPhotos | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { afterScanId, beforeScanId } = value;
+  return isString(afterScanId) && isString(beforeScanId) ? { afterScanId, beforeScanId } : null;
 }
 
 function missingOf(value: unknown): MissingPages | null {

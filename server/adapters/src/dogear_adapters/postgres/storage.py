@@ -56,6 +56,12 @@ from dogear_adapters.postgres.schema import (
     book_page_count,
     book_title,
     books,
+    break_answer,
+    break_first,
+    break_instructions,
+    break_model,
+    break_second,
+    break_session,
     cover_book,
     cover_image,
     discarded_reading_sessions,
@@ -80,6 +86,7 @@ from dogear_adapters.postgres.schema import (
     notes_due_attempts,
     notes_due_change,
     notes_due_session,
+    page_breaks,
     page_digest,
     page_framing,
     page_legibility,
@@ -126,6 +133,7 @@ from dogear_application.ports import (
     Books,
     Credential,
     Database,
+    PageBreaks,
     Pages,
     PasswordHash,
     PendingAssessment,
@@ -149,6 +157,7 @@ from dogear_domain.identifiers import (
 from dogear_domain.language import Language, parse_language
 from dogear_domain.reading import (
     AwaitingSummary,
+    BreakAnswer,
     CharacterNote,
     Completed,
     EventNote,
@@ -158,6 +167,7 @@ from dogear_domain.reading import (
     NoteContent,
     OpenQuestionNote,
     Page,
+    PageBreak,
     PageDigest,
     PageText,
     Reading,
@@ -168,6 +178,7 @@ from dogear_domain.reading import (
     Summary,
     SummaryText,
     UnfinishedReadingSession,
+    break_answer_named,
     framing_named,
     legibility_named,
 )
@@ -546,6 +557,7 @@ class PostgresReadingSessions(ReadingSessions):
         notes = PostgresStoryNotes(self.connection)
         await notes.end(session_id)
         await notes.delete_set(session_id)
+        _ = await self.connection.execute(delete(page_breaks).where(break_session == session_id))
         of_session = select(scan_key).where(scan_session == session_id)
         _ = await self.connection.execute(delete(pages).where(page_scan.in_(of_session)))
         _ = await self.connection.execute(delete(scans).where(scan_session == session_id))
@@ -957,6 +969,51 @@ class PostgresStoryNotes(StoryNotes):
         return list(found.values())
 
 
+def answer_of(name: str) -> BreakAnswer:
+    answer = break_answer_named(name)
+    if answer is None:
+        raise ValueError(f"the database holds a page break of an unknown answer: {name}")
+    return answer
+
+
+@dataclass(frozen=True, slots=True)
+class PostgresPageBreaks(PageBreaks):
+    connection: AsyncConnection
+
+    @override
+    async def add(self, session: ReadingSessionId, checked: PageBreak) -> bool:
+        statement = (
+            insert(page_breaks)
+            .values(
+                {
+                    break_session: session,
+                    break_first: checked.first,
+                    break_second: checked.second,
+                    break_answer: checked.answer,
+                    break_model: checked.model,
+                    break_instructions: checked.instructions,
+                }
+            )
+            .on_conflict_do_nothing()
+            .returning(break_session)
+        )
+        return (await self.connection.execute(statement)).one_or_none() is not None
+
+    @override
+    async def of_session(self, session: ReadingSessionId) -> Sequence[PageBreak]:
+        statement = (
+            select(break_first, break_second, break_answer, break_model, break_instructions)
+            .where(break_session == session)
+            .order_by(break_first, break_second)
+        )
+        return [
+            PageBreak(PageDigest(first), PageDigest(second), answer_of(answer), model, instructions)
+            for first, second, answer, model, instructions in (
+                await self.connection.execute(statement)
+            ).all()
+        ]
+
+
 @dataclass(frozen=True, slots=True)
 class PostgresUnitOfWork(UnitOfWork):
     connection: AsyncConnection
@@ -985,6 +1042,11 @@ class PostgresUnitOfWork(UnitOfWork):
     @override
     def pages(self) -> Pages:
         return PostgresPages(self.connection)
+
+    @property
+    @override
+    def page_breaks(self) -> PageBreaks:
+        return PostgresPageBreaks(self.connection)
 
     @property
     @override

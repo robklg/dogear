@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
 from dogear_worker.story_note_instructions import StoryNotes
 
@@ -61,6 +61,23 @@ class PageReader(Protocol):
 
         `broken` names the rules that the answer before this one broke.
         """
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class BreakChecked:
+    """Whether the text runs on from one page to another, as a model answered."""
+
+    answer: Literal["runs_on", "does_not", "unclear"]
+    model_id: str
+
+
+@runtime_checkable
+class PageBreakChecker(Protocol):
+    async def check_break(
+        self, instructions: str, material: str
+    ) -> BreakChecked | BrokenOutput | ProviderUnavailable:
+        """Have a model check the page break in the material by the instructions."""
         ...
 
 

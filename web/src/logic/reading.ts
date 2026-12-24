@@ -47,7 +47,7 @@ import type {
   Answer,
   Clock,
   KeyValueStorage,
-  MissingPages,
+  MissingPlace,
   ReadingSessionWrites,
   RecordedReadingSession,
   Scheduler,
@@ -110,7 +110,7 @@ export interface Reading {
   /** The reader goes on from the photos of the pages to the summary, or back to them. */
   readonly markScanned: (scanned: boolean) => void;
   /** The reader says that these missing pages are fine. */
-  readonly acceptMissing: (places: readonly MissingPages[]) => void;
+  readonly acceptMissing: (places: readonly MissingPlace[]) => void;
   readonly finishBook: (bookId: string) => void;
   /** The reader is done with the submitted reading session. It sends nothing. */
   readonly leaveSubmitted: () => void;

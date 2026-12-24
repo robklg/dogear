@@ -512,13 +512,12 @@ class Between:
     before: int
 
 
-def missing_pages(scans: Sequence[Scan], session: ReadingSessionId) -> Sequence[MissingPages]:
-    """Return where one or two pages of a session are missing, in the order of the book.
+def gaps(placed: Sequence[Placed]) -> Sequence[MissingPages]:
+    """Where the numbers of placed pages say that one or two are missing, in the order of the book.
 
     A larger jump is mostly a number that was read wrongly. A page without a
     number, or with a stray one, may be one of the missing pages.
     """
-    placed = placed_pages([without_poor_numbers(scan) for scan in scans], session, cache(word_runs))
     numbered, unnumbered = pages_by_number(placed)
     bounds = bounds_of(numbered, unnumbered)
     spare = spare_room(numbered, bounds)

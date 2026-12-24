@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from dogear_worker.page_break_instructions import PageBreakAnswer
 from evals.__main__ import Places, main
 from evals.models import HAIKU, Reply, Request
 from evals.page_break_decision import BreakStanding, choose, passes_raising, passes_withdrawing
@@ -15,7 +16,6 @@ from evals.page_breaks import (
     CODE,
     Book,
     BreakCase,
-    PageBreakAnswer,
     book_cases,
     by_code,
     evaluate_breaks,

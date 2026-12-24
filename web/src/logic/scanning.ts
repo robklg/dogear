@@ -9,7 +9,7 @@ import { rejectionMessage } from "./message-keys";
 import { askingFor, missingNoticeOf, withGaps, type Gap, type MissingNotice } from "./missing-pages";
 import type {
   Clock,
-  MissingPages,
+  MissingPlace,
   Photo,
   PhotoScaler,
   PhotoStore,
@@ -111,7 +111,7 @@ export interface Scanning {
   /** What the camera says below its picture: a photo to take again comes before the missing pages. */
   readonly cameraNote: ReadonlySignal<CameraNote | null>;
   /** The missing pages that the reader may call fine: none while a photo is marked. */
-  readonly missingToAccept: ReadonlySignal<readonly MissingPages[] | null>;
+  readonly missingToAccept: ReadonlySignal<readonly MissingPlace[] | null>;
   /** The photo in place of which the next one is taken, or null. */
   readonly retaking: ReadonlySignal<PagePhoto | null>;
   /** Take the next photo in place of this one. */
@@ -295,17 +295,18 @@ interface Counted {
   readonly counted: Count | null;
   readonly toRetake: readonly PhotoToRetake[];
   readonly notUsed: readonly string[];
-  readonly missing: readonly MissingPages[];
+  readonly missing: readonly MissingPlace[];
 }
 
 function countedBy(recorded: RecordedReadingSession): Counted {
-  const { wordsRead, pagesRead, photosToRetake = [], photosNotUsed = [], missingPages = [] } = recorded;
+  const { wordsRead, pagesRead, photosToRetake = [], photosNotUsed = [] } = recorded;
+  const { missingPages = [], missingBetweenPhotos = [] } = recorded;
   const counts = wordsRead === undefined || pagesRead === undefined;
   return {
     counted: counts ? null : { words: wordsRead, pages: pagesRead },
     toRetake: photosToRetake,
     notUsed: photosNotUsed,
-    missing: missingPages,
+    missing: [...missingPages, ...missingBetweenPhotos],
   };
 }
 
@@ -425,9 +426,11 @@ export function createScanning(ports: ScanningPorts): Scanning {
   const isUnsettled = computed(() => isRemoving.value || ofSession.value.some(({ outcome }) => !isAnswered(outcome)));
   const missingNotice = computed(() => {
     const session = ports.session.value;
-    return isUnsettled.value || session.kind !== "awaitingSummary"
-      ? null
-      : missingNoticeOf(counting.value.value?.missing ?? [], session.fineMissing ?? []);
+    if (isUnsettled.value || session.kind !== "awaitingSummary") {
+      return null;
+    }
+    const { fineMissing = [], fineBetweenPhotos = [] } = session;
+    return missingNoticeOf(counting.value.value?.missing ?? [], [...fineMissing, ...fineBetweenPhotos]);
   });
   const retakeNotice = computed(() => {
     const count = photos.value.filter((photo) => photo.mark !== null).length;
@@ -459,7 +462,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
   const retakingId = signal<string | null>(null);
   const retaking = computed(() => photos.value.find((photo) => photo.id === retakingId.value) ?? null);
   // The missing pages that the next photo is asked for.
-  const wanted = signal<MissingPages | null>(null);
+  const wanted = signal<MissingPlace | null>(null);
   const viewfinderNote = computed<CameraNote | null>(() => {
     const again = retaking.value;
     if (again !== null) {

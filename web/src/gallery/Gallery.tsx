@@ -311,6 +311,11 @@ function Components(): JSX.Element {
               <span class="gap-mark">?</span>
             </button>
           </li>
+          <li>
+            <button type="button" class="page-thumb gap" aria-label="A page seems to be missing between two photos.">
+              <span class="gap-mark">?</span>
+            </button>
+          </li>
         </ol>
         <ol class="page-strip" aria-label="Photos that are not used">
           <li>

@@ -7,11 +7,6 @@ nothing about people.
 
 ## Next
 
-- **Does the text run on.** A check whether the text runs on from page to page,
-  with an evaluation first. It is the weaker clue beside the page numbers, so it
-  can withdraw a warning where a number was misread and raises none by itself.
-  In books without page numbers, a check of the page breaks, if the evaluation
-  shows that it works.
 - **Tiers.** The account holds a birth date. Named tiers with adjustable age
   limits decide what a reader is asked, and a parent can give a reader a
   higher tier. Default: under 12 a quiz only, from 12 a summary first.

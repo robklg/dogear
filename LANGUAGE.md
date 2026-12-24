@@ -47,6 +47,8 @@ _Avoid_: excerpt, fragment, book text
 
 **Missing page**: A page of the book between two pages of a passage that no photo shows.
 
+**Page break**: The place between the end of one page of a passage and the start of the next. The text runs on over it, does not, or it is unclear.
+
 **Story note**: An event with its reason, a character or an open question of a passage, as a model writes it to follow the story, with a literal quote of the passage.
 
 **Framing**: How much of a page its photo shows: whole, partial (lines above or below are missing) or clipped (the edge of the photo cuts words off).

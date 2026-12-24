@@ -5,6 +5,7 @@ is confirmed. Every use case therefore answers a repeat with the recorded
 state, and stores a fact once.
 """
 
+import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -15,15 +16,21 @@ from dogear_application.ports import (
     Clock,
     Database,
     Identifiers,
+    PageBreakChecker,
     PageReader,
     PageReaderRejection,
     UnitOfWork,
+)
+from dogear_derived.missing import (
+    MissingBetween,
+    breaks_to_check,
+    missing_between_photos,
+    missing_pages,
 )
 from dogear_derived.reading import (
     MissingPages,
     PhotoToRetake,
     last_page,
-    missing_pages,
     photos_not_used,
     photos_to_retake,
     read_count,
@@ -37,6 +44,8 @@ from dogear_domain.reading import (
     Completed,
     DiscardRejection,
     FinishedBook,
+    Page,
+    PageBreak,
     PageRejection,
     Reading,
     ReadingSession,
@@ -52,6 +61,9 @@ from dogear_domain.reading import (
     stop_reading,
 )
 from dogear_domain.rejection import Rejected
+
+# The answers on the page breaks between photos can bring others to check, and those bring none.
+CHECK_ROUNDS = 2
 
 type Unknown = Literal["reading_session_unknown"]
 type StartRejection = Literal[
@@ -84,6 +96,7 @@ class ReadingSessionView:
     photos_to_retake: Sequence[PhotoToRetake] = ()
     photos_not_used: Sequence[ScanId] = ()
     missing_pages: Sequence[MissingPages] = ()
+    missing_between: Sequence[MissingBetween] = ()
 
 
 async def owned_session(
@@ -111,6 +124,7 @@ async def view_of(work: UnitOfWork, session: ReadingSession) -> ReadingSessionVi
     scans = await work.pages.history(session.reader, session.book)
     if not any(scan.session == session.id and scan.pages for scan in scans):
         return ReadingSessionView(session, assessment)
+    breaks = await work.page_breaks.of_session(session.id)
     count = read_count(scans, session.id)
     return ReadingSessionView(
         session,
@@ -120,7 +134,8 @@ async def view_of(work: UnitOfWork, session: ReadingSession) -> ReadingSessionVi
         last_page=last_page(scans, session.id),
         photos_to_retake=photos_to_retake(scans, session.id),
         photos_not_used=photos_not_used(scans, session.id),
-        missing_pages=missing_pages(scans, session.id),
+        missing_pages=missing_pages(scans, session.id, breaks),
+        missing_between=missing_between_photos(scans, session.id, breaks),
     )
 
 
@@ -156,6 +171,7 @@ class ReadingUseCases:
     identifiers: Identifiers
     clock: Clock
     page_reader: PageReader
+    page_break_checker: PageBreakChecker
 
     async def start(
         self, reader: AccountId, session_id: ReadingSessionId, book: BookId, at: datetime
@@ -252,7 +268,8 @@ class ReadingUseCases:
     ) -> Scan | Rejected[NewScanRejection]:
         """Have the pages of a photo read and store what was read, never the photo.
 
-        No unit of work is open while the page reader is asked.
+        No unit of work is open while the page reader is asked, nor while page
+        breaks are checked. The photo is stored by then, whatever the check gives.
         """
         scan_id, retake_of = (new.scan, new.of) if isinstance(new, Retake) else (new, None)
         photo = parse_photo(content)
@@ -263,18 +280,72 @@ class ReadingUseCases:
             if isinstance(session, Rejected):
                 return session
             recorded = await work.pages.scan(scan_id)
-            if recorded is not None:
-                return recorded_scan(recorded, session_id)
             stopped = may_scan(session, await work.pages.count(session_id))
-            if isinstance(stopped, Rejected):
-                return stopped
             book = await work.books.get(session.book)
+        if recorded is not None:
+            repeated = recorded_scan(recorded, session_id)
+            if isinstance(repeated, Scan):
+                # The first request may still wait for its page breaks, or got no answer on them.
+                await self._check_page_breaks(session_id)
+            return repeated
+        if isinstance(stopped, Rejected):
+            return stopped
         if book is None:
             raise LookupError(f"reading session {session_id} names no stored book")
         scanned = await self._read(photo, book.language, scan_id, stopped, taken_at)
         if isinstance(scanned, Rejected):
             return scanned
-        return await self._store(reader, session_id, replace(scanned, retake_of=retake_of))
+        stored = await self._store(reader, session_id, replace(scanned, retake_of=retake_of))
+        if isinstance(stored, Scan):
+            await self._check_page_breaks(session_id)
+        return stored
+
+    async def _check_page_breaks(self, session_id: ReadingSessionId) -> None:
+        """Have the page breaks checked that can change which pages are missing.
+
+        Without an answer the page numbers alone decide, as before the check.
+        """
+        for _ in range(CHECK_ROUNDS):
+            async with self.database.begin() as work:
+                session = await work.reading_sessions.read(session_id)
+                if session is None:
+                    return
+                scans = await work.pages.history(session.reader, session.book)
+                known = await work.page_breaks.of_session(session_id)
+                book = await work.books.get(session.book)
+            if book is None:
+                raise LookupError(f"reading session {session_id} names no stored book")
+            wanted = breaks_to_check(scans, session_id, known)
+            answers = await asyncio.gather(
+                *(self._checked(book.language, first, second) for first, second in wanted)
+            )
+            found = [answer for answer in answers if answer is not None]
+            if found:
+                await self._store_page_breaks(session_id, found)
+            if not wanted or len(found) < len(wanted):
+                return
+
+    async def _checked(self, language: Language, first: Page, second: Page) -> PageBreak | None:
+        if first.text is None or second.text is None:
+            return None
+        checked = await self.page_break_checker.check(language, first.text, second.text)
+        if isinstance(checked, Rejected):
+            return None
+        return PageBreak(
+            first.digest, second.digest, checked.answer, checked.model, checked.instructions
+        )
+
+    async def _store_page_breaks(
+        self, session_id: ReadingSessionId, found: Sequence[PageBreak]
+    ) -> None:
+        async with self.database.begin() as work:
+            # The hold makes this and the discard of the reading session take turns.
+            if await work.reading_sessions.get(session_id) is None:
+                return
+            added = [await work.page_breaks.add(session_id, each) for each in found]
+            if any(added):
+                # The answers can change where the passage of the notes is divided.
+                await self._mark_story_notes(work, session_id)
 
     async def _read(
         self,
@@ -311,7 +382,7 @@ class ReadingUseCases:
             return stored
 
     async def _mark_story_notes(self, work: UnitOfWork, session_id: ReadingSessionId) -> None:
-        """The photos changed, so the story notes of the reading session are written again."""
+        """The passage changed, so the story notes of the reading session are written again."""
         due = self.clock.now() + STORY_NOTE_WAIT
         await work.story_notes.mark(session_id, self.identifiers.new(), due)
 
@@ -346,7 +417,9 @@ class ReadingUseCases:
             await work.pages.clear(scan_id)
             if recorded.pages:
                 await self._mark_story_notes(work, session_id)
-            return None
+        # Also for a repeated removal: the first request may still wait for its page breaks.
+        await self._check_page_breaks(session_id)
+        return None
 
     async def finish_book(
         self, reader: AccountId, book: BookId, at: datetime

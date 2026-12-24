@@ -97,8 +97,10 @@ const CATALOGUE_TIMEOUT_MILLISECONDS = 15_000;
 // so the browser waits a little longer than each.
 const PHOTO_TIMEOUT_MILLISECONDS = 25_000;
 const TEXT_TIMEOUT_MILLISECONDS = 12_000;
-// The core server gives the worker 50 seconds to read the pages on a photo.
-const PAGE_TIMEOUT_MILLISECONDS = 55_000;
+// The core server gives the worker 50 seconds to read the pages on a photo, and then twice 8 to check page breaks.
+const PAGE_TIMEOUT_MILLISECONDS = 70_000;
+// A removal waits for page breaks too.
+const REMOVAL_TIMEOUT_MILLISECONDS = 26_000;
 
 // A request without an answer after this time counts as unanswered, so the
 // request behind it does not wait for as long as the browser keeps trying.
@@ -384,7 +386,7 @@ export async function removeScan(
 ): Promise<Answer<undefined, CodeOf<"removeScan">>> {
   return answerToSession(
     "removeScan",
-    async () => client.removeScan(readingSessionId, scanId, inTime()),
+    async () => client.removeScan(readingSessionId, scanId, inTime(REMOVAL_TIMEOUT_MILLISECONDS)),
     204,
     isNoContent,
   );

@@ -26,6 +26,7 @@ from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
 from dogear_adapters.recent_covers import RecentCovers
 from dogear_adapters.system import SecretTokens, SystemClock, TimeOrderedIdentifiers
 from dogear_adapters.worker_client import (
+    HttpPageBreakChecker,
     HttpPageReader,
     HttpRecogniser,
     HttpStoryNoteWriter,
@@ -48,6 +49,7 @@ from dogear_application.ports import (
     Clock,
     Database,
     Identifiers,
+    PageBreakChecker,
     PageReader,
     PasswordHasher,
     Recogniser,
@@ -68,6 +70,8 @@ PHOTO_TIME_LIMIT = timedelta(seconds=20)
 TEXT_TIME_LIMIT = timedelta(seconds=8)
 # The time the worker has to read the pages on a photo.
 PAGE_TIME_LIMIT = timedelta(seconds=50)
+# The time the worker has to check a page break. A photo waits for two rounds of them at most.
+PAGE_BREAK_TIME_LIMIT = timedelta(seconds=8)
 # Names the book catalogue: `open_library`, or `none` for an instance that sends no search anywhere.
 BOOK_CATALOGUE_VARIABLE = "DOGEAR_BOOK_CATALOGUE"
 # Names the catalogue that answers where the book catalogue finds nothing:
@@ -97,6 +101,7 @@ class Wiring:
     assessor: SummaryAssessor
     recogniser: Recogniser
     page_reader: PageReader
+    page_break_checker: PageBreakChecker
     story_note_writer: StoryNoteWriter
     catalogue: Catalogue
     hasher: PasswordHasher
@@ -131,6 +136,7 @@ class Wiring:
             identifiers=self.identifiers,
             clock=self.clock,
             page_reader=self.page_reader,
+            page_break_checker=self.page_break_checker,
         )
 
     @property
@@ -285,6 +291,7 @@ def production() -> Production:
             worker, photo_time_limit=PHOTO_TIME_LIMIT, text_time_limit=TEXT_TIME_LIMIT
         ),
         page_reader=HttpPageReader(worker, time_limit=PAGE_TIME_LIMIT),
+        page_break_checker=HttpPageBreakChecker(worker, time_limit=PAGE_BREAK_TIME_LIMIT),
         story_note_writer=HttpStoryNoteWriter(worker, time_limit=STORY_NOTE_TIME_LIMIT),
         catalogue=catalogue,
         hasher=Argon2Hasher(),

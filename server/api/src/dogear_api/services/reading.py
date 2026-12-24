@@ -41,6 +41,11 @@ def session_model(view: ReadingSessionView) -> models.ReadingSession:
             models.MissingPages(after=gap.after, before=gap.before, count=gap.count)
             for gap in view.missing_pages
         ]
+    if view.missing_between:
+        model.missingBetweenPhotos = [
+            models.MissingBetweenPhotos(afterScanId=place.after, beforeScanId=place.before)
+            for place in view.missing_between
+        ]
     return model
 
 

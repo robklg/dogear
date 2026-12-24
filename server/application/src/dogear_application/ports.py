@@ -29,9 +29,12 @@ from dogear_domain.language import Language
 from dogear_domain.photo import Photo
 from dogear_domain.reading import (
     AwaitingSummary,
+    BreakAnswer,
     Completed,
     FinishedBook,
     NoteContent,
+    PageBreak,
+    PageText,
     Reading,
     ReadingSession,
     ReadPage,
@@ -322,6 +325,38 @@ class Pages(Protocol):
         ...
 
 
+type PageBreakRejection = Literal["page_break_checker_unavailable"]
+
+
+@dataclass(frozen=True, slots=True)
+class CheckedBreak:
+    """Whether the text runs on from one page to another, as a model answered."""
+
+    answer: BreakAnswer
+    model: str
+    instructions: str
+
+
+@runtime_checkable
+class PageBreakChecker(Protocol):
+    async def check(
+        self, language: Language, first: PageText, second: PageText
+    ) -> CheckedBreak | Rejected[PageBreakRejection]:
+        """Have a model tell whether the text runs on. An outage is a rejection."""
+        ...
+
+
+@runtime_checkable
+class PageBreaks(Protocol):
+    async def add(self, session: ReadingSessionId, checked: PageBreak) -> bool:
+        """Store the answer. Return False, and keep the first, when these pages have one."""
+        ...
+
+    async def of_session(self, session: ReadingSessionId) -> Sequence[PageBreak]:
+        """Return every answer of a reading session."""
+        ...
+
+
 type StoryWriterRejection = Literal["story_note_writer_unavailable"]
 
 # The wait after a change of the photos, so that the photos of one sitting are written once.
@@ -415,6 +450,9 @@ class UnitOfWork(Protocol):
 
     @property
     def pages(self) -> Pages: ...
+
+    @property
+    def page_breaks(self) -> PageBreaks: ...
 
     @property
     def story_notes(self) -> StoryNotes: ...

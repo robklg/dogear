@@ -65,6 +65,14 @@ with its framing and its legibility.
 Rationale: a reader can photograph a page again only while the book is at
 hand, so the first reading has to tell that a page is cut off or unreadable.
 
+### SCAN-040 The check of a page break
+When the assessment worker checks a page break, the assessment worker shall
+answer with the model and the version of the instructions. If the output of the
+page break checker breaks the format, then the assessment worker shall ask once
+more, naming the broken rules, within its time limit, and then answer that it is
+unavailable.
+Rationale: as FOLLOW-009 and SCAN-006, and a reader waits for this answer.
+
 ### FOLLOW-009 Origin of story notes
 When the assessment worker writes story notes, the assessment worker shall
 answer with the model and the version of the instructions.
@@ -79,7 +87,8 @@ Rationale: as SCAN-006, a bound keeps the wait and the cost predictable.
 
 ## Decisions
 
-- `DOGEAR_PAGE_READER` also chooses the `NoteWriter`.
+- `DOGEAR_PAGE_READER` also chooses the `NoteWriter` and the `PageBreakChecker`.
+  `DOGEAR_PAGE_BREAK_MODEL` names another model.
 - A page reader is a class in `providers/` that implements the `PageReader`
   port. `app.py` chooses one by the name in `DOGEAR_PAGE_READER`: `fixed`,
   `none` or `anthropic`. The `anthropic` page reader needs `ANTHROPIC_API_KEY`

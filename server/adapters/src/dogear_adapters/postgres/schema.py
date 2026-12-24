@@ -198,6 +198,25 @@ pages = Table(
     page_legibility,
 )
 
+# Whether the text runs on from one page to another. The digests outlive the pages that they are of.
+break_session: Column[UUID] = Column("reading_session_id", ForeignKey(session_id), primary_key=True)
+break_first: Column[str] = Column("first_digest", Text, primary_key=True)
+break_second: Column[str] = Column("second_digest", Text, primary_key=True)
+break_answer: Column[str] = Column("answer", Text, nullable=False)
+break_model: Column[str] = Column("model_id", Text, nullable=False)
+break_instructions: Column[str] = Column("instructions_version", Text, nullable=False)
+page_breaks = Table(
+    "page_breaks",
+    metadata,
+    break_session,
+    break_first,
+    break_second,
+    break_answer,
+    break_model,
+    break_instructions,
+    CheckConstraint("answer IN ('runs_on', 'does_not', 'unclear')", name="answer"),
+)
+
 finished_reader: Column[UUID] = Column("reader_id", ForeignKey(account_id), primary_key=True)
 finished_book: Column[UUID] = Column("book_id", ForeignKey(book_id), primary_key=True)
 finished_at: Column[datetime] = Column("finished_at", DateTime(timezone=True), primary_key=True)

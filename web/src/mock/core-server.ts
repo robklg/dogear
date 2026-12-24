@@ -36,6 +36,8 @@ export interface RecordedReadingSession {
   readonly scans?: Readonly<Record<string, readonly ScannedPage[]>>;
   /** The photos that are cut off. */
   readonly cutOff?: readonly string[];
+  /** The photos whose text does not run on from the photo before. */
+  readonly jumps?: readonly string[];
   /** The photo that each retake takes again, by the identifier of the retake. */
   readonly retakes?: Readonly<Record<string, string>>;
 }
@@ -160,6 +162,16 @@ function missingOf(numbers: readonly number[]): Partial<ReadingSession> {
   return missingPages.length === 0 ? {} : { missingPages };
 }
 
+/** The places between photos where a page is missing, where no photo shows a number. */
+function missingBetweenOf({ scans = {}, jumps = [] }: RecordedReadingSession): Partial<ReadingSession> {
+  const shown = Object.keys(scans).filter((scanId) => (scans[scanId] ?? []).length > 0);
+  const missingBetweenPhotos = shown.slice(1).flatMap((beforeScanId, index) => {
+    const afterScanId = shown[index] ?? beforeScanId;
+    return jumps.includes(beforeScanId) ? [{ afterScanId, beforeScanId }] : [];
+  });
+  return missingBetweenPhotos.length === 0 ? {} : { missingBetweenPhotos };
+}
+
 /** The words, the last page and what became of the photos, left out while there are none. */
 function progressOf(found: RecordedReadingSession): Partial<ReadingSession> {
   const { scans = {} } = found;
@@ -172,7 +184,7 @@ function progressOf(found: RecordedReadingSession): Partial<ReadingSession> {
   const numbers = pages.flatMap((page) => page.number ?? []);
   return {
     ...photosOf(found),
-    ...missingOf(numbers),
+    ...(numbers.length === 0 ? missingBetweenOf(found) : missingOf(numbers)),
     wordsRead: [...counted.values()].reduce((sum, page) => sum + page.words, 0),
     pagesRead: counted.size,
     ...(numbers.length === 0 ? {} : { lastPage: Math.max(...numbers) }),
@@ -238,6 +250,8 @@ export interface CoreServerRules {
   readonly isCutOff: (nth: number) => boolean;
   /** The pages that a new photo shows, or null for the page that every photo shows. */
   readonly pagesOfScan?: () => readonly ScannedPage[] | null;
+  /** Whether the text of a new photo does not run on from the photo before. */
+  readonly isJump?: () => boolean;
 }
 
 /**
@@ -627,12 +641,14 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
           return refused("scans_too_many");
         }
         const isCutOff = rules.isCutOff(Object.keys(scans).length + 1);
-        const { cutOff = [], retakes = {} } = found;
+        const { cutOff = [], jumps = [], retakes = {} } = found;
         const pages = rules.pagesOfScan?.() ?? SCANNED;
+        const isJump = rules.isJump?.() ?? false;
         record({
           ...found,
           scans: { ...scans, [scanId]: pages },
           cutOff: isCutOff ? [...cutOff, scanId] : cutOff,
+          ...(isJump ? { jumps: [...jumps, scanId] } : {}),
           retakes: retakeOf === undefined ? retakes : { ...retakes, [scanId]: retakeOf },
         });
         return confirmed({ pages: [...pages] });

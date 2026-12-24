@@ -17,8 +17,17 @@ import {
   type DeviceReadingSession,
   type DeviceRecord,
 } from "./device-record";
-import { withGaps } from "./missing-pages";
-import type { Answer, CodeOf, MissingPages, RecordedReadingSession, ScannedPages, UuidSource } from "./ports";
+import { missingNoticeOf, withGaps } from "./missing-pages";
+import type {
+  Answer,
+  CodeOf,
+  MissingBetweenPhotos,
+  MissingPages,
+  MissingPlace,
+  RecordedReadingSession,
+  ScannedPages,
+  UuidSource,
+} from "./ports";
 import { createScanning } from "./scanning";
 
 const SESSION: DeviceReadingSession = {
@@ -46,7 +55,10 @@ function made({ store, newId }: Device = { store: fakePhotoStore(), newId: fakeU
   const session = signal<DeviceReadingSession>(SESSION);
   const answers: (ScanAnswer | Promise<ScanAnswer>)[] = [];
   // What the core server names from now on, or null while it cannot be reached.
-  const named: { missing: readonly MissingPages[] | null } = { missing: [] };
+  const named: { missing: readonly MissingPages[] | null; between: readonly MissingBetweenPhotos[] } = {
+    missing: [],
+    between: [],
+  };
   const scanning = createScanning({
     scheduler: fakeScheduler(),
     api: {
@@ -56,7 +68,13 @@ function made({ store, newId }: Device = { store: fakePhotoStore(), newId: fakeU
             ? UNREACHABLE
             : {
                 kind: "confirmed",
-                data: { state: "awaiting_summary", wordsRead: 200, pagesRead: 1, missingPages: named.missing },
+                data: {
+                  state: "awaiting_summary",
+                  wordsRead: 200,
+                  pagesRead: 1,
+                  missingPages: named.missing,
+                  missingBetweenPhotos: named.between,
+                },
               },
         ),
       scanPages: async () => Promise.resolve(answers.shift() ?? PAGE),
@@ -246,6 +264,76 @@ describe("the place of missing pages among the photos", () => {
 
     page.session.value = { ...SESSION, fineMissing: [ONE] };
     expect(page.scanning.strip.value.map((item) => item.kind)).toEqual(["photo"]);
+  });
+});
+
+describe("missing pages in a book without page numbers", () => {
+  const BETWEEN: MissingBetweenPhotos = { afterScanId: "a", beforeScanId: "b" };
+  const LATER: MissingBetweenPhotos = { afterScanId: "b", beforeScanId: "c" };
+
+  /** What the reader is told, and the row of three photos without numbers. */
+  function told(missing: readonly MissingPlace[], fine: readonly MissingPlace[] = []) {
+    const notice = missingNoticeOf(missing, fine);
+    const photos = ["a", "b", "c"].map((id) => ({ id, numbers: [], isUsed: true }));
+    return {
+      sentence: notice === null ? null : fill(en[notice.message], notice.values),
+      row: withGaps(photos, notice?.places ?? []).map((item) => (typeof item === "string" ? item : `?${item.label}`)),
+    };
+  }
+
+  test("SCAN-028 one place stands after its photo and reads as one sentence", () => {
+    expect(told([BETWEEN])).toEqual({
+      sentence: "A page seems to be missing between two photos.",
+      row: ["a", "?", "b", "c"],
+    });
+  });
+
+  test("SCAN-028 several places are counted, not their pages", () => {
+    const sentence = "Pages seem to be missing in 2 places.";
+
+    expect(told([BETWEEN, LATER])).toEqual({ sentence, row: ["a", "?", "b", "?", "c"] });
+    expect(told([ONE, BETWEEN]).sentence).toBe(sentence);
+  });
+
+  test.each([
+    ["before the photo after it", { afterScanId: "elsewhere", beforeScanId: "b" }, ["a", "?", "b", "c"]],
+    ["at the end", { afterScanId: "elsewhere", beforeScanId: "other" }, ["a", "b", "c", "?"]],
+  ])("SCAN-028 stands %s where the device does not have its photo", (_name, place, row) => {
+    expect(told([place]).row).toEqual(row);
+  });
+
+  test("SCAN-028 a place that is called fine is not told again, and another one is", () => {
+    expect(told([BETWEEN], [BETWEEN])).toEqual({ sentence: null, row: ["a", "b", "c"] });
+    expect(told([BETWEEN, LATER], [BETWEEN]).row).toEqual(["a", "b", "?", "c"]);
+  });
+
+  test("SCAN-028 what the core server names reaches the reader, until it is called fine", async () => {
+    const page = made();
+    await settled();
+    page.scanning.add(PHOTO);
+    await settled();
+    const place = { afterScanId: page.scanning.photos.value[0]?.id ?? "", beforeScanId: "elsewhere" };
+    page.named.between = [place];
+    page.scanning.recount();
+    await settled();
+
+    expect(sentence(page)).toBe("A page seems to be missing between two photos.");
+    expect(page.scanning.strip.value.map((item) => item.kind)).toEqual(["photo", "gap"]);
+    page.scanning.takeMissing(page.scanning.strip.value.flatMap((item) => (item.kind === "gap" ? [item.gap.id] : []))[0] ?? "");
+    expect(page.scanning.viewfinderNote.value?.message).toBe("missingTakeUnnamed");
+
+    page.session.value = { ...SESSION, fineBetweenPhotos: [place] };
+    expect(sentence(page)).toBeNull();
+  });
+
+  test("SCAN-028 those that are called fine are kept beside those between page numbers", () => {
+    const started = startReading(emptyRecord("account-1"), "session-1", "book-1", 0);
+    const record = acceptMissing(acceptMissing(stopReading(started, 1000), [BETWEEN]), [ONE, LATER]);
+
+    const restored = parseStoredRecord(storedForm({ record, changedAt: 7 }), "account-1");
+
+    expect(restored?.record).toEqual(record);
+    expect(readingSessionOf(record)).toMatchObject({ fineMissing: [ONE], fineBetweenPhotos: [BETWEEN, LATER] });
   });
 });
 

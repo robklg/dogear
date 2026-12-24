@@ -42,7 +42,7 @@ a favourite.
   with two answers or more on nine cases in ten, and is compared on the cases
   that all of those answered.
 - The rule and the cases stay as they are once a full run has used them.
-- The worker's instructions for story notes are measured; the rest are here.
+- Story notes and page breaks use the worker's instructions; others are here.
 - Sonnet 5.6 writes the story notes and checks the summary. `results.md`
   holds measurements and fallbacks.
 - A text is in the public domain or written for this set, and names no title

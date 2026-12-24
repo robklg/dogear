@@ -21,12 +21,16 @@ from dogear_application.ports import (
     CandidatePage,
     Catalogue,
     CatalogueRejection,
+    CheckedBreak,
     Clock,
     CoverRejection,
     Credential,
     Database,
     Identifiers,
     Judgement,
+    PageBreakChecker,
+    PageBreakRejection,
+    PageBreaks,
     PageReader,
     PageReaderRejection,
     Pages,
@@ -67,6 +71,8 @@ from dogear_domain.reading import (
     Completed,
     EventNote,
     FinishedBook,
+    PageBreak,
+    PageText,
     Reading,
     ReadingSession,
     Scan,
@@ -206,6 +212,28 @@ class ScriptedPageReader(PageReader):
 
 
 @dataclass(slots=True)
+class ScriptedPageBreakChecker(PageBreakChecker):
+    """Gives the scripted answer for two texts, else "unclear", and records what it was asked."""
+
+    answers: dict[tuple[str, str], CheckedBreak | Rejected[PageBreakRejection]] = field(
+        default_factory=dict
+    )
+    asked: list[tuple[str, str]] = field(default_factory=list)
+    # Called at each question, so that a test sees and changes what holds during it.
+    observe: Callable[[], Awaitable[None]] | None = None
+
+    @override
+    async def check(
+        self, language: Language, first: PageText, second: PageText
+    ) -> CheckedBreak | Rejected[PageBreakRejection]:
+        self.asked.append((first, second))
+        if self.observe is not None:
+            await self.observe()
+        unclear = CheckedBreak(answer="unclear", model="scripted", instructions="scripted-1")
+        return self.answers.get((first, second), unclear)
+
+
+@dataclass(slots=True)
 class ScriptedStoryNoteWriter(StoryNoteWriter):
     """Gives the scripted answers in order, and a note of the first words once they run out."""
 
@@ -251,6 +279,7 @@ class State:
     assessments: dict[SummaryId, Assessment] = field(default_factory=dict)
     scans: dict[ScanId, Scan] = field(default_factory=dict)
     finished: set[FinishedBook] = field(default_factory=set)
+    page_breaks: dict[ReadingSessionId, tuple[PageBreak, ...]] = field(default_factory=dict)
     pending_notes: dict[ReadingSessionId, DueNotes] = field(default_factory=dict)
     story_notes: dict[ReadingSessionId, StoryNoteSet] = field(default_factory=dict)
     # The reading sessions that this unit of work held. The next one starts with none.
@@ -268,6 +297,7 @@ class State:
             assessments=dict(self.assessments),
             scans=dict(self.scans),
             finished=set(self.finished),
+            page_breaks=dict(self.page_breaks),
             pending_notes=dict(self.pending_notes),
             story_notes=dict(self.story_notes),
         )
@@ -393,6 +423,7 @@ class MemoryReadingSessions(ReadingSessions):
         _ = self.state.sessions.pop(session_id, None)
         for scan in [scan for scan in self.state.scans.values() if scan.session == session_id]:
             del self.state.scans[scan.id]
+        _ = self.state.page_breaks.pop(session_id, None)
         _ = self.state.pending_notes.pop(session_id, None)
         _ = self.state.story_notes.pop(session_id, None)
 
@@ -502,6 +533,24 @@ class MemoryPages(Pages):
 
 
 @dataclass(frozen=True, slots=True)
+class MemoryPageBreaks(PageBreaks):
+    state: State
+
+    @override
+    async def add(self, session: ReadingSessionId, checked: PageBreak) -> bool:
+        held = self.state.page_breaks.get(session, ())
+        if any((each.first, each.second) == (checked.first, checked.second) for each in held):
+            return False
+        self.state.page_breaks[session] = (*held, checked)
+        return True
+
+    @override
+    async def of_session(self, session: ReadingSessionId) -> Sequence[PageBreak]:
+        held = self.state.page_breaks.get(session, ())
+        return sorted(held, key=lambda each: (each.first, each.second))
+
+
+@dataclass(frozen=True, slots=True)
 class MemoryStoryNotes(StoryNotes):
     state: State
 
@@ -586,6 +635,11 @@ class MemoryUnitOfWork(UnitOfWork):
     @override
     def pages(self) -> Pages:
         return MemoryPages(self.state)
+
+    @property
+    @override
+    def page_breaks(self) -> PageBreaks:
+        return MemoryPageBreaks(self.state)
 
     @property
     @override

@@ -186,6 +186,8 @@ export const en = {
   missingFour: "Pages {first}, {second}, {third} and {fourth} seem to be missing.",
   missingBetween: "A page between {after} and {before} seems to be missing.",
   missingSome: "{count} pages seem to be missing.",
+  missingBetweenPhotos: "A page seems to be missing between two photos.",
+  missingPlaces: "Pages seem to be missing in {count} places.",
   missingViewLabel: "Missing page",
   missingMark: "?",
   missingAddAction: "Add a photo",

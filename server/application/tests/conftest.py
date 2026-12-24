@@ -10,6 +10,7 @@ from dogear_adapters.fakes import (
     PlainHasher,
     ScriptedAssessor,
     ScriptedCatalogue,
+    ScriptedPageBreakChecker,
     ScriptedPageReader,
     ScriptedRecogniser,
     SequentialIdentifiers,
@@ -89,14 +90,24 @@ def page_reader() -> ScriptedPageReader:
 
 
 @pytest.fixture
+def page_break_checker() -> ScriptedPageBreakChecker:
+    return ScriptedPageBreakChecker()
+
+
+@pytest.fixture
 def reading(
     database: MemoryDatabase,
     clock: FixedClock,
     identifiers: SequentialIdentifiers,
     page_reader: ScriptedPageReader,
+    page_break_checker: ScriptedPageBreakChecker,
 ) -> ReadingUseCases:
     return ReadingUseCases(
-        database=database, identifiers=identifiers, clock=clock, page_reader=page_reader
+        database=database,
+        identifiers=identifiers,
+        clock=clock,
+        page_reader=page_reader,
+        page_break_checker=page_break_checker,
     )
 
 
