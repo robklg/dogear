@@ -13,7 +13,8 @@ easily than the database does.
 
 ### PRIV-005 No photo kept or passed on
 The core server and the assessment worker shall store no photo, write none
-to a log, and send it to nobody but the LLM provider.
+to a log, and send it to nobody but the LLM provider. A developer can keep
+photos on their own device (PRIV-006).
 Rationale: a photo can show a child, a room or a name.
 
 ### LOG-001 One line for every request

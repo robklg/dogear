@@ -5,6 +5,7 @@ import binascii
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -12,6 +13,11 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from dogear_logs.requests import RequestLog
+from dogear_worker.kept_photos import (
+    KEEP_PHOTOS_VARIABLE,
+    KeepingPageReader,
+    is_in_repository,
+)
 from dogear_worker.page_reading import read_pages
 from dogear_worker.ports import (
     LlmProvider,
@@ -258,7 +264,24 @@ def recogniser_from(environment: Mapping[str, str]) -> Recogniser:
 
 
 def page_reader_from(environment: Mapping[str, str]) -> PageReader:
-    """A worker reads pages only as its configuration asks."""
+    """A worker reads pages, and keeps their photos, only as its configuration asks."""
+    reader = chosen_page_reader(environment)
+    named = environment.get(KEEP_PHOTOS_VARIABLE, "")
+    if not named:
+        return reader
+    folder = Path(named).expanduser()
+    if not folder.is_absolute() or is_in_repository(folder):
+        raise ConfigurationError(
+            f"{KEEP_PHOTOS_VARIABLE} needs a full path outside a git repository: {named!r}"
+        )
+    # Now, so that a folder that cannot be made or written stops the start and not each photo.
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not os.access(folder, os.W_OK):
+        raise ConfigurationError(f"{KEEP_PHOTOS_VARIABLE} cannot be written: {named!r}")
+    return KeepingPageReader(reader, folder)
+
+
+def chosen_page_reader(environment: Mapping[str, str]) -> PageReader:
     name = environment.get(PAGE_READER_VARIABLE, "")
     match name:
         case "fixed":

@@ -2,7 +2,7 @@
 
 The LLM worker: assessments and recognitions. It answers a request of the
 worker contract with the help of an LLM provider or a recogniser, and stores
-nothing.
+nothing, apart from PRIV-006.
 
 ## Requirements
 
@@ -50,6 +50,14 @@ If its configuration names no known page reader, then the assessment worker
 shall refuse to start.
 Rationale: a photo of a page leaves the instance only where the configuration
 says so.
+
+### PRIV-006 Photos kept for development
+Where `DOGEAR_KEEP_PHOTOS` names a folder, the assessment worker shall keep each
+photo of pages there with the answer of the page reader. If the folder lies in a
+git repository, or the worker listens to other devices, then it shall refuse to
+start.
+Rationale: a developer sees why a page was misread, and no instance keeps a
+photo.
 
 ### SCAN-018 A page is judged
 When the assessment worker reads a page, the assessment worker shall answer
