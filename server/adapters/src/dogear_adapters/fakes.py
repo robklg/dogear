@@ -5,7 +5,7 @@ fakes and against the PostgreSQL adapters, so a test that passes on a fake
 describes what the real adapter does.
 """
 
-from collections.abc import AsyncGenerator, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -33,15 +33,21 @@ from dogear_application.ports import (
     PasswordHash,
     PasswordHasher,
     PendingAssessment,
+    PendingStoryNotes,
     ReadingSessions,
     ReadPages,
     Recogniser,
     RecogniserRejection,
     SignInToken,
+    StoryNotes,
+    StoryNoteWriter,
+    StoryRequest,
+    StoryWriterRejection,
     SummaryAssessor,
     TokenDigest,
     Tokens,
     UnitOfWork,
+    WrittenNotes,
 )
 from dogear_domain.accounts import Account, AccountName
 from dogear_domain.assessment import Assessment
@@ -59,10 +65,12 @@ from dogear_domain.photo import Photo
 from dogear_domain.reading import (
     AwaitingSummary,
     Completed,
+    EventNote,
     FinishedBook,
     Reading,
     ReadingSession,
     Scan,
+    StoryNoteSet,
     SummaryText,
     UnfinishedReadingSession,
 )
@@ -197,10 +205,38 @@ class ScriptedPageReader(PageReader):
         return self.answer
 
 
+@dataclass(slots=True)
+class ScriptedStoryNoteWriter(StoryNoteWriter):
+    """Gives the scripted answers in order, and a note of the first words once they run out."""
+
+    answers: list[WrittenNotes | Rejected[StoryWriterRejection]] = field(default_factory=list)
+    asked: list[StoryRequest] = field(default_factory=list)
+    # Called at each question, so that a test changes what holds during it.
+    observe: Callable[[], Awaitable[None]] | None = None
+
+    @override
+    async def write(self, request: StoryRequest) -> WrittenNotes | Rejected[StoryWriterRejection]:
+        self.asked.append(request)
+        if self.observe is not None:
+            await self.observe()
+        if self.answers:
+            return self.answers.pop(0)
+        quote = " ".join(request.parts[0].split()[:3])
+        note = EventNote(what="Something happens", why="", quote=quote)
+        return WrittenNotes(notes=[note], model="scripted", instructions="scripted-1")
+
+
 @dataclass(frozen=True, slots=True)
 class Due:
     at: datetime
     attempts: int
+
+
+@dataclass(frozen=True, slots=True)
+class DueNotes:
+    at: datetime
+    attempts: int
+    change: UUID
 
 
 @dataclass(slots=True)
@@ -215,6 +251,8 @@ class State:
     assessments: dict[SummaryId, Assessment] = field(default_factory=dict)
     scans: dict[ScanId, Scan] = field(default_factory=dict)
     finished: set[FinishedBook] = field(default_factory=set)
+    pending_notes: dict[ReadingSessionId, DueNotes] = field(default_factory=dict)
+    story_notes: dict[ReadingSessionId, StoryNoteSet] = field(default_factory=dict)
     # The reading sessions that this unit of work held. The next one starts with none.
     held: list[ReadingSessionId] = field(default_factory=list)
 
@@ -230,6 +268,8 @@ class State:
             assessments=dict(self.assessments),
             scans=dict(self.scans),
             finished=set(self.finished),
+            pending_notes=dict(self.pending_notes),
+            story_notes=dict(self.story_notes),
         )
 
 
@@ -353,6 +393,8 @@ class MemoryReadingSessions(ReadingSessions):
         _ = self.state.sessions.pop(session_id, None)
         for scan in [scan for scan in self.state.scans.values() if scan.session == session_id]:
             del self.state.scans[scan.id]
+        _ = self.state.pending_notes.pop(session_id, None)
+        _ = self.state.story_notes.pop(session_id, None)
 
     @override
     async def is_discarded(self, session_id: ReadingSessionId) -> bool:
@@ -460,6 +502,63 @@ class MemoryPages(Pages):
 
 
 @dataclass(frozen=True, slots=True)
+class MemoryStoryNotes(StoryNotes):
+    state: State
+
+    def holds(self, pending: PendingStoryNotes) -> bool:
+        entry = self.state.pending_notes.get(pending.session)
+        return entry is not None and entry.change == pending.change
+
+    @override
+    async def mark(self, session: ReadingSessionId, change: UUID, due: datetime) -> None:
+        self.state.pending_notes[session] = DueNotes(at=due, attempts=0, change=change)
+
+    @override
+    async def claim(self, at: datetime) -> PendingStoryNotes | None:
+        due = [
+            (entry.at, session)
+            for session, entry in self.state.pending_notes.items()
+            if entry.at <= at
+        ]
+        if not due:
+            return None
+        _, session = min(due)
+        entry = self.state.pending_notes[session]
+        return PendingStoryNotes(session=session, change=entry.change, attempts=entry.attempts)
+
+    @override
+    async def postpone(self, pending: PendingStoryNotes, until: datetime) -> None:
+        entry = self.state.pending_notes[pending.session]
+        self.state.pending_notes[pending.session] = replace(
+            entry, at=until, attempts=entry.attempts + 1
+        )
+
+    @override
+    async def record(
+        self, pending: PendingStoryNotes, notes: StoryNoteSet, *, is_done: bool
+    ) -> bool:
+        if not self.holds(pending):
+            return False
+        self.state.story_notes[pending.session] = notes
+        if is_done:
+            del self.state.pending_notes[pending.session]
+        return True
+
+    @override
+    async def remove(self, pending: PendingStoryNotes) -> bool:
+        if not self.holds(pending):
+            return False
+        del self.state.pending_notes[pending.session]
+        _ = self.state.story_notes.pop(pending.session, None)
+        return True
+
+    @override
+    async def of_book(self, reader: AccountId, book: BookId) -> Sequence[StoryNoteSet]:
+        sessions = MemoryPages(self.state).of(reader, book)
+        return [notes for session, notes in self.state.story_notes.items() if session in sessions]
+
+
+@dataclass(frozen=True, slots=True)
 class MemoryUnitOfWork(UnitOfWork):
     state: State
 
@@ -487,6 +586,11 @@ class MemoryUnitOfWork(UnitOfWork):
     @override
     def pages(self) -> Pages:
         return MemoryPages(self.state)
+
+    @property
+    @override
+    def story_notes(self) -> StoryNotes:
+        return MemoryStoryNotes(self.state)
 
 
 @dataclass(slots=True)

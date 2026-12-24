@@ -10,7 +10,7 @@ from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from typing import override
+from typing import assert_never, override
 from uuid import UUID
 
 from sqlalchemy import (
@@ -64,6 +64,22 @@ from dogear_adapters.postgres.schema import (
     finished_book,
     finished_books,
     finished_reader,
+    note_kind,
+    note_page,
+    note_position,
+    note_quote,
+    note_quoted,
+    note_session,
+    note_set_instructions,
+    note_set_model,
+    note_set_session,
+    note_what,
+    note_who,
+    note_why,
+    notes_due_at,
+    notes_due_attempts,
+    notes_due_change,
+    notes_due_session,
     page_digest,
     page_framing,
     page_legibility,
@@ -76,6 +92,7 @@ from dogear_adapters.postgres.schema import (
     pending_assessments,
     pending_attempts,
     pending_due_at,
+    pending_story_notes,
     pending_summary,
     reading_sessions,
     scan_handed_in_at,
@@ -92,6 +109,8 @@ from dogear_adapters.postgres.schema import (
     sign_in_digest,
     sign_in_expires_at,
     sign_ins,
+    story_note_sets,
+    story_notes,
     summaries,
     summary_id,
     summary_session,
@@ -110,7 +129,9 @@ from dogear_application.ports import (
     Pages,
     PasswordHash,
     PendingAssessment,
+    PendingStoryNotes,
     ReadingSessions,
+    StoryNotes,
     TokenDigest,
     UnitOfWork,
 )
@@ -128,16 +149,22 @@ from dogear_domain.identifiers import (
 from dogear_domain.language import Language, parse_language
 from dogear_domain.reading import (
     AwaitingSummary,
+    CharacterNote,
     Completed,
+    EventNote,
     FinishedBook,
     Framing,
     Legibility,
+    NoteContent,
+    OpenQuestionNote,
     Page,
     PageDigest,
     PageText,
     Reading,
     ReadingSession,
     Scan,
+    StoryNote,
+    StoryNoteSet,
     Summary,
     SummaryText,
     UnfinishedReadingSession,
@@ -516,6 +543,9 @@ class PostgresReadingSessions(ReadingSessions):
     async def discard(self, session_id: ReadingSessionId) -> None:
         remembered = insert(discarded_reading_sessions).values({discarded_session: session_id})
         _ = await self.connection.execute(remembered.on_conflict_do_nothing())
+        notes = PostgresStoryNotes(self.connection)
+        await notes.end(session_id)
+        await notes.delete_set(session_id)
         of_session = select(scan_key).where(scan_session == session_id)
         _ = await self.connection.execute(delete(pages).where(page_scan.in_(of_session)))
         _ = await self.connection.execute(delete(scans).where(scan_session == session_id))
@@ -755,6 +785,178 @@ def with_page(scan: Scan, stored: StoredPage) -> Scan:
     return replace(scan, pages=(*scan.pages, page))
 
 
+def note_row(session: ReadingSessionId, position: int, note: StoryNote) -> dict[str, object]:
+    who: str | None = None
+    why: str | None = None
+    match note.content:
+        case EventNote():
+            kind, what, why = "event", note.content.what, note.content.why
+        case CharacterNote():
+            kind, who, what = "character", note.content.who, note.content.what
+        case OpenQuestionNote():
+            kind, what = "open_question", note.content.question
+        case _:
+            assert_never(note.content)
+    return {
+        note_session.name: session,
+        note_position.name: position,
+        note_kind.name: kind,
+        note_who.name: who,
+        note_what.name: what,
+        note_why.name: why,
+        note_quote.name: note.content.quote,
+        note_quoted.name: note.quoted,
+        note_page.name: note.page,
+    }
+
+
+def content_of(kind: str, who: str | None, what: str, why: str | None, quote: str) -> NoteContent:
+    match kind:
+        case "event" if why is not None:
+            return EventNote(what=what, why=why, quote=quote)
+        case "character" if who is not None:
+            return CharacterNote(who=who, what=what, quote=quote)
+        case "open_question":
+            return OpenQuestionNote(question=what, quote=quote)
+        case _:
+            raise ValueError(f"the database holds a story note of an unknown kind: {kind}")
+
+
+type StoredNote = tuple[
+    str | None, str | None, str | None, str | None, str | None, bool | None, int | None
+]
+
+
+def with_note(notes: StoryNoteSet, stored: StoredNote) -> StoryNoteSet:
+    """The set with the note of a row added, when the row holds one."""
+    kind, who, what, why, quote, quoted, page = stored
+    if kind is None or what is None or quote is None or quoted is None:
+        return notes
+    note = StoryNote(content_of(kind, who, what, why, quote), quoted, page)
+    return replace(notes, notes=(*notes.notes, note))
+
+
+@dataclass(frozen=True, slots=True)
+class PostgresStoryNotes(StoryNotes):
+    connection: AsyncConnection
+
+    @override
+    async def mark(self, session: ReadingSessionId, change: UUID, due: datetime) -> None:
+        values = {notes_due_change: change, notes_due_at: due, notes_due_attempts: 0}
+        statement = insert(pending_story_notes).values({notes_due_session: session, **values})
+        _ = await self.connection.execute(
+            statement.on_conflict_do_update(
+                index_elements=[notes_due_session],
+                set_={column.name: value for column, value in values.items()},
+            )
+        )
+
+    @override
+    async def claim(self, at: datetime) -> PendingStoryNotes | None:
+        statement = (
+            select(notes_due_session, notes_due_change, notes_due_attempts)
+            .where(notes_due_at <= at)
+            .order_by(notes_due_at)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
+        row = (await self.connection.execute(statement)).one_or_none()
+        if row is None:
+            return None
+        session, change, attempts = row
+        return PendingStoryNotes(ReadingSessionId(session), change, attempts)
+
+    @override
+    async def postpone(self, pending: PendingStoryNotes, until: datetime) -> None:
+        statement = (
+            update(pending_story_notes)
+            .where(notes_due_session == pending.session)
+            .values({notes_due_at: until, notes_due_attempts: pending.attempts + 1})
+        )
+        _ = await self.connection.execute(statement)
+
+    async def holds(self, pending: PendingStoryNotes) -> bool:
+        """Whether the photos are those of the claim, with a lock that keeps them so."""
+        statement = (
+            select(notes_due_change).where(notes_due_session == pending.session).with_for_update()
+        )
+        return (await self.connection.execute(statement)).scalar_one_or_none() == pending.change
+
+    async def delete_set(self, session: ReadingSessionId) -> None:
+        _ = await self.connection.execute(delete(story_notes).where(note_session == session))
+        _ = await self.connection.execute(
+            delete(story_note_sets).where(note_set_session == session)
+        )
+
+    async def end(self, session: ReadingSessionId) -> None:
+        _ = await self.connection.execute(
+            delete(pending_story_notes).where(notes_due_session == session)
+        )
+
+    @override
+    async def record(
+        self, pending: PendingStoryNotes, notes: StoryNoteSet, *, is_done: bool
+    ) -> bool:
+        if not await self.holds(pending):
+            return False
+        await self.delete_set(pending.session)
+        stored = insert(story_note_sets).values(
+            {
+                note_set_session: pending.session,
+                note_set_model: notes.model,
+                note_set_instructions: notes.instructions,
+            }
+        )
+        _ = await self.connection.execute(stored)
+        if notes.notes:
+            rows = [
+                note_row(pending.session, position, note)
+                for position, note in enumerate(notes.notes)
+            ]
+            _ = await self.connection.execute(insert(story_notes), rows)
+        if is_done:
+            await self.end(pending.session)
+        return True
+
+    @override
+    async def remove(self, pending: PendingStoryNotes) -> bool:
+        if not await self.holds(pending):
+            return False
+        await self.delete_set(pending.session)
+        await self.end(pending.session)
+        return True
+
+    @override
+    async def of_book(self, reader: AccountId, book: BookId) -> Sequence[StoryNoteSet]:
+        statement = (
+            select(
+                note_set_session,
+                note_set_model,
+                note_set_instructions,
+                note_kind,
+                note_who,
+                note_what,
+                note_why,
+                note_quote,
+                note_quoted,
+                note_page,
+            )
+            .join_from(story_note_sets, reading_sessions, note_set_session == session_key)
+            .join(story_notes, note_session == note_set_session, isouter=True)
+            .where(session_reader == reader, session_book == book)
+            .order_by(note_set_session, note_position)
+        )
+        found: dict[ReadingSessionId, StoryNoteSet] = {}
+        for row in (await self.connection.execute(statement)).all():
+            session, model, instructions = row[:3]
+            note: StoredNote = row[3:]
+            held = found.get(ReadingSessionId(session)) or StoryNoteSet(
+                ReadingSessionId(session), model, instructions, ()
+            )
+            found[held.session] = with_note(held, note)
+        return list(found.values())
+
+
 @dataclass(frozen=True, slots=True)
 class PostgresUnitOfWork(UnitOfWork):
     connection: AsyncConnection
@@ -783,6 +985,11 @@ class PostgresUnitOfWork(UnitOfWork):
     @override
     def pages(self) -> Pages:
         return PostgresPages(self.connection)
+
+    @property
+    @override
+    def story_notes(self) -> StoryNotes:
+        return PostgresStoryNotes(self.connection)
 
 
 @dataclass(frozen=True, slots=True)

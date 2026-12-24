@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Literal
 
+from dogear_application import retries
 from dogear_application.ports import (
     Clock,
     Database,
@@ -30,19 +31,13 @@ from dogear_domain.rejection import Rejected
 ATTEMPT_TIME_LIMIT = timedelta(seconds=120)
 # An attempt is over before its assessment is due again, so no attempt is made twice at once.
 FIRST_RETRY_DELAY = ATTEMPT_TIME_LIMIT + timedelta(seconds=30)
-LONGEST_RETRY_DELAY = timedelta(hours=1)
+LONGEST_RETRY_DELAY = retries.LONGEST_RETRY_DELAY
 
 type AnswerRejection = OriginRejection | ScoreRejection | Literal["assessor_unavailable"]
 
 
 def retry_delay(attempts: int) -> timedelta:
-    """The wait before the next attempt doubles with every failure, up to a limit."""
-    delay = FIRST_RETRY_DELAY
-    for _ in range(attempts):
-        delay *= 2
-        if delay >= LONGEST_RETRY_DELAY:
-            break
-    return min(delay, LONGEST_RETRY_DELAY)
+    return retries.retry_delay(attempts, FIRST_RETRY_DELAY)
 
 
 @dataclass(frozen=True, slots=True)

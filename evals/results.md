@@ -121,6 +121,19 @@ question about a story needs, and the scores do not contradict it.
   on whether they fit the age and the level of the reader. The three questions
   of this run were open and written for no age.
 
+### Absent pages
+
+Where pages are absent, the worker marks the place and tells the writer to say
+nothing about it (`ABSENT_PAGES`, `story-notes-1`, Haiku 5.5). Measured on
+2026-12-24: from each of the 12 reading sessions a stretch with an essential
+event was cut, and the writer wrote notes twice. The judge, Fable 5.2, said
+whether a note states the cut event. The rule, fixed before the run: at most 1
+of 24.
+
+- **0 of 24** notes stated the cut event.
+- The judge found the event in the notes of the whole session 12 of 12 times.
+- Cost: $1.65.
+
 ## Running it again
 
 `make eval` runs every configuration of the check, and `make eval SET=memory`

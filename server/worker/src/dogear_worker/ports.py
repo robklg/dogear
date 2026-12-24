@@ -4,6 +4,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
+from dogear_worker.story_note_instructions import StoryNotes
+
 
 @dataclass(frozen=True, slots=True)
 class Scored:
@@ -59,6 +61,23 @@ class PageReader(Protocol):
 
         `broken` names the rules that the answer before this one broke.
         """
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class NotesWritten:
+    """The notes as a model wrote them. The worker contract decides whether they are usable."""
+
+    notes: StoryNotes
+    model_id: str
+
+
+@runtime_checkable
+class NoteWriter(Protocol):
+    async def write_notes(
+        self, instructions: str, material: str
+    ) -> NotesWritten | BrokenOutput | ProviderUnavailable:
+        """Have a model write story notes on the material by the instructions."""
         ...
 
 

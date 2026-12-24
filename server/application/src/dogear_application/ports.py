@@ -10,7 +10,7 @@ every argument that is a port.
 from collections.abc import Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal, NewType, Protocol, runtime_checkable
 from uuid import UUID
 
@@ -31,10 +31,12 @@ from dogear_domain.reading import (
     AwaitingSummary,
     Completed,
     FinishedBook,
+    NoteContent,
     Reading,
     ReadingSession,
     ReadPage,
     Scan,
+    StoryNoteSet,
     SummaryText,
     UnfinishedReadingSession,
 )
@@ -320,6 +322,83 @@ class Pages(Protocol):
         ...
 
 
+type StoryWriterRejection = Literal["story_note_writer_unavailable"]
+
+# The wait after a change of the photos, so that the photos of one sitting are written once.
+STORY_NOTE_WAIT = timedelta(seconds=5)
+
+
+@dataclass(frozen=True, slots=True)
+class StoryRequest:
+    """What the story notes of a passage are written from. It names nobody."""
+
+    language: Language
+    # The text of the passage. Pages are absent between two parts.
+    parts: Sequence[str]
+    # The notes of each reading session before this one, the earliest first.
+    earlier: Sequence[Sequence[NoteContent]]
+    absent_before: bool
+
+
+@dataclass(frozen=True, slots=True)
+class WrittenNotes:
+    """The answer of the writer, before the quotes are checked."""
+
+    notes: Sequence[NoteContent]
+    model: str
+    instructions: str
+
+
+@runtime_checkable
+class StoryNoteWriter(Protocol):
+    async def write(self, request: StoryRequest) -> WrittenNotes | Rejected[StoryWriterRejection]:
+        """Have a model write the story notes of a passage. An outage is a rejection."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class PendingStoryNotes:
+    session: ReadingSessionId
+    # A new one for each change of the photos.
+    change: UUID
+    attempts: int
+
+
+@runtime_checkable
+class StoryNotes(Protocol):
+    async def mark(self, session: ReadingSessionId, change: UUID, due: datetime) -> None:
+        """Make the story notes of a stored reading session pending, with no attempt made."""
+        ...
+
+    async def claim(self, at: datetime) -> PendingStoryNotes | None:
+        """Return pending notes that are due and hold them until the unit of work ends.
+
+        A second unit of work skips notes that are held.
+        """
+        ...
+
+    async def postpone(self, pending: PendingStoryNotes, until: datetime) -> None:
+        """Count one more attempt and make the notes due at ``until``."""
+        ...
+
+    async def record(
+        self, pending: PendingStoryNotes, notes: StoryNoteSet, *, is_done: bool
+    ) -> bool:
+        """Replace the notes of the reading session, and end the pending work when done.
+
+        Return False, and store nothing, when the photos have changed since the claim.
+        """
+        ...
+
+    async def remove(self, pending: PendingStoryNotes) -> bool:
+        """Remove the notes and the pending work, unless the photos have changed since."""
+        ...
+
+    async def of_book(self, reader: AccountId, book: BookId) -> Sequence[StoryNoteSet]:
+        """Return the notes of every reading session of the reader and the book."""
+        ...
+
+
 @runtime_checkable
 class UnitOfWork(Protocol):
     @property
@@ -336,6 +415,9 @@ class UnitOfWork(Protocol):
 
     @property
     def pages(self) -> Pages: ...
+
+    @property
+    def story_notes(self) -> StoryNotes: ...
 
 
 @runtime_checkable

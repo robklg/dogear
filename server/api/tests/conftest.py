@@ -14,6 +14,7 @@ from dogear_adapters.fakes import (
     ScriptedCatalogue,
     ScriptedPageReader,
     ScriptedRecogniser,
+    ScriptedStoryNoteWriter,
     SequentialIdentifiers,
     SequentialTokens,
 )
@@ -48,6 +49,7 @@ def wiring(
         assessor=ScriptedAssessor(),
         recogniser=recogniser,
         page_reader=page_reader,
+        story_note_writer=ScriptedStoryNoteWriter(),
         catalogue=catalogue,
         hasher=PlainHasher(),
         tokens=SequentialTokens(),

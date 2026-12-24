@@ -7,32 +7,9 @@ only the memory differs.
 from collections.abc import Iterator, Sequence
 from typing import Literal
 
+from dogear_worker.story_note_instructions import StoryNotes
 from evals.cases import Language, Record
 from evals.instructions import LANGUAGE_NAMES, MATERIAL, Notes, points, tagged
-
-
-class Event(Record):
-    what: str
-    # Empty where the text does not tell it.
-    why: str
-    quote: str
-
-
-class Character(Record):
-    who: str
-    what: str
-    quote: str
-
-
-class OpenQuestion(Record):
-    question: str
-    quote: str
-
-
-class StoryNotes(Record):
-    events: tuple[Event, ...]
-    characters: tuple[Character, ...]
-    open_questions: tuple[OpenQuestion, ...]
 
 
 class StoryMisunderstanding(Record):
@@ -67,22 +44,6 @@ class Rating(Record):
 class Ratings(Record):
     ratings: tuple[Rating, ...]
 
-
-STORY_NOTES = (
-    "A child reads a book in {book}, one reading session at a time. Write story notes on the "
-    "passage of this session, so that somebody who has only the notes can follow the story and "
-    "understand it. Write them in {book}.\n"
-    "Events: what happened, in the order told, and why, where the passage or an earlier note "
-    "tells the reason; leave why empty where nothing tells it. When an event answers an earlier "
-    "open question, say so.\n"
-    "Characters: who somebody is to the others, what they want, feel, know or hide, and how that "
-    "changes. Only what this passage adds.\n"
-    "Open questions: what a reader now wonders and the story has not answered yet.\n"
-    "Give each note a quote, copied literally from the passage. In an informative text the last "
-    "two may stay empty. Earlier story notes, where given, tell what happened before; do not "
-    "repeat them. Say only what the text says, and give what a character believes as their "
-    "belief. " + MATERIAL
-)
 
 STORY_CHECK = (
     "A child reads a book in {book}, one reading session at a time. The child wrote a summary of "

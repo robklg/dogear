@@ -19,6 +19,19 @@ passage, also of a page that another reading session holds.
 Rationale: a reader photographs what they read, and a page that is read again is
 read. A page on two photos is in the passage once (SCAN-013).
 
+### FOLLOW-007 Absent pages are told
+The core server shall divide a passage where a page is missing or its
+legibility is poor, and leave out the page of poor legibility.
+Rationale: a model that reads on over a gap tells what happened in it, and the
+text of a blurred page is often made up.
+
+### FOLLOW-008 Which reading sessions come before
+The core server shall take as earlier the handed-in reading sessions of the
+reader and the book since its last finish, by the middle page number where each
+has numbers, else by the moment of the stop.
+Rationale: a reader can read parts of a book in another order, and one misread
+number changes no middle.
+
 ### SCAN-009 Pages keep the order of the book
 The core server shall order the pages of a passage by their numbers, and keep a
 page without a number beside the page that it was photographed with or after.

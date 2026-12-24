@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Literal, assert_never
 
 from dogear_application.ports import (
+    STORY_NOTE_WAIT,
     Clock,
     Database,
     Identifiers,
@@ -306,7 +307,13 @@ class ReadingUseCases:
             stored = replace(scan, handed_in_at=self.clock.now() if is_handed_in else None)
             if not await work.pages.add(stored):
                 return Rejected("scan_conflict")
+            await self._mark_story_notes(work, session_id)
             return stored
+
+    async def _mark_story_notes(self, work: UnitOfWork, session_id: ReadingSessionId) -> None:
+        """The photos changed, so the story notes of the reading session are written again."""
+        due = self.clock.now() + STORY_NOTE_WAIT
+        await work.story_notes.mark(session_id, self.identifiers.new(), due)
 
     async def remove_scan(
         self, reader: AccountId, session_id: ReadingSessionId, scan_id: ScanId
@@ -337,6 +344,8 @@ class ReadingUseCases:
             if recorded.session != session_id:
                 return Rejected("scan_conflict")
             await work.pages.clear(scan_id)
+            if recorded.pages:
+                await self._mark_story_notes(work, session_id)
             return None
 
     async def finish_book(

@@ -1,9 +1,10 @@
-"""Work that the core server does without a request: assessing pending summaries."""
+"""Work that the core server does without a request: assessments and story notes."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+from dogear_application import story_notes
 from dogear_application.assessment import AssessmentUseCases, Postponed
 from dogear_logs import request_id
 from dogear_logs.events import get_logger
@@ -47,10 +48,20 @@ def report(outcome: Postponed) -> None:
     )
 
 
-async def assess_pending_summaries(
-    use_cases: AssessmentUseCases, idle_seconds: float = 2.0, pause: Pause = asyncio.sleep
+def report_notes(outcome: story_notes.Postponed) -> None:
+    write = logger.error if outcome.keeps_failing else logger.warning
+    write(
+        "story_notes_postponed",
+        code=outcome.code,
+        reading_session=outcome.session,
+        attempts=outcome.attempts,
+    )
+
+
+async def work_through(
+    step: Callable[[], Awaitable[bool]], idle_seconds: float, pause: Pause
 ) -> None:
-    """Assess pending summaries until cancelled.
+    """Take one step after another until cancelled; a step says whether it found work.
 
     The loop catches every exception: a fault is logged and the work goes on,
     after a wait that grows while faults repeat. Each attempt has an ID of
@@ -60,15 +71,61 @@ async def assess_pending_summaries(
     while True:
         with request_id.fresh():
             try:
-                outcome = await use_cases.assess_next()
+                found = await step()
             except Exception:
                 faults += 1
                 logger.exception("background_work_failed")
                 wait = fault_wait(idle_seconds, faults)
             else:
                 faults = 0
-                wait = idle_seconds if outcome is None else 0.0
-                if isinstance(outcome, Postponed):
-                    report(outcome)
+                wait = 0.0 if found else idle_seconds
         if wait:
             await pause(wait)
+
+
+async def assess_pending_summaries(
+    use_cases: AssessmentUseCases, idle_seconds: float = 2.0, pause: Pause = asyncio.sleep
+) -> None:
+    """Assess pending summaries until cancelled."""
+
+    async def step() -> bool:
+        outcome = await use_cases.assess_next()
+        if isinstance(outcome, Postponed):
+            report(outcome)
+        return outcome is not None
+
+    await work_through(step, idle_seconds, pause)
+
+
+async def write_pending_story_notes(
+    use_cases: story_notes.StoryNoteUseCases,
+    idle_seconds: float = 1.0,
+    pause: Pause = asyncio.sleep,
+) -> None:
+    """Have pending story notes written until cancelled."""
+
+    async def step() -> bool:
+        outcome = await use_cases.write_next()
+        if isinstance(outcome, story_notes.Postponed):
+            report_notes(outcome)
+        return outcome is not None
+
+    await work_through(step, idle_seconds, pause)
+
+
+async def run_background_work(
+    assessment: AssessmentUseCases,
+    notes: story_notes.StoryNoteUseCases,
+    idle_seconds: float | None = None,
+) -> None:
+    """Run both kinds of work side by side, so that neither waits for the other.
+
+    When one of them ends, the other is cancelled and the whole work has ended.
+    """
+    async with asyncio.TaskGroup() as group:
+        if idle_seconds is None:
+            _ = group.create_task(assess_pending_summaries(assessment))
+            _ = group.create_task(write_pending_story_notes(notes))
+        else:
+            _ = group.create_task(assess_pending_summaries(assessment, idle_seconds))
+            _ = group.create_task(write_pending_story_notes(notes, idle_seconds))

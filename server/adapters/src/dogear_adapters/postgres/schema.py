@@ -13,6 +13,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Column,
     DateTime,
@@ -208,4 +209,58 @@ pending_due_at: Column[datetime] = Column("due_at", DateTime(timezone=True), nul
 pending_attempts: Column[int] = Column("attempts", Integer, nullable=False)
 pending_assessments = Table(
     "pending_assessments", metadata, pending_summary, pending_due_at, pending_attempts
+)
+
+# A row exists while the story notes of a reading session are to be written.
+notes_due_session: Column[UUID] = Column(
+    "reading_session_id", ForeignKey(session_id), primary_key=True
+)
+# A new one for each change of the photos: an answer for older photos is not stored.
+notes_due_change: Column[UUID] = Column("change_id", Uuid, nullable=False)
+notes_due_at: Column[datetime] = Column("due_at", DateTime(timezone=True), nullable=False)
+notes_due_attempts: Column[int] = Column("attempts", Integer, nullable=False)
+pending_story_notes = Table(
+    "pending_story_notes",
+    metadata,
+    notes_due_session,
+    notes_due_change,
+    notes_due_at,
+    notes_due_attempts,
+)
+
+note_set_session: Column[UUID] = Column(
+    "reading_session_id", ForeignKey(session_id), primary_key=True
+)
+note_set_model: Column[str] = Column("model_id", Text, nullable=False)
+note_set_instructions: Column[str] = Column("instructions_version", Text, nullable=False)
+story_note_sets = Table(
+    "story_note_sets", metadata, note_set_session, note_set_model, note_set_instructions
+)
+
+note_session: Column[UUID] = Column(
+    "reading_session_id", ForeignKey(note_set_session), primary_key=True
+)
+note_position: Column[int] = Column("position", Integer, primary_key=True)
+note_kind: Column[str] = Column("kind", Text, nullable=False)
+# Who the character is; absent for the other kinds.
+note_who: Column[str | None] = Column("who", Text, nullable=True)
+note_what: Column[str] = Column("what", Text, nullable=False)
+# The reason of an event; absent for the other kinds.
+note_why: Column[str | None] = Column("why", Text, nullable=True)
+note_quote: Column[str] = Column("quote", Text, nullable=False)
+note_quoted: Column[bool] = Column("quoted", Boolean, nullable=False)
+note_page: Column[int | None] = Column("page", Integer, nullable=True)
+story_notes = Table(
+    "story_notes",
+    metadata,
+    note_session,
+    note_position,
+    note_kind,
+    note_who,
+    note_what,
+    note_why,
+    note_quote,
+    note_quoted,
+    note_page,
+    CheckConstraint("kind IN ('event', 'character', 'open_question')", name="kind"),
 )

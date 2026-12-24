@@ -22,6 +22,7 @@ TIME_LIMIT_SECONDS = 45.0
 RULES = {
     "too_long": "at most {max_length}",
     "string_too_long": "at most {max_length} characters",
+    "string_too_short": "at least {min_length} characters",
     "greater_than_equal": "at least {ge}",
     "less_than_equal": "at most {le}",
     "literal_error": "one of {expected}",

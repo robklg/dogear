@@ -25,9 +25,14 @@ from dogear_adapters.postgres.migrate import DATABASE_URL_VARIABLE
 from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
 from dogear_adapters.recent_covers import RecentCovers
 from dogear_adapters.system import SecretTokens, SystemClock, TimeOrderedIdentifiers
-from dogear_adapters.worker_client import HttpPageReader, HttpRecogniser, HttpSummaryAssessor
+from dogear_adapters.worker_client import (
+    HttpPageReader,
+    HttpRecogniser,
+    HttpStoryNoteWriter,
+    HttpSummaryAssessor,
+)
 from dogear_api import server
-from dogear_api.background import BackgroundWork, assess_pending_summaries
+from dogear_api.background import BackgroundWork, run_background_work
 from dogear_api.photo_upload import PhotoUpload
 from dogear_api.services.accounts import Accounts, SignInCookie
 from dogear_api.services.authorize import Authorizer
@@ -46,10 +51,13 @@ from dogear_application.ports import (
     PageReader,
     PasswordHasher,
     Recogniser,
+    StoryNoteWriter,
     SummaryAssessor,
     Tokens,
 )
 from dogear_application.reading import ReadingUseCases
+from dogear_application.story_notes import ATTEMPT_TIME_LIMIT as STORY_NOTE_TIME_LIMIT
+from dogear_application.story_notes import StoryNoteUseCases
 from dogear_application.system import SystemUseCases
 from dogear_logs.requests import RequestLog
 
@@ -89,6 +97,7 @@ class Wiring:
     assessor: SummaryAssessor
     recogniser: Recogniser
     page_reader: PageReader
+    story_note_writer: StoryNoteWriter
     catalogue: Catalogue
     hasher: PasswordHasher
     tokens: Tokens
@@ -122,6 +131,12 @@ class Wiring:
             identifiers=self.identifiers,
             clock=self.clock,
             page_reader=self.page_reader,
+        )
+
+    @property
+    def story_notes(self) -> StoryNoteUseCases:
+        return StoryNoteUseCases(
+            database=self.database, writer=self.story_note_writer, clock=self.clock
         )
 
     @property
@@ -270,6 +285,7 @@ def production() -> Production:
             worker, photo_time_limit=PHOTO_TIME_LIMIT, text_time_limit=TEXT_TIME_LIMIT
         ),
         page_reader=HttpPageReader(worker, time_limit=PAGE_TIME_LIMIT),
+        story_note_writer=HttpStoryNoteWriter(worker, time_limit=STORY_NOTE_TIME_LIMIT),
         catalogue=catalogue,
         hasher=Argon2Hasher(),
         tokens=SecretTokens(),
@@ -288,7 +304,9 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
-        task = asyncio.create_task(assess_pending_summaries(instance.wiring.assessment))
+        task = asyncio.create_task(
+            run_background_work(instance.wiring.assessment, instance.wiring.story_notes)
+        )
         background.task = task
         try:
             yield

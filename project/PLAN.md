@@ -7,22 +7,11 @@ nothing about people.
 
 ## Next
 
-- **Follow the book.** From the whole passage and the earlier story notes, never
-  from a summary, `claude-haiku-5-5` writes story notes: events with their
-  reasons, characters and open questions, each with a page and a literal quote.
-  A note whose quote is not in the passage is not used, and stays stored so that
-  the quality of the notes can be inspected.
-  The core server runs it in the background, 5 s after the
-  last change of the photos; `DOGEAR_PAGE_READER` chooses the writer. Only new
-  reading sessions get story notes. What happened before comes from handed-in
-  reading sessions, in the order of the page numbers, by date without them; a
-  gap counts as missing pages. Nothing is invented for a missing page, and a
-  statement about one is never a mistake. A check whether the text runs on from
-  page to page, with an evaluation first: it is the weaker clue, so it can
-  withdraw a warning where a number was misread and raises none by itself; in
-  books without page numbers, a check of the page breaks, if the evaluation
-  shows that it works. The evaluation of `evals/` then runs the instructions of
-  the worker.
+- **Does the text run on.** A check whether the text runs on from page to page,
+  with an evaluation first. It is the weaker clue beside the page numbers, so it
+  can withdraw a warning where a number was misread and raises none by itself.
+  In books without page numbers, a check of the page breaks, if the evaluation
+  shows that it works.
 - **Tiers.** The account holds a birth date. Named tiers with adjustable age
   limits decide what a reader is asked, and a parent can give a reader a
   higher tier. Default: under 12 a quiz only, from 12 a summary first.
@@ -32,14 +21,15 @@ nothing about people.
   (answer options in the language of the book) or Book (all in the language of
   the book). An account needs its own language. Quotes stay in the language of
   the book.
-- **A screen per book,** after "Follow the book". For a book read in before,
+- **A screen per book.** For a book read in before,
   tapping it or "Start reading" opens a screen with the last page, the words,
   the reading sessions and a short retelling under "Last time" in the language
   of the mode, shown only after the summary or quiz of that session. Reading
   starts from there. A book never read starts at once.
 - **Check and reward.** The summary is checked against the passage and the
-  story notes, with new questions where it shows a misunderstanding. A reader
-  can hand in while photos are still being read or unsent,
+  story notes, with new questions where it shows a misunderstanding. A fair
+  interpretation of the reader's own, or a statement about a missing or
+  unreadable page, is never a mistake. A reader can hand in while photos are still being read or unsent,
   so the check waits for the pages: the core server has to learn which photos
   are still to come, and what to judge when one never arrives. Three
   multiple-choice questions cover what was missed; under 12 they are always

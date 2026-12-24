@@ -14,7 +14,7 @@ ROOT = Path(__file__).parents[3]
 # The modules that every capability of their package may import.
 SHARED = {
     "dogear_domain": frozenset({"identifiers", "language", "photo", "rejection"}),
-    "dogear_application": frozenset({"ports"}),
+    "dogear_application": frozenset({"ports", "retries"}),
 }
 CONTRACTS = {
     "dogear_domain": "Capabilities of the domain do not import each other",

@@ -27,7 +27,7 @@ started, or that a browser lost.
 
 ### SES-007 A discarded reading session is deleted
 When a reader discards a reading session that has no summary, the core server
-shall delete it with its scans and pages, and refuse a later start with its
+shall delete it with its scans, pages and story notes, and refuse a later start with its
 identifier.
 Rationale: the reader decides that it is gone, and another device that still
 holds it sends it again (DEVICE-006).
@@ -82,6 +82,42 @@ attempt may take, before it asks the assessment worker.
 Rationale: an attempt that ends in a fault, or with the process, is tried
 again later and holds up no other assessment, and no second instance makes
 the same attempt meanwhile.
+
+### FOLLOW-001 Story notes of a passage
+When the pages of a reading session change, the core server shall have the
+story notes of its whole passage written in the language of the book,
+5 seconds after the last change.
+Rationale: a summary is checked against the story so far, and the photos of one
+sitting come shortly after each other.
+
+### FOLLOW-002 What happened before
+When it has story notes written, the core server shall pass the notes of the
+reading sessions that come before (FOLLOW-008), without those of a page or a
+quote that the passage holds, and no summary.
+Rationale: a child's mistake is no part of the story, and a model leaves out
+what it is told already.
+
+### FOLLOW-004 Notes match the photos
+If the pages of a reading session change while its story notes are written,
+then the core server shall not store that answer.
+Rationale: the answer is of other photos than those that give the passage.
+
+### FOLLOW-005 No pages, no notes
+If a reading session has no readable page left, then the core server shall
+remove its story notes.
+Rationale: notes of removed pages say what nobody can check.
+
+### FOLLOW-006 Failed notes are tried again
+If the assessment worker gives no usable story notes, then the core server
+shall try again after a wait that grows.
+Rationale: an outage loses no reading session and does not flood the worker.
+
+### FOLLOW-011 The whole answer is kept
+When the assessment worker answers with story notes, the core server shall
+store all notes of that answer, also those without their quote in the passage,
+with the model and the version of the instructions.
+Rationale: a person can inspect what a model wrote when a check later goes
+wrong.
 
 ### BOOK-003 A book is found in the catalogue
 When a reader or a parent searches with a title, an author, both, or an ISBN,

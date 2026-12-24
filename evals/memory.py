@@ -9,6 +9,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
+from dogear_worker.story_note_instructions import EFFORT, STORY_NOTES, StoryNotes
+from dogear_worker.story_note_instructions import MAX_TOKENS as STORY_NOTE_TOKENS
 from evals.cases import JudgePair
 from evals.decision import ENOUGH, REPETITIONS_NEEDED, majority, taking_part
 from evals.instructions import NOTES, KeyPoint, Notes, YesNo, notes_content, pair
@@ -17,11 +19,9 @@ from evals.memory_instructions import (
     FINDS,
     JUDGE_QUIZ,
     QUIZ,
-    STORY_NOTES,
     Quiz,
     Ratings,
     StoryCheck,
-    StoryNotes,
     check_instructions,
     for_book,
     quiz_content,
@@ -273,7 +273,7 @@ class MemoryEvaluation:
             return Request(writer, "medium", instructions, content, Notes, MAX_TOKENS)
         content = with_earlier([written(notes) for notes in earlier], ("passage", passage))
         instructions = for_book(STORY_NOTES, story.language)
-        return Request(writer, "medium", instructions, content, StoryNotes, MAX_TOKENS)
+        return Request(writer, EFFORT, instructions, content, StoryNotes, STORY_NOTE_TOKENS)
 
     async def memory(self, memory: Memory, story: Story, sample: int) -> tuple[str, ...] | None:
         """What is known of the earlier reading sessions, or None when a writer gave no answer."""

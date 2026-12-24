@@ -2,9 +2,10 @@
 
 import asyncio
 import base64
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import LiteralString, override
+from typing import LiteralString, assert_never, override
 
 import httpx
 from pydantic import ValidationError
@@ -17,7 +18,11 @@ from dogear_application.ports import (
     ReadPages,
     Recogniser,
     RecogniserRejection,
+    StoryNoteWriter,
+    StoryRequest,
+    StoryWriterRejection,
     SummaryAssessor,
+    WrittenNotes,
 )
 from dogear_domain.books import (
     Recognition,
@@ -27,7 +32,14 @@ from dogear_domain.books import (
 )
 from dogear_domain.language import Language
 from dogear_domain.photo import Photo
-from dogear_domain.reading import ReadPage, SummaryText
+from dogear_domain.reading import (
+    CharacterNote,
+    EventNote,
+    NoteContent,
+    OpenQuestionNote,
+    ReadPage,
+    SummaryText,
+)
 from dogear_domain.rejection import Rejected
 from dogear_logs import request_id
 from dogear_logs.events import get_logger
@@ -44,6 +56,15 @@ from dogear_worker_contract.page_reading import (
     PageReadingResponse,
 )
 from dogear_worker_contract.problem import Problem, ProblemCode
+from dogear_worker_contract.story_notes import (
+    STORY_NOTES_PATH,
+    StoryCharacter,
+    StoryEvent,
+    StoryNotes,
+    StoryNotesRequest,
+    StoryNotesResponse,
+    StoryQuestion,
+)
 from dogear_worker_contract.summary_assessment import (
     SUMMARY_ASSESSMENT_PATH,
     SummaryAssessmentRequest,
@@ -194,6 +215,107 @@ class HttpPageReader(PageReader):
             for page in answer.pages
         ]
         return ReadPages(pages=pages, model=answer.model_id)
+
+
+def story_note_writer_unavailable(
+    reason: LiteralString,
+    error: BaseException,
+    status: int | None = None,
+    problem: ProblemCode | None = None,
+) -> Rejected[StoryWriterRejection]:
+    """An outage of the story note writer: the core server asks again later."""
+    logger.warning(
+        "story_note_writer_gave_no_answer",
+        reason=reason,
+        status=status,
+        problem=problem,
+        cause=error,
+    )
+    return Rejected("story_note_writer_unavailable")
+
+
+def story_note_writer_refused(error: httpx.HTTPStatusError) -> Rejected[StoryWriterRejection]:
+    status = error.response.status_code
+    problem = problem_of(error.response)
+    if BAD_REQUEST <= status < INTERNAL_SERVER_ERROR:
+        # The core server sent a request outside the worker contract: a defect.
+        logger.error(
+            "story_note_writer_refused_request", status=status, problem=problem, cause=error
+        )
+        return Rejected("story_note_writer_unavailable")
+    return story_note_writer_unavailable("status", error, status, problem)
+
+
+def contract_notes(contents: Sequence[NoteContent]) -> StoryNotes:
+    """The notes of one reading session as the worker contract holds them."""
+    events: list[StoryEvent] = []
+    characters: list[StoryCharacter] = []
+    questions: list[StoryQuestion] = []
+    for content in contents:
+        match content:
+            case EventNote():
+                event = StoryEvent(what=content.what, why=content.why, quote=content.quote)
+                events.append(event)
+            case CharacterNote():
+                character = StoryCharacter(who=content.who, what=content.what, quote=content.quote)
+                characters.append(character)
+            case OpenQuestionNote():
+                questions.append(StoryQuestion(question=content.question, quote=content.quote))
+            case _:
+                assert_never(content)
+    return StoryNotes(events=events, characters=characters, open_questions=questions)
+
+
+def note_contents(notes: StoryNotes) -> Sequence[NoteContent]:
+    return [
+        *(EventNote(what=each.what, why=each.why, quote=each.quote) for each in notes.events),
+        *(
+            CharacterNote(who=each.who, what=each.what, quote=each.quote)
+            for each in notes.characters
+        ),
+        *(
+            OpenQuestionNote(question=each.question, quote=each.quote)
+            for each in notes.open_questions
+        ),
+    ]
+
+
+@dataclass(frozen=True, slots=True)
+class HttpStoryNoteWriter(StoryNoteWriter):
+    """Writes story notes through the worker. A log line holds codes, never a text."""
+
+    client: httpx.AsyncClient
+    time_limit: timedelta
+
+    @override
+    async def write(self, request: StoryRequest) -> WrittenNotes | Rejected[StoryWriterRejection]:
+        sent = StoryNotesRequest(
+            language=request.language,
+            passage=list(request.parts),
+            earlier=[contract_notes(contents) for contents in request.earlier],
+            absent_before=request.absent_before,
+        )
+        try:
+            async with asyncio.timeout(self.time_limit.total_seconds()):
+                response = await self.client.post(
+                    STORY_NOTES_PATH,
+                    content=sent.model_dump_json(),
+                    headers={"content-type": "application/json", **request_id.header()},
+                )
+            answer = StoryNotesResponse.model_validate_json(response.raise_for_status().content)
+        except (TimeoutError, httpx.TimeoutException) as error:
+            return story_note_writer_unavailable("timeout", error)
+        except httpx.HTTPStatusError as error:
+            return story_note_writer_refused(error)
+        except httpx.HTTPError as error:
+            return story_note_writer_unavailable("unreachable", error)
+        except ValidationError as error:
+            return story_note_writer_unavailable("answer_outside_contract", error)
+        return WrittenNotes(
+            notes=note_contents(answer.notes),
+            model=answer.model_id,
+            instructions=answer.instructions_version,
+        )
 
 
 def recogniser_unavailable(

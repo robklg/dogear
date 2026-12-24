@@ -7,14 +7,19 @@ from typing import override
 
 import pytest
 
+from dogear_worker.story_note_instructions import (
+    EFFORT,
+    MAX_TOKENS,
+    Character,
+    Event,
+    OpenQuestion,
+    StoryNotes,
+)
 from evals.__main__ import Places, main
 from evals.cases import JudgePair
 from evals.instructions import KeyPoint, Notes, YesNo
 from evals.memory import MEMORIES, MemoryResults, evaluate_memory
 from evals.memory_instructions import (
-    Character,
-    Event,
-    OpenQuestion,
     Quiz,
     QuizQuestion,
     Rating,
@@ -22,7 +27,6 @@ from evals.memory_instructions import (
     StoryCheck,
     StoryMissing,
     StoryMisunderstanding,
-    StoryNotes,
 )
 from evals.memory_report import names_of_letters, render_memory, side_by_side
 from evals.models import HAIKU, SONNET, Reply, Request
@@ -162,6 +166,7 @@ async def test_notes_see_their_session_and_the_notes_before_and_never_a_summary(
 
     written = model.asked(StoryNotes)
     assert {one.model for one in written} == {HAIKU, SONNET}
+    assert {(one.effort, one.max_tokens) for one in written} == {(EFFORT, MAX_TOKENS)}
     assert all(sum(text in one.content for text in SESSIONS) == 1 for one in written)
     assert not any(SESSIONS[3] in one.content for one in written)
     assert not any(text in one.content for one in written for text in TEXTS)

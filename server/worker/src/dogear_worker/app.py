@@ -13,7 +13,14 @@ from starlette.exceptions import HTTPException
 
 from dogear_logs.requests import RequestLog
 from dogear_worker.page_reading import read_pages
-from dogear_worker.ports import LlmProvider, PageReader, ProviderUnavailable, Recogniser
+from dogear_worker.ports import (
+    LlmProvider,
+    NoteWriter,
+    PageReader,
+    ProviderUnavailable,
+    Recogniser,
+)
+from dogear_worker.providers.anthropic_note_writer import AnthropicNoteWriter
 from dogear_worker.providers.anthropic_page_reader import (
     DEFAULT_PAGE_MODEL,
     AnthropicPageReader,
@@ -24,12 +31,16 @@ from dogear_worker.providers.anthropic_recogniser import (
     AnthropicRecogniser,
 )
 from dogear_worker.providers.fixed import FixedProvider
+from dogear_worker.providers.fixed_note_writer import FixedNoteWriter
 from dogear_worker.providers.fixed_page_reader import FixedPageReader
 from dogear_worker.providers.fixed_recogniser import FixedRecogniser
+from dogear_worker.providers.no_note_writer import NoNoteWriter
 from dogear_worker.providers.no_page_reader import NoPageReader
 from dogear_worker.providers.no_recogniser import NoRecogniser
 from dogear_worker.recognition import recognise_photo, recognise_text
 from dogear_worker.rubrics import SUMMARY_RUBRIC
+from dogear_worker.story_note_instructions import DEFAULT_MODEL as DEFAULT_STORY_NOTE_MODEL
+from dogear_worker.story_notes import write_story_notes
 from dogear_worker.summary_assessment import assess_summary
 from dogear_worker_contract.book_recognition import (
     PHOTO_RECOGNITION_PATH,
@@ -44,6 +55,11 @@ from dogear_worker_contract.page_reading import (
     PageReadingResponse,
 )
 from dogear_worker_contract.problem import Problem, ProblemCode
+from dogear_worker_contract.story_notes import (
+    STORY_NOTES_PATH,
+    StoryNotesRequest,
+    StoryNotesResponse,
+)
 from dogear_worker_contract.summary_assessment import (
     SUMMARY_ASSESSMENT_PATH,
     SummaryAssessmentRequest,
@@ -56,6 +72,7 @@ PHOTO_MODEL_VARIABLE = "DOGEAR_PHOTO_MODEL"
 TEXT_MODEL_VARIABLE = "DOGEAR_TEXT_MODEL"
 PAGE_READER_VARIABLE = "DOGEAR_PAGE_READER"
 PAGE_MODEL_VARIABLE = "DOGEAR_PAGE_MODEL"
+STORY_NOTE_MODEL_VARIABLE = "DOGEAR_STORY_NOTE_MODEL"
 ANTHROPIC_KEY_VARIABLE = "ANTHROPIC_API_KEY"
 SERVICE_UNAVAILABLE = 503
 NOT_FOUND = 404
@@ -126,6 +143,17 @@ class PageReadings:
         return answer
 
 
+@dataclass(frozen=True, slots=True)
+class StoryNoteWritings:
+    writer: NoteWriter
+
+    async def write(self, request: StoryNotesRequest) -> StoryNotesResponse | Response:
+        answer = await write_story_notes(self.writer, request)
+        if isinstance(answer, ProviderUnavailable):
+            return problem(SERVICE_UNAVAILABLE, "story_note_writer_unavailable")
+        return answer
+
+
 async def malformed_request(_request: Request, _error: Exception) -> Response:
     return problem(UNPROCESSABLE, "request_malformed")
 
@@ -144,7 +172,10 @@ async def refused_request(_request: Request, error: Exception) -> Response:
 
 
 def build_app(
-    provider: LlmProvider, recogniser: Recogniser, page_reader: PageReader | None = None
+    provider: LlmProvider,
+    recogniser: Recogniser,
+    page_reader: PageReader | None = None,
+    note_writer: NoteWriter | None = None,
 ) -> FastAPI:
     app = FastAPI(
         openapi_url=None,
@@ -177,6 +208,12 @@ def build_app(
         PageReadings(page_reader or NoPageReader()).read,
         methods=["POST"],
         response_model=PageReadingResponse,
+    )
+    app.add_api_route(
+        STORY_NOTES_PATH,
+        StoryNoteWritings(note_writer or NoNoteWriter()).write,
+        methods=["POST"],
+        response_model=StoryNotesResponse,
     )
     # Only the core server calls the worker, so the worker takes over its ID.
     app.add_middleware(RequestLog, accepts_request_id=True)
@@ -237,8 +274,28 @@ def page_reader_from(environment: Mapping[str, str]) -> PageReader:
             raise ConfigurationError(f"{PAGE_READER_VARIABLE} names no known page reader: {name!r}")
 
 
+def note_writer_from(environment: Mapping[str, str]) -> NoteWriter:
+    """Story notes follow from the pages that are read, so one setting chooses both."""
+    name = environment.get(PAGE_READER_VARIABLE, "")
+    match name:
+        case "fixed":
+            return FixedNoteWriter()
+        case "none":
+            return NoNoteWriter()
+        case "anthropic":
+            return AnthropicNoteWriter(
+                api_key=anthropic_key(environment, PAGE_READER_VARIABLE),
+                model=environment.get(STORY_NOTE_MODEL_VARIABLE) or DEFAULT_STORY_NOTE_MODEL,
+            )
+        case _:
+            raise ConfigurationError(f"{PAGE_READER_VARIABLE} names no known page reader: {name!r}")
+
+
 def create_app() -> FastAPI:
     """The application that the worker process runs."""
     return build_app(
-        provider_from(os.environ), recogniser_from(os.environ), page_reader_from(os.environ)
+        provider_from(os.environ),
+        recogniser_from(os.environ),
+        page_reader_from(os.environ),
+        note_writer_from(os.environ),
     )

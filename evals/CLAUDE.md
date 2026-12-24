@@ -40,7 +40,7 @@ a favourite.
   answers or more on nine cases in ten, and those that take part are compared
   on the cases that all of them answered.
 - The rule and the cases stay as they are once a full run has used them.
-- `evals/` holds the instructions for the models until the worker has its own.
+- The worker's instructions for story notes are measured; the rest are here.
 - Haiku 5.5 writes the notes and Sonnet 5.6 checks the summary. `results.md`
   holds the measurements and the fallbacks.
 - A text is in the public domain or written for this set, and names no title

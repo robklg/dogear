@@ -35,6 +35,13 @@ not stopped, and for one that has 60 recorded photos.
 Rationale: pages are read after reading, and a bound keeps the cost of one
 reading session predictable.
 
+### FOLLOW-003 A note has its quote
+The core server shall use a story note only when its quote is in the passage,
+whatever the case, spacing and punctuation, with the number of the page where
+the quote starts, if it has one.
+Rationale: a model can write what the text does not say, and a quote that the
+passage holds is proof that code can check.
+
 ### BOOK-001 Bounds of a book
 The core server shall refuse a book whose title is blank or longer than 200
 characters, whose author is longer than 200 characters, or whose page count

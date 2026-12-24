@@ -171,6 +171,7 @@ modules = [
     "dogear_application.assessment",
     "dogear_application.books",
     "dogear_application.reading",
+    "dogear_application.story_notes",
     "dogear_application.system",
 ]
 

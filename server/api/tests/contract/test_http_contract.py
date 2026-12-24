@@ -34,6 +34,7 @@ from dogear_adapters.fakes import (
     ScriptedCatalogue,
     ScriptedPageReader,
     ScriptedRecogniser,
+    ScriptedStoryNoteWriter,
 )
 from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
 from dogear_adapters.system import SecretTokens, SystemClock, TimeOrderedIdentifiers
@@ -249,6 +250,7 @@ def wiring(database_url: str) -> Wiring:
                 model="fixed",
             )
         ),
+        story_note_writer=ScriptedStoryNoteWriter(),
         catalogue=ScriptedCatalogue(candidates=[FOX], covers={COVER_ID: cover}),
         hasher=PlainHasher(),
         tokens=SecretTokens(),

@@ -29,6 +29,10 @@ PAGE_TEXT_MAX_LENGTH = 10_000
 PAGE_NUMBER_MAX = 100_000
 # A word that a line break divides: "hun-\ngry".
 HYPHENATION = re.compile(r"(?<=\w)-\n\s*(?=\w)")
+# The same word divided by a page break.
+DIVIDED_AT_END = re.compile(r"(?<=\w)-$")
+# An en dash or an em dash.
+DASH = re.compile("[\u2013\u2014]")
 
 type Framing = Literal["whole", "partial", "clipped"]
 type Legibility = Literal["clear", "partly", "poor"]
@@ -162,6 +166,132 @@ def word_runs(text: str) -> frozenset[str]:
     """The runs of three words of a text."""
     words = text_words(text)
     return frozenset(" ".join(words[start : start + 3]) for start in range(len(words) - 2))
+
+
+@dataclass(frozen=True, slots=True)
+class EventNote:
+    """What happened, and why where the text tells it."""
+
+    what: str
+    why: str
+    quote: str
+
+
+@dataclass(frozen=True, slots=True)
+class CharacterNote:
+    """Who a character is, and what they want or feel."""
+
+    who: str
+    what: str
+    quote: str
+
+
+@dataclass(frozen=True, slots=True)
+class OpenQuestionNote:
+    """What a reader wonders and the text has not answered yet."""
+
+    question: str
+    quote: str
+
+
+type NoteContent = EventNote | CharacterNote | OpenQuestionNote
+
+
+@dataclass(frozen=True, slots=True)
+class StoryNote:
+    """One note as a model wrote it, and whether its quote is in the passage.
+
+    A note without its quote is kept, to inspect the model, and used nowhere.
+    """
+
+    content: NoteContent
+    quoted: bool
+    # The number of the page where the quote starts, if the page has one.
+    page: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class StoryNoteSet:
+    """The story notes of one reading session, as one answer of a model."""
+
+    session: ReadingSessionId
+    model: str
+    instructions: str
+    notes: Sequence[StoryNote]
+
+
+type Words = list[tuple[str, int | None]]
+
+
+def words_of(pages: Sequence[Page]) -> Words:
+    """The words of pages that follow each other, each with the number of its page.
+
+    A word that a page break divides is one word, of the page where it starts.
+    """
+    words: Words = []
+    divided = False
+    for page in pages:
+        text = page.text or ""
+        found = [(word, page.number) for word in quoted_words(text)]
+        if divided and found and words:
+            (start, number), (end, _) = words[-1], found.pop(0)
+            words[-1] = (start + end, number)
+        words.extend(found)
+        divided = DIVIDED_AT_END.search(text.rstrip()) is not None
+    return words
+
+
+def quoted_words(text: str) -> Sequence[str]:
+    """The words of a text as a quote is compared: a dash separates two words."""
+    return text_words(DASH.sub(" ", text))
+
+
+def quote_start(quote: str, parts: Sequence[Words]) -> tuple[bool, int | None]:
+    """Whether a part holds the quote, and the number of the page where the quote starts.
+
+    Whole words are compared, so case, spacing and punctuation change nothing.
+    """
+    wanted = quoted_words(quote)
+    if not wanted:
+        return False, None
+    for part in parts:
+        texts = [word for word, _ in part]
+        for start in range(len(texts) - len(wanted) + 1):
+            if texts[start : start + len(wanted)] == wanted:
+                return True, part[start][1]
+    return False, None
+
+
+def place_notes(
+    contents: Sequence[NoteContent], parts: Sequence[Sequence[Page]]
+) -> Sequence[StoryNote]:
+    """The notes of an answer against the passage, given as the parts between absent pages."""
+    words = [words_of(part) for part in parts]
+    return [StoryNote(content, *quote_start(content.quote, words)) for content in contents]
+
+
+def is_usable(notes: Sequence[StoryNote]) -> bool:
+    """An answer that has notes, none of which is quoted, says nothing about the passage."""
+    return not notes or any(note.quoted for note in notes)
+
+
+def not_in_passage(
+    notes: Sequence[StoryNote], parts: Sequence[Sequence[Page]]
+) -> Sequence[StoryNote]:
+    """The quoted notes of an earlier reading session that this passage does not hold.
+
+    A reader reads pages again. A note of such a page or quote would tell the
+    model not to note it, and the notes of this passage would lack it.
+    """
+    words = [words_of(part) for part in parts]
+    numbers = {page.number for part in parts for page in part if page.number is not None}
+    return [
+        note
+        for note in notes
+        if note.quoted
+        and note.page not in numbers
+        and not quote_start(note.content.quote, words)[0]
+    ]
 
 
 def may_discard(session: ReadingSession) -> UnfinishedReadingSession | Rejected[DiscardRejection]:
