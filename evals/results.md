@@ -106,17 +106,27 @@ What the results do not show:
   sessions of about 1000 words. The last column is an estimate that lets the
   memory grow with the text, without a bound on the notes and without caching.
 
-The choice for the app is the story notes of Haiku. The maintainer made it
-against the outcome of the rule, after reading the unlabelled notes of the Dutch
-story, and called it a slight preference. Reasons and characters are what a
-question about a story needs, and the scores do not contradict it.
+The choice for the app is the story notes of Sonnet 5.6. The maintainer chose
+story notes against the outcome of the rule, after reading the unlabelled notes
+of the Dutch story: reasons and characters are what a question about a story
+needs, and the scores do not contradict it. The writer follows from the notes of
+one photographed passage of seven pages of a Dutch book, written on
+2026-12-24 with `story-notes-1` and read by hand:
 
-- Known errors in those notes: one takes a character's lie for the truth,
+| Writer | Runs | A wish turned into its opposite | A character said to hide what nobody asked | Cost per run | Time |
+|---|---|---|---|---|---|
+| Haiku 5.5 | 4 | 1 | 3 | $0.003 | 16–30 s |
+| Sonnet 5.6 | 3 | 0 | 0 | $0.045 | 17–21 s |
+
+- Every quote of the Haiku notes read in the app was in the passage, also that
+  of the note that says the opposite of the text. A quote shows that the words
+  exist, not that they support the note.
+- Known errors in the Haiku notes of the Dutch story: one takes a character's lie for the truth,
   although the event beside it tells what happened. One gives a parent to the
   wrong child, although its reason names the right one. One says that a
   character sends two children away where he speaks to one, and so gives away
   what he knows. One lists a question as open that an event beside it answers.
-- The fallback is the key points of Haiku, at about half the cost late in a book.
+- The fallbacks are the story notes of Haiku, and then its key points.
 - The comparison is made again with the multiple-choice questions of the quiz,
   on whether they fit the age and the level of the reader. The three questions
   of this run were open and written for no age.
@@ -124,7 +134,8 @@ question about a story needs, and the scores do not contradict it.
 ### Absent pages
 
 Where pages are absent, the worker marks the place and tells the writer to say
-nothing about it (`ABSENT_PAGES`, `story-notes-1`, Haiku 5.5). Measured on
+nothing about it (`ABSENT_PAGES`, `story-notes-1`). Measured with Haiku 5.5,
+not with Sonnet 5.6, on
 2026-12-24: from each of the 12 reading sessions a stretch with an essential
 event was cut, and the writer wrote notes twice. The judge, Fable 5.2, said
 whether a note states the cut event. The rule, fixed before the run: at most 1

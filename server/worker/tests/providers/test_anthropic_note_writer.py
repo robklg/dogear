@@ -41,6 +41,10 @@ class Sent(BaseModel):
     output_config: OutputConfig
 
 
+def test_sonnet_writes_the_notes_unless_another_model_is_set() -> None:
+    assert DEFAULT_MODEL == "claude-sonnet-5-6"
+
+
 def message(text: str, stop_reason: str = "end_turn") -> httpx2.Response:
     body = {
         "id": "msg_1",

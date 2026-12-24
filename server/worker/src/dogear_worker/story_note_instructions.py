@@ -12,7 +12,7 @@ VERSION = "story-notes-1"
 # Room for the notes of a passage of many pages.
 MAX_TOKENS = 16_000
 EFFORT: Literal["low", "medium", "high"] = "medium"
-DEFAULT_MODEL = "claude-haiku-5-5"
+DEFAULT_MODEL = "claude-sonnet-5-6"
 
 LANGUAGE_NAMES = {"nl": "Dutch", "en": "English", "fr": "French"}
 
