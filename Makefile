@@ -270,12 +270,14 @@ run-worker:
 
 # The evaluation of the models asks them for real, which costs money: it takes
 # ANTHROPIC_API_KEY from the shell and is no part of `make check`. RUN continues
-# a run, TEXTS names texts with commas, BUDGET bounds the cost in dollars.
+# a run, TEXTS names texts with commas, BUDGET bounds the cost in dollars. SET is
+# `check` for the check of a summary, `memory` for the memory of a story.
+SET ?= check
 RUN ?=
 TEXTS ?=
 BUDGET ?= 15
-eval: ## Evaluate the models on the texts of evals/: make eval [RUN=<name>] [TEXTS=<names>] [BUDGET=15]
-	$(UV) python -m evals --run "$(RUN)" --texts "$(TEXTS)" --budget "$(BUDGET)"
+eval: ## Evaluate the models on the texts of evals/: make eval [SET=memory] [RUN=<name>] [TEXTS=<names>] [BUDGET=15]
+	$(UV) python -m evals --set "$(SET)" --run "$(RUN)" --texts "$(TEXTS)" --budget "$(BUDGET)"
 
 account: db-migrate ## Create an account: make account NAME=bookworm ROLE=reader
 	@$(UV) python -m dogear_api.cli create-account "$(NAME)" "$(ROLE)"

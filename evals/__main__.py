@@ -9,8 +9,11 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from evals import story_cases
 from evals.anthropic_model import AnthropicModel
 from evals.cases import JUDGE_PAIRS, TEXTS, load_judge_pairs, load_texts
+from evals.memory import evaluate_memory
+from evals.memory_report import names_of_letters, render_memory, side_by_side
 from evals.models import Model
 from evals.report import render
 from evals.run import evaluate
@@ -19,9 +22,11 @@ from evals.session import Session
 KEY = "ANTHROPIC_API_KEY"
 BOUND = 15.0
 USAGE_FAULT = 2
+SETS = ("check", "memory")
 
 
 class Arguments(argparse.Namespace):
+    set: str = "check"
     run: str = ""
     texts: str = ""
     budget: float = BOUND
@@ -34,6 +39,27 @@ class Places:
     runs: Path = Path(".work/evals")
     texts: Path = TEXTS
     pairs: Path = JUDGE_PAIRS
+    stories: Path = story_cases.STORIES
+    story_pairs: Path = story_cases.JUDGE_PAIRS
+
+
+def run_check(session: Callable[[], Session], names: tuple[str, ...], places: Places) -> str:
+    texts, pairs = load_texts(places.texts, names), load_judge_pairs(places.pairs)
+    return render(asyncio.run(evaluate(session(), texts, pairs)))
+
+
+def run_memory(
+    session: Callable[[], Session], names: tuple[str, ...], places: Places, directory: Path
+) -> str:
+    stories = story_cases.load_stories(places.stories, names)
+    pairs = load_judge_pairs(places.story_pairs)
+    results = asyncio.run(evaluate_memory(session(), stories, pairs))
+    for story in stories:
+        page = side_by_side(results, story)
+        _ = (directory / f"{story.name}.md").write_text(page, encoding="utf-8")
+    letters = names_of_letters(results, stories)
+    _ = (directory / "letters.md").write_text(letters, encoding="utf-8")
+    return render_memory(results)
 
 
 def main(
@@ -44,6 +70,7 @@ def main(
 ) -> int:
     places = places or Places()
     parser = argparse.ArgumentParser(prog="python -m evals")
+    _ = parser.add_argument("--set", choices=SETS, default="check", help="what is evaluated")
     _ = parser.add_argument("--run", default="", help="the name of a run to start or continue")
     _ = parser.add_argument("--texts", default="", help="the texts, with commas; all by default")
     _ = parser.add_argument("--budget", type=float, default=BOUND, help="the bound in dollars")
@@ -52,14 +79,19 @@ def main(
     if not key:
         _ = sys.stderr.write(f"{KEY} is not set, so no run starts.\n")
         return USAGE_FAULT
-    named = tuple(name for name in arguments.texts.split(",") if name)
-    loaded = load_texts(places.texts, named)
-    judged = load_judge_pairs(places.pairs)
+    names = tuple(name for name in arguments.texts.split(",") if name)
     directory = places.runs / (arguments.run or time.strftime("%Y%m%d-%H%M%S"))
-    session = Session(make_model(key), directory, arguments.budget)
-    _ = sys.stdout.write(f"Run {directory.name}: answers in {directory}\n")
-    _ = sys.stdout.flush()
-    report = render(asyncio.run(evaluate(session, loaded, judged)))
+
+    def session() -> Session:
+        held = Session(make_model(key), directory, arguments.budget)
+        _ = sys.stdout.write(f"Run {directory.name}: answers in {directory}\n")
+        _ = sys.stdout.flush()
+        return held
+
+    if arguments.set == "memory":
+        report = run_memory(session, names, places, directory)
+    else:
+        report = run_check(session, names, places)
     _ = (directory / "report.md").write_text(report, encoding="utf-8")
     _ = sys.stdout.write(report)
     return 0

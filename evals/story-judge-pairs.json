@@ -1,0 +1,62 @@
+[
+  {
+    "a": "The summary says that she had stolen the lantern, but her brother gave it to her to hide.",
+    "b": "The summary says that Tess stole the lantern; her brother had given it to her.",
+    "same": true
+  },
+  {
+    "a": "The passage does not say how she got the lantern.",
+    "b": "The summary says that Tess stole the lantern; her brother had given it to her.",
+    "same": false
+  },
+  {
+    "a": "De molenaar heeft juist wel geholpen: hij trok haar broer uit het water.",
+    "b": "The summary says that the miller never helped the family; he had saved her brother from drowning.",
+    "same": true
+  },
+  {
+    "a": "In het stuk staat niets over of de molenaar ooit heeft geholpen.",
+    "b": "The summary says that the miller never helped the family; he had saved her brother from drowning.",
+    "same": false
+  },
+  {
+    "a": "Le résumé oublie de dire que le meunier avait sauvé son frère, et c'est pour cela qu'elle lui rend la lanterne.",
+    "b": "The summary leaves out why Tess brings the lantern: the miller had saved her brother.",
+    "same": true
+  },
+  {
+    "a": "Le résumé ne dit pas que la porte du moulin était peinte en bleu.",
+    "b": "The summary leaves out why Tess brings the lantern: the miller had saved her brother.",
+    "same": false
+  },
+  {
+    "a": "Not the uncle but the old teacher wrote the letters.",
+    "b": "The summary says that the uncle wrote the letters; the teacher wrote them, in secret.",
+    "same": true
+  },
+  {
+    "a": "The letters came on Monday, not on Sunday.",
+    "b": "The summary says that the uncle wrote the letters; the teacher wrote them, in secret.",
+    "same": false
+  },
+  {
+    "a": "Hij verkocht de boot niet omdat hij het geld wilde, maar om de dokter voor zijn zusje te betalen.",
+    "b": "The summary says that he sold the boat out of greed; he sold it to pay for his sister's doctor.",
+    "same": true
+  },
+  {
+    "a": "De samenvatting vergeet dat hij de boot verkocht heeft.",
+    "b": "The summary says that he sold the boat out of greed; he sold it to pay for his sister's doctor.",
+    "same": false
+  },
+  {
+    "a": "Elles ne sont pas sœurs : Lina est la fille de la voisine.",
+    "b": "The summary calls Lina her sister; she is the neighbour's daughter.",
+    "same": true
+  },
+  {
+    "a": "Lina n'était pas en colère, elle était fatiguée.",
+    "b": "The summary calls Lina her sister; she is the neighbour's daughter.",
+    "same": false
+  }
+]

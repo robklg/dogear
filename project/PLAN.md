@@ -7,11 +7,14 @@ nothing about people.
 
 ## Next
 
-- **Follow the book.** From the whole passage and the earlier key points, never
-  from a summary, `claude-haiku-5-5` writes the key points, each with a page and
-  a literal quote. The core server runs it in the background, 5 s after the
+- **Follow the book.** From the whole passage and the earlier story notes, never
+  from a summary, `claude-haiku-5-5` writes story notes: events with their
+  reasons, characters and open questions, each with a page and a literal quote.
+  A note whose quote is not in the passage is not used, and stays stored so that
+  the quality of the notes can be inspected.
+  The core server runs it in the background, 5 s after the
   last change of the photos; `DOGEAR_PAGE_READER` chooses the writer. Only new
-  reading sessions get key points. What happened before comes from handed-in
+  reading sessions get story notes. What happened before comes from handed-in
   reading sessions, in the order of the page numbers, by date without them; a
   gap counts as missing pages. Nothing is invented for a missing page, and a
   statement about one is never a mistake. A check whether the text runs on from
@@ -34,12 +37,16 @@ nothing about people.
   the reading sessions and a short retelling under "Last time" in the language
   of the mode, shown only after the summary or quiz of that session. Reading
   starts from there. A book never read starts at once.
-- **Check and reward.** The summary is checked against the passage and the key
-  points, with new questions where it shows a misunderstanding. A reader can hand in while photos are still being read or unsent,
+- **Check and reward.** The summary is checked against the passage and the
+  story notes, with new questions where it shows a misunderstanding. A reader
+  can hand in while photos are still being read or unsent,
   so the check waits for the pages: the core server has to learn which photos
   are still to come, and what to judge when one never arrives. Three
   multiple-choice questions cover what was missed; under 12 they are always
-  asked. A complete summary gets the full score at once. Code
+  asked. The questions fit the age of the reader; decide whether they also
+  follow the reader's level, and what shows that level. An evaluation of these
+  questions compares story notes with key points again, because the first one
+  (`evals/results.md`) could not tell them apart. A complete summary gets the full score at once. Code
   computes the score: stars for the younger tiers, points from 12. A wrong
   answer points to the page. The output of the model is checked against its
   format and asked again. While the questions of a quiz without a summary are
@@ -74,6 +81,16 @@ nothing about people.
   the sum of several stretches, without the time in between. Decide what
   happens to the photos and the text that are there already, and whether a
   stop by mistake is undone the same way.
+
+- **A reader disputes a mistake,** after "Check and reward". A reader who does
+  not agree with a mistake in their summary or quiz asks for a second look.
+  It reads the full text of the passage and of the earlier reading sessions,
+  not the story notes, because a wrong note can be the cause. In doubt the
+  reader is right, and a dispute never lowers a score. Decide whether another
+  model takes the second look, by an evaluation with false accusations; whether
+  each mistake gets one before a reader sees it; and what happens when the text
+  of a page was read wrongly from its photo. A dispute and its outcome are
+  stored, as they show where the check fails.
 
 - **Preview environments.** A pull request gets an instance of its own, to
   try a change before it reaches `main`: a namespace and a database per pull

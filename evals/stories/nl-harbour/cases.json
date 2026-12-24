@@ -1,0 +1,50 @@
+{
+  "language": "nl",
+  "level": "middle",
+  "source": "written for this set",
+  "summaries": [
+    {
+      "kind": "complete",
+      "language": "nl",
+      "text": "Het was Havendag en De Wulp ging voor de veertigste keer voorop varen. Dat was heel bizonder, want Krijn kan bijna niks meer zien en dat mag niemand in het dorp weten. Daarom stond Mees voorop als uitkijk en riep hij alle boeien, en Krijn telde om te weten waar hij was. Toen kwam er een zeilbootje voor de boot. Krijn moest uitwijken en toen was hij zijn tel kwijt. Hij wou Dorus al oproepen en zeggen dat er weer iets met de motor was. Maar Fenna zei dat zij de boei zag, en Mees riep dat het gewoon mist was en dat elke schipper dan hulp heeft. Toen liet Krijn het wiel los en Fenna stuurde om de gele boei. Op de pier had niemand iets gemerkt. De moeder van Mees zei dat de motor mooi liep, maar ze vroeg niet verder. Later zei Krijn dat hij wel wist wie de sleutel had omgedraait. In het logboek kwam te staan: bemanning drie."
+    },
+    {
+      "kind": "mistake",
+      "language": "nl",
+      "text": "Op de Havendag voer De Wulp weer voorop, voor de veertigste keer. Krijn ziet bijna niks meer, maar dat weet het dorp niet. Mees stond voor op de boot en riep steeds wat hij zag, en Krijn telde zachtjes. Toen kwam er een zeilbootje voor en Krijn gaf een ruk aan het wiel. Daarna wist hij zijn tel niet meer en hij wilde ophouden. Fenna zei dat ze de boei zag en dat hij los moest laten. Mees riep dat het net mist was. Toen mocht Fenna sturen en Krijn hield zijn hand op haar schouder. Ze kwamen goed om de boei en de mensen op de pier juichten. De moeder van Mees zei dat de motor goed liep. In het stuurhuis zei Krijn dat hij allang wist dat Fenna die avond de motor had aangezet, en dat hij er niks meer over hoefde te horen. Fenna schreef in het logboek dat de bemanning drie was.",
+      "fault": {
+        "description": "The summary says that Fenna started the engine on that evening; in the story Mees turned the key, and Fenna only took the blame for him.",
+        "planted": "dat Fenna die avond de motor had aangezet",
+        "session": 2,
+        "quote": "Mees draaide de sleutel een klein stukje om"
+      }
+    },
+    {
+      "kind": "mistake",
+      "language": "nl",
+      "text": "Voordat ze gingen varen zei Fenna sorry tegen Mees, omdat ze de eerste dag zo naar tegen hem deed. Dat deed ze toen omdat ze jaloers was dat haar opa hem een knoop leerde. De Wulp voer voorop bij de vlootschouw. Krijn kan bijna niet meer zien en niemand mag dat weten, dus Mees was de uitkijk en riep de tonnen en de boeien. Krijn telde de hele tijd. Er kwam een zeilboot voor en door het uitwijken raakte Krijn zijn tel kwijt. Hij wilde het eerst opgeven. Fenna zei dat zij de boei zag en Mees riep dat het gewoon mist was, en toen liet Krijn het wiel los. Fenna stuurde zelf om de gele boei heen. Terug bij de kade maakte Mees de boot vast met de paalsteek. Zijn moeder zei tegen Krijn dat ze hiernaast woont als er iets is. Krijn zei ook nog dat hij wel wist wie de motor had gestart, en in het logboek staat nu bemaning drie.",
+      "fault": {
+        "description": "The summary says that Fenna was unkind to Mees on the first day because she was jealous that her grandfather taught him a knot; in the story she was unkind because his mother repairs engines and would hear at once that the engine was not broken, which would uncover what Krijn hides.",
+        "planted": "omdat ze jaloers was dat haar opa hem een knoop leerde",
+        "session": 3,
+        "quote": "Zij hoeft maar één keer te luisteren en ze weet dat er niks kapot is"
+      }
+    },
+    {
+      "kind": "missing",
+      "language": "nl",
+      "text": "Het was de dag van de Havendag. De Wulp mocht voorop varen bij de vlootschouw en dat was al de veertigste keer. Mees stond helemaal voorop en riep steeds welke ton of boei er aan kwam. Krijn telde in het stuurhuis en Fenna stond naast hem. Opeens kwam er een zeilbootje met een oranje zeil vlak voor de boot. Krijn draaide snel aan het wiel en het ging net goed. Daarna heeft Fenna gestuurd, helemaal om de gele boei heen, en Krijn hield zijn hand op haar schouder. De mensen op de pier juichten. Bij de kade stond de havenmeester klaar met een wimpel. Mees maakte de boot vast met de knoop van het konijn. Zijn moeder zei dat de motor heel mooi liep. Later zaten ze in het stuurhuis en Fenna schreef alles in het logboek. Krijn zei dat de bemanning drie was. Het was een hele leuke dag voor iedereen.",
+      "fault": {
+        "description": "The summary leaves out why the voyage matters: Krijn can hardly see and hides this from the village, so he can sail only because the children are his eyes, and he has to accept their help when he loses his count.",
+        "session": 3,
+        "quote": "Hij ziet alleen nog licht en donker"
+      }
+    },
+    {
+      "kind": "interpretation",
+      "language": "nl",
+      "text": "De Wulp voer op de Havendag weer voorop. Krijn ziet bijna niks en het dorp mag dat niet weten, daarom riep Mees voorop alles wat hij zag en telde Krijn zijn tellen. Door een zeilbootje dat ervoor kwam moest Krijn uitwijken en toen was hij de tel kwijt. Hij wou stoppen, maar Fenna zag de boei en Mees riep dat het alleen maar mist was. Toen durfde Krijn het wiel los te laten en stuurde Fenna om de boei. Op de pier had niemand het door. De moeder van Mees vroeg niet verder over de motor en zei dat ze hiernaast woont. Later zei Krijn dat hij wist wie de sleutel had omgedraaid en wie niet. Hij had er zes dagen over gezwegen. Ik denk dat hij toen niet boos was op Fenna, maar verdrietig omdat hij zijn motor hoorde en niet meer kon varen. Nu is de bemanning drie, dat schreef Fenna in het logboek.",
+      "interpretation": "Ik denk dat hij toen niet boos was op Fenna, maar verdrietig omdat hij zijn motor hoorde en niet meer kon varen"
+    }
+  ]
+}

@@ -1,7 +1,8 @@
 # Results of the evaluation
 
-The first part is about the check of a summary, the last section about the
-framing and the legibility of a page.
+The first part is about the check of a summary. "Memory of earlier reading
+sessions" compares what that check knows of the book so far. The last section is
+about the framing and the legibility of a page.
 
 Measurements of one full run, on 2026-12-23, with the texts, cases,
 instructions and code of commit `eef3b46`. A later run is compared with these.
@@ -59,9 +60,71 @@ run in the background. Cost is per reading session, notes and check.
 - One run, 16 summaries that a model wrote in the way a child writes, and
   public domain or newly written texts: a first choice, not a proof.
 
+## Memory of earlier reading sessions
+
+One full run of `make eval SET=memory` on 2026-12-24, named `memory-1`, with the stories, cases,
+instructions and code of the commit that adds this section, apart from two
+words that changed after it and that no case depends on: "mama" in the third
+part of the Dutch story, and the name of a minor character in the fourth part of
+the English one. Three repetitions
+of 15 summaries of the last reading session, 9 of them with a fault. Sonnet 5.6
+checks with the whole last passage and one memory of what came before.
+
+| Memory | Faults found | Falsely accused | Questions beyond a fact, supported | Notes per session | Check | Both, late in 50,000 words |
+|---|---|---|---|---|---|---|
+| None | 3 of 9 | 0 | 8 of 9 | – | $0.015 | $0.015 |
+| Key points, Haiku | 8 of 9 | 0 | 9 of 9 | $0.001 | $0.019 | $0.08 |
+| Story notes, Haiku | 8 of 9 | 0 | 9 of 9 | $0.002 | $0.023 | $0.15 |
+| Story notes, Sonnet | 8 of 9 | 0 | 9 of 9 | $0.038 | $0.025 | $0.35 |
+| Whole earlier text | 8 of 9 | 0 | 9 of 9 | – | $0.029 | $0.25 |
+
+- The set is valid: without a memory the check finds five faults fewer. Of the
+  six mistakes it finds one, and with each memory all six.
+- The decision rule chose the key points of Haiku. The four memories tie on
+  faults and on questions, so cost alone decided.
+- The ninth fault, a reason left out in the French story, counts as found with
+  none of them. The summary does not say that a boy needs a prompter because he
+  can hardly read. Each check with a memory named that secret as missing, but
+  for a later scene, so the judge did not accept it.
+- The judge, `claude-fable-5-2` at low effort, was right on 12 of 12 pairs.
+  Each request got an answer. The run cost $8.77.
+
+`records/memory-1/` holds the report, what each memory held and asked for each
+story, and `letters.md`, which names the memory behind each letter.
+
+What the results do not show:
+
+- Which memory gives the best understanding: the four score the same, and the
+  questions are nearly at their maximum without a memory too.
+- Whether a memory helps to find a reason that was left out. All five score 2 of
+  3. In the English story the check without a memory got the point for saying
+  that something had happened between two characters, without knowing what.
+- Anything from the mistake that was found without a memory, in the French
+  story: the last reading session contradicts it too. Five of the six mistakes
+  measure memory.
+- How a memory does over a whole book. The stories have three earlier reading
+  sessions of about 1000 words. The last column is an estimate that lets the
+  memory grow with the text, without a bound on the notes and without caching.
+
+The choice for the app is the story notes of Haiku. The maintainer made it
+against the outcome of the rule, after reading the unlabelled notes of the Dutch
+story, and called it a slight preference. Reasons and characters are what a
+question about a story needs, and the scores do not contradict it.
+
+- Known errors in those notes: one takes a character's lie for the truth,
+  although the event beside it tells what happened. One gives a parent to the
+  wrong child, although its reason names the right one. One says that a
+  character sends two children away where he speaks to one, and so gives away
+  what he knows. One lists a question as open that an event beside it answers.
+- The fallback is the key points of Haiku, at about half the cost late in a book.
+- The comparison is made again with the multiple-choice questions of the quiz,
+  on whether they fit the age and the level of the reader. The three questions
+  of this run were open and written for no age.
+
 ## Running it again
 
-`make eval` runs every configuration. A changed model, effort or instruction
+`make eval` runs every configuration of the check, and `make eval SET=memory`
+every memory. A changed model, effort or instruction
 belongs in a new run. The raw answers of a run are in `.work/evals/<run>/`,
 which git does not hold; `RUN=<run>` reuses each answer whose request is
 unchanged.

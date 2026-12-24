@@ -8,7 +8,7 @@ import asyncio
 import hashlib
 import json
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
@@ -27,6 +27,18 @@ AT_ONCE = 4
 
 class BoundReachedError(Exception):
     """The next request could take the cost of the run above its bound."""
+
+
+async def together[Done](tasks: Sequence[Coroutine[object, object, Done]]) -> list[Done]:
+    """Run the tasks, and leave out those that the bound stopped."""
+
+    async def one(task: Coroutine[object, object, Done]) -> list[Done]:
+        try:
+            return [await task]
+        except BoundReachedError:
+            return []
+
+    return [done for held in await asyncio.gather(*map(one, tasks)) for done in held]
 
 
 class Row(Record):

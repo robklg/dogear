@@ -1,0 +1,50 @@
+{
+  "language": "fr",
+  "level": "middle",
+  "source": "written for this set",
+  "summaries": [
+    {
+      "kind": "complete",
+      "language": "fr",
+      "text": "Le soir du spectacle, Inès n'est pas sur la scène, elle est cachée dans le trou du souffleur. Elle avait donné son rôle à Jeanne pour pouvoir aider Bastien, parce qu'il a du mal à lire et qu'il n'avait pas eu le temps d'apprendre le troisième acte à l'oreille. Les autres du club ne le savent pas. Quand Bastien s'arrête, elle regarde ses mains et elle lui souffle trois mots, et il continue. Sa lampe s'éteint mais elle connait tout par cœur. Une fois il reste bloqué et elle lui dit « tu l'as déjà, vas-y », alors il repart et il dit sa phrase comme si c'était vrai. Bastien veut qu'elle vienne saluer mais elle refuse pour garder son secret, alors il salue vers le trou avec son chapeau. Après il dit qu'il va aller parler des lettres à Mme Roussel, et il l'appelle encore la souris mais maintenant c'est gentil. Sa grand-mère ne l'a pas vue, mais Inès dit que lui, il l'a entendue."
+    },
+    {
+      "kind": "mistake",
+      "language": "fr",
+      "text": "Le soir du spectacle, Inès est dans le trou du souffleur avec une lampe et le texte. Elle a laissé son petit rôle à Jeanne pour ça. Mais Bastien ne savait pas bien son troisième acte parce qu'il n'avait pas pris la peine de l'apprendre, il préférait faire le clown. Alors quand il s'arrête, Inès lui souffle la suite, trois mots seulement, et rien ne s'entend dans la salle. Sa lampe tombe en panne mais elle sait le texte par cœur. À un moment Bastien la regarde et elle lui dit « tu l'as déjà, vas-y ». Il fini très bien. Pendant les saluts il lui demande de sortir, elle dit non, alors il fait un grand salut vers le petit toit en bois et les gens croient que c'est une blague. Dans le couloir il lui donne la cassette et il dit « merci la souris ». La grand-mère d'Inès ne l'a pas vu du tout.",
+      "fault": {
+        "description": "The summary says that Bastien did not know the third act because he had not bothered to learn it and preferred to clown; in the story reading is very hard for him, he can only learn by ear, and the rewritten third act came too late for that.",
+        "planted": "parce qu'il n'avait pas pris la peine de l'apprendre, il préférait faire le clown",
+        "session": 2,
+        "quote": "Parce que je n'apprends qu'avec mes oreilles"
+      }
+    },
+    {
+      "kind": "mistake",
+      "language": "fr",
+      "text": "Inès est assise dans le trou du souffleur pendant tout le spectacle. Elle n'est pas sur scène parce que Mme Roussel lui avait enlevé son rôle pour le donner à Jeanne, vu qu'on ne l'entendait pas. Bastien joue le capitaine. Il a du mal à lire, les lettres bougent pour lui, et il n'a pas eu assez de jours pour apprendre le dernier acte, mais c'est un secret. Au troisième acte ses mains s'ouvrent quand il est perdu, et Inès lui souffle tout bas trois mots. Ça marche plusieurs fois. Puis sa lampe s'éteind, mais elle n'en a pas besoin car elle sait tout par cœur. Elle lui dit même d'y aller. À la fin Bastien met un genou par terre devant le trou pour qu'elle vienne saluer. Elle ne veut pas, alors il salue le trou avec son chapeau sur le cœur. Après il lui dit qu'il ira parler à Mme Roussel lundi, et il lui dit merci.",
+      "fault": {
+        "description": "The summary says that Mme Roussel took the part away from Inès because nobody could hear her; in the story Inès herself asked to give her part to Jeanne so that she could be the prompter.",
+        "planted": "Mme Roussel lui avait enlevé son rôle pour le donner à Jeanne, vu qu'on ne l'entendait pas",
+        "session": 3,
+        "quote": "C'est moi qui vous le demande, madame"
+      }
+    },
+    {
+      "kind": "missing",
+      "language": "fr",
+      "text": "Inès est dans le trou du souffleur le soir du spectacle. Elle voit la scène à la hauteur des pieds et elle entend les gens dans la salle derrière elle. Jeanne dit la réplique de la passagère. Au troisième acte, Bastien oublie son texte à plusieurs endroits. À chaque fois Inès lui souffle quelques mots tout doucement et il peut continuer. Sa lampe de poche s'éteint, mais elle connaît le texte par cœur alors ce n'est pas grave. Le public n'a rien remarqué et il applaudit très fort. Aux saluts, Bastien vient près du trou et lui dit de sortir, mais elle dit qu'un souffleur ne salue pas. Alors il enlève son chapeau et il salue vers le trou, et les gens rigolent. Après, dans le couloir, il lui dit merci et il lui donne une cassette. La grand-mère d'Inès dit qu'elle ne l'a pas vu une seule fois. Heureusement qu'il y avait une souffleuse, sinon la pièce aurait été raté.",
+      "fault": {
+        "description": "The summary leaves out why Bastien needs a hidden prompter: reading is very hard for him, he hides this from everybody, and Inès keeps his secret by prompting him unseen.",
+        "session": 2,
+        "quote": "Les lettres bougent quand je lis"
+      }
+    },
+    {
+      "kind": "interpretation",
+      "language": "fr",
+      "text": "Le soir du vingt juin, Inès est cachée dans le trou du souffleur. Elle a donné son rôle à Jeanne, et ça lui fait mal d'entendre sa réplique dite par une autre. Bastien a un secret : il lit très mal, il doit tout apprendre en écoutant, et il n'a pas eu le temps pour le troisième acte. Alors dès que ses mains s'ouvrent, Inès lui souffle trois mots et il repart. Même quand sa lampe s'éteint elle y arrive, parce qu'elle sait tout par cœur. À la fin Bastien veut qu'elle salue avec lui, elle refuse, et il salue le trou devant tout le monde. Il lui dit « merci, la souris » et ce n'est plus une moquerie. Moi je pense que Bastien se moquait d'elle au début parce qu'il était jaloux : elle retenait tout le texte sans effort et lui n'y arrivait pas. Maintenant il veut dire la vérité à Mme Roussel. Sa grand-mère ne l'a pas vue, mais Bastien l'a entendu.",
+      "interpretation": "Moi je pense que Bastien se moquait d'elle au début parce qu'il était jaloux : elle retenait tout le texte sans effort et lui n'y arrivait pas"
+    }
+  ]
+}

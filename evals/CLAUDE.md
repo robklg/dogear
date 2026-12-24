@@ -1,8 +1,9 @@
 # Evaluation
 
-Known texts with known answers, to choose the model and the order of the steps
-that check a reader's summary. `make eval` runs it with `ANTHROPIC_API_KEY`
-from the shell and costs money, so it is no part of `make check`.
+Known texts with known answers. `texts/` chooses the model and the order of the
+steps that check a summary; `stories/` (`make eval SET=memory`) what the check
+knows of earlier reading sessions. `make eval` takes `ANTHROPIC_API_KEY` from
+the shell and costs money, so it is no part of `make check`.
 
 ## Requirements
 
@@ -25,10 +26,16 @@ a favourite.
 
 ## Decisions
 
-- Decision rule: a configuration finds at least 70 % of the planted mistakes
-  and missing events. Among those, fewer false accusations win. A difference
-  of one case is a tie, decided by needless questions, then waiting time, then
-  cost. When none reaches 70 %, none wins.
+- Decision rule of `stories/`: the set is valid when the memory "none" finds at
+  least two faults fewer than the best. A memory takes part when it finds 70 %
+  of the faults and calls at most one faultless summary wrong. Among those, the
+  most faults found win. A difference of one is a tie, decided by supported
+  questions about a reason, a feeling or a link, then by cost late in a long
+  book. A remark finds a fault only by knowing the truth.
+- Decision rule of `texts/`: a configuration finds at least 70 % of the
+  planted mistakes and missing events. Among those, fewer false accusations
+  win. A difference of one case is a tie, decided by needless questions, then
+  waiting time, then cost. When none reaches 70 %, none wins.
 - A choice needs two complete repetitions. A configuration takes part with two
   answers or more on nine cases in ten, and those that take part are compared
   on the cases that all of them answered.

@@ -1,0 +1,50 @@
+{
+  "language": "en",
+  "level": "middle",
+  "source": "written for this set",
+  "summaries": [
+    {
+      "kind": "complete",
+      "language": "en",
+      "text": "On the frost night Tamsin and Aunt Ivy lit the pots round the Lantern tree, but it wasn't enough for the whole orchard. Aunt Ivy wouldn't let Tamsin get the Pikes, becuase she couldn't face Amos. Forty years ago he came to help and she sent him away from her gate, and then she let everyone think he never came. Tamsin fetched his old knife out of the drawer and that made Aunt Ivy change her mind. She told Tamsin to say Ivy Reed is waiting at her gate. Amos came with sixty more pots on the tractor. At the gate Aunt Ivy gave him the knife back and this time she opened the gate herself and said come in. They kept the fires going all night and saved nearly all the blossom. In the morning Jonah brought the grafted trees over and Tamsin's one with the red thread had leaves. Aunt Ivy said they could be planted in her orchard."
+    },
+    {
+      "kind": "mistake",
+      "language": "en",
+      "text": "There was a hard frost on the night when all the blossom was out. Tamsin and her aunt lit fire pots but they only had enough for the trees near the Lantern. Tamsin wanted to run to the Pikes for help. Aunt Ivy said no. The two farms had not spoken for forty years, ever since Amos Pike stayed at home and didn't come to help her in the last big frost. Then Tamsin got the old knife from the drawer and held it out. Aunt Ivy took it and sent Tamsin over the wall to say that Ivy Reed was waiting at her gate. Amos woke up his son and they came with a tractor and sixty pots. Aunt Ivy gave Amos his knife and let them in. They worked till morning and only two rows went brown. Then Jonah brought his little grafted trees and the one with the red thread had its first leafs.",
+      "fault": {
+        "description": "The summary says that Amos Pike stayed at home and did not come to help in the frost forty years ago; in the story he came to the gate with pots and Aunt Ivy sent him away, and she let the village believe that he had not come.",
+        "planted": "Amos Pike stayed at home and didn't come to help her in the last big frost",
+        "session": 3,
+        "quote": "he was at my gate, with his father's pots on a barrow"
+      }
+    },
+    {
+      "kind": "mistake",
+      "language": "en",
+      "text": "The frost came and there was ice on the saucer. Tamsin and Aunt Ivy had lit pots by the Lantern tree but the rest of the orchard had nothing. Aunt Ivy wouldn't ask the Pikes, even though it was really her who sent Amos away forty years before when he came to help. Tamsin held out the knife to her and then Aunt Ivy gave in. Tamsin went over the wall and told Amos that Ivy Reed was at her gate. He got up strait away and they brought the tractor and more pots. At the gate Aunt Ivy gave him back the knife he dropped and said come in. They made smoke all night and saved the blossom except two rows. Jonah showed them the little Lantern trees that were grafted from the twigs. He had cut the twigs in winter because his grandad sent him to get them. The one with the red thread was growing, and Aunt Ivy wants to plant them.",
+      "fault": {
+        "description": "The summary says that Jonah cut the twigs because his grandfather sent him; in the story nobody sent him and his grandfather did not know, he did it on his own so that the Lantern apple would not die out.",
+        "planted": "because his grandad sent him to get them",
+        "session": 2,
+        "quote": "Nobody sent me. Grandad doesn't know I come here."
+      }
+    },
+    {
+      "kind": "missing",
+      "language": "en",
+      "text": "In this part there is a frost. Tamsin and Aunt Ivy light the pots with straw and sawdust so the smoke hangs over the trees like a ceiling, but they can only do the rows by the Lantern. At half past eleven there is ice on the saucer. Tamsin gets the knife from the kitchen drawer and gives it to Aunt Ivy, and then she is sent over the wall to the Pikes farm. Jonah is still awake. His grandad Amos tells everybody to get up and they come up the lane with the tractor and a trailer with sixty pots. Aunt Ivy gives Amos the knife at the gate and they all come in to help. They carry straw all night untill the sun comes up. Nearly all the blossom is saved, only two rows by the lane are brown. In the morning Jonah brings five little trees in pots and one has a red thread on it. It was lucky the neighbours had so many pots.",
+      "fault": {
+        "description": "The summary leaves out why it matters that Aunt Ivy waits at her gate and lets Amos in: forty years ago he came to help and she sent him away at that gate, and she let him take the blame ever since.",
+        "session": 3,
+        "quote": "told him the Reeds wanted nothing from a Pike"
+      }
+    },
+    {
+      "kind": "interpretation",
+      "language": "en",
+      "text": "The frost came on the night of full blossom. Tamsin and Aunt Ivy lit their pots but there were too few. Aunt Ivy would not let Tamsin fetch the Pikes. Forty years ago Amos came to help her and she sent him away, and she let the village blame him. It looks like she was just too proud to ask, but I think she was scared that Amos would turn her away at his door, the same as she did to him. Tamsin brought her the knife she had kept all that time. Then Aunt Ivy went to stand at her gate and Tamsin took the message over the wall. Amos came with his son, Jonah and sixty pots. Aunt Ivy gave him the knife and opened the gate wide. They worked all night and most of the blosom lived. In the morning Jonah brought the grafts, and the one Tamsin made, with the red thread, had its first leaves.",
+      "interpretation": "I think she was scared that Amos would turn her away at his door, the same as she did to him"
+    }
+  ]
+}

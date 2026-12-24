@@ -4,9 +4,8 @@ The judge is tested first. Then each model writes its notes, and the checks go
 round by round, so that a run that stops at its bound compares equals.
 """
 
-import asyncio
 import statistics
-from collections.abc import Coroutine, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from evals.cases import JudgePair, Kind, Language, Summary, Text
@@ -40,7 +39,7 @@ from evals.instructions import (
 from evals.instructions import LANGUAGE_NAMES as NAMES
 from evals.models import CANDIDATES, HAIKU, JUDGE, OPUS, SONNET, Request
 from evals.scoring import Score, overlaps, score
-from evals.session import BoundReachedError, Row, Session
+from evals.session import Row, Session, together
 
 REPETITIONS = 3
 # Each model writes its notes twice.
@@ -232,19 +231,8 @@ class Evaluation:
         self.judge: AskedJudge = AskedJudge(session)
         self.results: Results = Results(bound=session.bound)
 
-    async def together[Done](self, tasks: Sequence[Coroutine[object, object, Done]]) -> list[Done]:
-        """Run the tasks, and leave out those that the bound stopped."""
-
-        async def one(task: Coroutine[object, object, Done]) -> list[Done]:
-            try:
-                return [await task]
-            except BoundReachedError:
-                return []
-
-        return [done for held in await asyncio.gather(*map(one, tasks)) for done in held]
-
     async def test_judge(self, pairs: Sequence[JudgePair]) -> bool:
-        answers = await self.together([self.judge.same(one.a, one.b) for one in pairs])
+        answers = await together([self.judge.same(one.a, one.b) for one in pairs])
         right = sum(answer is one.same for answer, one in zip(answers, pairs, strict=False))
         self.results.judged = (right, len(pairs))
         self.results.unanswered = sum(answer is None for answer in answers)
@@ -323,7 +311,7 @@ class Evaluation:
         self, configurations: Sequence[Configuration], repetition: int, *, earlier: bool = True
     ) -> list[list[Checked]] | None:
         """One repetition of every case, or None when the bound stopped it."""
-        checks = await self.together(
+        checks = await together(
             [
                 self.scored(one, Case(text, summary, repetition), earlier=earlier)
                 for one in configurations
@@ -337,7 +325,7 @@ class Evaluation:
         return [checks[start : start + size] for start in range(0, len(checks), size)]
 
     async def write_notes(self) -> None:
-        _ = await self.together(
+        _ = await together(
             [
                 self.both_notes(model, text, sample)
                 for sample in range(1, SAMPLES + 1)
@@ -379,7 +367,7 @@ class Evaluation:
         return model, total - len(missed) + len(said), total
 
     async def cover(self) -> None:
-        counts = await self.together(
+        counts = await together(
             [
                 self.covered(model, text, sample)
                 for model in CANDIDATES
@@ -419,7 +407,7 @@ class Evaluation:
             if done is None:
                 return
             self.results.without_earlier.extend(done)
-        counts = await self.together(
+        counts = await together(
             [
                 self.question_languages(winner, Case(text, summary, repetition), mode)
                 for mode in MODES
