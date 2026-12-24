@@ -316,6 +316,22 @@ async def test_a_retake_takes_the_place_of_a_photo_and_removes_nothing_of_it(
     assert await marked() == [(SCAN, "unreadable")]
 
 
+@pytest.mark.requirement("SCAN-027")
+@pytest.mark.usefixtures("stopped")
+async def test_a_reading_session_names_its_missing_pages(
+    reading: ReadingUseCases, page_reader: ScriptedPageReader
+) -> None:
+    page_reader.answer = one_page(12, "A fox sees a crow.")
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+    page_reader.answer = one_page(14, "The fox leaves.")
+    _ = await reading.scan(READER, SESSION, SECOND_SCAN, PHOTO, TAKEN_AFTER)
+
+    view = await reading.get(READER, SESSION)
+
+    assert isinstance(view, ReadingSessionView)
+    assert [(each.after, each.before, each.count) for each in view.missing_pages] == [(12, 14, 1)]
+
+
 @pytest.mark.requirement("SCAN-010")
 @pytest.mark.usefixtures("stopped")
 async def test_a_reading_session_whose_photos_are_all_removed_tells_no_words(

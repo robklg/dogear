@@ -76,6 +76,8 @@ export type {
   UuidSource,
 } from "./ports";
 export type { Reading } from "./reading";
+export type { CameraNote, StripItem } from "./scanning";
+export type { Gap } from "./missing-pages";
 export type { Progress } from "./progress";
 export type { PagePhoto, Scanning } from "./scanning";
 export type { Navigation, Route } from "./navigation";

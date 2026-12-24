@@ -251,6 +251,8 @@ export interface FakeCoreServer
   nextScanReads: (pages: readonly ScannedPage[]) => void;
   /** The next photo is cut off, so the core server names it to take again. */
   cutOffNextScan: () => void;
+  /** The next photo shows the page with this number, which the fake records. */
+  nextScanShows: (page: number) => void;
   /** The books of the household, in the order in which they were added. */
   readonly books: readonly Book[];
   /** The texts of the searches that reached the core server, in the order of their arrival. */
@@ -324,6 +326,7 @@ export function fakeCoreServer(
 ): FakeCoreServer {
   let household: Household = { ...EMPTY_HOUSEHOLD, accounts, books: householdBooks };
   let nextScanIsCutOff = false;
+  let nextScanPage: number | null = null;
   const core = createCoreServer(
     {
       read: () => household,
@@ -340,6 +343,11 @@ export function fakeCoreServer(
         const isCutOff = nextScanIsCutOff;
         nextScanIsCutOff = false;
         return isCutOff;
+      },
+      pagesOfScan: () => {
+        const page = nextScanPage;
+        nextScanPage = null;
+        return page === null ? null : [{ number: page, words: 11 }];
       },
     },
   );
@@ -419,6 +427,9 @@ export function fakeCoreServer(
     },
     cutOffNextScan: () => {
       nextScanIsCutOff = true;
+    },
+    nextScanShows: (page) => {
+      nextScanPage = page;
     },
     scanPages: async (readingSessionId, scanId, photo, takenAt, retakeOf) => {
       scans.push({ readingSessionId, scanId, ...(retakeOf === undefined ? {} : { retakeOf }) });

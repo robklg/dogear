@@ -173,7 +173,12 @@ export const ListUnfinishedReadingSessionsResponse = v.pipe(v.object({
   scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
   reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
 }), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
-  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.')))
+  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
+  before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
+  count: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2), v.description('How many pages are missing. Fewer than lie between the two numbers where a photo shows a page without its number.'))
+}), v.description('Pages between two page numbers that no photo shows.'))), v.maxLength(120), v.description('Where pages of this reading session are missing, in the order of the book. Present while there is one.')))
 }), v.description('A timed period in which a reader reads one book. It ends with a summary.'))), v.description('The reading sessions, in the order in which they started.'))
 }), v.description('The unfinished reading sessions of a reader.'))
 
@@ -202,7 +207,12 @@ export const StartReadingSessionResponse = v.pipe(v.object({
   scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
   reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
 }), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
-  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.')))
+  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
+  before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
+  count: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2), v.description('How many pages are missing. Fewer than lie between the two numbers where a photo shows a page without its number.'))
+}), v.description('Pages between two page numbers that no photo shows.'))), v.maxLength(120), v.description('Where pages of this reading session are missing, in the order of the book. Present while there is one.')))
 }), v.description('A timed period in which a reader reads one book. It ends with a summary.'))
 
 
@@ -229,7 +239,12 @@ export const GetReadingSessionResponse = v.pipe(v.object({
   scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
   reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
 }), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
-  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.')))
+  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
+  before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
+  count: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2), v.description('How many pages are missing. Fewer than lie between the two numbers where a photo shows a page without its number.'))
+}), v.description('Pages between two page numbers that no photo shows.'))), v.maxLength(120), v.description('Where pages of this reading session are missing, in the order of the book. Present while there is one.')))
 }), v.description('A timed period in which a reader reads one book. It ends with a summary.'))
 
 
@@ -257,7 +272,12 @@ export const StopReadingResponse = v.pipe(v.object({
   scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
   reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
 }), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
-  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.')))
+  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
+  before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
+  count: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2), v.description('How many pages are missing. Fewer than lie between the two numbers where a photo shows a page without its number.'))
+}), v.description('Pages between two page numbers that no photo shows.'))), v.maxLength(120), v.description('Where pages of this reading session are missing, in the order of the book. Present while there is one.')))
 }), v.description('A timed period in which a reader reads one book. It ends with a summary.'))
 
 
@@ -297,5 +317,10 @@ export const SubmitSummaryResponse = v.pipe(v.object({
   scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
   reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
 }), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
-  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.')))
+  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
+  before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
+  count: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2), v.description('How many pages are missing. Fewer than lie between the two numbers where a photo shows a page without its number.'))
+}), v.description('Pages between two page numbers that no photo shows.'))), v.maxLength(120), v.description('Where pages of this reading session are missing, in the order of the book. Present while there is one.')))
 }), v.description('A timed period in which a reader reads one book. It ends with a summary.'))

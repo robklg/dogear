@@ -375,6 +375,15 @@ export interface RecordedReadingSession {
   readonly photosToRetake?: readonly PhotoToRetake[];
   /** Present while other photos show every page of a photo better. */
   readonly photosNotUsed?: readonly string[];
+  /** Present while pages are missing between photographed pages. */
+  readonly missingPages?: readonly MissingPages[];
+}
+
+/** Pages between two page numbers that no photo shows. */
+export interface MissingPages {
+  readonly after: number;
+  readonly before: number;
+  readonly count: number;
 }
 
 /** A photo with a page that is better taken again. */

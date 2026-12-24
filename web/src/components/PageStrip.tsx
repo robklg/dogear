@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 
-import type { Logic, PagePhoto } from "../logic";
+import type { Gap, Logic, PagePhoto } from "../logic";
 import { fill, messages } from "../messages";
 import { Icon } from "./ui/Icon";
 import { usePicture } from "./usePicture";
@@ -49,7 +49,27 @@ function Thumbnail({ logic, photo }: { readonly logic: Logic; readonly photo: Pa
   );
 }
 
-/** The photos as a row of thumbnails, the newest in sight. */
+/** A place where pages are missing, drawn as no photo is. */
+function GapThumbnail({ logic, gap }: { readonly logic: Logic; readonly gap: Gap }): JSX.Element {
+  return (
+    <li>
+      <button
+        type="button"
+        class="page-thumb gap"
+        aria-label={fill(messages.value[gap.note.message], gap.note.values)}
+        onClick={(event) => {
+          event.currentTarget.focus();
+          logic.scanning.open(gap.id);
+        }}
+      >
+        <span class="gap-mark">{messages.value.missingMark}</span>
+        {gap.label === "" ? null : <span class="page-tag">{gap.label}</span>}
+      </button>
+    </li>
+  );
+}
+
+/** The photos as a row of thumbnails, the newest in sight, with the places where pages are missing. */
 export function PageStrip({ logic }: { readonly logic: Logic }): JSX.Element {
   const photos = logic.scanning.photos.value;
   const list = useRef<HTMLOListElement | null>(null);
@@ -60,9 +80,13 @@ export function PageStrip({ logic }: { readonly logic: Logic }): JSX.Element {
   }, [photos.length]);
   return (
     <ol ref={list} class="page-strip" aria-label={messages.value.pagePhotosLabel}>
-      {photos.map((photo) => (
-        <Thumbnail key={photo.id} logic={logic} photo={photo} />
-      ))}
+      {logic.scanning.strip.value.map((item) =>
+        item.kind === "gap" ? (
+          <GapThumbnail key={item.gap.id} logic={logic} gap={item.gap} />
+        ) : (
+          <Thumbnail key={item.photo.id} logic={logic} photo={item.photo} />
+        ),
+      )}
     </ol>
   );
 }

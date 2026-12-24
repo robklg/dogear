@@ -3,10 +3,12 @@
 The values of pages take every scan that one reader made of one book.
 """
 
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, timedelta
 from functools import cache
+from itertools import pairwise
 from typing import Literal
 
 from dogear_domain.identifiers import ReadingSessionId, ScanId
@@ -21,6 +23,8 @@ type RetakeReason = Literal["cut_off", "unreadable"]
 SAME_SHARE = 0.8
 # Under this many words a page has too few runs to compare.
 SHORT_PAGE = 30
+# Between two numbers that lie further apart than this leaves room for, one of them is wrong.
+MOST_MISSING = 2
 
 
 def reading_time(session: StoppedReadingSession) -> timedelta:
@@ -343,6 +347,133 @@ def photos_not_used(scans: Sequence[Scan], session: ReadingSessionId) -> Sequenc
     return [
         scan.id for scan in scans if scan.session == session and scan.pages and scan.id not in used
     ]
+
+
+@dataclass(frozen=True, slots=True)
+class MissingPages:
+    """Pages between two page numbers of a passage that no photo shows."""
+
+    after: int
+    before: int
+    count: int
+
+
+@dataclass(frozen=True, slots=True)
+class Between:
+    """The numbers of the numbered pages photographed before and after a page without one."""
+
+    after: int
+    before: int
+
+
+def missing_pages(scans: Sequence[Scan], session: ReadingSessionId) -> Sequence[MissingPages]:
+    """Return where one or two pages of a session are missing, in the order of the book.
+
+    A larger jump is mostly a number that was read wrongly. A page without a
+    number, or with a stray one, may be one of the missing pages.
+    """
+    placed = placed_pages([without_poor_numbers(scan) for scan in scans], session, cache(word_runs))
+    numbered, unnumbered = pages_by_number(placed)
+    bounds = bounds_of(numbered, unnumbered)
+    spare = spare_room(numbered, bounds)
+    # More pages than there is room for: the photos are not in the order of the book.
+    if any(room < 0 for room in spare.values()):
+        return []
+    # Numbers that lie far apart place no page, and nothing places one before or after them all.
+    unknown = [
+        place for place in unnumbered if place not in bounds or spare[bounds[place]] > MOST_MISSING
+    ]
+    strays = strays_of(numbered)
+    found: list[MissingPages] = []
+    in_book = sorted(numbered, key=lambda each: (each[0], each[1].place))
+    for (after, first), (before, second) in pairwise(in_book):
+        # A photo shows two facing pages, so none is between them.
+        if first.photos.keys() & second.photos.keys():
+            continue
+        start, end = sorted((first.place, second.place))
+        fillers = {place for place in (*unnumbered, *strays) if start < place < end}
+        fillers.update(
+            place
+            for place, between in bounds.items()
+            if between.after <= after and before <= between.before
+        )
+        count = before - after - 1 - len(fillers)
+        if 0 < count <= MOST_MISSING and not any(place > end for place in unknown):
+            found.append(MissingPages(after, before, count))
+    return found
+
+
+def bounds_of(
+    numbered: Sequence[tuple[int, Placed]], unnumbered: Sequence[int]
+) -> Mapping[int, Between]:
+    """For each page without a number, the numbers photographed around it, where there are both."""
+    in_order = sorted(numbered, key=lambda each: each[1].place)
+    bounds: dict[int, Between] = {}
+    for place in unnumbered:
+        earlier = [number for number, entry in in_order if entry.place < place]
+        later = [number for number, entry in in_order if entry.place > place]
+        if earlier and later:
+            bounds[place] = Between(earlier[-1], later[0])
+    return bounds
+
+
+def spare_room(
+    numbered: Sequence[tuple[int, Placed]], bounds: Mapping[int, Between]
+) -> Mapping[Between, int]:
+    """For the numbers around pages without one, the room that those pages leave."""
+    return {
+        between: between.before
+        - between.after
+        - 1
+        - sum(between.after < number < between.before for number, _ in numbered)
+        - sharing
+        for between, sharing in Counter(bounds.values()).items()
+    }
+
+
+def strays_of(numbered: Sequence[tuple[int, Placed]]) -> Sequence[int]:
+    """The places of the pages whose number no other page comes near: it may be read wrongly."""
+    numbers = [number for number, _ in numbered]
+    return [
+        entry.place
+        for number, entry in numbered
+        if all(abs(number - other) > MOST_MISSING + 1 for other in numbers if other != number)
+    ]
+
+
+def without_poor_numbers(scan: Scan) -> Scan:
+    """The photo, without the number of a page that is unreadable: it is often wrong."""
+    pages = [
+        replace(page, number=None) if page.legibility == "poor" else page for page in scan.pages
+    ]
+    return replace(scan, pages=pages)
+
+
+def pages_by_number(placed: Sequence[Placed]) -> tuple[list[tuple[int, Placed]], list[int]]:
+    """Each page that has a number, with it, and the places of the others.
+
+    A page beside a numbered one on a photo has the number before or after it,
+    also where the photo does not show it.
+    """
+    printed = [entry for entry in placed if entry.page.number is not None]
+    numbered: list[tuple[int, Placed]] = []
+    unnumbered: list[int] = []
+    for entry in placed:
+        number = entry.page.number or number_from_photo(entry, printed)
+        if number is None:
+            unnumbered.append(entry.place)
+        else:
+            numbered.append((number, entry))
+    return numbered, unnumbered
+
+
+def number_from_photo(entry: Placed, printed: Sequence[Placed]) -> int | None:
+    """The number of a page by its side of a numbered page on the same photo."""
+    for photo, position in entry.photos.items():
+        for anchor in printed:
+            if photo in anchor.photos and anchor.page.number is not None:
+                return anchor.page.number + position - anchor.photos[photo]
+    return None
 
 
 def words_per_minute(session: StoppedReadingSession, words: int) -> int | None:

@@ -382,6 +382,30 @@ export interface PhotoToRetake {
 }
 
 /**
+ * Pages between two page numbers that no photo shows.
+ */
+export interface MissingPages {
+  /**
+     * The number of the page before the missing ones.
+     * @minimum 1
+     * @maximum 100000
+     */
+  after: number;
+  /**
+     * The number of the page after the missing ones.
+     * @minimum 1
+     * @maximum 100000
+     */
+  before: number;
+  /**
+     * How many pages are missing. Fewer than lie between the two numbers where a photo shows a page without its number.
+     * @minimum 1
+     * @maximum 2
+     */
+  count: number;
+}
+
+/**
  * A timed period in which a reader reads one book. It ends with a summary.
  */
 export interface ReadingSession {
@@ -425,6 +449,11 @@ export interface ReadingSession {
      * @maxItems 60
      */
   photosNotUsed?: string[];
+  /**
+     * Where pages of this reading session are missing, in the order of the book. Present while there is one.
+     * @maxItems 120
+     */
+  missingPages?: MissingPages[];
 }
 
 /**

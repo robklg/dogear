@@ -36,6 +36,11 @@ def session_model(view: ReadingSessionView) -> models.ReadingSession:
         ]
     if view.photos_not_used:
         model.photosNotUsed = list(view.photos_not_used)
+    if view.missing_pages:
+        model.missingPages = [
+            models.MissingPages(after=gap.after, before=gap.before, count=gap.count)
+            for gap in view.missing_pages
+        ]
     return model
 
 

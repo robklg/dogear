@@ -89,6 +89,36 @@ function Components(): JSX.Element {
           </ScreenFrame>
         </Window>
         <Window>
+          <ScreenFrame
+            title="A warning with two ways to answer"
+            primary={{ label: "Hand in", act: nothing, sendsFields: true }}
+            warning={
+              <div class="notice">
+                <p>Page 13 seems to be missing.</p>
+                <Button press={nothing}>Show photos</Button>
+                <Button press={nothing}>It's fine like this</Button>
+              </div>
+            }
+          >
+            <TextArea label="Summary" value="A fox outwits a crow." onChange={nothing} />
+          </ScreenFrame>
+        </Window>
+        <Window>
+          <ScreenFrame
+            title="A warning with two sentences"
+            primary={{ label: "Hand in", act: nothing, sendsFields: true }}
+            warning={
+              <div class="notice">
+                <p>One photo is better taken again.</p>
+                <p>Page 13 seems to be missing.</p>
+                <Button press={nothing}>Show photos</Button>
+              </div>
+            }
+          >
+            <TextArea label="Summary" value="A fox outwits a crow." onChange={nothing} />
+          </ScreenFrame>
+        </Window>
+        <Window>
           <ScreenFrame title="No primary action">
             <p>Every other button is a quiet button or a text button.</p>
           </ScreenFrame>
@@ -266,6 +296,19 @@ function Components(): JSX.Element {
                 <Icon name="again" />
                 Again?
               </span>
+            </button>
+          </li>
+        </ol>
+        <ol class="page-strip" aria-label="Photos with a gap">
+          <li>
+            <button type="button" class="page-thumb gap" aria-label="Page 13 seems to be missing.">
+              <span class="gap-mark">?</span>
+              <span class="page-tag">13</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="page-thumb gap" aria-label="A page between 11 and 14 seems to be missing.">
+              <span class="gap-mark">?</span>
             </button>
           </li>
         </ol>

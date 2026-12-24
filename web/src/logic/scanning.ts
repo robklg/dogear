@@ -6,8 +6,10 @@ import type { MessageKey } from "../messages";
 import { createBackoff } from "./backoff";
 import type { DeviceReadingSession, Step } from "./device-record";
 import { rejectionMessage } from "./message-keys";
+import { askingFor, missingNoticeOf, withGaps, type Gap, type MissingNotice } from "./missing-pages";
 import type {
   Clock,
+  MissingPages,
   Photo,
   PhotoScaler,
   PhotoStore,
@@ -59,7 +61,25 @@ export interface RetakeNotice {
   readonly values: { readonly count: string };
 }
 
+/** A sentence about the photos. */
+export interface CameraNote {
+  readonly message: MessageKey;
+  readonly values: Readonly<Record<string, string>>;
+}
+
+/** What the row of photos holds: a photo, or a place where pages are missing. */
+export type StripItem =
+  { readonly kind: "photo"; readonly photo: PagePhoto } | { readonly kind: "gap"; readonly gap: Gap };
+
 export interface Scanning {
+  /** The photos, with a gap wherever pages are missing. */
+  readonly strip: ReadonlySignal<readonly StripItem[]>;
+  /** The gap that the reader looks at, or null. */
+  readonly openedGap: ReadonlySignal<Gap | null>;
+  /** What the camera asks for: the photo that is taken again or the missing pages, else null. */
+  readonly viewfinderNote: ReadonlySignal<CameraNote | null>;
+  /** Take the next photo of the missing pages of a gap. */
+  readonly takeMissing: (gapId: string) => void;
   /** The photos of the reading session on the device, in the order in which they were taken. */
   readonly photos: ReadonlySignal<readonly PagePhoto[]>;
   /** The words read so far, as the core server counts them. The device counts them while it has no count. */
@@ -86,6 +106,12 @@ export interface Scanning {
   readonly close: () => void;
   /** What to say while a photo is marked, or null. */
   readonly retakeNotice: ReadonlySignal<RetakeNotice | null>;
+  /** What to say of the pages that no photo shows, once every photo has its answer, or null. */
+  readonly missingNotice: ReadonlySignal<MissingNotice | null>;
+  /** What the camera says below its picture: a photo to take again comes before the missing pages. */
+  readonly cameraNote: ReadonlySignal<CameraNote | null>;
+  /** The missing pages that the reader may call fine: none while a photo is marked. */
+  readonly missingToAccept: ReadonlySignal<readonly MissingPages[] | null>;
   /** The photo in place of which the next one is taken, or null. */
   readonly retaking: ReadonlySignal<PagePhoto | null>;
   /** Take the next photo in place of this one. */
@@ -264,15 +290,17 @@ interface Counted {
   readonly counted: Count | null;
   readonly toRetake: readonly PhotoToRetake[];
   readonly notUsed: readonly string[];
+  readonly missing: readonly MissingPages[];
 }
 
 function countedBy(recorded: RecordedReadingSession): Counted {
-  const { wordsRead, pagesRead, photosToRetake = [], photosNotUsed = [] } = recorded;
+  const { wordsRead, pagesRead, photosToRetake = [], photosNotUsed = [], missingPages = [] } = recorded;
   const counts = wordsRead === undefined || pagesRead === undefined;
   return {
     counted: counts ? null : { words: wordsRead, pages: pagesRead },
     toRetake: photosToRetake,
     notUsed: photosNotUsed,
+    missing: missingPages,
   };
 }
 
@@ -387,8 +415,54 @@ export function createScanning(ports: ScanningPorts): Scanning {
         : withMark(view, marks.value.get(photo.id));
     }),
   );
+  // A photo that is on its way or is removed may be the missing page. What the core server named stays
+  // while it cannot be asked.
+  const isUnsettled = computed(() => isRemoving.value || ofSession.value.some(({ outcome }) => !isAnswered(outcome)));
+  const missingNotice = computed(() => {
+    const session = ports.session.value;
+    return isUnsettled.value || session.kind !== "awaitingSummary"
+      ? null
+      : missingNoticeOf(counting.value.value?.missing ?? [], session.fineMissing ?? []);
+  });
+  const retakeNotice = computed(() => {
+    const count = photos.value.filter((photo) => photo.mark !== null).length;
+    const message: MessageKey = count === 1 ? "retakeOne" : "retakeSome";
+    return count === 0 ? null : { message, values: { count: String(count) } };
+  });
+  const cameraNote = computed<CameraNote | null>(() =>
+    retakeNotice.value === null ? missingNotice.value : { message: "retakeHint", values: {} },
+  );
+  const missingToAccept = computed(() =>
+    retakeNotice.value === null ? (missingNotice.value?.places ?? null) : null,
+  );
+  // The gaps go and come with the sentence that names them.
+  const strip = computed<readonly StripItem[]>(() => {
+    const byId = new Map(photos.value.map((photo) => [photo.id, photo]));
+    const placed = ofSession.value.map(({ id, outcome }) => ({
+      id,
+      numbers:
+        outcome.kind === "read" ? outcome.pages.flatMap((page) => (page.number === undefined ? [] : [page.number])) : [],
+      isUsed: !notUsed.value.has(id),
+    }));
+    return withGaps(placed, missingNotice.value?.places ?? []).flatMap((item): StripItem[] => {
+      if (typeof item !== "string") {
+        return [{ kind: "gap", gap: item }];
+      }
+      const photo = byId.get(item);
+      return photo === undefined ? [] : [{ kind: "photo", photo }];
+    });
+  });
   const retakingId = signal<string | null>(null);
   const retaking = computed(() => photos.value.find((photo) => photo.id === retakingId.value) ?? null);
+  // The missing pages that the next photo is asked for.
+  const wanted = signal<MissingPages | null>(null);
+  const viewfinderNote = computed<CameraNote | null>(() => {
+    const again = retaking.value;
+    if (again !== null) {
+      return { message: "retakeNote", values: { number: again.nth } };
+    }
+    return wanted.value === null ? null : askingFor(wanted.value);
+  });
   const pages = computed(() => serverCount.value?.pages ?? countedPages(ofSession.value).length);
   const counted = computed(() => ofSession.value.length > 0 || pages.value > 0);
 
@@ -501,7 +575,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
     // Removed, or refused for a reading session that the core server does not have. A count that
     // was asked for before may still hold the page.
     if (removal.sessionId === sessionId.peek()) {
-      counting.update((known) => ({ counted: null, toRetake: known?.toRetake ?? [], notUsed: [] }));
+      counting.update((known) => ({ counted: null, toRetake: known?.toRetake ?? [], notUsed: [], missing: [] }));
     }
     dropRemoval(removal.id);
     planRetry();
@@ -545,14 +619,22 @@ export function createScanning(ports: ScanningPorts): Scanning {
     change(photo.id, { outcome });
     planRetry();
     if (outcome.kind === "read") {
-      const known = counting.value.peek();
-      if (photo.retakeOf !== null && known !== null && photo.sessionId === sessionId.peek()) {
-        // The mark that the retake answers. The core server names the photo again where it still stands.
-        const toRetake = known.toRetake.filter(({ scanId }) => scanId !== photo.retakeOf);
-        counting.update(() => ({ ...known, toRetake }));
-      }
+      forgetAnswered(photo);
       tell(photo.sessionId);
     }
+  }
+
+  /**
+   * What a photo that was read may have answered, until the core server is asked again: the mark
+   * that its retake answers, and the missing pages. It names what still stands.
+   */
+  function forgetAnswered({ sessionId: session, retakeOf }: Taken): void {
+    const known = counting.value.peek();
+    if (known === null || session !== sessionId.peek()) {
+      return;
+    }
+    const toRetake = known.toRetake.filter(({ scanId }) => scanId !== retakeOf);
+    counting.update(() => ({ ...known, toRetake, missing: [] }));
   }
 
   // A photo is scaled once, when it is taken, so that what waits on the device is small.
@@ -705,11 +787,13 @@ export function createScanning(ports: ScanningPorts): Scanning {
   function chooseRetake(id: string | null): void {
     choices += 1;
     retakingId.value = id;
+    wanted.value = null;
   }
 
   function shutter(): (image: Blob | null) => void {
     const again = retaking.peek();
     const original = again === null ? undefined : find(again.id);
+    const asked = wanted.peek();
     chooseRetake(null);
     const mine = choices;
     return (image) => {
@@ -717,9 +801,12 @@ export function createScanning(ports: ScanningPorts): Scanning {
         add(image, original);
       } else if (mine === choices) {
         retakingId.value = original?.id ?? null;
+        wanted.value = asked;
       }
     };
   }
+
+  const gaps = computed(() => strip.value.flatMap((item) => (item.kind === "gap" ? [item.gap] : [])));
 
   const unread = computed(() => {
     const account = ports.account.value;
@@ -774,12 +861,19 @@ export function createScanning(ports: ScanningPorts): Scanning {
     close: () => {
       openedId.value = null;
     },
-    retakeNotice: computed(() => {
-      const count = photos.value.filter((photo) => photo.mark !== null).length;
-      return count === 0
-        ? null
-        : { message: count === 1 ? "retakeOne" : "retakeSome", values: { count: String(count) } };
-    }),
+    retakeNotice,
+    missingNotice,
+    cameraNote,
+    missingToAccept,
+    strip,
+    openedGap: computed(() => gaps.value.find((gap) => gap.id === openedId.value) ?? null),
+    viewfinderNote,
+    takeMissing: (gapId) => {
+      const gap = gaps.peek().find(({ id }) => id === gapId);
+      openedId.value = null;
+      chooseRetake(null);
+      wanted.value = gap?.place ?? null;
+    },
     retaking,
     retake: (id) => {
       openedId.value = null;

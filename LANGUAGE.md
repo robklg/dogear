@@ -45,6 +45,8 @@ _Avoid_: excerpt, fragment, book text
 
 **Page**: One page of a book, with its number where it prints one.
 
+**Missing page**: A page of the book between two pages of a passage that no photo shows.
+
 **Framing**: How much of a page its photo shows: whole, partial (lines above or below are missing) or clipped (the edge of the photo cuts words off).
 
 **Legibility**: How well the words of a page can be read on its photo: clear, partly or poor.

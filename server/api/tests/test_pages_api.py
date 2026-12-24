@@ -106,6 +106,27 @@ async def test_a_session_names_the_photos_that_are_not_used(
     assert session.json()["photosNotUsed"] == [SCAN.rpartition("/")[2]]
 
 
+@pytest.mark.requirement("SCAN-027")
+async def test_a_session_names_the_missing_pages_until_they_are_photographed(
+    reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    _ = await stopped(reader)
+    later = {**BODY, "takenAt": "2026-03-14T16:22:00Z"}
+    for scan, body, number in [(SCAN, BODY, 12), (f"{SESSION}/scans/{UUID(int=9)}", later, 14)]:
+        page = ReadPage(number=number, text="The fox.", framing="whole", legibility="clear")
+        page_reader.answer = ReadPages(pages=[page], model="model-p")
+        _ = await reader.put(scan, json=body)
+
+    with_gap = await reader.get(SESSION)
+    page = ReadPage(number=13, text="The end of it.", framing="whole", legibility="clear")
+    page_reader.answer = ReadPages(pages=[page], model="model-p")
+    _ = await reader.put(f"{SESSION}/scans/{UUID(int=10)}", json=later)
+    complete = await reader.get(SESSION)
+
+    assert with_gap.json()["missingPages"] == [{"after": 12, "before": 14, "count": 1}]
+    assert "missingPages" not in complete.json()
+
+
 async def test_a_retake_of_something_that_is_no_identifier_is_refused(
     reader: httpx.AsyncClient,
 ) -> None:

@@ -464,6 +464,39 @@ class ReadingStop(ContractModel):
     ]
 
 
+class MissingPages(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    after: Annotated[
+        int,
+        Field(
+            description="The number of the page before the missing ones.",
+            examples=[12],
+            ge=1,
+            le=100000,
+        ),
+    ]
+    before: Annotated[
+        int,
+        Field(
+            description="The number of the page after the missing ones.",
+            examples=[14],
+            ge=1,
+            le=100000,
+        ),
+    ]
+    count: Annotated[
+        int,
+        Field(
+            description="How many pages are missing. Fewer than lie between the two numbers where a photo shows a page without its number.",
+            examples=[1],
+            ge=1,
+            le=2,
+        ),
+    ]
+
+
 class PhotoToRetake(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -731,6 +764,14 @@ class ReadingSession(ContractModel):
             description="The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.",
             examples=[["018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2c"]],
             max_length=60,
+        ),
+    ] = None
+    missingPages: Annotated[
+        list[MissingPages] | None,
+        Field(
+            description="Where pages of this reading session are missing, in the order of the book. Present while there is one.",
+            examples=[[{"after": 12, "before": 14, "count": 1}]],
+            max_length=120,
         ),
     ] = None
 

@@ -218,6 +218,14 @@ reader.
 Rationale: only the reader knows whether they stopped reading there, and the
 book is at hand only now.
 
+### SCAN-028 A reader is told of missing pages
+While the core server names missing pages and every photo has its answer, the
+browser app shall show a placeholder among the photos where they are missing,
+say so on the camera screen while no photo is marked and on the summary screen,
+let the reader photograph them or call it fine, and hold back no reader.
+Rationale: the book is at hand only now, and only the reader knows what they
+read.
+
 ### SCAN-025 A photo that is not used says so
 While the core server names a photo as not used, the browser app shall say on
 its thumbnail that it is not used, and in its details, in place of the words

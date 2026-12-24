@@ -66,3 +66,26 @@ The core server shall name each photo of a reading session that shows pages and
 gives the passage none of them.
 Rationale: a bad photo without a mark looks like a fault, until the reader knows
 that another photo is better.
+
+### SCAN-026 The place of a page without a visible number
+Where a photo shows no number of a page, or the page is of poor legibility, the
+core server shall place it next to the numbered page on the same photo, else
+between the numbered pages photographed before and after it, where their numbers
+leave room for it and at most two pages more.
+Rationale: every page has a number, also where none is printed or in the photo,
+and a reader photographs in the order of the book.
+
+### SCAN-027 Missing pages
+Where two page numbers leave room for one or two pages more than may belong
+between them, counting each page of a stray number that was photographed there,
+the core server shall name those as missing. A stray number is one that no other
+page number comes within three of.
+Rationale: a stray number is mostly read wrongly, and so is a larger jump.
+
+### SCAN-029 No doubtful missing page
+The core server shall name no missing page between two pages of one photo, or
+before a page of unknown place that was photographed after both, and none at all
+while more pages without a number were photographed between two numbers than
+they leave room for.
+Rationale: then the photos do not tell what is missing, and a false warning is
+worse than a missed one.

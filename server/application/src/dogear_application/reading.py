@@ -19,8 +19,10 @@ from dogear_application.ports import (
     UnitOfWork,
 )
 from dogear_derived.reading import (
+    MissingPages,
     PhotoToRetake,
     last_page,
+    missing_pages,
     photos_not_used,
     photos_to_retake,
     read_count,
@@ -80,6 +82,7 @@ class ReadingSessionView:
     last_page: int | None = None
     photos_to_retake: Sequence[PhotoToRetake] = ()
     photos_not_used: Sequence[ScanId] = ()
+    missing_pages: Sequence[MissingPages] = ()
 
 
 async def owned_session(
@@ -116,6 +119,7 @@ async def view_of(work: UnitOfWork, session: ReadingSession) -> ReadingSessionVi
         last_page=last_page(scans, session.id),
         photos_to_retake=photos_to_retake(scans, session.id),
         photos_not_used=photos_not_used(scans, session.id),
+        missing_pages=missing_pages(scans, session.id),
     )
 
 

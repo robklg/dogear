@@ -7,19 +7,19 @@ nothing about people.
 
 ## Next
 
-- **Missing page numbers.** Say where a gap of one or two numbers is, ignore
-  stray numbers, let the reader add the page or go on, and never block. A later
-  step is told of the gap: nothing is invented for it, and a statement about it
-  is never a mistake.
 - **Follow the book.** From the whole passage and the earlier key points, never
   from a summary, `claude-haiku-5-5` writes the key points, each with a page and
   a literal quote. The core server runs it in the background, 5 s after the
   last change of the photos; `DOGEAR_PAGE_READER` chooses the writer. Only new
   reading sessions get key points. What happened before comes from handed-in
   reading sessions, in the order of the page numbers, by date without them; a
-  gap counts as missing pages. In books without page numbers, a check of the
-  page breaks, if the evaluation shows that it works. The evaluation of
-  `evals/` then runs the instructions of the worker.
+  gap counts as missing pages. Nothing is invented for a missing page, and a
+  statement about one is never a mistake. A check whether the text runs on from
+  page to page, with an evaluation first: it is the weaker clue, so it can
+  withdraw a warning where a number was misread and raises none by itself; in
+  books without page numbers, a check of the page breaks, if the evaluation
+  shows that it works. The evaluation of `evals/` then runs the instructions of
+  the worker.
 - **Tiers.** The account holds a birth date. Named tiers with adjustable age
   limits decide what a reader is asked, and a parent can give a reader a
   higher tier. Default: under 12 a quiz only, from 12 a summary first.

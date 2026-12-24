@@ -1,19 +1,42 @@
 import type { JSX } from "preact";
 
-import type { Logic } from "../logic";
+import type { CameraNote, Logic } from "../logic";
 import { fill, messages } from "../messages";
 import { ReadFor, SessionBook } from "./SessionBook";
 import { Button } from "./ui/Button";
 import { TextArea } from "./ui/Field";
 import { ScreenFrame } from "./ui/ScreenFrame";
 
-/** That photos are better taken again, with the way to them. The region stays while it is empty. */
-function RetakeWarning({ logic, toPhotos }: { readonly logic: Logic; readonly toPhotos: () => void }): JSX.Element {
-  const notice = logic.scanning.retakeNotice.value;
+/** A sentence about the photos in a live region, which stays while it is empty. */
+function Note({ note }: { readonly note: CameraNote | null }): JSX.Element {
+  return <p role="status">{note === null ? "" : fill(messages.value[note.message], note.values)}</p>;
+}
+
+/** The way to say that the missing pages are fine, where it is offered. */
+function AcceptMissing({ logic }: { readonly logic: Logic }): JSX.Element | null {
+  const toAccept = logic.scanning.missingToAccept.value;
+  return toAccept === null ? null : (
+    <Button
+      press={() => {
+        logic.reading.acceptMissing(toAccept);
+      }}
+    >
+      {messages.value.acceptPhotoAction}
+    </Button>
+  );
+}
+
+/** That photos are better taken again or pages seem to be missing, with the ways to answer. */
+function PhotoWarning({ logic, toPhotos }: { readonly logic: Logic; readonly toPhotos: () => void }): JSX.Element {
+  const retake = logic.scanning.retakeNotice.value;
+  const missing = logic.scanning.missingNotice.value;
+  const isShown = retake !== null || missing !== null;
   return (
-    <div class={notice === null ? undefined : "notice"}>
-      <p role="status">{notice === null ? "" : fill(messages.value[notice.message], notice.values)}</p>
-      {notice === null ? null : <Button press={toPhotos}>{messages.value.showPhotosAction}</Button>}
+    <div class={isShown ? "notice" : undefined}>
+      <Note note={retake} />
+      <Note note={missing} />
+      {isShown ? <Button press={toPhotos}>{messages.value.showPhotosAction}</Button> : null}
+      <AcceptMissing logic={logic} />
     </div>
   );
 }
@@ -36,7 +59,7 @@ export function SummaryScreen({ logic }: { readonly logic: Logic }): JSX.Element
         sendsFields: true,
         unavailable: !logic.view.canHandIn.value,
       }}
-      warning={<RetakeWarning logic={logic} toPhotos={toPhotos} />}
+      warning={<PhotoWarning logic={logic} toPhotos={toPhotos} />}
     >
       <div>
         <SessionBook logic={logic} />

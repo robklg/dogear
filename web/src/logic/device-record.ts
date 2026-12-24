@@ -2,7 +2,13 @@
 // the core server has confirmed it, and the finished books. The record is one
 // value, so the browser's storage holds a reading session and what is still to
 // send of it together.
-import { isRejectionCode, type RejectionCode, type SessionOperation, type UnfinishedReadingSession } from "./ports";
+import {
+  isRejectionCode,
+  type MissingPages,
+  type RejectionCode,
+  type SessionOperation,
+  type UnfinishedReadingSession,
+} from "./ports";
 import { recoveryOf } from "./recovery";
 import { isRecord, isString } from "./shape";
 import { canHandIn } from "./summary-room";
@@ -21,7 +27,13 @@ interface Stopped extends Started {
 export type DeviceReadingSession =
   | { readonly kind: "none" }
   | ({ readonly kind: "reading" } & Started)
-  | ({ readonly kind: "awaitingSummary"; readonly draft: string; readonly scanned: boolean } & Stopped)
+  | ({
+      readonly kind: "awaitingSummary";
+      readonly draft: string;
+      readonly scanned: boolean;
+      /** The missing pages that the reader called fine, if any. */
+      readonly fineMissing?: readonly MissingPages[];
+    } & Stopped)
   | ({ readonly kind: "submitted"; readonly summary: string; readonly left: boolean } & Stopped);
 
 /** A fact that the device recorded and the core server has not confirmed. */
@@ -86,6 +98,8 @@ export interface HeldSession {
   readonly draft: string;
   /** Whether the reader is done with photographing the pages. */
   readonly scanned: boolean;
+  /** The missing pages that the reader called fine. Missing while there are none. */
+  readonly fineMissing?: readonly MissingPages[];
   /** The summary that the reader handed in, or null. */
   readonly summary: { readonly text: string; readonly writtenAt: string } | null;
   /** Whether the reader left the screen of the submitted reading session. */
@@ -149,9 +163,8 @@ function momentNotBefore(earlier: string, now: number): string {
 }
 
 /** The reading session as the screens show it, or null for one that lacks a fact they need. */
-function asShown({ id, bookId, startedAt, stoppedAt, draft, scanned, summary, left }: HeldSession):
-  | Exclude<DeviceReadingSession, { readonly kind: "none" }>
-  | null {
+function asShown(session: HeldSession): Exclude<DeviceReadingSession, { readonly kind: "none" }> | null {
+  const { id, bookId, startedAt, stoppedAt, summary, left } = session;
   if (bookId === null || startedAt === null) {
     return null;
   }
@@ -160,8 +173,16 @@ function asShown({ id, bookId, startedAt, stoppedAt, draft, scanned, summary, le
     return summary === null ? { kind: "reading", ...started } : null;
   }
   return summary === null
-    ? { kind: "awaitingSummary", ...started, stoppedAt, draft, scanned }
+    ? awaitingSummary(session, { ...started, stoppedAt })
     : { kind: "submitted", ...started, stoppedAt, summary: summary.text, left };
+}
+
+function awaitingSummary(
+  { draft, scanned, fineMissing }: HeldSession,
+  stopped: Stopped,
+): Exclude<DeviceReadingSession, { readonly kind: "none" }> {
+  const shown = { kind: "awaitingSummary", ...stopped, draft, scanned } as const;
+  return fineMissing === undefined ? shown : { ...shown, fineMissing };
 }
 
 const NO_READING_SESSION: DeviceReadingSession = { kind: "none" };
@@ -301,6 +322,18 @@ export function markScanned(record: DeviceRecord, scanned: boolean): DeviceRecor
     return record;
   }
   return changeSession(record, shown.id, (session) => ({ ...session, scanned }));
+}
+
+/** The reader says that these missing pages are fine: they are not told of them again. */
+export function acceptMissing(record: DeviceRecord, places: readonly MissingPages[]): DeviceRecord {
+  const shown = readingSessionOf(record);
+  if (shown.kind !== "awaitingSummary") {
+    return record;
+  }
+  return changeSession(record, shown.id, (session) => ({
+    ...session,
+    fineMissing: [...(session.fineMissing ?? []), ...places],
+  }));
 }
 
 /** The reader read a book to the end. */
@@ -699,7 +732,10 @@ function sessionOf(value: unknown): HeldSession | null {
   // An earlier build of this version stored no mark: the reader could not set a reading session aside.
   const isAside = "setAside" in value ? value["setAside"] : false;
   const summary = summaryOf(value["summary"]);
+  // Stored only where the reader called missing pages fine.
+  const fineMissing = "fineMissing" in value ? everyItemOf(value["fineMissing"], missingOf) : undefined;
   if (
+    fineMissing === null ||
     !isString(id) ||
     !(bookId === null || isString(bookId)) ||
     !isMomentOrNull(startedAt) ||
@@ -728,7 +764,20 @@ function sessionOf(value: unknown): HeldSession | null {
     confirmed,
     stopPassed,
     refusal,
+    ...(fineMissing === undefined ? {} : { fineMissing }),
   };
+}
+
+function missingOf(value: unknown): MissingPages | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { after, before, count } = value;
+  return isNumber(after) && isNumber(before) && isNumber(count) ? { after, before, count } : null;
+}
+
+function isNumber(value: unknown): value is number {
+  return Number.isInteger(value);
 }
 
 function discardOf(value: unknown): string | null {

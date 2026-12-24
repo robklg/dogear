@@ -146,6 +146,20 @@ function photosOf({ scans = {}, cutOff = [], retakes = {} }: RecordedReadingSess
   };
 }
 
+/** The most pages that are named as missing in one place, as MOST_MISSING of server/derived. */
+const MOST_MISSING = 2;
+
+/** The missing pages by the numbers of the photos. The stand-in places no page without a number. */
+function missingOf(numbers: readonly number[]): Partial<ReadingSession> {
+  const sorted = [...new Set(numbers)].sort((one, other) => one - other);
+  const missingPages = sorted.slice(1).flatMap((before, index) => {
+    const after = sorted[index] ?? before;
+    const count = before - after - 1;
+    return count > 0 && count <= MOST_MISSING ? [{ after, before, count }] : [];
+  });
+  return missingPages.length === 0 ? {} : { missingPages };
+}
+
 /** The words, the last page and what became of the photos, left out while there are none. */
 function progressOf(found: RecordedReadingSession): Partial<ReadingSession> {
   const { scans = {} } = found;
@@ -158,6 +172,7 @@ function progressOf(found: RecordedReadingSession): Partial<ReadingSession> {
   const numbers = pages.flatMap((page) => page.number ?? []);
   return {
     ...photosOf(found),
+    ...missingOf(numbers),
     wordsRead: [...counted.values()].reduce((sum, page) => sum + page.words, 0),
     pagesRead: counted.size,
     ...(numbers.length === 0 ? {} : { lastPage: Math.max(...numbers) }),
@@ -221,6 +236,8 @@ export interface CoreServerRules {
   readonly accountOf: (credentials: Credentials) => Account | null;
   /** Whether the nth photo of a reading session, from 1, is cut off. */
   readonly isCutOff: (nth: number) => boolean;
+  /** The pages that a new photo shows, or null for the page that every photo shows. */
+  readonly pagesOfScan?: () => readonly ScannedPage[] | null;
 }
 
 /**
@@ -611,13 +628,14 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         }
         const isCutOff = rules.isCutOff(Object.keys(scans).length + 1);
         const { cutOff = [], retakes = {} } = found;
+        const pages = rules.pagesOfScan?.() ?? SCANNED;
         record({
           ...found,
-          scans: { ...scans, [scanId]: SCANNED },
+          scans: { ...scans, [scanId]: pages },
           cutOff: isCutOff ? [...cutOff, scanId] : cutOff,
           retakes: retakeOf === undefined ? retakes : { ...retakes, [scanId]: retakeOf },
         });
-        return confirmed({ pages: [...SCANNED] });
+        return confirmed({ pages: [...pages] });
       });
     },
     removeScan: (sender, readingSessionId, scanId) =>

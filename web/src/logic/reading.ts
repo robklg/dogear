@@ -3,6 +3,7 @@ import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import type { MessageKey } from "../messages";
 import { createBackoff } from "./backoff";
 import {
+  acceptMissing,
   adopt,
   canStart,
   changeDraft,
@@ -46,6 +47,7 @@ import type {
   Answer,
   Clock,
   KeyValueStorage,
+  MissingPages,
   ReadingSessionWrites,
   RecordedReadingSession,
   Scheduler,
@@ -107,6 +109,8 @@ export interface Reading {
   readonly submit: () => void;
   /** The reader goes on from the photos of the pages to the summary, or back to them. */
   readonly markScanned: (scanned: boolean) => void;
+  /** The reader says that these missing pages are fine. */
+  readonly acceptMissing: (places: readonly MissingPages[]) => void;
   readonly finishBook: (bookId: string) => void;
   /** The reader is done with the submitted reading session. It sends nothing. */
   readonly leaveSubmitted: () => void;
@@ -490,6 +494,9 @@ export function createReading(ports: ReadingPorts): Reading {
     },
     markScanned: (scanned) => {
       update((current) => markScanned(current, scanned));
+    },
+    acceptMissing: (places) => {
+      update((current) => acceptMissing(current, places));
     },
     finishBook: (bookId) => {
       act((current) => finishBook(current, bookId, now.peek()));
