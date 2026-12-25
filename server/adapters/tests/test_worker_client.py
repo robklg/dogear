@@ -2,15 +2,17 @@ import asyncio
 import base64
 import json
 import logging
+from dataclasses import replace
 from datetime import timedelta
 
 import httpx
 import pytest
 from pydantic import ValidationError
 
-from dogear_adapters.worker_client import HttpRecogniser, HttpSummaryAssessor
-from dogear_application.ports import Judgement
+from dogear_adapters.worker_client import HttpAssessor, HttpRecogniser
+from dogear_application.ports import AssessmentRequest, Judgement, StoryRequest
 from dogear_domain import reading
+from dogear_domain.assessment import Finding, QuestionDraft
 from dogear_domain.books import Author, BookTitle, Recognition, SearchText
 from dogear_domain.language import Language
 from dogear_domain.photo import Photo
@@ -18,16 +20,39 @@ from dogear_domain.reading import SummaryText
 from dogear_domain.rejection import Rejected
 from dogear_logs import request_id
 from dogear_logs.lines import JsonLines, line_of
-from dogear_worker_contract import summary_assessment
+from dogear_worker_contract import assessment as contract
 
 LOGGER = "dogear_adapters.worker_client"
 TEXT = SummaryText("A fox outwits a crow.")
-ANSWER = {"score": 70, "model_id": "model-a", "rubric_version": "summary-1"}
+REQUEST = AssessmentRequest(
+    story=StoryRequest(Language("en"), ["The fox sat.", ""], [], absent_before=False),
+    summary=TEXT,
+    own=Language("nl"),
+    youngest=9,
+    oldest=11,
+    three_questions=True,
+)
+ANSWER = {
+    "misunderstandings": [
+        {"explanation": "No crow.", "summary_quote": "a crow", "passage_quote": ""}
+    ],
+    "missing": [{"what": "The sitting.", "passage_quote": "fox sat"}],
+    "questions": [
+        {
+            "question": "Who sat?",
+            "options": ["a fox", "a crow", "a hen"],
+            "answer": 0,
+            "passage_quote": "The fox sat",
+        }
+    ],
+    "model_id": "model-a",
+    "rubric_version": "assessment-1",
+}
 
 
-def assessor(handler: httpx.MockTransport) -> HttpSummaryAssessor:
+def assessor(handler: httpx.MockTransport) -> HttpAssessor:
     client = httpx.AsyncClient(transport=handler, base_url="http://worker")
-    return HttpSummaryAssessor(client, time_limit=timedelta(seconds=5))
+    return HttpAssessor(client, time_limit=timedelta(seconds=5))
 
 
 async def test_the_worker_receives_the_summary_and_its_answer_is_returned() -> None:
@@ -37,13 +62,31 @@ async def test_the_worker_receives_the_summary_and_its_answer_is_returned() -> N
         requests.append(request)
         return httpx.Response(200, json=ANSWER)
 
-    judgement = await assessor(httpx.MockTransport(answer)).assess(TEXT)
+    judgement = await assessor(httpx.MockTransport(answer)).assess(REQUEST)
 
-    assert judgement == Judgement(score=70, model="model-a", rubric="summary-1")
+    assert judgement == Judgement(
+        findings=[
+            Finding("misunderstanding", "No crow.", "a crow", ""),
+            Finding("missing", "The sitting.", "", "fox sat"),
+        ],
+        questions=[QuestionDraft("Who sat?", ("a fox", "a crow", "a hen"), 0, "The fox sat")],
+        model="model-a",
+        rubric="assessment-1",
+    )
     assert [(request.method, request.url.path) for request in requests] == [
-        ("POST", "/summary-assessments")
+        ("POST", "/assessments")
     ]
-    assert json.loads(requests[0].content) == {"summary": TEXT}
+    assert json.loads(requests[0].content) == {
+        "language": "en",
+        "passage": ["The fox sat."],
+        "earlier": [],
+        "absent_before": False,
+        "summary": TEXT,
+        "own_language": "nl",
+        "youngest": 9,
+        "oldest": 11,
+        "three_questions": True,
+    }
 
 
 @pytest.mark.requirement("LOG-002")
@@ -55,7 +98,7 @@ async def test_the_worker_receives_the_id_of_the_attempt() -> None:
         return httpx.Response(200, json=ANSWER)
 
     with request_id.fresh() as attempt:
-        _ = await assessor(httpx.MockTransport(answer)).assess(TEXT)
+        _ = await assessor(httpx.MockTransport(answer)).assess(REQUEST)
 
     assert [request.headers["x-request-id"] for request in requests] == [str(attempt)]
 
@@ -70,7 +113,7 @@ def records(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
     [
         (httpx.Response(503), "status"),
         (
-            httpx.Response(200, json={"score": 700, "model_id": "m", "rubric_version": "r"}),
+            httpx.Response(200, json={"questions": [], "model_id": "m", "rubric_version": "r"}),
             "answer_outside_contract",
         ),
         (httpx.Response(200, text="not json"), "answer_outside_contract"),
@@ -79,7 +122,7 @@ def records(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
 async def test_an_unusable_answer_means_the_worker_is_unavailable(
     response: httpx.Response, reason: str, caplog: pytest.LogCaptureFixture
 ) -> None:
-    judgement = await assessor(httpx.MockTransport(lambda _: response)).assess(TEXT)
+    judgement = await assessor(httpx.MockTransport(lambda _: response)).assess(REQUEST)
 
     assert judgement == Rejected("assessor_unavailable")
     (record,) = records(caplog)
@@ -92,7 +135,7 @@ async def test_an_unusable_answer_means_the_worker_is_unavailable(
 async def test_the_line_of_an_error_status_holds_the_status(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    _ = await assessor(httpx.MockTransport(lambda _: httpx.Response(503))).assess(TEXT)
+    _ = await assessor(httpx.MockTransport(lambda _: httpx.Response(503))).assess(REQUEST)
 
     (record,) = records(caplog)
     assert line_of(record)["status"] == httpx.codes.SERVICE_UNAVAILABLE
@@ -105,7 +148,7 @@ async def test_a_worker_that_cannot_be_reached_is_unavailable(
     def refuse(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("connection refused", request=request)
 
-    judgement = await assessor(httpx.MockTransport(refuse)).assess(TEXT)
+    judgement = await assessor(httpx.MockTransport(refuse)).assess(REQUEST)
 
     assert judgement == Rejected("assessor_unavailable")
     (record,) = records(caplog)
@@ -120,7 +163,7 @@ async def test_a_worker_that_answers_too_late_for_one_phase_is_unavailable(
     def stall(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("no data", request=request)
 
-    judgement = await assessor(httpx.MockTransport(stall)).assess(TEXT)
+    judgement = await assessor(httpx.MockTransport(stall)).assess(REQUEST)
 
     assert judgement == Rejected("assessor_unavailable")
     (record,) = records(caplog)
@@ -134,9 +177,9 @@ async def test_the_whole_question_has_one_time_limit(caplog: pytest.LogCaptureFi
         return httpx.Response(200, json=ANSWER)
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(never), base_url="http://worker")
-    hasty = HttpSummaryAssessor(client, time_limit=timedelta(milliseconds=1))
+    hasty = HttpAssessor(client, time_limit=timedelta(milliseconds=1))
 
-    judgement = await hasty.assess(TEXT)
+    judgement = await hasty.assess(REQUEST)
 
     assert judgement == Rejected("assessor_unavailable")
     (record,) = records(caplog)
@@ -147,7 +190,7 @@ async def test_the_whole_question_has_one_time_limit(caplog: pytest.LogCaptureFi
 async def test_a_request_that_the_worker_refuses_is_a_fault_and_the_assessment_waits(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    judgement = await assessor(httpx.MockTransport(lambda _: httpx.Response(422))).assess(TEXT)
+    judgement = await assessor(httpx.MockTransport(lambda _: httpx.Response(422))).assess(REQUEST)
 
     assert judgement == Rejected("assessor_unavailable")
     (record,) = records(caplog)
@@ -159,14 +202,15 @@ async def test_a_request_that_the_worker_refuses_is_a_fault_and_the_assessment_w
 
 
 async def test_a_summary_outside_the_worker_contract_is_a_fault() -> None:
-    too_long = SummaryText("a" * (summary_assessment.SUMMARY_MAX_LENGTH + 1))
+    too_long = SummaryText("a" * (contract.SUMMARY_MAX_LENGTH + 1))
+    request = replace(REQUEST, summary=too_long)
 
     with pytest.raises(ValidationError):
-        _ = await assessor(httpx.MockTransport(lambda _: httpx.Response(200))).assess(too_long)
+        _ = await assessor(httpx.MockTransport(lambda _: httpx.Response(200))).assess(request)
 
 
 def test_the_worker_accepts_every_summary_that_the_domain_accepts() -> None:
-    assert reading.SUMMARY_MAX_LENGTH <= summary_assessment.SUMMARY_MAX_LENGTH
+    assert reading.SUMMARY_MAX_LENGTH <= contract.SUMMARY_MAX_LENGTH
 
 
 @pytest.mark.requirement("ASM-003")
@@ -183,7 +227,7 @@ async def test_the_line_of_a_refusal_holds_the_code_of_the_worker(
 ) -> None:
     refusal = httpx.Response(status, json={"code": code})
 
-    judgement = await assessor(httpx.MockTransport(lambda _: refusal)).assess(TEXT)
+    judgement = await assessor(httpx.MockTransport(lambda _: refusal)).assess(REQUEST)
 
     assert judgement == Rejected("assessor_unavailable")
     (record,) = records(caplog)
@@ -196,7 +240,7 @@ async def test_the_line_of_a_refusal_without_a_code_of_the_worker_holds_none(
 ) -> None:
     refusal = httpx.Response(502, text="Bad Gateway")
 
-    _ = await assessor(httpx.MockTransport(lambda _: refusal)).assess(TEXT)
+    _ = await assessor(httpx.MockTransport(lambda _: refusal)).assess(REQUEST)
 
     (record,) = records(caplog)
     assert line_of(record)["problem"] is None

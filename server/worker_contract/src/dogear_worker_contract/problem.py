@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from dogear_worker_contract.summary_assessment import Message
+from dogear_worker_contract.message import Message
 
 # Every refusal that the worker produces itself. The code is the whole body.
 type ProblemCode = Literal[

@@ -47,6 +47,8 @@ import {
   listBookmarks,
   tellAgain,
   listUnfinishedReadingSessions,
+  requestAssessment,
+  answerQuestion,
 } from ".";
 import { knownLanguage } from "../mock/language";
 
@@ -151,6 +153,18 @@ const requests = [
     async () => finishBook(book.id, { finishedAt: "2026-03-14T16:30:00Z" }),
   ],
   [
+    "requestAssessment",
+    "put",
+    "*/reading-sessions/:id/assessment-request",
+    async () => requestAssessment(readingSessionId, { language: "en" }),
+  ],
+  [
+    "answerQuestion",
+    "put",
+    "*/reading-sessions/:id/answers/:question",
+    async () => answerQuestion(readingSessionId, bookId, { option: 1 }),
+  ],
+  [
     "listUnfinishedReadingSessions",
     "get",
     "*/reading-sessions",
@@ -246,6 +260,8 @@ describe("a confirmed request", () => {
       lastPage: 41,
       wordsRead: 900,
       hasStory: true,
+      score: { unit: "stars" as const, amount: 4 },
+      openQuestions: false,
     };
     mockApi.use(
       http.get("*/bookmarks", () => HttpResponse.json({ bookmarks: [bookmark] })),

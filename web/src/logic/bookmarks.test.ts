@@ -36,9 +36,13 @@ const first = fakeUuid(1);
 const minutes = 60_000;
 
 /** The device of bookworm, whose current book is the fox. */
-function device(book: Book = fox) {
+function device(book: Book = fox, summaries: "complete" | "questioned" = "complete") {
   const server = fakeCoreServer([bookworm, storyteller], [lighthouse, book]);
   server.holdSignIn(bookworm);
+  // Without this a question stays open after each reading session with a photo, and holds its retelling back.
+  if (summaries === "complete") {
+    server.completeSummaries();
+  }
   const storage = fakeStorage();
   const photoStore = fakePhotoStore();
   const clock = fakeClock();
@@ -331,10 +335,27 @@ describe("the retelling", () => {
     await settled();
 
     made.server.setRetellings("written");
-    app.scheduler.runNext();
+    // All that waits, the retry of the retelling among it.
+    for (let waiting = app.scheduler.delays().length; waiting > 0; waiting -= 1) {
+      app.scheduler.runNext();
+    }
     await settled();
 
     expect(app.logic.bookmarks.shown.value).toMatchObject({ retelling: RETELLING, notice: null });
+  });
+
+  test("RETELL-004 none is asked for while a question waits for its answer", async () => {
+    const made = device(fox, "questioned");
+    const app = await made.open();
+    await read(made, app, { page: 41 });
+    await app.logic.quiz.refresh();
+    const asked = made.server.retellingsAsked.length;
+    app.logic.view.showBooks();
+    app.logic.unfinished.open();
+    await settled();
+
+    expect(app.logic.bookmarks.shown.value).toMatchObject({ hasOpenQuestions: true, retelling: null, notice: null });
+    expect(made.server.retellingsAsked).toHaveLength(asked);
   });
 });
 

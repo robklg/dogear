@@ -37,6 +37,8 @@ def noted(wiring: Wiring) -> None:
     session = ReadingSessionId(SESSION_ID)
     note = StoryNote(EventNote("The fox waits.", "", "waits"), quoted=True, page=None)
     database.state.story_notes[session] = StoryNoteSet(session, "a-writer", "story-notes-1", [note])
+    # No question is to come, so nothing holds the retelling back.
+    database.state.pending.clear()
 
 
 @pytest.mark.requirement("SES-009")

@@ -1,73 +1,129 @@
-"""Having pending summaries assessed by the assessment worker.
+"""Having pending reading sessions assessed by the assessment worker.
 
 A pending assessment is a row in the database, so it survives a restart of
 the core server and an outage of the worker.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Literal
 
-from dogear_application import retries
+from dogear_application import passages
 from dogear_application.ports import (
+    AssessmentRequest,
+    Assessor,
+    AssessorRejection,
     Clock,
     Database,
     Identifiers,
     Judgement,
     PendingAssessment,
-    SummaryAssessor,
+    UnitOfWork,
 )
+from dogear_application.retries import retry_delay
+from dogear_derived.score import asks_three
+from dogear_derived.tiers import ages_of, tier_of
 from dogear_domain.assessment import (
+    MOST_QUESTIONS,
     Assessment,
     OriginRejection,
-    ScoreRejection,
     parse_origin,
-    record_assessment,
+    quoted_question,
 )
-from dogear_domain.identifiers import AssessmentId, SummaryId
+from dogear_domain.identifiers import AssessmentId, QuestionId, ReadingSessionId
+from dogear_domain.reading import Completed, Page, Reading, quote_start, words_of
 from dogear_domain.rejection import Rejected
 
 # The longest that the assessment worker may take for one answer.
 ATTEMPT_TIME_LIMIT = timedelta(seconds=120)
 # An attempt is over before its assessment is due again, so no attempt is made twice at once.
 FIRST_RETRY_DELAY = ATTEMPT_TIME_LIMIT + timedelta(seconds=30)
-LONGEST_RETRY_DELAY = retries.LONGEST_RETRY_DELAY
-
-type AnswerRejection = OriginRejection | ScoreRejection | Literal["assessor_unavailable"]
-
-
-def retry_delay(attempts: int) -> timedelta:
-    return retries.retry_delay(attempts, FIRST_RETRY_DELAY)
+MOST_ATTEMPTS = 5
+type Unusable = AssessorRejection | OriginRejection | Literal["assessment_unusable"]
 
 
 @dataclass(frozen=True, slots=True)
 class Assessed:
-    summary: SummaryId
+    session: ReadingSessionId
+
+
+@dataclass(frozen=True, slots=True)
+class Dropped:
+    """No page of the reading session has text, so it gets no assessment."""
+
+    session: ReadingSessionId
+
+
+@dataclass(frozen=True, slots=True)
+class Stale:
+    """The pages changed while the assessment was made, so the answer is not stored."""
+
+    session: ReadingSessionId
 
 
 @dataclass(frozen=True, slots=True)
 class Postponed:
     """The worker gave no usable answer. The assessment stays pending."""
 
-    summary: SummaryId
-    code: AnswerRejection
+    session: ReadingSessionId
+    code: Unusable
     # The attempts so far, this one included.
     attempts: int
 
-    @property
-    def keeps_failing(self) -> bool:
-        """The wait before the next attempt is the longest one: no short outage."""
-        return retry_delay(self.attempts - 1) == LONGEST_RETRY_DELAY
+
+@dataclass(frozen=True, slots=True)
+class GivenUp:
+    """The last attempt failed. The reading session gets no assessment."""
+
+    session: ReadingSessionId
+    code: Unusable
+    attempts: int
+
+
+type AssessmentOutcome = Assessed | Dropped | Stale | Postponed | GivenUp
+
+
+@dataclass(frozen=True, slots=True)
+class Material:
+    parts: Sequence[Sequence[Page]]
+    request: AssessmentRequest
+
+
+async def material(work: UnitOfWork, pending: PendingAssessment, today: date) -> Material | None:
+    """What a reading session is assessed from, or None where no page of it has text."""
+    session = await work.reading_sessions.read(pending.session)
+    story = await passages.material(work, pending.session)
+    if session is None or isinstance(session, Reading) or story is None:
+        return None
+    if not any(part.strip() for part in story.request.parts):
+        return None
+    account = await work.accounts.account(session.reader)
+    if account is None:
+        raise LookupError(f"reading session {session.id} names no stored account")
+    summary = session.summary.text if isinstance(session, Completed) else None
+    tier = tier_of(account, today)
+    youngest, oldest = ages_of(tier)
+    request = AssessmentRequest(
+        story=story.request,
+        summary=summary,
+        # Where no device told a language, the one of the account, else of the book.
+        own=pending.language or account.app_language or story.request.language,
+        youngest=youngest,
+        oldest=oldest,
+        three_questions=asks_three(tier, has_summary=summary is not None),
+    )
+    return Material(story.parts, request)
 
 
 @dataclass(frozen=True, slots=True)
 class AssessmentUseCases:
     database: Database
-    assessor: SummaryAssessor
+    assessor: Assessor
     identifiers: Identifiers
     clock: Clock
 
-    async def assess_next(self) -> Assessed | Postponed | None:
+    async def assess_next(self) -> AssessmentOutcome | None:
         """Handle one pending assessment that is due. Return None when none is.
 
         The attempt is stored before the worker is asked, and no unit of work
@@ -77,12 +133,17 @@ class AssessmentUseCases:
         pending = await self.take()
         if pending is None:
             return None
-        assessment = self.judged(pending, await self.assessor.assess(pending.text))
+        if pending.attempts >= MOST_ATTEMPTS:
+            # The last attempt ended with a fault or with the process.
+            return await self.give_up(pending, "assessor_unavailable", pending.attempts)
+        found = await self.gather(pending)
+        if found is None:
+            return Dropped(pending.session)
+        answer = await self.assessor.assess(found.request)
+        assessment = self.judged(pending.session, found, answer)
         if isinstance(assessment, Rejected):
-            return Postponed(pending.summary, assessment.code, pending.attempts + 1)
-        async with self.database.begin() as work:
-            await work.assessments.record(assessment)
-        return Assessed(pending.summary)
+            return await self.failed(pending, assessment.code)
+        return await self.record(pending, found, assessment)
 
     async def take(self) -> PendingAssessment | None:
         """Count an attempt for one assessment that is due and make it due after its wait."""
@@ -90,21 +151,74 @@ class AssessmentUseCases:
             now = self.clock.now()
             pending = await work.assessments.claim(now)
             if pending is not None:
-                await work.assessments.postpone(pending, now + retry_delay(pending.attempts))
+                until = now + retry_delay(pending.attempts, FIRST_RETRY_DELAY)
+                await work.assessments.postpone(pending, until)
             return pending
 
+    async def gather(self, pending: PendingAssessment) -> Material | None:
+        async with self.database.begin() as work:
+            # The hold makes this and the storing of a photo take turns.
+            _ = await work.reading_sessions.get(pending.session)
+            found = await material(work, pending, self.clock.now().date())
+            if found is None:
+                await work.assessments.remove(pending.session)
+            return found
+
     def judged(
-        self, pending: PendingAssessment, answer: Judgement | Rejected[AnswerRejection]
-    ) -> Assessment | Rejected[AnswerRejection]:
+        self,
+        session: ReadingSessionId,
+        found: Material,
+        answer: Judgement | Rejected[AssessorRejection],
+    ) -> Assessment | Rejected[Unusable]:
+        """The assessment of an answer, with only the questions that can be asked."""
         if isinstance(answer, Rejected):
             return answer
         origin = parse_origin(answer.model, answer.rubric)
         if isinstance(origin, Rejected):
             return origin
-        return record_assessment(
-            AssessmentId(self.identifiers.new()),
-            pending.summary,
-            answer.score,
-            origin,
-            self.clock.now(),
+        words = [words_of(part) for part in found.parts]
+        drafted = (
+            quoted_question(
+                QuestionId(self.identifiers.new()), draft, quote_start(draft.quote, words)
+            )
+            for draft in answer.questions
         )
+        questions = [question for question in drafted if question is not None]
+        if found.request.three_questions:
+            most, least = MOST_QUESTIONS, MOST_QUESTIONS
+        else:
+            most = min(MOST_QUESTIONS, len(answer.findings))
+            least = min(1, most)
+        if len(questions) < least:
+            return Rejected("assessment_unusable")
+        return Assessment(
+            id=AssessmentId(self.identifiers.new()),
+            session=session,
+            findings=answer.findings,
+            questions=questions[:most],
+            origin=origin,
+            assessed_at=self.clock.now(),
+        )
+
+    async def failed(self, pending: PendingAssessment, code: Unusable) -> Postponed | GivenUp:
+        attempts = pending.attempts + 1
+        if attempts >= MOST_ATTEMPTS:
+            return await self.give_up(pending, code, attempts)
+        return Postponed(pending.session, code, attempts)
+
+    async def give_up(self, pending: PendingAssessment, code: Unusable, attempts: int) -> GivenUp:
+        async with self.database.begin() as work:
+            await work.assessments.remove(pending.session)
+        return GivenUp(pending.session, code, attempts)
+
+    async def record(
+        self, pending: PendingAssessment, found: Material, assessment: Assessment
+    ) -> Assessed | Stale:
+        async with self.database.begin() as work:
+            _ = await work.reading_sessions.get(pending.session)
+            current = await material(work, pending, self.clock.now().date())
+            if current is None or current.request.story.parts != found.request.story.parts:
+                await work.assessments.retry_now(pending, self.clock.now())
+                return Stale(pending.session)
+            await work.assessments.record(assessment)
+        return Assessed(pending.session)

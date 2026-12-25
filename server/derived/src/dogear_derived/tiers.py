@@ -28,6 +28,12 @@ def tier_by_age(born: BirthDate, day: date) -> Tier:
     return found
 
 
+def ages_of(tier: Tier) -> tuple[int, int | None]:
+    """The youngest and the oldest age of a tier. The highest tier has no oldest one."""
+    above = TIERS[TIERS.index(tier) + 1 :]
+    return AGE_FROM[tier], AGE_FROM[above[0]] - 1 if above else None
+
+
 def tier_of(account: Account, day: date) -> Tier:
     """The higher of the tier of the age and the tier a parent gave.
 

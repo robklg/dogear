@@ -7,31 +7,20 @@ nothing about people.
 
 ## Next
 
-- **Check and reward.** The summary is checked against the passage and the
-  story notes, with new questions where it shows a misunderstanding. A fair
-  interpretation of the reader's own, or a statement about a missing or
-  unreadable page, is never a mistake. A reader can hand in while photos are still being read or unsent,
-  so the check waits for the pages: the core server has to learn which photos
-  are still to come, and what to judge when one never arrives. Three
-  multiple-choice questions cover what was missed; under 12 they are always
-  asked, and take the place of a summary that the tier lets a reader leave
-  out. The questions fit the age of the reader; decide whether they also
-  follow the reader's level, and what shows that level. An evaluation of these
-  questions compares story notes with key points again, because the first one
-  (`evals/results.md`) could not tell them apart. A complete summary gets the full score at once. Code
-  computes the score: stars or points, as the tier says (at first points from 12). A wrong
-  answer points to the page. The output of the model is checked against its
-  format and asked again. While the questions of a quiz without a summary are
-  made, the reader sees the words they read count up, and "still processing" up
-  to a time limit, then a button to try again; the reader can always go on. A
-  score can be found again after Done. The flow then becomes a core flow. The
-  retelling of a reading session then waits for its quiz, so that it gives no
-  answer away.
-  Pages are never translated, and quotes stay in the language of the book. A
-  parent sets a language mode per reader and book language, and a reader may
-  choose a harder one: Own (the summary, the quiz and the feedback in the app
-  language), Mixed (answer options in the language of the book) or Book (all in
-  the language of the book).
+- **A forgotten timer.** A reading time that runs on after the reader has
+  stopped earns stars for all of it. Propose a likely reading time from the
+  reader's own reading speed, else from the usual speed for their age, and let
+  the reader change it. It changes a stored fact, and needs norms of reading
+  speed.
+- **Language modes.** A parent sets a mode per reader and book language, and a
+  reader may choose a harder one: Own (the summary, the quiz and the feedback
+  in the app language), Mixed (answer options in the language of the book) or
+  Book (all in the language of the book). Pages are never translated, and
+  quotes stay in the language of the book.
+- **Questions by reading level.** The questions fit the age range of the tier.
+  Decide whether they also follow the reader's level, and what shows that
+  level. An evaluation of the questions compares story notes with key points
+  again, because the first one (`evals/results.md`) could not tell them apart.
 - **Automatic photos of pages**, and reading speed on a parent's screen.
 - **A limit on sign-in attempts.** The core server checks every password
   it is sent, so whoever reaches an instance can guess passwords without
@@ -59,8 +48,8 @@ nothing about people.
   happens to the photos and the text that are there already, and whether a
   stop by mistake is undone the same way.
 
-- **A reader disputes a mistake,** after "Check and reward". A reader who does
-  not agree with a mistake in their summary or quiz asks for a second look.
+- **A reader disputes a mistake.** A reader who does not agree with the right
+  answer of a question asks for a second look.
   It reads the full text of the passage and of the earlier reading sessions,
   not the story notes, because a wrong note can be the cause. In doubt the
   reader is right, and a dispute never lowers a score. Decide whether another

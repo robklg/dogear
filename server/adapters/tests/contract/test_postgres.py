@@ -76,7 +76,7 @@ async def test_a_held_assessment_is_given_to_no_other_unit_of_work(
                 )
             )
             await work.reading_sessions.record_summary(session)
-            await work.assessments.enqueue(session.summary.id, NOW)
+            await work.assessments.enqueue(session.id, NOW)
 
     async with postgres.begin() as first, postgres.begin() as second, postgres.begin() as third:
         held = await first.assessments.claim(NOW)
@@ -85,7 +85,7 @@ async def test_a_held_assessment_is_given_to_no_other_unit_of_work(
 
     assert held is not None
     assert other is not None
-    assert {held.summary, other.summary} == {session.summary.id for session in sessions}
+    assert {held.session, other.session} == {session.id for session in sessions}
     assert none_left is None
 
 

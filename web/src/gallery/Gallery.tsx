@@ -183,9 +183,15 @@ function Components(): JSX.Element {
         <Figure value="1:47:08" />
       </Samples>
       <Samples of="Score">
-        <Score message="assessmentScore" score="70" />
-        <Score message="assessmentAwaited" score="" />
-        <Score message={null} score="" />
+        <Score line={{ message: "scoreStars", values: { count: "6" } }} />
+        <Score line={{ message: "scorePoints", values: { count: "40" } }} />
+        <div class="options">
+          <Button press={nothing}>A fox</Button>
+          <Button unavailable press={nothing}>
+            A crow
+            <span class="hint">right answer</span>
+          </Button>
+        </div>
       </Samples>
       <Samples of="Cover">
         {/* A transform makes the frame the containing block of the fixed dialog. */}

@@ -4,39 +4,31 @@ import { around, messages, type MessageKey } from "../../messages";
 import { Digits } from "./Figure";
 
 interface ScoreProps {
-  /** What to say about the assessment, or null. The region stays in the page while it says nothing. */
-  readonly message: MessageKey | null;
-  /** The score as a reader reads it. Empty until the assessment arrived. */
-  readonly score: string;
+  /** The sentence that tells the stars or points, with their number, or null. */
+  readonly line: { readonly message: MessageKey; readonly values: Readonly<Record<string, string>> } | null;
 }
 
-function Told({ message, score }: { readonly message: MessageKey; readonly score: string }): JSX.Element {
-  const { before, after } = around(messages.value[message], "score");
+function Told({ line }: { readonly line: NonNullable<ScoreProps["line"]> }): JSX.Element {
+  const { before, after } = around(messages.value[line.message], "count");
   return (
     <>
       {before}
-      {score === "" ? null : (
-        <span class="figure">
-          <Digits value={score} />
-        </span>
-      )}
+      <span class="figure">
+        <Digits value={line.values["count"] ?? ""} />
+      </span>
       {after}
     </>
   );
 }
 
 /**
- * The score of the assessment, the centre of the screen of a submitted
- * reading session: the sentence that tells it, with its figure set apart,
- * and a line filled to it. The live region is the notice of the assessment.
+ * The score of a reading session: the sentence that tells it, with its figure
+ * set apart. The live region stays in the page while there is no score.
  */
-export function Score({ message, score }: ScoreProps): JSX.Element {
+export function Score({ line }: ScoreProps): JSX.Element {
   return (
     <div class="score">
-      <p role="status">{message === null ? null : <Told message={message} score={score} />}</p>
-      <span class="line" aria-hidden="true">
-        <span class="fill" style={{ width: `${score === "" ? "0" : score}%` }} />
-      </span>
+      <p role="status">{line === null ? null : <Told line={line} />}</p>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 # Adapters
 
-Implementations of the ports: PostgreSQL, the assessment worker over HTTP (summaries and book recognitions),
+Implementations of the ports: PostgreSQL, the assessment worker over HTTP (assessments and book recognitions),
 the book catalogue, the clock and secrets of the machine, and the in-memory
 fakes for tests.
 
@@ -18,8 +18,8 @@ Rationale: a copy of the database does not reveal a password.
 ### ASM-004 One instance per pending assessment
 While one unit of work holds a pending assessment, the core server shall
 give that assessment to no other unit of work.
-Rationale: two instances of the core server never have one summary assessed
-twice.
+Rationale: two instances of the core server never have one reading session
+assessed twice.
 
 ### BOOK-004 An outage of the catalogue is told
 If the catalogue gives no usable list of books within 10 seconds, then the

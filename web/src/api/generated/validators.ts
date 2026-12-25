@@ -218,8 +218,23 @@ export const ListUnfinishedReadingSessionsResponse = v.pipe(v.object({
   writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
 }), v.description('The summary of a completed reading session.'))),
   assessment: v.exactOptional(v.pipe(v.object({
-  score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the summary reflects what the reader read.'))
-}), v.description('The judgement of a summary. Present once the assessment worker has answered.'))),
+  score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('A score of a summary.'))
+}), v.description('A score of an earlier version. It is never sent.'))),
+  questions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The questions on what was read, in the order to ask them. Present while there is one.'))),
+  questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
+  score: v.exactOptional(v.pipe(v.object({
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
+  amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every question has its answer.')))
+}), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
   wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words of the pages of this reading session. A page on several photos counts once. Present once a page is read.'))),
   pagesRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000), v.description('The number of pages of this reading session, counted as wordsRead is. Present once a page is read.'))),
   lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.'))),
@@ -256,8 +271,23 @@ export const StartReadingSessionResponse = v.pipe(v.object({
   writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
 }), v.description('The summary of a completed reading session.'))),
   assessment: v.exactOptional(v.pipe(v.object({
-  score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the summary reflects what the reader read.'))
-}), v.description('The judgement of a summary. Present once the assessment worker has answered.'))),
+  score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('A score of a summary.'))
+}), v.description('A score of an earlier version. It is never sent.'))),
+  questions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The questions on what was read, in the order to ask them. Present while there is one.'))),
+  questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
+  score: v.exactOptional(v.pipe(v.object({
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
+  amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every question has its answer.')))
+}), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
   wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words of the pages of this reading session. A page on several photos counts once. Present once a page is read.'))),
   pagesRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000), v.description('The number of pages of this reading session, counted as wordsRead is. Present once a page is read.'))),
   lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.'))),
@@ -292,8 +322,23 @@ export const GetReadingSessionResponse = v.pipe(v.object({
   writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
 }), v.description('The summary of a completed reading session.'))),
   assessment: v.exactOptional(v.pipe(v.object({
-  score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the summary reflects what the reader read.'))
-}), v.description('The judgement of a summary. Present once the assessment worker has answered.'))),
+  score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('A score of a summary.'))
+}), v.description('A score of an earlier version. It is never sent.'))),
+  questions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The questions on what was read, in the order to ask them. Present while there is one.'))),
+  questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
+  score: v.exactOptional(v.pipe(v.object({
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
+  amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every question has its answer.')))
+}), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
   wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words of the pages of this reading session. A page on several photos counts once. Present once a page is read.'))),
   pagesRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000), v.description('The number of pages of this reading session, counted as wordsRead is. Present once a page is read.'))),
   lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.'))),
@@ -329,8 +374,23 @@ export const StopReadingResponse = v.pipe(v.object({
   writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
 }), v.description('The summary of a completed reading session.'))),
   assessment: v.exactOptional(v.pipe(v.object({
-  score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the summary reflects what the reader read.'))
-}), v.description('The judgement of a summary. Present once the assessment worker has answered.'))),
+  score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('A score of a summary.'))
+}), v.description('A score of an earlier version. It is never sent.'))),
+  questions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The questions on what was read, in the order to ask them. Present while there is one.'))),
+  questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
+  score: v.exactOptional(v.pipe(v.object({
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
+  amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every question has its answer.')))
+}), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
   wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words of the pages of this reading session. A page on several photos counts once. Present once a page is read.'))),
   pagesRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000), v.description('The number of pages of this reading session, counted as wordsRead is. Present once a page is read.'))),
   lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.'))),
@@ -378,8 +438,23 @@ export const SubmitSummaryResponse = v.pipe(v.object({
   writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
 }), v.description('The summary of a completed reading session.'))),
   assessment: v.exactOptional(v.pipe(v.object({
-  score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the summary reflects what the reader read.'))
-}), v.description('The judgement of a summary. Present once the assessment worker has answered.'))),
+  score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('A score of a summary.'))
+}), v.description('A score of an earlier version. It is never sent.'))),
+  questions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The questions on what was read, in the order to ask them. Present while there is one.'))),
+  questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
+  score: v.exactOptional(v.pipe(v.object({
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
+  amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every question has its answer.')))
+}), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
   wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words of the pages of this reading session. A page on several photos counts once. Present once a page is read.'))),
   pagesRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000), v.description('The number of pages of this reading session, counted as wordsRead is. Present once a page is read.'))),
   lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.'))),
@@ -415,8 +490,23 @@ export const CompleteWithoutSummaryResponse = v.pipe(v.object({
   writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
 }), v.description('The summary of a completed reading session.'))),
   assessment: v.exactOptional(v.pipe(v.object({
-  score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the summary reflects what the reader read.'))
-}), v.description('The judgement of a summary. Present once the assessment worker has answered.'))),
+  score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('A score of a summary.'))
+}), v.description('A score of an earlier version. It is never sent.'))),
+  questions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The questions on what was read, in the order to ask them. Present while there is one.'))),
+  questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
+  score: v.exactOptional(v.pipe(v.object({
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
+  amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every question has its answer.')))
+}), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
   wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words of the pages of this reading session. A page on several photos counts once. Present once a page is read.'))),
   pagesRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000), v.description('The number of pages of this reading session, counted as wordsRead is. Present once a page is read.'))),
   lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.'))),
@@ -448,7 +538,13 @@ export const ListBookmarksResponse = v.pipe(v.object({
   stoppedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading.')),
   lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in the reading session, where a page prints one.'))),
   wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words of the pages of the reading session. Present once a page is read.'))),
-  hasStory: v.pipe(v.boolean(), v.description('Whether there is something to retell, or story notes are pending, so a retelling can be asked for.'))
+  hasStory: v.pipe(v.boolean(), v.description('Whether there is something to retell, or story notes are pending, so a retelling can be asked for.')),
+  score: v.pipe(v.object({
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
+  amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every question has its answer.')))
+}), v.description('The stars or points of one reading session, derived from its reading time and understanding.')),
+  openQuestions: v.pipe(v.boolean(), v.description('Whether a question on the reading session is being made or waits for its answer.'))
 }), v.description('Where a reader is in a book: the reading session handed in that stopped last since the book was last finished.'))), v.description('At most one bookmark for each book.'))
 }), v.description('The bookmarks of a reader.'))
 
@@ -461,3 +557,55 @@ export const TellAgainResponse = v.pipe(v.object({
   language: v.pipe(v.string(), v.description('The language that was asked for, as a code of ISO 639-1.')),
   text: v.exactOptional(v.pipe(v.string(), v.minLength(1), v.maxCodePoints(1000), v.description('A few sentences as a model wrote them. Left out while the story notes of the reading session are pending, or where it has none to retell.')))
 }), v.description('What happened in one reading session, in one app language.'))
+
+
+/**
+ * A repeat with the same option returns the recorded reading session.
+ * @summary Answer one question on a reading session
+ */
+export const AnswerQuestionResponse = v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the reading session.')),
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the reader reads.')),
+  state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  summary: v.exactOptional(v.pipe(v.object({
+  text: v.pipe(v.string(), v.description('The text of the summary.')),
+  writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
+}), v.description('The summary of a completed reading session.'))),
+  assessment: v.exactOptional(v.pipe(v.object({
+  score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('A score of a summary.'))
+}), v.description('A score of an earlier version. It is never sent.'))),
+  questions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The questions on what was read, in the order to ask them. Present while there is one.'))),
+  questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
+  score: v.exactOptional(v.pipe(v.object({
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
+  amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every question has its answer.')))
+}), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
+  wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words of the pages of this reading session. A page on several photos counts once. Present once a page is read.'))),
+  pagesRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000), v.description('The number of pages of this reading session, counted as wordsRead is. Present once a page is read.'))),
+  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.'))),
+  photosToRetake: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
+}), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
+  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
+  before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
+  count: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2), v.description('How many pages are missing. Fewer than lie between the two numbers where a photo shows a page without its number.'))
+}), v.description('Pages between two page numbers that no photo shows.'))), v.maxLength(120), v.description('Where pages of this reading session are missing, in the order of the book. Present while there is one.'))),
+  missingBetweenPhotos: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  afterScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo before the missing page.')),
+  beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
+}), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
+}), v.description('A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.'))

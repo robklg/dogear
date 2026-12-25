@@ -233,6 +233,21 @@ the age.
 Rationale: a parent knows how old a reader is, and whether they can do more
 than others of that age.
 
+### SCREEN-037 Questions after a reading session
+When questions arrive, the browser app shall offer them one at a time, and
+after each answer show the right one, its page and its quote.
+Rationale: a reader learns at once what the book says, and finds the place.
+
+### SCREEN-038 Questions hold up nobody
+While questions are awaited or open, the browser app shall let the reader go
+on.
+Rationale: reading never waits for a model.
+
+### SCREEN-039 Score at the book
+The book screen shall show the score of the last reading session and offer its
+open questions.
+Rationale: a reader who left before the questions came finds both again.
+
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, the browser app shall let the
 reader photograph pages and go on to the summary at any moment.
@@ -281,10 +296,10 @@ Rationale: a reader sees that a bad photo does no harm and needs no repair.
   when both find nothing the title and translator without the author. Reason: the catalogue has no filter for a translator,
   and a translator tells editions of one work apart.
 - A live region stays in the page while it is empty. `App` renders the
-  notices about reading sessions once, outside the screen, except the
-  assessment, which the result screen tells. Reason: assistive technology
-  announces text that appears in a region it already knows, and announces a
-  filled region that enters the page with a screen once more.
+  notices about reading sessions once, outside the screen, without the score
+  or the questions (SCREEN-008). Reason: assistive technology announces text
+  in a region it knows, and announces a filled region that enters with a
+  screen once more.
 - A form holds no bounds and shows the rejection of the core server, except
   for a summary (SCREEN-026). Reason: the core server holds each bound once
   (BOOK-001); a test keeps that of a summary equal.

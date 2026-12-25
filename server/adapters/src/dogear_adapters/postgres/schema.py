@@ -144,6 +144,8 @@ summaries = Table(
     "summaries", metadata, summary_id, summary_session, summary_text, summary_written_at
 )
 
+# The scores of an earlier version, and its pending ones further down. They are
+# kept and no longer read (MIG-002).
 assessment_id: Column[UUID] = Column("id", Uuid, primary_key=True)
 assessment_summary: Column[UUID] = Column(
     "summary_id", ForeignKey(summary_id), nullable=False, unique=True
@@ -164,6 +166,99 @@ assessments = Table(
     assessment_rubric,
     assessment_assessed_at,
     CheckConstraint("score BETWEEN 0 AND 100", name="score_in_range"),
+)
+
+checked_id: Column[UUID] = Column("id", Uuid, primary_key=True)
+checked_session: Column[UUID] = Column(
+    "reading_session_id", ForeignKey(session_id), nullable=False, unique=True
+)
+checked_model: Column[str] = Column("model_id", Text, nullable=False)
+checked_rubric: Column[str] = Column("rubric_version", Text, nullable=False)
+checked_at: Column[datetime] = Column("assessed_at", DateTime(timezone=True), nullable=False)
+reading_session_assessments = Table(
+    "reading_session_assessments",
+    metadata,
+    checked_id,
+    checked_session,
+    checked_model,
+    checked_rubric,
+    checked_at,
+)
+
+finding_assessment: Column[UUID] = Column("assessment_id", ForeignKey(checked_id), primary_key=True)
+finding_position: Column[int] = Column("position", Integer, primary_key=True)
+finding_kind: Column[str] = Column("kind", Text, nullable=False)
+finding_text: Column[str] = Column("text", Text, nullable=False)
+finding_summary_quote: Column[str] = Column("summary_quote", Text, nullable=False)
+finding_passage_quote: Column[str] = Column("passage_quote", Text, nullable=False)
+assessment_findings = Table(
+    "assessment_findings",
+    metadata,
+    finding_assessment,
+    finding_position,
+    finding_kind,
+    finding_text,
+    finding_summary_quote,
+    finding_passage_quote,
+    CheckConstraint("kind IN ('misunderstanding', 'missing')", name="kind"),
+)
+
+question_id: Column[UUID] = Column("id", Uuid, primary_key=True)
+question_assessment: Column[UUID] = Column("assessment_id", ForeignKey(checked_id), nullable=False)
+question_position: Column[int] = Column("position", Integer, nullable=False)
+question_text: Column[str] = Column("text", Text, nullable=False)
+question_first: Column[str] = Column("first_option", Text, nullable=False)
+question_second: Column[str] = Column("second_option", Text, nullable=False)
+question_third: Column[str] = Column("third_option", Text, nullable=False)
+question_right: Column[int] = Column("right_option", Integer, nullable=False)
+question_quote: Column[str] = Column("quote", Text, nullable=False)
+# Absent where the page of the quote has no number.
+question_page: Column[int | None] = Column("page", Integer, nullable=True)
+questions = Table(
+    "questions",
+    metadata,
+    question_id,
+    question_assessment,
+    question_position,
+    question_text,
+    question_first,
+    question_second,
+    question_third,
+    question_right,
+    question_quote,
+    question_page,
+    UniqueConstraint("assessment_id", "position"),
+    CheckConstraint("right_option BETWEEN 0 AND 2", name="right_option_in_range"),
+)
+
+answer_question: Column[UUID] = Column("question_id", ForeignKey(question_id), primary_key=True)
+answer_option: Column[int] = Column("chosen_option", Integer, nullable=False)
+answer_answered_at: Column[datetime] = Column(
+    "answered_at", DateTime(timezone=True), nullable=False
+)
+answers = Table(
+    "answers",
+    metadata,
+    answer_question,
+    answer_option,
+    answer_answered_at,
+    CheckConstraint("chosen_option BETWEEN 0 AND 2", name="chosen_option_in_range"),
+)
+
+# A row exists while the assessment of a reading session is outstanding.
+due_session: Column[UUID] = Column("reading_session_id", ForeignKey(session_id), primary_key=True)
+due_at: Column[datetime] = Column("due_at", DateTime(timezone=True), nullable=False)
+due_attempts: Column[int] = Column("attempts", Integer, nullable=False)
+# Absent until a device tells that the pages are complete.
+due_language: Column[str | None] = Column("language", Text, nullable=True)
+pending_reading_session_assessments = Table(
+    "pending_reading_session_assessments",
+    metadata,
+    due_session,
+    due_at,
+    due_attempts,
+    due_language,
+    CheckConstraint("language ~ '^[a-z]{2}$'", name="language_format"),
 )
 
 scan_id: Column[UUID] = Column("id", Uuid, primary_key=True)

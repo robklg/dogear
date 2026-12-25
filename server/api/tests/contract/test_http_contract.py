@@ -43,9 +43,10 @@ from dogear_adapters.system import SecretTokens, SystemClock, TimeOrderedIdentif
 from dogear_api.composition import Wiring, build_app
 from dogear_application.accounts import SignedIn
 from dogear_application.ports import Candidate, ReadPages
+from dogear_application.reading import ReadingSessionView
 from dogear_domain.accounts import Account
 from dogear_domain.books import Author, Book, BookTitle, Recognition, new_cover
-from dogear_domain.identifiers import ReadingSessionId
+from dogear_domain.identifiers import ReadingSessionId, ScanId
 from dogear_domain.language import Language
 from dogear_domain.reading import ReadPage
 from dogear_domain.rejection import Rejected
@@ -135,7 +136,21 @@ PREPARED: dict[str, tuple[State | None, State, State, State]] = {
         "assessed",
         "assessed",
     ),
+    "PUT /reading-sessions/{readingSessionId}/assessment-request": (
+        None,
+        "reading",
+        "assessed",
+        "assessed",
+    ),
+    "PUT /reading-sessions/{readingSessionId}/answers/{questionId}": (
+        None,
+        "reading",
+        "assessed",
+        "assessed",
+    ),
 }
+PAGES_COMPLETE = "PUT /reading-sessions/{readingSessionId}/assessment-request"
+ANSWER = "PUT /reading-sessions/{readingSessionId}/answers/{questionId}"
 RETELLING = "PUT /reading-sessions/{readingSessionId}/retellings/{language}"
 FINISHED_BOOK = "PUT /books/{bookId}/finished"
 # The cover of the household's book, and the cover of the catalogue, are found by
@@ -187,10 +202,19 @@ class Household:
         if state != "reading":
             _ = await reading.stop(self.reader.id, session, STOPPED)
         if state == "assessed":
+            scan = ScanId(self.wiring.identifiers.new())
+            _ = await reading.scan(self.reader.id, session, scan, PICTURE, STOPPED)
             _ = await reading.submit_summary(self.reader.id, session, SUMMARY, WRITTEN)
+            _ = await reading.pages_complete(self.reader.id, session, "en")
             while await self.wiring.assessment.assess_next():
                 pass
         return session
+
+    async def question_of(self, session: ReadingSessionId) -> str:
+        view = await self.wiring.reading.get(self.reader.id, session)
+        assert isinstance(view, ReadingSessionView)
+        assert view.quiz is not None
+        return str(view.quiz.questions[0].question.id)
 
     async def prepare(self, case: schemathesis.Case) -> None:
         """Point the request at the book or the reading session that its identifier chose."""
@@ -224,10 +248,23 @@ class Household:
             and kind_of(case.path_parameters.get("readingSessionId")) == KINDS - 1
         ):
             case.path_parameters["language"] = "nl"
+        if (
+            label_of(case) == PAGES_COMPLETE
+            and kind_of(case.path_parameters.get("readingSessionId")) == KINDS - 1
+        ):
+            case.body = {"language": "nl"}
         states = PREPARED.get(label_of(case))
         state = states[kind_of(case.path_parameters.get("readingSessionId"))] if states else None
-        if state is not None:
-            case.path_parameters["readingSessionId"] = str(await self.reading_session(state))
+        if state is None:
+            return
+        session = await self.reading_session(state)
+        case.path_parameters["readingSessionId"] = str(session)
+        if (
+            label_of(case) == ANSWER
+            and state == "assessed"
+            and kind_of(case.path_parameters.get("questionId")) != NOTHING
+        ):
+            case.path_parameters["questionId"] = await self.question_of(session)
 
 
 @dataclass(frozen=True, slots=True)

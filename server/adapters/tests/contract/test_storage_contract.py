@@ -21,12 +21,21 @@ from dogear_application.ports import (
     TokenDigest,
 )
 from dogear_domain.accounts import ROLES, Account, AccountName, BirthDate, Role, Tier
-from dogear_domain.assessment import Assessment, ModelId, Origin, RubricVersion, Score
+from dogear_domain.assessment import (
+    Answer,
+    Assessment,
+    Finding,
+    ModelId,
+    Origin,
+    Question,
+    RubricVersion,
+)
 from dogear_domain.books import Author, Book, BookTitle, Cover, PageCount
 from dogear_domain.identifiers import (
     AccountId,
     AssessmentId,
     BookId,
+    QuestionId,
     ReadingSessionId,
     ScanId,
     SummaryId,
@@ -101,9 +110,20 @@ HANDED_IN = CompletedWithoutSummary(
 )
 ASSESSMENT = Assessment(
     id=AssessmentId(UUID(int=5)),
-    summary=SUMMARY.id,
-    score=Score(70),
-    origin=Origin(model=ModelId("model-a"), rubric=RubricVersion("summary-1")),
+    session=COMPLETED.id,
+    findings=(
+        Finding("misunderstanding", "The crow sang first.", "The crow flew off.", "The crow sang."),
+        Finding("missing", "The cheese fell.", "", ""),
+    ),
+    questions=(
+        Question(
+            QuestionId(UUID(int=30)), "Who sang?", ("the fox", "the crow", "both"), 1, "a", 12
+        ),
+        Question(
+            QuestionId(UUID(int=20)), "What fell?", ("cheese", "a nut", "a leaf"), 0, "b", None
+        ),
+    ),
+    origin=Origin(model=ModelId("model-a"), rubric=RubricVersion("assessment-1")),
     assessed_at=NOW + 26 * MINUTE,
 )
 
@@ -491,14 +511,14 @@ class StorageContract:
     async def test_a_pending_assessment_is_claimed_once_it_is_due(self, database: Database) -> None:
         await store_completed_session(database)
         async with database.begin() as work:
-            await work.assessments.enqueue(SUMMARY.id, NOW)
+            await work.assessments.enqueue(COMPLETED.id, NOW)
 
         async with database.begin() as work:
             too_early = await work.assessments.claim(NOW - MINUTE)
             due = await work.assessments.claim(NOW)
 
         assert too_early is None
-        assert due == PendingAssessment(summary=SUMMARY.id, text=SUMMARY.text, attempts=0)
+        assert due == PendingAssessment(session=COMPLETED.id, language=None, attempts=0)
 
     @pytest.mark.requirement("ASM-003")
     async def test_a_postponed_assessment_waits_and_counts_the_attempt(
@@ -506,7 +526,7 @@ class StorageContract:
     ) -> None:
         await store_completed_session(database)
         async with database.begin() as work:
-            await work.assessments.enqueue(SUMMARY.id, NOW)
+            await work.assessments.enqueue(COMPLETED.id, NOW)
             pending = await work.assessments.claim(NOW)
             assert pending is not None
             await work.assessments.postpone(pending, NOW + 5 * MINUTE)
@@ -516,7 +536,72 @@ class StorageContract:
             due = await work.assessments.claim(NOW + 5 * MINUTE)
 
         assert too_early is None
-        assert due == PendingAssessment(summary=SUMMARY.id, text=SUMMARY.text, attempts=1)
+        assert due == PendingAssessment(session=COMPLETED.id, language=None, attempts=1)
+
+    @pytest.mark.requirement("ASM-013")
+    async def test_a_released_assessment_is_due_at_once_in_its_language(
+        self, database: Database
+    ) -> None:
+        await store_completed_session(database)
+        async with database.begin() as work:
+            await work.assessments.enqueue(COMPLETED.id, NOW + timedelta(days=1))
+            await work.assessments.release(COMPLETED.id, Language("nl"), NOW)
+
+        async with database.begin() as work:
+            due = await work.assessments.claim(NOW)
+
+        assert due == PendingAssessment(session=COMPLETED.id, language=Language("nl"), attempts=0)
+
+    @pytest.mark.requirement("ASM-013")
+    async def test_an_attempted_assessment_keeps_its_wait_when_released_again(
+        self, database: Database
+    ) -> None:
+        await store_completed_session(database)
+        async with database.begin() as work:
+            await work.assessments.enqueue(COMPLETED.id, NOW)
+            pending = await work.assessments.claim(NOW)
+            assert pending is not None
+            await work.assessments.postpone(pending, NOW + 5 * MINUTE)
+            await work.assessments.release(COMPLETED.id, Language("fr"), NOW)
+
+        async with database.begin() as work:
+            too_early = await work.assessments.claim(NOW + 4 * MINUTE)
+            due = await work.assessments.claim(NOW + 5 * MINUTE)
+
+        assert too_early is None
+        assert due == PendingAssessment(session=COMPLETED.id, language=Language("fr"), attempts=1)
+
+    @pytest.mark.requirement("ASM-010")
+    async def test_an_assessment_to_retry_now_is_due_and_its_attempt_does_not_count(
+        self, database: Database
+    ) -> None:
+        await store_completed_session(database)
+        async with database.begin() as work:
+            await work.assessments.enqueue(COMPLETED.id, NOW)
+            pending = await work.assessments.claim(NOW)
+            assert pending is not None
+            await work.assessments.postpone(pending, NOW + 5 * MINUTE)
+            await work.assessments.retry_now(pending, NOW + MINUTE)
+
+        async with database.begin() as work:
+            due = await work.assessments.claim(NOW + MINUTE)
+
+        assert due == PendingAssessment(session=COMPLETED.id, language=None, attempts=0)
+
+    @pytest.mark.requirement("ASM-003")
+    async def test_a_removed_assessment_is_no_longer_pending(self, database: Database) -> None:
+        await store_completed_session(database)
+        async with database.begin() as work:
+            await work.assessments.enqueue(COMPLETED.id, NOW)
+            before = await work.assessments.pending_of(COMPLETED.id)
+            await work.assessments.remove(COMPLETED.id)
+
+        async with database.begin() as work:
+            after = await work.assessments.pending_of(COMPLETED.id)
+            pending = await work.assessments.claim(NOW + timedelta(days=1))
+
+        assert before == PendingAssessment(session=COMPLETED.id, language=None, attempts=0)
+        assert (after, pending) == (None, None)
 
     @pytest.mark.requirement("ASM-001")
     async def test_a_recorded_assessment_is_stored_and_no_longer_pending(
@@ -524,15 +609,46 @@ class StorageContract:
     ) -> None:
         await store_completed_session(database)
         async with database.begin() as work:
-            await work.assessments.enqueue(SUMMARY.id, NOW)
-            before = await work.assessments.by_summary(SUMMARY.id)
+            await work.assessments.enqueue(COMPLETED.id, NOW)
+            before = await work.assessments.of_session(COMPLETED.id)
             await work.assessments.record(ASSESSMENT)
 
         async with database.begin() as work:
-            stored = await work.assessments.by_summary(SUMMARY.id)
+            stored = await work.assessments.of_session(COMPLETED.id)
             pending = await work.assessments.claim(NOW + timedelta(days=1))
 
         assert (before, stored, pending) == (None, ASSESSMENT, None)
+
+    @pytest.mark.requirement("ASM-001")
+    async def test_the_first_assessment_of_a_reading_session_is_kept(
+        self, database: Database
+    ) -> None:
+        await store_completed_session(database)
+        second = replace(ASSESSMENT, id=AssessmentId(UUID(int=99)), findings=(), questions=())
+        async with database.begin() as work:
+            await work.assessments.record(ASSESSMENT)
+
+        async with database.begin() as work:
+            await work.assessments.record(second)
+
+        async with database.begin() as work:
+            assert await work.assessments.of_session(COMPLETED.id) == ASSESSMENT
+
+    @pytest.mark.requirement("QUIZ-002")
+    async def test_the_first_answer_to_a_question_is_kept(self, database: Database) -> None:
+        await store_completed_session(database)
+        first, second = ASSESSMENT.questions
+        given = [Answer(second.id, 1, NOW), Answer(first.id, 2, NOW + MINUTE)]
+        async with database.begin() as work:
+            await work.assessments.record(ASSESSMENT)
+            none = await work.assessments.answers(COMPLETED.id)
+            for answer in [*given, Answer(first.id, 0, NOW + 2 * MINUTE)]:
+                await work.assessments.add_answer(answer)
+
+        async with database.begin() as work:
+            stored = await work.assessments.answers(COMPLETED.id)
+
+        assert (list(none), list(stored)) == ([], [given[1], given[0]])
 
     @pytest.mark.requirement("DUR-001")
     async def test_a_unit_of_work_that_fails_stores_nothing(self, database: Database) -> None:

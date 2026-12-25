@@ -1,6 +1,7 @@
 """The use cases, wired to in-memory fakes at every port."""
 
 from datetime import UTC, datetime
+from uuid import UUID
 
 import pytest
 
@@ -19,7 +20,10 @@ from dogear_adapters.fakes import (
 from dogear_application.accounts import AccountUseCases
 from dogear_application.assessment import AssessmentUseCases
 from dogear_application.books import BookUseCases
+from dogear_application.ports import PasswordHash
 from dogear_application.reading import ReadingUseCases
+from dogear_domain.accounts import Account, AccountName
+from dogear_domain.identifiers import AccountId
 
 NOW = datetime(2026, 3, 14, 17, 0, tzinfo=UTC)
 
@@ -95,15 +99,27 @@ def page_break_checker() -> ScriptedPageBreakChecker:
 
 
 @pytest.fixture
+async def with_readers(database: MemoryDatabase) -> MemoryDatabase:
+    """The database with the accounts of the readers that the reading sessions name."""
+    async with database.begin() as work:
+        for number in (101, 102):
+            account = Account(
+                id=AccountId(UUID(int=number)), name=AccountName(f"Reader {number}"), role="reader"
+            )
+            _ = await work.accounts.add(account, PasswordHash("a hash"))
+    return database
+
+
+@pytest.fixture
 def reading(
-    database: MemoryDatabase,
+    with_readers: MemoryDatabase,
     clock: FixedClock,
     identifiers: SequentialIdentifiers,
     page_reader: ScriptedPageReader,
     page_break_checker: ScriptedPageBreakChecker,
 ) -> ReadingUseCases:
     return ReadingUseCases(
-        database=database,
+        database=with_readers,
         identifiers=identifiers,
         clock=clock,
         page_reader=page_reader,

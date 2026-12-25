@@ -38,21 +38,21 @@ search fail.
 If a fault occurs in background work, then the core server shall write one
 log line at level error and go on with the work after a wait that grows
 while faults repeat.
-Rationale: a person learns of the fault, one summary that cannot be assessed
-stops no other assessment, and an outage of the database does not flood the
-log.
+Rationale: a person learns of the fault, one reading session that cannot be
+assessed stops no other assessment, and an outage of the database does not flood
+the log.
 
-### ASM-010 An assessment that keeps failing is reported
-While the wait of a pending assessment is the longest one, the core server
-shall write the log line of each attempt without a usable answer at level
-error.
-Rationale: an outage that lasts is one that a person repairs.
+### ASM-010 A given-up assessment is reported
+When the core server gives up an assessment, the core server shall write the log
+line of the last attempt at level error.
+Rationale: a reading session then stays without questions, and only a person can
+repair what made every attempt fail.
 
 ### SYS-002 A core server without background work is restarted
 If the background work has ended, then the core server shall answer a
 request for its health with status 503 and the code
 `background_work_stopped`.
-Rationale: Kubernetes restarts an instance that assesses no summary.
+Rationale: Kubernetes restarts an instance that assesses no reading session.
 
 ## Decisions
 

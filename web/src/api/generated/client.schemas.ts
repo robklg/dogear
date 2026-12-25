@@ -76,6 +76,8 @@ export const ProblemCode = {
   page_reading_unavailable: 'page_reading_unavailable',
   reading_session_not_completed: 'reading_session_not_completed',
   retelling_unavailable: 'retelling_unavailable',
+  question_unknown: 'question_unknown',
+  question_answered: 'question_answered',
 } as const;
 
 /**
@@ -398,15 +400,90 @@ export interface Summary {
 }
 
 /**
- * The judgement of a summary. Present once the assessment worker has answered.
+ * A score of an earlier version. It is never sent.
+ * @deprecated
  */
 export interface Assessment {
   /**
-     * How well the summary reflects what the reader read.
+     * A score of a summary.
      * @minimum 0
      * @maximum 100
      */
   score: number;
+}
+
+/**
+ * A multiple-choice question on what was read. It is answered once.
+ */
+export interface Question {
+  /** The identifier of the question. */
+  id: string;
+  /**
+     * The question, in the app language.
+     * @maxLength 1000
+     */
+  text: string;
+  /**
+     * The three options, in the order to show them.
+     * @minItems 3
+     * @maxItems 3
+     * @items.maxLength 1000
+     */
+  options: string[];
+  /**
+     * The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.
+     * @minimum 0
+     * @maximum 2
+     */
+  rightOption: number;
+  /**
+     * The sentence of the book that answers the question.
+     * @maxLength 1000
+     */
+  quote: string;
+  /**
+     * The page of the quote, where it prints a number.
+     * @minimum 1
+     * @maximum 100000
+     */
+  page?: number;
+  /**
+     * The option that the reader chose. Present once they have answered.
+     * @minimum 0
+     * @maximum 2
+     */
+  chosenOption?: number;
+}
+
+/**
+ * What the tier of the reader earns.
+ */
+export type ScoreUnit = typeof ScoreUnit[keyof typeof ScoreUnit];
+
+
+export const ScoreUnit = {
+  stars: 'stars',
+  points: 'points',
+} as const;
+
+/**
+ * The stars or points of one reading session, derived from its reading time and understanding.
+ */
+export interface Score {
+  /** What the tier of the reader earns. */
+  unit: ScoreUnit;
+  /**
+     * How many.
+     * @minimum 1
+     * @maximum 100000000
+     */
+  amount: number;
+  /**
+     * How well the reader understood what they read. Present once every question has its answer.
+     * @minimum 0
+     * @maximum 100
+     */
+  understanding?: number;
 }
 
 /**
@@ -481,6 +558,14 @@ export interface ReadingSession {
   summary?: Summary;
   assessment?: Assessment;
   /**
+     * The questions on what was read, in the order to ask them. Present while there is one.
+     * @maxItems 3
+     */
+  questions?: Question[];
+  /** Whether questions can still come. Present once the reading session is handed in. */
+  questionsAwaited?: boolean;
+  score?: Score;
+  /**
      * The words of the pages of this reading session. A page on several photos counts once. Present once a page is read.
      * @minimum 0
      * @maximum 1000000
@@ -554,6 +639,9 @@ export interface Bookmark {
   wordsRead?: number;
   /** Whether there is something to retell, or story notes are pending, so a retelling can be asked for. */
   hasStory: boolean;
+  score: Score;
+  /** Whether a question on the reading session is being made or waits for its answer. */
+  openQuestions: boolean;
 }
 
 /**
@@ -637,6 +725,26 @@ export interface NewSummary {
   text: string;
   /** The moment the reader finished the summary. */
   writtenAt: string;
+}
+
+/**
+ * The option that the reader chose.
+ */
+export interface Answer {
+  /**
+     * The place of the option, counted from 0.
+     * @minimum 0
+     * @maximum 2
+     */
+  option: number;
+}
+
+/**
+ * That every photo of a reading session has its answer.
+ */
+export interface AssessmentRequest {
+  /** The app language of the questions, as a code of ISO 639-1. The core server holds the bound. */
+  language: string;
 }
 
 /**

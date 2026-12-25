@@ -79,8 +79,12 @@ _Avoid_: recap, synopsis
 **Quiz**: A short set of questions about a passage that tests comprehension.
 _Avoid_: exam, questionnaire
 
-**Assessment**: A judgement of a summary or of quiz answers against the passage, with the model and rubric that produced it.
+**Assessment**: The judgement of a reading session against its passage: what the summary got wrong or left out, and the questions that follow, with the model and rubric that produced it.
 _Avoid_: grade, verdict, marking
+
+**Understanding**: How well a reader understood a passage, from 0 to 100, derived from their answers.
+
+**Score**: The stars or points of one reading session, derived from its reading time and understanding.
 
 ## Progress
 

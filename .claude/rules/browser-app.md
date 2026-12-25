@@ -20,7 +20,7 @@ function and a new mock handler each get a test of their own.
    as `web/src/logic/books.ts` does: it repeats an unanswered request with
    backoff, `wake` repeats it at once, and the latest answer wins. A value
    that a write on the device changes is asked for once no write of its
-   reading session is pending: `web/src/logic/assessment.ts`.
+   reading session is pending: `web/src/logic/quiz.ts`.
 3. Add one function for an operation to `web/src/api/index.ts`. It returns
    an `Answer`, and `shaped` checks the data with the generated validator.
    The logic names the function in a port, branches on the `kind` of the

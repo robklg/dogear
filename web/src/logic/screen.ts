@@ -31,7 +31,12 @@ export function screenFor(signIn: SignInState, session: DeviceReadingSession, ro
     return "signIn";
   }
   const isFirstVisit = signIn.kind === "unknown" && signIn.lastAccount === null;
-  return sessionScreen(session) ?? (isFirstVisit ? "checkingSignIn" : route);
+  const ofSession = sessionScreen(session);
+  // The questions of a submitted reading session open over its screen, so the way back leads there.
+  if (ofSession === "submitted" && route === "questions") {
+    return route;
+  }
+  return ofSession ?? (isFirstVisit ? "checkingSignIn" : route);
 }
 
 /** Whether the device holds a submitted summary whose reading session the core server has not refused for good. */

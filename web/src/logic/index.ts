@@ -1,7 +1,7 @@
 // The logic of the browser app, as the components and main.tsx use it.
 import { computed, effect, type ReadonlySignal } from "@preact/signals";
 
-import { createAssessment, submissionToAssess, type Assessment } from "./assessment";
+import { createQuiz, submissionToRead, submittedShown, type Quiz } from "./quiz";
 import { createAppLanguageEditor, type AppLanguageEditor } from "./app-language";
 import { createBookLanguagesEditor, type BookLanguagesEditor } from "./book-languages";
 import { createBookmarks, type Bookmarks } from "./bookmarks";
@@ -29,7 +29,6 @@ import type {
   UuidSource,
 } from "./ports";
 import { createReading, recordKey, version1Key, type Owner, type Reading } from "./reading";
-import { summaryOf } from "./screen";
 import { ACCOUNT_KEY, createSignIn, type SignIn } from "./sign-in";
 import { asksSummary } from "./tiers";
 import { createSignInForm, type SignInForm } from "./sign-in-form";
@@ -38,7 +37,8 @@ import { createUnfinished, type Unfinished } from "./unfinished";
 import { createUnsaved, type Unsaved } from "./unsaved";
 import { createView, type View } from "./view";
 
-export type { Assessment, AssessmentState } from "./assessment";
+export type { Quiz, QuizState, ShownOption, ShownQuestion } from "./quiz";
+export type { Line } from "./progress";
 export type { Bookmarks, ShownBookmark } from "./bookmarks";
 export type { BookForm, Books } from "./books";
 export type { AuthorChip, BookSearch, CandidateChoice } from "./book-search";
@@ -134,8 +134,8 @@ export interface Logic {
   readonly appLanguageEditor: AppLanguageEditor;
   /** The accounts of the household, for a parent. */
   readonly household: Household;
-  /** The assessment of the submitted reading session on the device. */
-  readonly assessment: Assessment;
+  /** The score and the questions of a handed-in reading session. */
+  readonly quiz: Quiz;
   /** The photos of the pages of the reading session. */
   readonly scanning: Scanning;
   /** What the reader read, and the finished book. */
@@ -282,34 +282,66 @@ export function createLogic(ports: LogicPorts): Logic {
   // tells of the photos that another tab took.
   async function forgetFinished(): Promise<void> {
     const stored = await scanning.storedSessions();
-    reading.forgetFinished(new Set([...stored, ...(scanning.waitingSessions.peek() ?? [])]));
+    const withPhotos = new Set([...stored, ...(scanning.waitingSessions.peek() ?? [])]);
+    // Recorded before the reading session is forgotten, so its questions are still made.
+    reading.completePages(withPhotos, appLanguage.peek());
+    reading.forgetFinished(withPhotos);
   }
   effect(() => {
     const withPhotos = scanning.waitingSessions.value;
-    if (withPhotos !== null && reading.finished.value.some((id) => !withPhotos.has(id))) {
+    const due = [...reading.finished.value, ...reading.untold.value];
+    if (withPhotos !== null && due.some((id) => !withPhotos.has(id))) {
       void forgetFinished();
     }
   });
-  const assessment = createAssessment({
+  const bookmarks = createBookmarks({
+    api,
+    storage,
+    scheduler,
+    reading,
+    books,
+    navigation,
+    language: appLanguage,
+    waitingSessions: scanning.waitingSessions,
+    sending: scanning.sending,
+    maySend: computed(() => owner.value?.maySend === true),
+    signedOut: computed(() => signIn.state.value.kind === "signedOut"),
+    onNotSignedIn: signIn.expire,
+  });
+  // Opened from the books, the questions screen is of the reading session of the current book.
+  // Everything else is of the submitted one.
+  const quizSessionId = computed(() => {
+    const isOfBook = navigation.route.value === "questions" && submittedShown(reading.session.value) === null;
+    return isOfBook
+      ? bookmarks.readingSessionId.value
+      : submissionToRead(reading.session.value, reading.pendingWrites.value);
+  });
+  const quiz = createQuiz({
     reads,
     scheduler,
-    readingSessionId: computed(() => submissionToAssess(reading.session.value, reading.pendingWrites.value)),
-    scoreFollows: computed(() => summaryOf(reading.session.value) !== ""),
+    readingSessionId: quizSessionId,
+    isTelling: computed(() => {
+      const id = quizSessionId.value;
+      const waiting = scanning.waitingSessions.value;
+      const isDue = reading.untold.value.some((untold) => untold === id && waiting?.has(untold) !== true);
+      return isDue || reading.pendingWrites.value.some((write) => write.kind === "pagesComplete" && write.readingSessionId === id);
+    }),
+    answered: reading.answered,
+    answer: reading.answer,
     maySend: computed(() => owner.value?.maySend === true),
     onNotSignedIn: signIn.expire,
   });
   // A photo that is answered or removed late changes the words of a reading session that was asked
-  // for before. While photos are read the reading session waits: one request then tells all of them.
-  const changesToTell = computed(() => (scanning.sending.value ? null : scanning.changes.value));
+  // for before. Each is asked for as it comes, so the words count up while the reader waits.
   let told = 0;
-  changesToTell.subscribe((changes) => {
-    if (changes !== null && changes > told) {
+  scanning.changes.subscribe((changes) => {
+    if (changes > told) {
       told = changes;
-      void assessment.refresh();
+      void quiz.refresh();
     }
   });
   const progress = createProgress({
-    recorded: assessment.recorded,
+    recorded: quiz.recorded,
     pageCount: computed(() => books.pageCountOf(bookIdOf(reading.session.value))),
     finishBook: reading.finishBook,
   });
@@ -341,20 +373,6 @@ export function createLogic(ports: LogicPorts): Logic {
     onNotSignedIn: signIn.expire,
   });
   const unsaved = createUnsaved({ signIn, reading, books, waitingSessions: scanning.waitingSessions });
-  const bookmarks = createBookmarks({
-    api,
-    storage,
-    scheduler,
-    reading,
-    books,
-    navigation,
-    language: appLanguage,
-    waitingSessions: scanning.waitingSessions,
-    sending: scanning.sending,
-    maySend: computed(() => owner.value?.maySend === true),
-    signedOut: computed(() => signIn.state.value.kind === "signedOut"),
-    onNotSignedIn: signIn.expire,
-  });
   const unfinished = createUnfinished({
     api,
     reads,
@@ -386,7 +404,7 @@ export function createLogic(ports: LogicPorts): Logic {
     if (screen === "books" || screen === "unfinished" || screen === "book") {
       unfinished.show();
     }
-    if (screen === "books" || screen === "book") {
+    if (screen === "books" || screen === "book" || screen === "questions") {
       bookmarks.show();
     } else {
       bookmarks.hide();
@@ -397,7 +415,7 @@ export function createLogic(ports: LogicPorts): Logic {
     if (screen !== "findBook") {
       books.search.clearMessages();
     }
-    if (screen !== "books" && screen !== "submitted") {
+    if (screen !== "books" && screen !== "submitted" && screen !== "questions") {
       progress.clear();
     }
     if (screen !== "signIn") {
@@ -409,10 +427,10 @@ export function createLogic(ports: LogicPorts): Logic {
   const standIn = computed(() => {
     const route = navigation.route.value;
     return {
-      isOnRoute: route === "unfinished" || route === "book",
+      isOnRoute: route === "unfinished" || route === "book" || route === "questions",
       bookId: view.screen.value === "books" ? (books.current.value?.id ?? null) : null,
       currentId: books.current.value?.id ?? null,
-      isSettled: unfinished.settled.value && (route !== "book" || bookmarks.settled.value),
+      isSettled: unfinished.settled.value && (route === "unfinished" || bookmarks.settled.value),
     };
   });
   let standsInFor: string | null = null;
@@ -439,7 +457,7 @@ export function createLogic(ports: LogicPorts): Logic {
   async function wake(): Promise<void> {
     await signIn.check();
     scanning.wake();
-    await Promise.all([reading.wake(), books.wake(), assessment.wake(), unfinished.wake(), bookmarks.wake()]);
+    await Promise.all([reading.wake(), books.wake(), quiz.wake(),unfinished.wake(), bookmarks.wake()]);
   }
 
   return {
@@ -452,7 +470,7 @@ export function createLogic(ports: LogicPorts): Logic {
     bookLanguages,
     appLanguageEditor,
     household,
-    assessment,
+    quiz,
     scanning,
     progress,
     unsaved,

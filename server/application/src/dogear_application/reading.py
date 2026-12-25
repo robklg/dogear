@@ -8,11 +8,12 @@ state, and stores a fact once.
 import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal, assert_never
 
 from dogear_application.ports import (
     STORY_NOTE_WAIT,
+    WAIT_FOR_PAGES,
     Clock,
     Database,
     Identifiers,
@@ -21,6 +22,7 @@ from dogear_application.ports import (
     PageReaderRejection,
     UnitOfWork,
 )
+from dogear_application.quiz import QuizView, quiz_of
 from dogear_derived.missing import (
     MissingBetween,
     breaks_to_check,
@@ -35,9 +37,16 @@ from dogear_derived.reading import (
     photos_to_retake,
     read_count,
 )
-from dogear_domain.assessment import Assessment
-from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId, SummaryId
-from dogear_domain.language import Language
+from dogear_domain.assessment import AnswerRejection, answer_question
+from dogear_domain.identifiers import (
+    AccountId,
+    BookId,
+    QuestionId,
+    ReadingSessionId,
+    ScanId,
+    SummaryId,
+)
+from dogear_domain.language import Language, LanguageRejection, parse_language
 from dogear_domain.photo import Photo, PhotoFault, parse_photo
 from dogear_domain.reading import (
     AwaitingSummary,
@@ -70,6 +79,8 @@ from dogear_domain.rejection import Rejected
 CHECK_ROUNDS = 2
 
 type Unknown = Literal["reading_session_unknown"]
+type PagesCompleteRejection = LanguageRejection | Unknown | Literal["reading_session_not_completed"]
+type AnswerQuestionRejection = Unknown | AnswerRejection | Literal["question_unknown"]
 type StartRejection = Literal[
     "book_unknown", "reading_session_conflict", "reading_session_discarded"
 ]
@@ -88,12 +99,12 @@ type NewScanRejection = (
 class ReadingSessionView:
     """A reading session with what is known of it.
 
-    That is the assessment of its summary, once there is one, and what was
-    read on its pages, once one is scanned.
+    That is its questions and score, once it is handed in, and what was read
+    on its pages, once one is scanned.
     """
 
     session: ReadingSession
-    assessment: Assessment | None
+    quiz: QuizView | None = None
     words_read: int | None = None
     pages_read: int | None = None
     last_page: int | None = None
@@ -119,20 +130,20 @@ def owned(session: ReadingSession | None, reader: AccountId) -> ReadingSession |
     return session
 
 
-async def view_of(work: UnitOfWork, session: ReadingSession) -> ReadingSessionView:
+async def view_of(work: UnitOfWork, session: ReadingSession, today: date) -> ReadingSessionView:
     if isinstance(session, Reading):
-        return ReadingSessionView(session, assessment=None)
-    assessment = None
-    if isinstance(session, Completed):
-        assessment = await work.assessments.by_summary(session.summary.id)
+        return ReadingSessionView(session)
     scans = await work.pages.history(session.reader, session.book)
+    quiz = None
+    if isinstance(session, Completed | CompletedWithoutSummary):
+        quiz = await quiz_of(work, session, scans, today)
     if not any(scan.session == session.id and scan.pages for scan in scans):
-        return ReadingSessionView(session, assessment)
+        return ReadingSessionView(session, quiz)
     breaks = await work.page_breaks.of_session(session.id)
     count = read_count(scans, session.id)
     return ReadingSessionView(
         session,
-        assessment,
+        quiz,
         words_read=count.words,
         pages_read=count.pages,
         last_page=last_page(scans, session.id),
@@ -188,7 +199,7 @@ class ReadingUseCases:
             if await work.books.get(book) is None:
                 return Rejected("book_unknown")
             if await work.reading_sessions.add(started):
-                return ReadingSessionView(started, assessment=None)
+                return ReadingSessionView(started)
             recorded = await work.reading_sessions.get(session_id)
             if recorded is None or (recorded.reader, recorded.book, recorded.started_at) != (
                 reader,
@@ -196,7 +207,7 @@ class ReadingUseCases:
                 at,
             ):
                 return Rejected("reading_session_conflict")
-            return await view_of(work, recorded)
+            return await view_of(work, recorded, self.clock.now().date())
 
     async def get(
         self, reader: AccountId, session_id: ReadingSessionId
@@ -205,13 +216,13 @@ class ReadingUseCases:
             session = owned(await work.reading_sessions.read(session_id), reader)
             if isinstance(session, Rejected):
                 return session
-            return await view_of(work, session)
+            return await view_of(work, session, self.clock.now().date())
 
     async def unfinished(self, reader: AccountId) -> Sequence[ReadingSessionView]:
         """The reading sessions of the reader not handed in, without what was read in them."""
         async with self.database.begin() as work:
             sessions = await work.reading_sessions.unfinished(reader)
-        return [ReadingSessionView(session, assessment=None) for session in sessions]
+        return [ReadingSessionView(session) for session in sessions]
 
     async def discard(
         self, reader: AccountId, session_id: ReadingSessionId
@@ -242,7 +253,7 @@ class ReadingUseCases:
                 return stopped
             if stopped != session:
                 await work.reading_sessions.record_stop(stopped)
-            return ReadingSessionView(stopped, assessment=None)
+            return ReadingSessionView(stopped)
 
     async def submit_summary(
         self, reader: AccountId, session_id: ReadingSessionId, text: str, at: datetime
@@ -259,8 +270,8 @@ class ReadingUseCases:
                 now = self.clock.now()
                 await work.reading_sessions.record_summary(completed)
                 await work.pages.hand_in(session_id, now)
-                await work.assessments.enqueue(completed.summary.id, now)
-            return await view_of(work, completed)
+                await work.assessments.enqueue(session_id, now + WAIT_FOR_PAGES)
+            return await view_of(work, completed, self.clock.now().date())
 
     async def complete_without_summary(
         self, reader: AccountId, session_id: ReadingSessionId, at: datetime
@@ -274,9 +285,49 @@ class ReadingUseCases:
             if isinstance(completed, Rejected):
                 return completed
             if completed != session:
+                now = self.clock.now()
                 await work.reading_sessions.record_completion(completed)
-                await work.pages.hand_in(session_id, self.clock.now())
-            return await view_of(work, completed)
+                await work.pages.hand_in(session_id, now)
+                await work.assessments.enqueue(session_id, now + WAIT_FOR_PAGES)
+            return await view_of(work, completed, self.clock.now().date())
+
+    async def pages_complete(
+        self, reader: AccountId, session_id: ReadingSessionId, code: str
+    ) -> Rejected[PagesCompleteRejection] | None:
+        """Every photo of a handed-in reading session has its answer, so it can be assessed."""
+        language = parse_language(code)
+        if isinstance(language, Rejected):
+            return language
+        async with self.database.begin() as work:
+            session = await owned_session(work, reader, session_id)
+            if isinstance(session, Rejected):
+                return session
+            if not isinstance(session, Completed | CompletedWithoutSummary):
+                return Rejected("reading_session_not_completed")
+            await work.assessments.release(session_id, language, self.clock.now())
+        return None
+
+    async def answer(
+        self, reader: AccountId, session_id: ReadingSessionId, question_id: QuestionId, option: int
+    ) -> ReadingSessionView | Rejected[AnswerQuestionRejection]:
+        """Record the answer of the reader to one question on their reading session."""
+        async with self.database.begin() as work:
+            session = await owned_session(work, reader, session_id)
+            if isinstance(session, Rejected):
+                return session
+            assessment = await work.assessments.of_session(session_id)
+            questions = () if assessment is None else assessment.questions
+            question = next((each for each in questions if each.id == question_id), None)
+            if question is None:
+                return Rejected("question_unknown")
+            answers = await work.assessments.answers(session_id)
+            recorded = next((each for each in answers if each.question == question_id), None)
+            answered = answer_question(question, recorded, option, self.clock.now())
+            if isinstance(answered, Rejected):
+                return answered
+            if answered != recorded:
+                await work.assessments.add_answer(answered)
+            return await view_of(work, session, self.clock.now().date())
 
     async def scan(
         self,

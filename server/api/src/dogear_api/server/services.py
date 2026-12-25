@@ -381,3 +381,32 @@ class ReadingService(Protocol[PrincipalT_contra]):
         """
         Handle PUT /reading-sessions/{readingSessionId}/retellings/{language}.
         """
+
+    @abstractmethod
+    async def request_assessment(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        readingSessionId: UUID,
+        body: models.AssessmentRequest,
+    ) -> None | HTTPResult[models.Problem | models.Fault] | Response:
+        """
+        Handle PUT /reading-sessions/{readingSessionId}/assessment-request.
+        """
+
+    @abstractmethod
+    async def answer_question(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        readingSessionId: UUID,
+        questionId: UUID,
+        body: models.Answer,
+    ) -> (
+        models.ReadingSession
+        | HTTPResult[models.ReadingSession | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle PUT /reading-sessions/{readingSessionId}/answers/{questionId}.
+        """

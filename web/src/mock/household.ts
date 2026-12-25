@@ -7,6 +7,8 @@ import { http, HttpResponse, type JsonBodyType, type PathParams, type RequestHan
 
 import type {
   BookLanguages,
+  Answer,
+  AssessmentRequest,
   Completion,
   TierSettings,
   AppLanguage,
@@ -125,6 +127,8 @@ const STATUS: Partial<Readonly<Record<ProblemCode, number>>> = {
   page_reading_unavailable: 503,
   reading_session_not_completed: 409,
   retelling_unavailable: 503,
+  question_unknown: 404,
+  question_answered: 409,
 };
 
 function respondWithCover(outcome: Outcome<Uint8Array>): Response {
@@ -256,11 +260,25 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
       const discarded = server.discardReadingSession(server.signedIn(), params.readingSessionId);
       return discarded.kind === "confirmed" ? new HttpResponse(null, { status: 204 }) : respond(discarded);
     }),
+    http.put<ReadingSessionPath, AssessmentRequest>(
+      "*/reading-sessions/:readingSessionId/assessment-request",
+      async ({ params, request }) => {
+        const told = server.requestAssessment(server.signedIn(), params.readingSessionId, await request.json());
+        return told.kind === "confirmed" ? new HttpResponse(null, { status: 204 }) : respond(told);
+      },
+    ),
+    http.put<ReadingSessionPath & { readonly questionId: string }, Answer>(
+      "*/reading-sessions/:readingSessionId/answers/:questionId",
+      async ({ params, request }) =>
+        respond(
+          server.answerQuestion(server.signedIn(), params.readingSessionId, params.questionId, await request.json()),
+        ),
+    ),
     // The assessment worker answers after each request for a reading session:
-    // the first request after the summary finds no assessment, the next does.
+    // the first request with complete pages finds no questions, the next does.
     http.get<ReadingSessionPath>("*/reading-sessions/:readingSessionId", ({ params }) => {
       const answer = respond(server.getReadingSession(server.signedIn(), params.readingSessionId));
-      server.assessSummaries();
+      server.assess();
       return answer;
     }),
   ];

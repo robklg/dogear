@@ -3,8 +3,19 @@ import { expect } from "@playwright/test";
 import { addBook, button, expectScore, expectScreen, field, signIn, test } from "./app";
 
 const book = "The Fox and the Crow";
+// A picture of one pixel. The page reader of the flows reads the same pages in any picture.
+const picture = {
+  name: "page.png",
+  mimeType: "image/png",
+  buffer: Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+};
+// The right options of the questions that the assessment worker of the flows gives every reading session.
+const answers = ["What it tells", "Those in the text", "In the pages"];
 
-test("FLOW-001 a reader signs in, adds a book, completes a reading session with a summary and sees its assessment", async ({
+test("FLOW-001 a reader signs in, adds a book, reads, photographs a page, hands in a summary, answers the questions and sees the score", async ({
   page,
 }) => {
   await page.goto("/");
@@ -21,7 +32,11 @@ test("FLOW-001 a reader signs in, adds a book, completes a reading session with 
   await button(page, "Stop reading").click();
 
   await expectScreen(page, "Show your pages");
-  await button(page, "Skip").click();
+  await page.getByLabel("Choose a photo").setInputFiles(picture);
+  await expect(page.getByRole("list", { name: "Your photos" }).getByRole("button")).toHaveAccessibleName(
+    /^Photo 1: .*words\.$/,
+  );
+  await button(page, "Done").click();
 
   await expectScreen(page, "What did you read?");
   await field(page, "Say in your own words what happened.").fill(
@@ -31,5 +46,13 @@ test("FLOW-001 a reader signs in, adds a book, completes a reading session with 
 
   await expectScreen(page, "Well done!");
   await expectScore(page);
-  await expectScreen(page, "Well done!");
+  await button(page, "Answer the questions").click({ timeout: 30_000 });
+
+  await expectScreen(page, "Questions");
+  for (const answer of answers) {
+    await button(page, answer).click();
+    await button(page, "Next").click();
+  }
+  // One star for the time and two for three right answers, as points.
+  await expectScore(page, 30);
 });

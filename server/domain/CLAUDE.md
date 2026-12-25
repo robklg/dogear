@@ -100,8 +100,7 @@ tier.
 
 ### SES-008 A reading session without a summary
 When a reader hands in a stopped reading session without a summary, the core
-server shall complete it at that moment, whatever the tier, and make no
-assessment pending.
+server shall complete it at that moment, whatever the tier.
 Rationale: the app decides who may leave out a summary. A reader can send days
 later, after a birthday or a change by a parent, and a refusal would leave the
 reading session stuck.
@@ -109,4 +108,16 @@ reading session stuck.
 ### ASM-001 Origin of an assessment
 The core server shall record with every assessment the model and the rubric
 version that produced it.
-Rationale: scores stay comparable when prompts or models change.
+Rationale: assessments stay comparable when prompts or models change.
+
+### QUIZ-001 Quoted questions
+The core server shall use a question only when its quote is in the passage and
+it has three different options, one of them right.
+Rationale: a model can ask about what the text does not say, and a wrong answer
+points the reader to the sentence that answers it.
+
+### QUIZ-002 One answer
+The core server shall record one answer to each question, answer a repeat with
+the recorded state, and refuse another option.
+Rationale: the right option is shown after an answer, and the browser app
+repeats a request until the core server confirms it.

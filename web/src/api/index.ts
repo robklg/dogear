@@ -26,6 +26,8 @@ import { base64Of } from "../logic/base64";
 import { isRecord, isString } from "../logic/shape";
 import * as client from "./generated/client";
 import type {
+  Answer as AnswerOfQuestion,
+  AssessmentRequest,
   BookFinished,
   Completion,
   Credentials,
@@ -40,7 +42,6 @@ import * as contract from "./generated/validators";
 
 export type { Account, Answer, Book, Candidate, ProblemCode, RejectionCode } from "../logic/ports";
 export type {
-  Assessment,
   Credentials,
   NewBook,
   NewSummary,
@@ -396,6 +397,32 @@ export async function completeWithoutSummary(
   return answerToSession(
     "completeWithoutSummary",
     async () => client.completeWithoutSummary(readingSessionId, completion, inTime()),
+    200,
+    names(readingSessionId),
+  );
+}
+
+/** Tell that every photo of a handed-in reading session has its answer. */
+export async function requestAssessment(
+  readingSessionId: string,
+  request: AssessmentRequest,
+): Promise<Answer<undefined, CodeOf<"requestAssessment">>> {
+  return answerToSession(
+    "requestAssessment",
+    async () => client.requestAssessment(readingSessionId, request, inTime()),
+    204,
+    isNoContent,
+  );
+}
+
+export async function answerQuestion(
+  readingSessionId: string,
+  questionId: string,
+  answer: AnswerOfQuestion,
+): Promise<Answer<WrittenReadingSession, CodeOf<"answerQuestion">>> {
+  return answerToSession(
+    "answerQuestion",
+    async () => client.answerQuestion(readingSessionId, questionId, answer, inTime()),
     200,
     names(readingSessionId),
   );

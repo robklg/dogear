@@ -95,17 +95,35 @@ server shall remove its retellings. While its notes are pending, it shall
 answer that the retelling is awaited.
 Rationale: a retelling of other photos tells a reader what they did not read.
 
-### ASM-002 Every summary gets its assessment
-When a summary is stored, the core server shall make its assessment pending
-in the same unit of work.
-Rationale: a failure between the two would leave a summary that is never
-assessed.
+### ASM-002 Every hand-in gets its assessment
+When a reading session is handed in, the core server shall make its assessment
+pending in the same unit of work, due 24 hours later.
+Rationale: a failure between the two would leave a reading session that is never
+assessed, and a device that tells nothing more still gets its questions.
+
+### ASM-013 Pages complete
+When the device tells that all photos of a handed-in reading session have their
+answer, the core server shall make its pending assessment due at once, in the
+language given.
+Rationale: photos can be sent long after the hand-in, and the reader reads the
+questions in the app language of their device.
+
+### ASM-014 Assessment of the passage
+If the pages change while an assessment is made, then the core server shall not
+store it. Where no page has text, it shall make none.
+Rationale: an answer is of the pages that it was made from, and without text
+there is nothing to check a summary against.
 
 ### ASM-003 A failed assessment is tried again
 If the assessment worker gives no usable answer, then the core server shall
-keep the assessment pending and try again after a wait that grows.
-Rationale: an outage of the worker or the LLM provider loses no assessment
-and does not flood the worker when it returns.
+try again after a wait that grows, at most five times in all.
+Rationale: a short outage loses no assessment, and a bound keeps the cost of one
+reading session predictable.
+
+### RETELL-004 A retelling waits for the quiz
+While a reading session has a question without an answer, or one can still
+come, the core server shall answer that its retelling is awaited.
+Rationale: a retelling tells what the questions ask.
 
 ### ASM-008 An attempt is counted before it is made
 When the core server takes a pending assessment, the core server shall count

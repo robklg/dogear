@@ -19,20 +19,21 @@ from dogear_adapters.fakes import (
 from dogear_api.background import run_background_work, write_pending_story_notes
 from dogear_api.composition import Wiring
 from dogear_application.ports import (
+    AssessmentRequest,
+    Assessor,
     AssessorRejection,
     Judgement,
     ReadPages,
     StoryNoteWriter,
     StoryRequest,
     StoryWriterRejection,
-    SummaryAssessor,
     WrittenNotes,
 )
 from dogear_application.retries import LONGEST_RETRY_DELAY
 from dogear_domain.accounts import Account
 from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, ReadingSessionId, ScanId
-from dogear_domain.reading import ReadPage, Scan, SummaryText
+from dogear_domain.reading import ReadPage, Scan
 from dogear_domain.rejection import Rejected
 from dogear_logs.lines import line_of
 
@@ -80,9 +81,9 @@ async def until(holds: Callable[[], bool]) -> None:
     raise AssertionError("the background work did not get there")
 
 
-class NeverAnswers(SummaryAssessor):
+class NeverAnswers(Assessor):
     @override
-    async def assess(self, text: SummaryText) -> Judgement | Rejected[AssessorRejection]:
+    async def assess(self, request: AssessmentRequest) -> Judgement | Rejected[AssessorRejection]:
         _ = await asyncio.Event().wait()
         return Rejected("assessor_unavailable")
 
@@ -156,6 +157,7 @@ async def test_a_fault_is_logged_and_assessments_go_on(
 ) -> None:
     reader = await photographed(wiring, clock, page_reader)
     _ = await wiring.reading.submit_summary(reader, SESSION, TEXT, START + timedelta(hours=1))
+    _ = await wiring.reading.pages_complete(reader, SESSION, "en")
     faulty = replace(wiring, story_note_writer=FaultyWriter())
 
     task = asyncio.create_task(
@@ -165,7 +167,7 @@ async def test_a_fault_is_logged_and_assessments_go_on(
     assert isinstance(database, MemoryDatabase)
     await until(
         lambda: (
-            not database.pending_summaries()
+            not database.pending_assessments()
             and any(record.levelno == logging.ERROR for record in caplog.records)
         )
     )
@@ -182,6 +184,7 @@ async def test_a_slow_assessment_holds_up_no_story_notes(
 ) -> None:
     reader = await photographed(wiring, clock, page_reader)
     _ = await wiring.reading.submit_summary(reader, SESSION, TEXT, START + timedelta(hours=1))
+    _ = await wiring.reading.pages_complete(reader, SESSION, "en")
     database = wiring.database
     assert isinstance(database, MemoryDatabase)
 

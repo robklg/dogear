@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from dogear_worker_contract.summary_assessment import Message
+from dogear_worker_contract.message import Message
 
 PHOTO_RECOGNITION_PATH = "/photo-recognitions"
 TEXT_RECOGNITION_PATH = "/text-recognitions"

@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from dogear_logs.requests import RequestLog
+from dogear_worker.assessment import assess
 from dogear_worker.kept_photos import (
     KEEP_PHOTOS_VARIABLE,
     KeepingPageReader,
@@ -30,6 +31,7 @@ from dogear_worker.ports import (
     Recogniser,
     Reteller,
 )
+from dogear_worker.providers.anthropic_assessor import AnthropicAssessor
 from dogear_worker.providers.anthropic_note_writer import AnthropicNoteWriter
 from dogear_worker.providers.anthropic_page_break_checker import AnthropicPageBreakChecker
 from dogear_worker.providers.anthropic_page_reader import (
@@ -56,10 +58,14 @@ from dogear_worker.providers.no_reteller import NoReteller
 from dogear_worker.recognition import recognise_photo, recognise_text
 from dogear_worker.retelling import retell
 from dogear_worker.retelling_instructions import DEFAULT_MODEL as DEFAULT_RETELLING_MODEL
-from dogear_worker.rubrics import SUMMARY_RUBRIC
+from dogear_worker.rubrics import DEFAULT_MODEL as DEFAULT_ASSESSMENT_MODEL
 from dogear_worker.story_note_instructions import DEFAULT_MODEL as DEFAULT_STORY_NOTE_MODEL
 from dogear_worker.story_notes import write_story_notes
-from dogear_worker.summary_assessment import assess_summary
+from dogear_worker_contract.assessment import (
+    ASSESSMENT_PATH,
+    AssessmentRequest,
+    AssessmentResponse,
+)
 from dogear_worker_contract.book_recognition import (
     PHOTO_RECOGNITION_PATH,
     TEXT_RECOGNITION_PATH,
@@ -88,13 +94,9 @@ from dogear_worker_contract.story_notes import (
     StoryNotesRequest,
     StoryNotesResponse,
 )
-from dogear_worker_contract.summary_assessment import (
-    SUMMARY_ASSESSMENT_PATH,
-    SummaryAssessmentRequest,
-    SummaryAssessmentResponse,
-)
 
 LLM_PROVIDER_VARIABLE = "DOGEAR_LLM_PROVIDER"
+ASSESSMENT_MODEL_VARIABLE = "DOGEAR_ASSESSMENT_MODEL"
 RECOGNISER_VARIABLE = "DOGEAR_RECOGNISER"
 PHOTO_MODEL_VARIABLE = "DOGEAR_PHOTO_MODEL"
 TEXT_MODEL_VARIABLE = "DOGEAR_TEXT_MODEL"
@@ -121,13 +123,11 @@ class ConfigurationError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
-class SummaryAssessments:
+class Assessments:
     provider: LlmProvider
 
-    async def assess(
-        self, request: SummaryAssessmentRequest
-    ) -> SummaryAssessmentResponse | Response:
-        answer = await assess_summary(self.provider, SUMMARY_RUBRIC, request.summary)
+    async def assess(self, request: AssessmentRequest) -> AssessmentResponse | Response:
+        answer = await assess(self.provider, request)
         if isinstance(answer, ProviderUnavailable):
             return problem(SERVICE_UNAVAILABLE, "llm_provider_unavailable")
         return answer
@@ -238,10 +238,10 @@ def build_app(
         },
     )
     app.add_api_route(
-        SUMMARY_ASSESSMENT_PATH,
-        SummaryAssessments(provider).assess,
+        ASSESSMENT_PATH,
+        Assessments(provider).assess,
         methods=["POST"],
-        response_model=SummaryAssessmentResponse,
+        response_model=AssessmentResponse,
     )
     recognitions = BookRecognitions(recogniser)
     app.add_api_route(
@@ -295,6 +295,11 @@ def provider_from(environment: Mapping[str, str]) -> LlmProvider:
     match name:
         case "fixed":
             return FixedProvider()
+        case "anthropic":
+            return AnthropicAssessor(
+                api_key=anthropic_key(environment, LLM_PROVIDER_VARIABLE),
+                model=environment.get(ASSESSMENT_MODEL_VARIABLE) or DEFAULT_ASSESSMENT_MODEL,
+            )
         case _:
             raise ConfigurationError(
                 f"{LLM_PROVIDER_VARIABLE} names no known LLM provider: {name!r}"

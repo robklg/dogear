@@ -37,7 +37,6 @@ import {
   bookIdOf,
   createCoreServer,
   EMPTY_HOUSEHOLD,
-  SCORE as CORE_SERVER_SCORE,
   type Household,
   type Outcome,
 } from "../mock/core-server";
@@ -201,7 +200,6 @@ export const fakeCovers: Covers = {
 export const fakeBookId = bookIdOf;
 
 /** The score that the fake core server gives every summary. */
-export const SCORE = CORE_SERVER_SCORE;
 
 /** The device scales a photo to a JPEG. The fake keeps what it was given and answers with the start of a JPEG. */
 export interface FakePhotoScaler extends PhotoScaler {
@@ -302,6 +300,8 @@ export interface FakeCoreServer
   withholdAssessments: () => void;
   /** Give every summary its assessment, as the assessment worker does when it answers. */
   assess: () => void;
+  /** Take every later summary for complete, so there is nothing to ask about. */
+  completeSummaries: () => void;
 }
 
 function answerOf<Data>(outcome: Outcome<Data>): Answer<Data> {
@@ -348,6 +348,7 @@ export function fakeCoreServer(
       },
     },
     {
+      isSummaryComplete: () => isSummaryComplete,
       accountOf: (credentials) =>
         credentials.password === PASSWORD
           ? (accounts.find((candidate) => candidate.name === credentials.name) ?? null)
@@ -387,6 +388,7 @@ export function fakeCoreServer(
   let tierRejection: RejectionCode | null = null;
   let appLanguageRejection: RejectionCode | null = null;
   let assessing = true;
+  let isSummaryComplete = false;
   let reachable = true;
   let paused: Promise<void> = Promise.resolve();
   let resume = (): void => undefined;
@@ -540,10 +542,29 @@ export function fakeCoreServer(
     getReadingSession: async (readingSessionId) =>
       answer((sender) => {
         if (assessing) {
-          core.assessSummaries();
+          core.assess();
         }
         return core.getReadingSession(sender, readingSessionId);
       }),
+    requestAssessment: async (readingSessionId, request) => {
+      if (unanswered.has(readingSessionId)) {
+        return { kind: "unreachable" };
+      }
+      const told = answerToSession(
+        "requestAssessment",
+        await answer((sender) => core.requestAssessment(sender, readingSessionId, { ...request })),
+      );
+      return told.kind === "confirmed" ? { kind: "confirmed", data: undefined } : told;
+    },
+    answerQuestion: async (readingSessionId, questionId, chosen) => {
+      if (unanswered.has(readingSessionId)) {
+        return { kind: "unreachable" };
+      }
+      return answerToSession(
+        "answerQuestion",
+        await answer((sender) => core.answerQuestion(sender, readingSessionId, questionId, { ...chosen })),
+      );
+    },
     listUnfinishedReadingSessions: async () => answer(core.listUnfinishedReadingSessions),
     listBookmarks: async () => answer(core.listBookmarks),
     retellingsAsked,
@@ -679,6 +700,9 @@ export function fakeCoreServer(
     },
     assess: () => {
       assessing = true;
+    },
+    completeSummaries: () => {
+      isSummaryComplete = true;
     },
   };
 }

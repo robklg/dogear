@@ -639,7 +639,7 @@ def _add_complete_without_summary(
         tags=["reading"],
         summary="Complete a reading session without a summary",
         description="A repeat with the same content returns the recorded reading session.",
-        response_description="The reading session is complete. It gets no assessment.",
+        response_description="The reading session is complete.",
         dependencies=wiring.dependencies.get("complete_without_summary"),
     )
 
@@ -765,6 +765,135 @@ def _add_tell_again(
     )
 
 
+def _add_request_assessment(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    request_assessment_handler = checked(
+        reading.request_assessment,
+        "The reading.request_assessment method of PUT /reading-sessions/{readingSessionId}/assessment-request",
+        ("principal", "readingSessionId", "body"),
+        asynchronous=True,
+    )
+
+    request_assessment_authorize = wiring.authorizer()
+
+    async def request_assessment_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            request_assessment_authorize,
+            "APIKey",
+        )
+
+    async def request_assessment(
+        *,
+        principal: Annotated[PrincipalT, Depends(request_assessment_principal)],
+        readingSessionId: Annotated[
+            UUID,
+            Path(
+                alias="readingSessionId",
+                description="The identifier of a reading session. The browser app chooses it.",
+            ),
+        ],
+        body: Annotated[models.AssessmentRequest, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await request_assessment_handler(
+                principal=principal,
+                readingSessionId=readingSessionId,
+                body=body,
+            ),
+            contract.RequestAssessment.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/reading-sessions/{readingSessionId}/assessment-request",
+        request_assessment,
+        methods=["PUT"],
+        status_code=204,
+        response_model=None,
+        response_class=Response,
+        operation_id="requestAssessment",
+        tags=["reading"],
+        summary="Tell that every photo of a handed-in reading session has its answer",
+        description="The questions are then made at once. A repeat changes nothing.",
+        response_description="The core server has taken note.",
+        dependencies=wiring.dependencies.get("request_assessment"),
+    )
+
+
+def _add_answer_question(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    answer_question_handler = checked(
+        reading.answer_question,
+        "The reading.answer_question method of PUT /reading-sessions/{readingSessionId}/answers/{questionId}",
+        ("principal", "readingSessionId", "questionId", "body"),
+        asynchronous=True,
+    )
+
+    answer_question_authorize = wiring.authorizer()
+
+    async def answer_question_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            answer_question_authorize,
+            "APIKey",
+        )
+
+    async def answer_question(
+        *,
+        principal: Annotated[PrincipalT, Depends(answer_question_principal)],
+        readingSessionId: Annotated[
+            UUID,
+            Path(
+                alias="readingSessionId",
+                description="The identifier of a reading session. The browser app chooses it.",
+            ),
+        ],
+        questionId: Annotated[
+            UUID, Path(alias="questionId", description="The identifier of the question.")
+        ],
+        body: Annotated[models.Answer, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await answer_question_handler(
+                principal=principal,
+                readingSessionId=readingSessionId,
+                questionId=questionId,
+                body=body,
+            ),
+            contract.AnswerQuestion.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/reading-sessions/{readingSessionId}/answers/{questionId}",
+        answer_question,
+        methods=["PUT"],
+        status_code=200,
+        response_model=models.ReadingSession,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="answerQuestion",
+        tags=["reading"],
+        summary="Answer one question on a reading session",
+        description="A repeat with the same option returns the recorded reading session.",
+        response_description="The reading session, with the answer and the score.",
+        dependencies=wiring.dependencies.get("answer_question"),
+    )
+
+
 LITERAL_ROUTES: Final = (
     ("list_unfinished_reading_sessions", _add_list_unfinished_reading_sessions),
     ("list_bookmarks", _add_list_bookmarks),
@@ -780,6 +909,8 @@ TEMPLATED_ROUTES: Final = (
     ("submit_summary", _add_submit_summary),
     ("complete_without_summary", _add_complete_without_summary),
     ("tell_again", _add_tell_again),
+    ("request_assessment", _add_request_assessment),
+    ("answer_question", _add_answer_question),
 )
 
 

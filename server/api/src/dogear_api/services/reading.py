@@ -1,4 +1,4 @@
-"""Reading sessions, their summaries and assessments."""
+"""Reading sessions, their summaries, questions and scores."""
 
 from dataclasses import dataclass
 from typing import assert_never, override
@@ -12,9 +12,11 @@ from dogear_api.server.services import ReadingService
 from dogear_api.services.photos import decoded
 from dogear_api.services.problems import ProblemCode, refused
 from dogear_application.bookmarks import BookmarkUseCases, BookmarkView
+from dogear_application.quiz import QuestionState, QuizView
 from dogear_application.reading import ReadingSessionView, ReadingUseCases, Retake
+from dogear_derived.score import Score
 from dogear_domain.accounts import Account
-from dogear_domain.identifiers import BookId, ReadingSessionId, ScanId
+from dogear_domain.identifiers import BookId, QuestionId, ReadingSessionId, ScanId
 from dogear_domain.reading import (
     AwaitingSummary,
     Completed,
@@ -30,6 +32,8 @@ type Answer = models.ReadingSession | HTTPResult[models.ReadingSession | models.
 def session_model(view: ReadingSessionView) -> models.ReadingSession:
     """A field without a value is left out of the answer, as the HTTP contract says."""
     model = state_model(view)
+    if view.quiz is not None:
+        add_quiz(model, view.quiz)
     if view.words_read is not None:
         model.wordsRead = view.words_read
     if view.pages_read is not None:
@@ -56,6 +60,36 @@ def session_model(view: ReadingSessionView) -> models.ReadingSession:
     return model
 
 
+def score_model(score: Score) -> models.Score:
+    model = models.Score(unit=score.unit, amount=score.amount)
+    if score.understanding is not None:
+        model.understanding = score.understanding
+    return model
+
+
+def question_model(state: QuestionState) -> models.Question:
+    question = state.question
+    model = models.Question(
+        id=question.id,
+        text=question.text,
+        options=[models.Option(root=option) for option in question.options],
+        rightOption=question.right,
+        quote=question.quote,
+    )
+    if question.page is not None:
+        model.page = question.page
+    if state.chosen is not None:
+        model.chosenOption = state.chosen
+    return model
+
+
+def add_quiz(model: models.ReadingSession, quiz: QuizView) -> None:
+    model.score = score_model(quiz.score)
+    model.questionsAwaited = quiz.awaited
+    if quiz.questions:
+        model.questions = [question_model(state) for state in quiz.questions]
+
+
 def bookmark_model(view: BookmarkView) -> models.Bookmark:
     """A field without a value is left out of the answer, as the HTTP contract says."""
     model = models.Bookmark(
@@ -64,6 +98,8 @@ def bookmark_model(view: BookmarkView) -> models.Bookmark:
         startedAt=view.session.started_at,
         stoppedAt=view.session.stopped_at,
         hasStory=view.has_story,
+        score=score_model(view.quiz.score),
+        openQuestions=view.quiz.is_open or view.quiz.awaited,
     )
     if view.last_page is not None:
         model.lastPage = view.last_page
@@ -109,7 +145,7 @@ def state_model(view: ReadingSessionView) -> models.ReadingSession:
             summary = models.Summary(
                 text=session.summary.text, writtenAt=session.summary.written_at
             )
-            completed = models.ReadingSession(
+            return models.ReadingSession(
                 id=session.id,
                 bookId=session.book,
                 state="completed",
@@ -117,9 +153,6 @@ def state_model(view: ReadingSessionView) -> models.ReadingSession:
                 stoppedAt=session.stopped_at,
                 summary=summary,
             )
-            if view.assessment is not None:
-                completed.assessment = models.Assessment(score=view.assessment.score)
-            return completed
         case _:
             assert_never(session)
 
@@ -152,6 +185,30 @@ class ReadingSessions(ReadingService[Account]):
         if told is None:
             return models.Retelling(language=language)
         return models.Retelling(language=language, text=told.text)
+
+    @override
+    async def request_assessment(
+        self, *, principal: Account, readingSessionId: UUID, body: models.AssessmentRequest
+    ) -> HTTPResult[models.Problem] | Response | None:
+        requested = await self.use_cases.pages_complete(
+            principal.id, ReadingSessionId(readingSessionId), body.language
+        )
+        if isinstance(requested, Rejected):
+            return refused(requested.code)
+        return None
+
+    @override
+    async def answer_question(
+        self, *, principal: Account, readingSessionId: UUID, questionId: UUID, body: models.Answer
+    ) -> Answer:
+        return answer(
+            await self.use_cases.answer(
+                principal.id,
+                ReadingSessionId(readingSessionId),
+                QuestionId(questionId),
+                body.option,
+            )
+        )
 
     @override
     async def start_reading_session(

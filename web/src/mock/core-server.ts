@@ -27,7 +27,11 @@ import type {
   TierSettings,
   Bookmark,
   Retelling,
+  Answer as AnswerOfQuestion,
+  AssessmentRequest,
+  Question,
 } from "../api/generated/client.schemas";
+import { isAwaited, isOpen, QUESTIONS,quizOf, scoreOf, type Scored } from "./quiz";
 import { languageCodeOf, type LanguageCode } from "../logic/languages";
 import type { Account, Book, CandidatePage } from "../logic/ports";
 import { tiers, type Tier } from "../logic/tiers";
@@ -48,6 +52,10 @@ export interface RecordedReadingSession {
   readonly jumps?: readonly string[];
   /** The photo that each retake takes again, by the identifier of the retake. */
   readonly retakes?: Readonly<Record<string, string>>;
+  /** The device told that every photo has its answer. */
+  readonly pagesComplete?: boolean;
+  /** Missing until the assessment worker answered. */
+  readonly questions?: readonly Question[];
 }
 
 /** What the core server holds, as plain data that a stand-in can keep in the browser's storage. */
@@ -106,9 +114,6 @@ export const OUTAGE_SEARCH = "outage";
 function lengthOf(text: string): number {
   return Array.from(text).length;
 }
-
-/** The score of every summary, as the fixed LLM provider of a local assessment worker gives it. */
-export const SCORE = 70;
 
 /** The identifier that the core server gives the nth book of the household. */
 export function bookIdOf(nth: number): string {
@@ -309,7 +314,13 @@ function hasPages({ scans = {} }: RecordedReadingSession): boolean {
   return Object.values(scans).flat().length > 0;
 }
 
-function bookmarkOf(found: RecordedReadingSession): Bookmark {
+function scoredOf(found: RecordedReadingSession, account: Account): Scored {
+  const { readingSession, questions } = found;
+  const inPoints = account.tier === "navigator";
+  return { readingSession, hasPages: hasPages(found), isUntold: found.pagesComplete !== true, inPoints, questions };
+}
+
+function bookmarkOf(found: RecordedReadingSession, account: Account): Bookmark {
   const { id, bookId, startedAt, stoppedAt = startedAt } = found.readingSession;
   const { lastPage, wordsRead } = progressOf(found);
   return {
@@ -320,17 +331,20 @@ function bookmarkOf(found: RecordedReadingSession): Bookmark {
     ...(lastPage === undefined ? {} : { lastPage }),
     ...(wordsRead === undefined ? {} : { wordsRead }),
     hasStory: hasPages(found),
+    score: scoreOf(scoredOf(found, account)),
+    openQuestions: isOpen(found.questions) || isAwaited(scoredOf(found, account)),
   };
 }
 
-function bookmarksOf({ readingSessions, finishes = [] }: Household, accountId: string): readonly Bookmark[] {
+function bookmarksOf({ readingSessions, finishes = [] }: Household, account: Account): readonly Bookmark[] {
+  const accountId = account.id;
   const last = new Map<string, Bookmark>();
   for (const found of readingSessions) {
     const { state, bookId } = found.readingSession;
     if (found.accountId !== accountId || state !== "completed") {
       continue;
     }
-    const bookmark = bookmarkOf(found);
+    const bookmark = bookmarkOf(found, account);
     const isBeforeFinish = finishes.some(
       (finish) =>
         finish.accountId === accountId &&
@@ -361,6 +375,8 @@ export interface CoreServerRules {
   readonly pagesOfScan?: () => readonly ScannedPage[] | null;
   /** Whether the text of a new photo does not run on from the photo before. */
   readonly isJump?: () => boolean;
+  /** Whether each summary is complete, so there is nothing to ask about. */
+  readonly isSummaryComplete?: () => boolean;
 }
 
 /**
@@ -428,8 +444,20 @@ export interface CoreServer {
   readonly tellAgain: (sender: Account | null, readingSessionId: string, language: string) => Outcome<Retelling>;
   /** The reading session is gone, and its identifier starts no other. */
   readonly discardReadingSession: (sender: Account | null, readingSessionId: string) => Outcome<null>;
-  /** The assessment worker answers: every summary gets its assessment. */
-  readonly assessSummaries: () => void;
+  /** Every photo of a handed-in reading session has its answer. */
+  readonly requestAssessment: (
+    sender: Account | null,
+    readingSessionId: string,
+    request: AssessmentRequest,
+  ) => Outcome<null>;
+  readonly answerQuestion: (
+    sender: Account | null,
+    readingSessionId: string,
+    questionId: string,
+    answer: AnswerOfQuestion,
+  ) => Outcome<ReadingSession>;
+  /** The assessment worker answers: every reading session with complete pages gets its questions. */
+  readonly assess: () => void;
 }
 
 function confirmed<Data>(data: Data): Outcome<Data> {
@@ -529,6 +557,18 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       }
       return confirmed(readingSession);
     });
+  }
+
+  /** The reading session with its pages, and once handed in with its questions and score. */
+  function readSession(sender: Account | null, readingSessionId: string): Outcome<ReadingSession> {
+    const outcome = step(sender, readingSessionId, (readingSession) => readingSession);
+    const found = recorded(readingSessionId);
+    if (outcome.kind !== "confirmed" || found === undefined || sender === null) {
+      return outcome;
+    }
+    const isHandedIn = found.readingSession.state === "completed";
+    const quiz = isHandedIn ? quizOf(scoredOf(found, currentOf(sender))) : {};
+    return confirmed({ ...outcome.data, ...progressOf(found), ...quiz });
   }
 
   /** The account with the book languages that it holds now. */
@@ -783,13 +823,42 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       }
       return outcome;
     },
-    getReadingSession: (sender, readingSessionId) => {
-      const outcome = step(sender, readingSessionId, (readingSession) => readingSession);
-      const found = recorded(readingSessionId);
-      return outcome.kind === "confirmed" && found !== undefined
-        ? confirmed({ ...outcome.data, ...progressOf(found) })
-        : outcome;
-    },
+    getReadingSession: (sender, readingSessionId) => readSession(sender, readingSessionId),
+    requestAssessment: (sender, readingSessionId, { language }) =>
+      asSignedIn(sender, (account) => {
+        const found = recorded(readingSessionId);
+        if (found?.accountId !== account.id) {
+          return refused("reading_session_unknown");
+        }
+        if (languageCodeOf(language) === null) {
+          return refused("language_malformed");
+        }
+        if (found.readingSession.state !== "completed") {
+          return refused("reading_session_not_completed");
+        }
+        const questions = rules.isSummaryComplete?.() === true ? [] : found.questions;
+        record({ ...found, pagesComplete: true, ...(questions === undefined ? {} : { questions }) });
+        return confirmed(null);
+      }),
+    answerQuestion: (sender, readingSessionId, questionId, { option }) =>
+      asSignedIn(sender, (account) => {
+        const found = recorded(readingSessionId);
+        if (found?.accountId !== account.id) {
+          return refused("reading_session_unknown");
+        }
+        const question = found.questions?.find((other) => other.id === questionId);
+        if (question === undefined) {
+          return refused("question_unknown");
+        }
+        if (question.chosenOption !== undefined && question.chosenOption !== option) {
+          return refused("question_answered");
+        }
+        const questions = (found.questions ?? []).map((other) =>
+          other === question ? { ...other, chosenOption: option } : other,
+        );
+        record({ ...found, questions });
+        return readSession(sender, readingSessionId);
+      }),
     // The order of the refusals is that of server/api and then of server/application.
     scanPages: (sender, readingSessionId, scanId, { photo, mediaType, retakeOf }) => {
       if (photo.length + mediaType.length > BODY_MAX_LENGTH) {
@@ -866,7 +935,8 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         }));
         return confirmed(null);
       }),
-    listBookmarks: (sender) => asSignedIn(sender, (account) => confirmed(bookmarksOf(store.read(), account.id))),
+    listBookmarks: (sender) =>
+      asSignedIn(sender, (account) => confirmed(bookmarksOf(store.read(), currentOf(account)))),
     tellAgain: (sender, readingSessionId, language) =>
       asSignedIn(sender, (account) => {
         const found = recorded(readingSessionId);
@@ -910,12 +980,13 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         }));
         return confirmed(null);
       }),
-    assessSummaries: () => {
+    assess: () => {
       change((household) => ({
         ...household,
         readingSessions: household.readingSessions.map((other) =>
-          other.readingSession.summary !== undefined && other.readingSession.assessment === undefined
-            ? { ...other, readingSession: { ...other.readingSession, assessment: { score: SCORE } } }
+          other.pagesComplete === true && other.questions === undefined
+            ? // Without a page there is no text to ask about.
+              { ...other, questions: hasPages(other) ? QUESTIONS : [] }
             : other,
         ),
       }));

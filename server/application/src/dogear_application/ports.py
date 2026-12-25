@@ -16,7 +16,7 @@ from typing import Literal, NewType, Protocol, runtime_checkable
 from uuid import UUID
 
 from dogear_domain.accounts import Account, AccountName, BirthDate, Tier
-from dogear_domain.assessment import Assessment
+from dogear_domain.assessment import Answer, Assessment, Finding, QuestionDraft
 from dogear_domain.books import (
     Book,
     Cover,
@@ -25,7 +25,7 @@ from dogear_domain.books import (
     Search,
     SearchText,
 )
-from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId, SummaryId
+from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
 from dogear_domain.language import Language
 from dogear_domain.photo import Photo
 from dogear_domain.reading import (
@@ -81,20 +81,6 @@ class PasswordHasher(Protocol):
     async def hash(self, password: str) -> PasswordHash: ...
 
     async def verify(self, password: str, password_hash: PasswordHash) -> bool: ...
-
-
-@dataclass(frozen=True, slots=True)
-class Judgement:
-    """The answer of the assessment worker, before the domain has checked it."""
-
-    score: int
-    model: str
-    rubric: str
-
-
-@runtime_checkable
-class SummaryAssessor(Protocol):
-    async def assess(self, text: SummaryText) -> Judgement | Rejected[AssessorRejection]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,15 +252,27 @@ class ReadingSessions(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class PendingAssessment:
-    summary: SummaryId
-    text: SummaryText
+    session: ReadingSessionId
+    # The app language of the device that told that the pages are complete, once one did.
+    language: Language | None
     attempts: int
 
 
 @runtime_checkable
 class Assessments(Protocol):
-    async def enqueue(self, summary: SummaryId, at: datetime) -> None:
-        """Make the assessment of a stored summary pending from the moment ``at``."""
+    async def enqueue(self, session: ReadingSessionId, due: datetime) -> None:
+        """Make the assessment of a stored reading session pending from the moment ``due``."""
+        ...
+
+    async def release(self, session: ReadingSessionId, language: Language, at: datetime) -> None:
+        """Store the language of a pending assessment and make it due at ``at``.
+
+        One that was attempted keeps its wait. A repeat changes nothing else.
+        """
+        ...
+
+    async def retry_now(self, pending: PendingAssessment, at: datetime) -> None:
+        """Make the assessment due at ``at``. The attempt that it was claimed for does not count."""
         ...
 
     async def claim(self, at: datetime) -> PendingAssessment | None:
@@ -289,10 +287,29 @@ class Assessments(Protocol):
         ...
 
     async def record(self, assessment: Assessment) -> None:
-        """Store the assessment. Its summary has no pending assessment afterwards."""
+        """Store the assessment, unless its reading session has one.
+
+        The reading session has no pending assessment afterwards.
+        """
         ...
 
-    async def by_summary(self, summary: SummaryId) -> Assessment | None: ...
+    async def remove(self, session: ReadingSessionId) -> None:
+        """End the pending assessment of a reading session without one."""
+        ...
+
+    async def pending_of(self, session: ReadingSessionId) -> PendingAssessment | None:
+        """The pending assessment of a reading session, without holding it."""
+        ...
+
+    async def of_session(self, session: ReadingSessionId) -> Assessment | None: ...
+
+    async def add_answer(self, answer: Answer) -> None:
+        """Store the answer to a stored question. The first one of a question is kept."""
+        ...
+
+    async def answers(self, session: ReadingSessionId) -> Sequence[Answer]:
+        """Return the answers to the questions of a reading session."""
+        ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -391,6 +408,8 @@ type StoryWriterRejection = Literal["story_note_writer_unavailable"]
 
 # The wait after a change of the photos, so that the photos of one sitting are written once.
 STORY_NOTE_WAIT = timedelta(seconds=5)
+# How long after the hand-in the pages count as complete, where no device says so.
+WAIT_FOR_PAGES = timedelta(hours=24)
 
 
 @dataclass(frozen=True, slots=True)
@@ -472,6 +491,38 @@ class StoryNotes(Protocol):
     ) -> AbstractSet[ReadingSessionId]:
         """Return those of these reading sessions whose notes are pending or hold a quoted
         event or character."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class AssessmentRequest:
+    """What a reading session is assessed from. It names nobody."""
+
+    story: StoryRequest
+    summary: SummaryText | None
+    # The language that the reader reads the findings and the questions in.
+    own: Language
+    # The ages of the tier of the reader, and nothing else of them.
+    youngest: int
+    oldest: int | None
+    # Whether three questions are asked, or one for each thing wrong or left out.
+    three_questions: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Judgement:
+    """The answer of the assessment worker, before the domain has checked it."""
+
+    findings: Sequence[Finding]
+    questions: Sequence[QuestionDraft]
+    model: str
+    rubric: str
+
+
+@runtime_checkable
+class Assessor(Protocol):
+    async def assess(self, request: AssessmentRequest) -> Judgement | Rejected[AssessorRejection]:
+        """Have a model check a reading session. An outage is a rejection."""
         ...
 
 

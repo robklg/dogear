@@ -48,6 +48,18 @@ const table: Readonly<Record<SessionOperation, Readonly<Record<string, Recovery>
     page_reading_unavailable: "wait",
   },
   removeScan: { request_malformed: "done", reading_session_unknown: "done", scan_conflict: "done" },
+  requestAssessment: {
+    request_malformed: "done",
+    language_malformed: "done",
+    reading_session_unknown: "fromStart",
+    reading_session_not_completed: "fromStop",
+  },
+  answerQuestion: {
+    request_malformed: "done",
+    reading_session_unknown: "done",
+    question_unknown: "done",
+    question_answered: "done",
+  },
 };
 
 const operations: readonly SessionOperation[] = [
@@ -59,6 +71,8 @@ const operations: readonly SessionOperation[] = [
   "finishBook",
   "scanPages",
   "removeScan",
+  "requestAssessment",
+  "answerQuestion",
 ];
 
 test.each(operations)("DEVICE-003 each refusal of %s has one recovery", (operation) => {

@@ -10,7 +10,6 @@ import {
   fakeStorage,
   fakeUuidSource,
   PASSWORD,
-  SCORE,
   fakeBookId,
   fakeUuid,
   pagePhoto,
@@ -46,6 +45,8 @@ const earlierKey = `dogear.reading.${bookworm.id}`;
 const first = fakeUuid(1);
 const second = fakeUuid(2);
 const minutes = 60_000;
+// The score of a reading session without a photo, in the highest tier.
+const withoutPhotos = { message: "scorePoints", values: { count: "10" } };
 const afterTwentyMinutes = "2026-03-14T16:20:00.000Z";
 const afterTwentyFiveMinutes = "2026-03-14T16:25:00.000Z";
 
@@ -113,6 +114,19 @@ function readAndSummarize(logic: Logic, clock: FakeClock, summary: string): void
   clock.advance(20 * minutes);
   logic.reading.stop();
   clock.advance(5 * minutes);
+  logic.reading.changeDraft(summary);
+  logic.reading.submit();
+}
+
+/** As `readAndSummarize`, with a photo of a page, so that there is something to ask about. */
+async function readPageAndSummarize(logic: Logic, clock: FakeClock, summary: string): Promise<void> {
+  logic.reading.start(bookId);
+  clock.advance(20 * minutes);
+  logic.reading.stop();
+  logic.scanning.add(pagePhoto());
+  await settled();
+  clock.advance(5 * minutes);
+  logic.reading.markScanned(true);
   logic.reading.changeDraft(summary);
   logic.reading.submit();
 }
@@ -1468,7 +1482,7 @@ describe("what the screens show", () => {
     expect(received(server)).toEqual([]);
     expect(logic.view.screen.value).toBe("submitted");
     expect(logic.view.summarySaved.value).toBe(false);
-    expect(logic.assessment.state.value).toEqual({ kind: "absent" });
+    expect(logic.quiz.state.value).toBe("none");
   });
 
   test("the check of the sign-in says so when the core server does not answer", async () => {
@@ -1637,10 +1651,10 @@ describe("what the core server lacks or refuses", () => {
   test.each([
     ["the reading session", (server: FakeCoreServer) => server.loseReadingSession, 3],
     ["its stop", (server: FakeCoreServer) => server.loseStop, 2],
-  ])("DEVICE-006 %s that is lost before the assessment is read is sent again, and the score arrives", async (_name, lossOf, sentAgain) => {
+  ])("DEVICE-006 %s that is lost before the score is read is sent again, and the score arrives", async (_name, lossOf, sentAgain) => {
     const { server, clock, logic, scheduler } = await deviceOfBookworm();
     server.withholdAssessments();
-    readAndSummarize(logic, clock, summary);
+    await readPageAndSummarize(logic, clock, summary);
     await logic.reading.flush();
     await settled();
     lossOf(server)(first);
@@ -1649,7 +1663,7 @@ describe("what the core server lacks or refuses", () => {
     await runRetries(scheduler, 4);
 
     expect(received(server)).toHaveLength(3 + sentAgain);
-    expect(logic.assessment.state.value).toEqual({ kind: "arrived", score: SCORE });
+    expect(logic.quiz.score.value).not.toBeNull();
   });
 
   test("DEVICE-006 a photo of a reading session that is lost is recorded after it", async () => {
@@ -1675,7 +1689,7 @@ describe("what the core server lacks or refuses", () => {
     const sent: number[] = [];
     for (let round = 0; round < 4; round += 1) {
       server.loseReadingSession(first);
-      await logic.assessment.refresh();
+      await logic.quiz.refresh();
       await settled();
       sent.push(Math.max(...scheduler.delays()));
       await runRetries(scheduler, scheduler.delays().length);
@@ -2093,59 +2107,60 @@ describe("what the browser app reads from the core server", () => {
     expect(logic.signIn.state.value).toEqual({ kind: "signedOut" });
   });
 
-  test("the assessment is asked for once the core server has confirmed the summary", async () => {
+  test("the score is asked for once the core server has confirmed the summary", async () => {
     const { server, clock, logic } = await deviceOfBookworm();
     server.goDown();
     readAndSummarize(logic, clock, "A fox outwits a crow.");
     await logic.reading.flush();
-    expect(logic.assessment.state.value).toEqual({ kind: "none" });
+    expect(logic.quiz.state.value).toBe("none");
 
     server.comeUp();
     await logic.wake();
     await settled();
 
-    expect(logic.assessment.state.value).toEqual({ kind: "arrived", score: SCORE });
+    expect(logic.quiz.score.value).toEqual(withoutPhotos);
   });
 
-  test("an assessment that the assessment worker has not given is asked for again when the app wakes", async () => {
+  test("questions that the assessment worker has not made are asked for again when the app wakes", async () => {
     const { server, clock, logic } = await deviceOfBookworm();
     server.withholdAssessments();
-    readAndSummarize(logic, clock, "A fox outwits a crow.");
+    await readPageAndSummarize(logic, clock, "A fox outwits a crow.");
     await logic.reading.flush();
     await settled();
-    expect(logic.assessment.state.value).toEqual({ kind: "awaited" });
+    expect(logic.quiz.state.value).toBe("awaited");
 
     server.assess();
     await logic.wake();
+    await settled();
 
-    expect(logic.assessment.state.value).toEqual({ kind: "arrived", score: SCORE });
+    expect(logic.quiz.state.value).toBe("open");
   });
 
-  test("the assessment is asked for again after a restart", async () => {
+  test("the score is asked for again after a restart", async () => {
     const { clock, logic, open } = await deviceOfBookworm();
     readAndSummarize(logic, clock, "A fox outwits a crow.");
     await logic.reading.flush();
 
     const restarted = open().logic;
-    expect(restarted.assessment.state.value).toEqual({ kind: "none" });
+    expect(restarted.quiz.state.value).toBe("none");
     await restarted.wake();
     await settled();
 
-    expect(restarted.assessment.state.value).toEqual({ kind: "arrived", score: SCORE });
+    expect(restarted.quiz.score.value).toEqual(withoutPhotos);
   });
 
-  test("a request for the assessment that is answered 'not signed in' ends the sign-in", async () => {
+  test("a request for the questions that is answered 'not signed in' ends the sign-in", async () => {
     const { server, clock, logic } = await deviceOfBookworm();
     server.withholdAssessments();
-    readAndSummarize(logic, clock, "A fox outwits a crow.");
+    await readPageAndSummarize(logic, clock, "A fox outwits a crow.");
     await logic.reading.flush();
     await settled();
     server.endSignIn();
 
-    await logic.assessment.wake();
+    await logic.quiz.wake();
 
     expect(logic.signIn.state.value).toEqual({ kind: "signedOut" });
-    expect(logic.assessment.state.value).toEqual({ kind: "none" });
+    expect(logic.quiz.state.value).toBe("none");
   });
 
   test("a book that a reader starts is the current book, also after a restart", async () => {

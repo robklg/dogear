@@ -149,15 +149,8 @@ test("a reader goes through the first flow against the mock API", async () => {
 
   await heading("Well done!");
   await waitFor(() => {
-    expect(said().statuses).toEqual(["Your score is on its way…"]);
-  });
-  // The assessment worker has not answered the first request. The app asks again.
-  await waitFor(() => {
-    expect(scheduler.delays()).toEqual([1_000]);
-  });
-  scheduler.runNext();
-  await waitFor(() => {
-    expect(said().statuses).toEqual(["Your score: 70 out of 100."]);
+    // No page was photographed, so there is nothing to ask about.
+    expect(said().statuses).toEqual(["You earned 10 points."]);
   });
   expect(said().alerts).toEqual([]);
 });

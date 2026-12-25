@@ -77,6 +77,20 @@ const recoveries: Recoveries = {
     reading_session_unknown: "done",
     scan_conflict: "done",
   },
+  requestAssessment: {
+    request_malformed: "done",
+    language_malformed: "done",
+    reading_session_unknown: "fromStart",
+    // The core server lacks the hand-in.
+    reading_session_not_completed: "fromStop",
+  },
+  // A core server that lacks the question has nothing to answer: its questions are made anew.
+  answerQuestion: {
+    request_malformed: "done",
+    reading_session_unknown: "done",
+    question_unknown: "done",
+    question_answered: "done",
+  },
 };
 
 export function recoveryOf(operation: SessionOperation, code: RejectionCode): Recovery {

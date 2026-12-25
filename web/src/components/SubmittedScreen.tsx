@@ -5,6 +5,8 @@ import { fill, messages } from "../messages";
 import { FinishBook } from "./FinishBook";
 import { PagePhotos } from "./PagePhotos";
 import { ReadFor, SessionBook } from "./SessionBook";
+import { Button } from "./ui/Button";
+import { Status } from "./ui/Notice";
 import { Score } from "./ui/Score";
 import { ScreenFrame } from "./ui/ScreenFrame";
 
@@ -37,12 +39,28 @@ function Unread({ logic }: { readonly logic: Logic }): JSX.Element | null {
   return failed.length === 0 ? null : <PagePhotos logic={logic} photos={failed} />;
 }
 
+/** The questions on what was read: that they are made, and the way to answer them. */
+function Questions({ logic }: { readonly logic: Logic }): JSX.Element {
+  const text = messages.value;
+  const notice = logic.quiz.notice.value;
+  return (
+    <div>
+      <Status message={notice} />
+      {notice === "questionsSlow" ? <Button press={logic.quiz.lookAgain}>{text.lookAgainAction}</Button> : null}
+      {logic.quiz.state.value === "open" ? (
+        <Button press={logic.view.showQuestions}>{text.answerQuestionsAction}</Button>
+      ) : null}
+    </div>
+  );
+}
+
 export function SubmittedScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
   const bookId = logic.view.bookId.value;
   return (
     <ScreenFrame title={text.submittedTitle} primary={{ label: text.doneAction, act: logic.view.showBooks }}>
-      <Score message={logic.assessment.notice.value} score={logic.assessment.score.value} />
+      <Score line={logic.quiz.score.value} />
+      <Questions logic={logic} />
       <div>
         <SessionBook logic={logic} />
         <ReadFor logic={logic} />

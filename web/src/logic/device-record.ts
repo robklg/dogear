@@ -12,6 +12,8 @@ import {
   type SessionOperation,
   type UnfinishedReadingSession,
 } from "./ports";
+import type { LanguageCode } from "./languages";
+import { answerOf, completionOf, isSameQuestion, type HeldAnswer, type HeldCompletion } from "./quiz-record";
 import { recoveryOf } from "./recovery";
 import { isRecord, isString } from "./shape";
 import { canHandIn } from "./summary-room";
@@ -57,7 +59,9 @@ export type PendingWrite =
     }
   | { readonly kind: "finish"; readonly bookId: string; readonly finishedAt: string }
   /** The reader discarded the reading session. */
-  | { readonly kind: "discard"; readonly readingSessionId: string };
+  | { readonly kind: "discard"; readonly readingSessionId: string }
+  | ({ readonly kind: "pagesComplete" } & HeldCompletion)
+  | ({ readonly kind: "answer" } & HeldAnswer);
 
 const operationOf = {
   start: "startReadingSession",
@@ -65,6 +69,8 @@ const operationOf = {
   summary: "submitSummary",
   finish: "finishBook",
   discard: "discardReadingSession",
+  pagesComplete: "requestAssessment",
+  answer: "answerQuestion",
 } as const satisfies Readonly<Record<PendingWrite["kind"], SessionOperation>>;
 
 /** The facts of a reading session, in the order in which the core server takes them. */
@@ -119,6 +125,8 @@ export interface HeldSession {
   /** Whether the core server answered the stop with a reading session that is past it. */
   readonly stopPassed: boolean;
   readonly refusal: Refusal | null;
+  /** Set once the device has recorded that the pages are complete. */
+  readonly pagesTold?: boolean;
 }
 
 /** A book that the reader read to the end, until the core server has answered. */
@@ -141,6 +149,10 @@ export interface DeviceRecord {
   readonly finishes: readonly HeldFinish[];
   /** The reading sessions that the reader discarded, until the core server has answered. */
   readonly discards: readonly string[];
+  /** The complete pages that the core server has not answered. */
+  readonly completions: readonly HeldCompletion[];
+  /** The answers that the core server has not answered. */
+  readonly answers: readonly HeldAnswer[];
 }
 
 /** The outcome of a write that the core server answered. */
@@ -158,7 +170,8 @@ export interface Rejection {
 }
 
 export function emptyRecord(accountId: string): DeviceRecord {
-  return { version: RECORD_VERSION, accountId, shownId: null, sessions: [], finishes: [], discards: [] };
+  const empty = { sessions: [], finishes: [], discards: [], completions: [], answers: [] };
+  return { version: RECORD_VERSION, accountId, shownId: null, ...empty };
 }
 
 function moment(milliseconds: number): string {
@@ -428,14 +441,89 @@ export function writesOf(session: HeldSession): readonly PendingWrite[] {
   return writes;
 }
 
-/** What of the record is still to send, in the order of the reading sessions. */
-export function pendingWritesOf({ sessions, finishes, discards }: DeviceRecord): readonly PendingWrite[] {
+/**
+ * What of the record is still to send, in the order of the reading sessions.
+ * The core server takes the complete pages and the answers after the hand-in,
+ * so they wait while the device has none of it to send.
+ */
+export function pendingWritesOf(record: DeviceRecord): readonly PendingWrite[] {
+  const { sessions, finishes, discards, completions, answers } = record;
   const unanswered = finishes.filter(({ refusal }) => refusal === null);
+  const notHandedIn = new Set(
+    sessions.filter(({ summary, refusal }) => summary === null || refusal?.final === true).map(({ id }) => id),
+  );
+  const afterHandIn = [
+    ...completions.map((completion) => ({ kind: "pagesComplete", ...completion }) as const),
+    ...answers.map((answer) => ({ kind: "answer", ...answer }) as const),
+  ];
   return [
     ...discards.map((readingSessionId) => ({ kind: "discard", readingSessionId }) as const),
     ...sessions.flatMap(writesOf),
+    ...afterHandIn.filter(({ readingSessionId }) => !notHandedIn.has(readingSessionId)),
     ...unanswered.map(({ bookId, finishedAt }) => ({ kind: "finish", bookId, finishedAt }) as const),
   ];
+}
+
+/** The handed-in reading sessions whose pages the device has not yet recorded as complete. */
+export function untoldOf({ sessions }: DeviceRecord): readonly string[] {
+  return sessions.filter(({ summary, pagesTold }) => summary !== null && pagesTold !== true).map(({ id }) => id);
+}
+
+/** Record that the pages of each handed-in reading session without a waiting photo are complete. */
+export function completePages(
+  record: DeviceRecord,
+  withPhotos: ReadonlySet<string>,
+  language: LanguageCode,
+): DeviceRecord {
+  const complete = new Set(untoldOf(record).filter((id) => !withPhotos.has(id)));
+  if (complete.size === 0) {
+    return record;
+  }
+  return {
+    ...record,
+    sessions: record.sessions.map((session) =>
+      complete.has(session.id) ? { ...session, pagesTold: true } : session,
+    ),
+    completions: [...record.completions, ...[...complete].map((readingSessionId) => ({ readingSessionId, language }))],
+  };
+}
+
+/** The reader answers a question. The first answer of a question stays. */
+export function answerQuestion(
+  record: DeviceRecord,
+  readingSessionId: string,
+  questionId: string,
+  option: number,
+): DeviceRecord {
+  const answer = { readingSessionId, questionId, option };
+  return record.answers.some((held) => isSameQuestion(held, answer))
+    ? record
+    : { ...record, answers: [...record.answers, answer] };
+}
+
+type AfterHandIn = Extract<PendingWrite, { readonly kind: "pagesComplete" | "answer" }>;
+
+function without(record: DeviceRecord, write: AfterHandIn): DeviceRecord {
+  return write.kind === "answer"
+    ? { ...record, answers: record.answers.filter((held) => !isSameQuestion(held, write)) }
+    : {
+        ...record,
+        completions: record.completions.filter((held) => held.readingSessionId !== write.readingSessionId),
+      };
+}
+
+/** The core server answered: it took the write, lacks what comes before it, or will never take it. */
+function settleAfterHandIn(record: DeviceRecord, write: AfterHandIn, settlement: Settlement): DeviceRecord {
+  if (settlement.kind === "confirmed") {
+    return without(record, write);
+  }
+  const recovery = recoveryOf(operationOf[write.kind], settlement.code);
+  const isHeld = record.sessions.some((session) => session.id === write.readingSessionId);
+  if (isHeld && (recovery === "fromStart" || recovery === "fromStop")) {
+    const from = recovery === "fromStart" ? "start" : "stop";
+    return sendAgain(record, write.readingSessionId, from, settlement.code);
+  }
+  return recovery === "wait" ? record : without(record, write);
 }
 
 /** What a write belongs to: writes of one lane are sent in order, and lanes do not wait for each other. */
@@ -530,6 +618,9 @@ export function settle(record: DeviceRecord, write: PendingWrite, settlement: Se
   }
   if (write.kind === "discard") {
     return settleDiscard(record, write.readingSessionId, settlement);
+  }
+  if (write.kind === "pagesComplete" || write.kind === "answer") {
+    return settleAfterHandIn(record, write, settlement);
   }
   const step = write.kind;
   const isShown = record.shownId === write.readingSessionId;
@@ -796,6 +887,7 @@ function sessionOf(value: unknown): HeldSession | null {
     refusal,
     ...(fineMissing === undefined ? {} : { fineMissing }),
     ...(fineBetweenPhotos === undefined ? {} : { fineBetweenPhotos }),
+    ...(value["pagesTold"] === true ? { pagesTold: true } : {}),
   };
 }
 
@@ -877,8 +969,13 @@ function parseRecord(value: unknown, accountId: string): DeviceRecord | null {
   const finishes = everyItemOf(value["finishes"], finishOf);
   // An earlier build of this version stored no list.
   const discards = everyItemOf("discards" in value ? value["discards"] : [], discardOf);
-  if (!(shownId === null || isString(shownId)) || sessions === null || finishes === null || discards === null) {
+  const completions = everyItemOf("completions" in value ? value["completions"] : [], completionOf);
+  const answers = everyItemOf("answers" in value ? value["answers"] : [], answerOf);
+  if (!(shownId === null || isString(shownId)) || sessions === null || finishes === null) {
     return null;
   }
-  return { version: RECORD_VERSION, accountId, shownId, sessions, finishes, discards };
+  if (discards === null || completions === null || answers === null) {
+    return null;
+  }
+  return { version: RECORD_VERSION, accountId, shownId, sessions, finishes, discards, completions, answers };
 }

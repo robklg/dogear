@@ -13,6 +13,20 @@ birth date.
 Rationale: a parent can ask more of a reader than their age does. An account
 without a birth date is asked as before.
 
+### SCORE-001 Understanding
+The core server shall derive the understanding of a reading session as 100 less
+a third for each wrong answer, rounded, once every question has its answer.
+Rationale: a third for each of at most three questions. A summary without a
+question left nothing to ask, so it is understood fully.
+
+### SCORE-002 Score
+The core server shall derive one star for a reading session without a photo of
+pages, and else a star for each full five minutes of reading time, at least one,
+one more from an understanding of 60 and two from 80. The highest tier gets ten
+points for each star.
+Rationale: reading time is what counts, and understanding adds a little. A score
+is computed from facts, so a corrected fact corrects it.
+
 ### SES-005 Reading time of a reading session
 The core server shall compute the reading time of a reading session that has
 stopped as the time between the moment of its start and the moment of its

@@ -17,6 +17,8 @@ function main(): string {
 /** Bookworm read page 41 for twenty minutes, handed it in and is back at the books. */
 async function readBefore(): Promise<Device & OpenApp> {
   const made = await deviceOfBookworm();
+  // An open question would hold the retelling back.
+  made.server.completeSummaries();
   press("Start reading The Fox and the Crow");
   await heading("You are reading");
   made.clock.advance(20 * 60_000);
@@ -58,6 +60,7 @@ test("SCREEN-035 the cover and the button open the book at its bookmark, and rea
 test("SCREEN-036 the screen says that the retelling is being written, and offers to start reading", async () => {
   const made = await deviceOfBookworm();
   made.server.setRetellings("awaited");
+  made.server.completeSummaries();
   press("Start reading The Fox and the Crow");
   await heading("You are reading");
   press("Stop reading");

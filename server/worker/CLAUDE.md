@@ -7,23 +7,36 @@ nothing, apart from PRIV-006.
 ## Requirements
 
 ### ASM-005 An assessment names its origin
-When the assessment worker assesses a summary, the assessment worker shall
-answer with the score, the ID of the model that gave it and the version of
-the rubric that it used.
-Rationale: the core server stores the origin with the score, so scores stay
-comparable when a model or a rubric changes.
+When the assessment worker assesses a reading session, the assessment worker
+shall answer with the ID of the model and the version of the rubric that it
+used.
+Rationale: the core server stores the origin with the assessment, so assessments
+stay comparable when a model or a rubric changes.
 
-### ASM-006 No score without a judgement
+### ASM-006 No assessment without a judgement
 If the LLM provider gives no usable answer, then the assessment worker shall
-answer that it is unavailable and give no score.
-Rationale: the core server stores a score as a fact, and tries an assessment
-that failed again.
+answer that it is unavailable.
+Rationale: the core server stores an assessment as a fact, and tries one that
+failed again.
+
+### QUIZ-003 Who is asked
+Where three questions are always asked, the assessment worker shall answer with
+three, and else with one for each thing the summary got wrong or left out, at
+most three.
+Rationale: a reader who has to write a summary is asked about what it lacks, and
+a complete one earns full understanding without a question.
+
+### QUIZ-004 An assessment that breaks the format
+If the output of the LLM provider breaks the format, then the assessment worker
+shall ask once more, naming the broken rules, within its time limit, and then
+answer that it is unavailable.
+Rationale: as SCAN-006, a bound keeps the wait and the cost predictable.
 
 ### ASM-007 The LLM provider is chosen explicitly
 If its configuration names no known LLM provider, then the assessment worker
 shall refuse to start.
-Rationale: the fixed provider judges nothing, so it runs only where the
-configuration asks for it.
+Rationale: the fixed provider judges nothing, and an instance reaches Anthropic
+only where its configuration asks for it.
 
 ### ASM-011 A refusal is a code
 If the assessment worker refuses a request, then the assessment worker shall
@@ -105,17 +118,19 @@ Rationale: as SCAN-006, and a reader waits for this answer.
   on photos of real pages a higher effort was slower and no more accurate, and
   without thinking the model read pieces of neighbouring pages.
 - An LLM provider is a class in `providers/` that implements the port in
-  `ports.py`. `app.py` chooses one by the name in `DOGEAR_LLM_PROVIDER`.
+  `ports.py`. `app.py` chooses one by the name in `DOGEAR_LLM_PROVIDER`: `fixed`
+  or `anthropic`. The `anthropic` provider needs `ANTHROPIC_API_KEY` and
+  assesses with `DOGEAR_ASSESSMENT_MODEL`.
 - A recogniser is a class in `providers/` that implements the `Recogniser`
   port in `ports.py`. `app.py` chooses one by the name in
   `DOGEAR_RECOGNISER`: `fixed`, `none` or `anthropic`. The `anthropic` recogniser
   needs `ANTHROPIC_API_KEY`. It reads photos with `DOGEAR_PHOTO_MODEL` and
   search texts with `DOGEAR_TEXT_MODEL`.
-  Reason: production can read books with a model while summaries keep the
-  fixed score.
-- The fixed provider gives every summary the same score and calls no model.
-  It serves local runs and the tests of the whole app.
+  Reason: production can read books with a model while reading sessions get
+  fixed questions.
+- The fixed provider gives every reading session the same three questions
+  and calls no model, for local runs and whole-app tests.
 - The fixed recogniser reads one invented book and calls no model. The
   `none` recogniser is always unavailable.
-- A change to the instructions of a rubric comes with a new version of the
-  rubric. Reason: a stored assessment names the rubric that produced it.
+- A change to a rubric comes with a new version of it. Reason: assessments
+  name it.

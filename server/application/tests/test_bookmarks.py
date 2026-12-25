@@ -5,8 +5,14 @@ from uuid import UUID
 
 import pytest
 
-from dogear_adapters.fakes import MemoryDatabase, ScriptedPageReader, ScriptedReteller
-from dogear_application.bookmarks import BookmarkUseCases
+from dogear_adapters.fakes import (
+    FixedClock,
+    MemoryDatabase,
+    ScriptedPageReader,
+    ScriptedReteller,
+)
+from dogear_application.assessment import AssessmentUseCases
+from dogear_application.bookmarks import BookmarkUseCases, RetellingRejection
 from dogear_application.books import BookUseCases
 from dogear_application.ports import ReadPages
 from dogear_application.reading import ReadingUseCases
@@ -53,8 +59,10 @@ def reteller() -> ScriptedReteller:
 
 
 @pytest.fixture
-def marks(database: MemoryDatabase, reteller: ScriptedReteller) -> BookmarkUseCases:
-    return BookmarkUseCases(database=database, reteller=reteller)
+def marks(
+    database: MemoryDatabase, reteller: ScriptedReteller, clock: FixedClock
+) -> BookmarkUseCases:
+    return BookmarkUseCases(database=database, reteller=reteller, clock=clock)
 
 
 @pytest.fixture
@@ -135,6 +143,7 @@ async def test_a_retelling_is_written_from_the_quoted_events_and_characters(
 ) -> None:
     await read(reading, book, 1, 11)
     database.state.pending_notes.clear()
+    database.state.pending.clear()
     database.state.story_notes[session_id(1)] = noted(1, EVENT, QUESTION, INVENTED, CHARACTER)
 
     told = await marks.retelling(READER, session_id(1), "en")
@@ -154,6 +163,7 @@ async def test_a_retelling_is_stored_once_for_each_language(
 ) -> None:
     await read(reading, book, 1, 11)
     database.state.pending_notes.clear()
+    database.state.pending.clear()
     database.state.story_notes[session_id(1)] = noted(1, EVENT)
 
     first = await marks.retelling(READER, session_id(1), "nl")
@@ -175,6 +185,7 @@ async def test_an_outage_stores_nothing_and_a_later_request_succeeds(
 ) -> None:
     await read(reading, book, 1, 11)
     database.state.pending_notes.clear()
+    database.state.pending.clear()
     database.state.story_notes[session_id(1)] = noted(1, EVENT)
     reteller.answers = [Rejected("retelling_unavailable")]
 
@@ -194,6 +205,7 @@ async def test_a_bookmark_has_a_story_only_where_there_is_something_to_retell(
     [pending] = await marks.of_reader(READER)
     assert pending.has_story
     database.state.pending_notes.clear()
+    database.state.pending.clear()
     for contents, expected in (((), False), ((QUESTION, INVENTED), False), ((EVENT,), True)):
         database.state.story_notes[session_id(1)] = noted(1, *contents)
         [found] = await marks.of_reader(READER)
@@ -210,6 +222,7 @@ async def test_notes_with_nothing_to_retell_ask_no_model(
 ) -> None:
     await read(reading, book, 1, 11)
     database.state.pending_notes.clear()
+    database.state.pending.clear()
 
     for contents in ((), (QUESTION,), (INVENTED,)):
         database.state.story_notes[session_id(1)] = noted(1, *contents)
@@ -265,6 +278,7 @@ async def test_a_photo_that_arrives_while_the_retelling_is_written_stores_nothin
 ) -> None:
     await read(reading, book, 1, 11)
     database.state.pending_notes.clear()
+    database.state.pending.clear()
     database.state.story_notes[session_id(1)] = noted(1, EVENT)
 
     async def photo_arrives() -> None:
@@ -288,6 +302,7 @@ async def test_the_first_of_two_retellings_that_are_written_at_once_counts(
 ) -> None:
     await read(reading, book, 1, 11)
     database.state.pending_notes.clear()
+    database.state.pending.clear()
     database.state.story_notes[session_id(1)] = noted(1, EVENT)
     first = Retelling(DUTCH, "The first one.", "a-model", "retelling-1")
 
@@ -298,3 +313,47 @@ async def test_the_first_of_two_retellings_that_are_written_at_once_counts(
     reteller.observe = another_stores_first
 
     assert await marks.retelling(READER, session_id(1), "nl") == first
+
+
+@pytest.mark.requirement("RETELL-004")
+async def test_a_retelling_waits_while_questions_can_still_come(
+    reading: ReadingUseCases,
+    marks: BookmarkUseCases,
+    database: MemoryDatabase,
+    book: BookId,
+) -> None:
+    await read(reading, book, 1, 11)
+    database.state.pending_notes.clear()
+    database.state.story_notes[session_id(1)] = noted(1, EVENT)
+
+    told = await marks.retelling(READER, session_id(1), "nl")
+    (bookmark,) = await marks.of_reader(READER)
+
+    assert told is None
+    assert bookmark.quiz.awaited is True
+
+
+@pytest.mark.requirement("RETELL-004")
+async def test_a_retelling_waits_until_every_question_is_answered(
+    reading: ReadingUseCases,
+    marks: BookmarkUseCases,
+    assessment: AssessmentUseCases,
+    database: MemoryDatabase,
+    book: BookId,
+) -> None:
+    await read(reading, book, 1, 11)
+    database.state.pending_notes.clear()
+    database.state.story_notes[session_id(1)] = noted(1, EVENT)
+    assert await reading.pages_complete(READER, session_id(1), "nl") is None
+    _ = await assessment.assess_next()
+    (bookmark,) = await marks.of_reader(READER)
+    assert bookmark.quiz.is_open
+
+    open_still: list[Retelling | Rejected[RetellingRejection] | None] = []
+    for state in bookmark.quiz.questions:
+        open_still.append(await marks.retelling(READER, session_id(1), "nl"))
+        _ = await reading.answer(READER, session_id(1), state.question.id, 0)
+    told = await marks.retelling(READER, session_id(1), "nl")
+
+    assert open_still == [None, None, None]
+    assert told is not None

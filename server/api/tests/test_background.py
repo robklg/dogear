@@ -8,23 +8,29 @@ from uuid import UUID
 
 import pytest
 
-from dogear_adapters.fakes import FixedClock, ScriptedAssessor
-from dogear_api.background import LONGEST_FAULT_WAIT_SECONDS, assess_pending_summaries
+from dogear_adapters.fakes import (
+    FixedClock,
+    ScriptedAssessor,
+    ScriptedPageReader,
+    scripted_judgement,
+)
+from dogear_api.background import LONGEST_FAULT_WAIT_SECONDS, assess_pending
 from dogear_api.composition import Wiring
-from dogear_application.assessment import LONGEST_RETRY_DELAY
 from dogear_application.ports import (
+    AssessmentRequest,
+    Assessor,
     AssessorRejection,
     Database,
     Judgement,
-    SummaryAssessor,
+    ReadPages,
     UnitOfWork,
 )
 from dogear_application.reading import ReadingSessionView
+from dogear_application.retries import LONGEST_RETRY_DELAY
 from dogear_domain.accounts import Account
-from dogear_domain.assessment import Assessment
 from dogear_domain.books import Book
-from dogear_domain.identifiers import AccountId, ReadingSessionId
-from dogear_domain.reading import Completed, SummaryText
+from dogear_domain.identifiers import AccountId, ReadingSessionId, ScanId
+from dogear_domain.reading import ReadPage, Scan
 from dogear_domain.rejection import Rejected
 from dogear_logs.lines import JsonLines, line_of
 
@@ -33,6 +39,7 @@ SESSION = ReadingSessionId(UUID(int=201))
 OTHER_SESSION = ReadingSessionId(UUID(int=202))
 TEXT = "A fox outwits a crow."
 OTHER_TEXT = "The crow drops the cheese."
+PAGE = "The fox saw a crow with a piece of cheese."
 IDLE_SECONDS = 2.0
 LOGGER = "dogear_api.background"
 
@@ -70,16 +77,16 @@ class LongPauses:
 
 
 @dataclass(slots=True)
-class FaultyAssessor(SummaryAssessor):
-    """Raises for one text, as an adapter with a defect does, and answers for every other."""
+class FaultyAssessor(Assessor):
+    """Raises for one summary, as an adapter with a defect does, and answers for every other."""
 
     faulty: str
 
     @override
-    async def assess(self, text: SummaryText) -> Judgement | Rejected[AssessorRejection]:
-        if text == self.faulty:
+    async def assess(self, request: AssessmentRequest) -> Judgement | Rejected[AssessorRejection]:
+        if request.summary == self.faulty:
             raise RuntimeError
-        return Judgement(score=70, model="model-a", rubric="summary-1")
+        return scripted_judgement(request)
 
 
 class UnreachableDatabase(Database):
@@ -99,67 +106,73 @@ async def reader(wiring: Wiring) -> AccountId:
     return account.id
 
 
-async def summarize(wiring: Wiring, reader: AccountId, session: ReadingSessionId, text: str) -> str:
-    """Store a summary and return its identifier as text."""
+async def summarize(
+    wiring: Wiring, reader: AccountId, session: ReadingSessionId, text: str
+) -> None:
+    """Hand in a reading session with a photographed page, its assessment due at once."""
     book = await wiring.books.add("The Fox and the Crow", "en", None)
     assert isinstance(book, Book)
     _ = await wiring.reading.start(reader, session, book.id, START)
     _ = await wiring.reading.stop(reader, session, START + timedelta(minutes=20))
-    view = await wiring.reading.submit_summary(reader, session, text, START + timedelta(minutes=25))
-    assert isinstance(view, ReadingSessionView)
-    assert isinstance(view.session, Completed)
-    return str(view.session.summary.id)
+    page_reader = wiring.page_reader
+    assert isinstance(page_reader, ScriptedPageReader)
+    page = ReadPage(number=1, text=PAGE, framing="whole", legibility="clear")
+    page_reader.answer = ReadPages(pages=[page], model="a-model")
+    scan_id = ScanId(UUID(int=session.int + 100))
+    scan = await wiring.reading.scan(reader, session, scan_id, b"\xff\xd8\xff page", START)
+    assert isinstance(scan, Scan)
+    _ = await wiring.reading.submit_summary(reader, session, text, START + timedelta(minutes=25))
+    assert await wiring.reading.pages_complete(reader, session, "en") is None
 
 
-async def assessment_of(
-    wiring: Wiring, reader: AccountId, session: ReadingSessionId
-) -> Assessment | None:
+async def is_assessed(wiring: Wiring, reader: AccountId, session: ReadingSessionId) -> bool:
     view = await wiring.reading.get(reader, session)
     assert isinstance(view, ReadingSessionView)
-    return view.assessment
+    assert view.quiz is not None
+    return bool(view.quiz.questions)
 
 
 async def work_until_idle(wiring: Wiring) -> None:
     """Run the background work until nothing is due."""
     with pytest.raises(EndOfTestError):
-        await assess_pending_summaries(wiring.assessment, IDLE_SECONDS, Pauses(limit=1).pause)
+        await assess_pending(wiring.assessment, IDLE_SECONDS, Pauses(limit=1).pause)
 
 
 @pytest.mark.requirement("ASM-002")
-async def test_a_pending_summary_is_assessed_in_the_background(
+async def test_a_pending_assessment_is_made_in_the_background(
     wiring: Wiring, reader: AccountId
 ) -> None:
-    _ = await summarize(wiring, reader, SESSION, TEXT)
+    await summarize(wiring, reader, SESSION, TEXT)
 
-    task = asyncio.create_task(assess_pending_summaries(wiring.assessment, idle_seconds=0.001))
-    assessment = await assessment_of(wiring, reader, SESSION)
+    task = asyncio.create_task(assess_pending(wiring.assessment, idle_seconds=0.001))
+    assessed = await is_assessed(wiring, reader, SESSION)
     for _attempt in range(1000):
-        if assessment is not None:
+        if assessed:
             break
         await asyncio.sleep(0.001)
-        assessment = await assessment_of(wiring, reader, SESSION)
+        assessed = await is_assessed(wiring, reader, SESSION)
     _ = task.cancel()
 
-    assert assessment is not None
+    assert assessed
 
 
 @pytest.mark.requirement("ASM-009")
 async def test_a_fault_in_background_work_is_logged_and_the_work_goes_on(
     wiring: Wiring, reader: AccountId, caplog: pytest.LogCaptureFixture
 ) -> None:
-    _ = await summarize(wiring, reader, SESSION, TEXT)
-    _ = await summarize(wiring, reader, OTHER_SESSION, OTHER_TEXT)
+    await summarize(wiring, reader, SESSION, TEXT)
+    await summarize(wiring, reader, OTHER_SESSION, OTHER_TEXT)
     faulty = replace(wiring, assessor=FaultyAssessor(faulty=TEXT))
     pauses = Pauses(limit=2)
 
     with pytest.raises(EndOfTestError):
-        await assess_pending_summaries(faulty.assessment, IDLE_SECONDS, pauses.pause)
+        await assess_pending(faulty.assessment, IDLE_SECONDS, pauses.pause)
 
     (error,) = [record for record in caplog.records if record.levelno == logging.ERROR]
     assert line_of(error)["event"] == "background_work_failed"
     assert '"class": "RuntimeError"' in JsonLines().format(error)
-    assert await assessment_of(wiring, reader, SESSION) is None
-    assert await assessment_of(wiring, reader, OTHER_SESSION) is not None
+    assert not await is_assessed(wiring, reader, SESSION)
+    assert await is_assessed(wiring, reader, OTHER_SESSION)
 
 
 @pytest.mark.requirement("ASM-009")
@@ -170,7 +183,7 @@ async def test_the_wait_grows_while_faults_repeat_up_to_a_limit(
     pauses = Pauses(limit=12)
 
     with pytest.raises(EndOfTestError):
-        await assess_pending_summaries(unreachable.assessment, IDLE_SECONDS, pauses.pause)
+        await assess_pending(unreachable.assessment, IDLE_SECONDS, pauses.pause)
 
     assert pauses.seconds[:4] == [4.0, 8.0, 16.0, 32.0]
     assert pauses.seconds == sorted(pauses.seconds)
@@ -182,12 +195,12 @@ async def test_the_wait_grows_while_faults_repeat_up_to_a_limit(
 async def test_the_wait_is_short_again_after_work_without_a_fault(
     wiring: Wiring, reader: AccountId
 ) -> None:
-    _ = await summarize(wiring, reader, SESSION, TEXT)
+    await summarize(wiring, reader, SESSION, TEXT)
     faulty = replace(wiring, assessor=FaultyAssessor(faulty=TEXT))
     pauses = Pauses(limit=3)
 
     with pytest.raises(EndOfTestError):
-        await assess_pending_summaries(faulty.assessment, IDLE_SECONDS, pauses.pause)
+        await assess_pending(faulty.assessment, IDLE_SECONDS, pauses.pause)
 
     assert pauses.seconds == [4.0, IDLE_SECONDS, IDLE_SECONDS]
 
@@ -195,7 +208,7 @@ async def test_the_wait_is_short_again_after_work_without_a_fault(
 async def test_a_postponed_assessment_is_logged_with_its_code_and_its_attempts(
     wiring: Wiring, reader: AccountId, caplog: pytest.LogCaptureFixture
 ) -> None:
-    summary = await summarize(wiring, reader, SESSION, TEXT)
+    await summarize(wiring, reader, SESSION, TEXT)
     unavailable: Rejected[AssessorRejection] = Rejected("assessor_unavailable")
     down = replace(wiring, assessor=ScriptedAssessor(answers=[unavailable]))
 
@@ -207,9 +220,10 @@ async def test_a_postponed_assessment_is_logged_with_its_code_and_its_attempts(
     assert line["event"] == "assessment_postponed"
     assert line["level"] == "warning"
     assert line["code"] == "assessor_unavailable"
-    assert str(line["summary"]) == summary
+    assert str(line["reading_session"]) == str(SESSION)
     assert line["attempts"] == 1
     assert TEXT not in JsonLines().format(record)
+    assert PAGE not in JsonLines().format(record)
 
 
 async def postponed_lines(
@@ -221,31 +235,32 @@ async def postponed_lines(
     down = replace(wiring, assessor=ScriptedAssessor(answers=[unavailable] * attempts), clock=clock)
 
     with pytest.raises(EndOfTestError):
-        await assess_pending_summaries(
-            down.assessment, IDLE_SECONDS, LongPauses(clock, limit=attempts).pause
-        )
+        await assess_pending(down.assessment, IDLE_SECONDS, LongPauses(clock, limit=attempts).pause)
 
     return [line_of(record) for record in caplog.records if record.name == LOGGER]
 
 
 @pytest.mark.requirement("ASM-010")
-async def test_an_assessment_that_keeps_failing_is_logged_at_level_error(
+async def test_a_given_up_assessment_is_logged_at_level_error(
     wiring: Wiring, reader: AccountId, caplog: pytest.LogCaptureFixture
 ) -> None:
-    _ = await summarize(wiring, reader, SESSION, TEXT)
+    await summarize(wiring, reader, SESSION, TEXT)
 
-    lines = await postponed_lines(wiring, caplog, attempts=7)
+    lines = await postponed_lines(wiring, caplog, attempts=5)
 
-    assert [line["attempts"] for line in lines] == [1, 2, 3, 4, 5, 6, 7]
-    assert [line["level"] for line in lines] == [*["warning"] * 5, "error", "error"]
-    assert {line["event"] for line in lines} == {"assessment_postponed"}
+    assert [line["attempts"] for line in lines] == [1, 2, 3, 4, 5]
+    assert [line["level"] for line in lines] == [*["warning"] * 4, "error"]
+    assert [line["event"] for line in lines] == [
+        *["assessment_postponed"] * 4,
+        "assessment_given_up",
+    ]
 
 
 @pytest.mark.requirement("LOG-002")
 async def test_the_lines_of_each_attempt_hold_an_id_of_its_own(
     wiring: Wiring, reader: AccountId, caplog: pytest.LogCaptureFixture
 ) -> None:
-    _ = await summarize(wiring, reader, SESSION, TEXT)
+    await summarize(wiring, reader, SESSION, TEXT)
 
     first, second = await postponed_lines(wiring, caplog, attempts=2)
 
@@ -258,11 +273,11 @@ async def test_the_lines_of_each_attempt_hold_an_id_of_its_own(
 async def test_the_line_of_a_fault_in_background_work_holds_the_id_of_the_attempt(
     wiring: Wiring, reader: AccountId, caplog: pytest.LogCaptureFixture
 ) -> None:
-    _ = await summarize(wiring, reader, SESSION, TEXT)
+    await summarize(wiring, reader, SESSION, TEXT)
     faulty = replace(wiring, assessor=FaultyAssessor(faulty=TEXT))
 
     with pytest.raises(EndOfTestError):
-        await assess_pending_summaries(faulty.assessment, IDLE_SECONDS, Pauses(limit=1).pause)
+        await assess_pending(faulty.assessment, IDLE_SECONDS, Pauses(limit=1).pause)
 
     (error,) = [record for record in caplog.records if record.levelno == logging.ERROR]
     assert isinstance(line_of(error)["request_id"], UUID)
@@ -271,9 +286,9 @@ async def test_the_line_of_a_fault_in_background_work_holds_the_id_of_the_attemp
 async def test_work_without_a_fault_writes_no_line_at_level_error(
     wiring: Wiring, reader: AccountId, caplog: pytest.LogCaptureFixture
 ) -> None:
-    _ = await summarize(wiring, reader, SESSION, TEXT)
+    await summarize(wiring, reader, SESSION, TEXT)
 
     await work_until_idle(wiring)
 
     assert [record for record in caplog.records if record.levelno >= logging.WARNING] == []
-    assert await assessment_of(wiring, reader, SESSION) is not None
+    assert await is_assessed(wiring, reader, SESSION)

@@ -8,7 +8,7 @@ from typing import Annotated, Self
 
 from pydantic import Field, model_validator
 
-from dogear_worker_contract.summary_assessment import Message
+from dogear_worker_contract.message import Message
 
 STORY_NOTES_PATH = "/story-notes"
 NOTE_TEXT_MAX_LENGTH = 1000

@@ -15,7 +15,9 @@ from uuid import UUID
 
 from dogear_application.ports import (
     Accounts,
+    AssessmentRequest,
     Assessments,
+    Assessor,
     AssessorRejection,
     Books,
     Candidate,
@@ -51,14 +53,13 @@ from dogear_application.ports import (
     StoryNoteWriter,
     StoryRequest,
     StoryWriterRejection,
-    SummaryAssessor,
     TokenDigest,
     Tokens,
     UnitOfWork,
     WrittenNotes,
 )
 from dogear_domain.accounts import Account, AccountName, BirthDate, Tier
-from dogear_domain.assessment import Assessment
+from dogear_domain.assessment import Answer, Assessment, Finding, QuestionDraft
 from dogear_domain.books import (
     Book,
     Cover,
@@ -67,7 +68,7 @@ from dogear_domain.books import (
     Search,
     SearchText,
 )
-from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId, SummaryId
+from dogear_domain.identifiers import AccountId, BookId, QuestionId, ReadingSessionId, ScanId
 from dogear_domain.language import Language
 from dogear_domain.photo import Photo
 from dogear_domain.reading import (
@@ -86,7 +87,6 @@ from dogear_domain.reading import (
     Retelling,
     Scan,
     StoryNoteSet,
-    SummaryText,
     UnfinishedReadingSession,
 )
 from dogear_domain.rejection import Rejected
@@ -136,19 +136,30 @@ class PlainHasher(PasswordHasher):
         return password_hash == f"plain:{password}"
 
 
+def scripted_judgement(request: AssessmentRequest) -> Judgement:
+    """Three questions that quote the passage, each with its right option first."""
+    quote = " ".join(request.story.parts[0].split()[:4])
+    findings = [Finding("missing", "What was left out.", "", quote)] * 3
+    questions = [
+        QuestionDraft(f"Question {number}?", ("right", "wrong", "also wrong"), 0, quote)
+        for number in (1, 2, 3)
+    ]
+    return Judgement(findings, questions, model="scripted", rubric="scripted-1")
+
+
 @dataclass(slots=True)
-class ScriptedAssessor(SummaryAssessor):
+class ScriptedAssessor(Assessor):
     """Gives the scripted answers in order, and a fixed answer once they run out."""
 
     answers: list[Judgement | Rejected[AssessorRejection]] = field(default_factory=list)
-    assessed: list[SummaryText] = field(default_factory=list)
+    assessed: list[AssessmentRequest] = field(default_factory=list)
 
     @override
-    async def assess(self, text: SummaryText) -> Judgement | Rejected[AssessorRejection]:
-        self.assessed.append(text)
+    async def assess(self, request: AssessmentRequest) -> Judgement | Rejected[AssessorRejection]:
+        self.assessed.append(request)
         if self.answers:
             return self.answers.pop(0)
-        return Judgement(score=50, model="scripted", rubric="scripted-1")
+        return scripted_judgement(request)
 
 
 @dataclass(slots=True)
@@ -288,6 +299,7 @@ class ScriptedReteller(Reteller):
 class Due:
     at: datetime
     attempts: int
+    language: Language | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -305,8 +317,9 @@ class State:
     covers: dict[BookId, Cover] = field(default_factory=dict)
     sessions: dict[ReadingSessionId, ReadingSession] = field(default_factory=dict)
     discarded: set[ReadingSessionId] = field(default_factory=set)
-    pending: dict[SummaryId, Due] = field(default_factory=dict)
-    assessments: dict[SummaryId, Assessment] = field(default_factory=dict)
+    pending: dict[ReadingSessionId, Due] = field(default_factory=dict)
+    assessments: dict[ReadingSessionId, Assessment] = field(default_factory=dict)
+    answers: dict[QuestionId, Answer] = field(default_factory=dict)
     scans: dict[ScanId, Scan] = field(default_factory=dict)
     finished: set[FinishedBook] = field(default_factory=set)
     page_breaks: dict[ReadingSessionId, tuple[PageBreak, ...]] = field(default_factory=dict)
@@ -326,6 +339,7 @@ class State:
             discarded=set(self.discarded),
             pending=dict(self.pending),
             assessments=dict(self.assessments),
+            answers=dict(self.answers),
             scans=dict(self.scans),
             finished=set(self.finished),
             page_breaks=dict(self.page_breaks),
@@ -500,43 +514,74 @@ class MemoryReadingSessions(ReadingSessions):
 class MemoryAssessments(Assessments):
     state: State
 
-    def text_of(self, summary: SummaryId) -> SummaryText:
-        for session in self.state.sessions.values():
-            if isinstance(session, Completed) and session.summary.id == summary:
-                return session.summary.text
-        raise LookupError(f"no stored summary {summary}")
+    @override
+    async def enqueue(self, session: ReadingSessionId, due: datetime) -> None:
+        self.state.pending[session] = Due(at=due, attempts=0)
 
     @override
-    async def enqueue(self, summary: SummaryId, at: datetime) -> None:
-        self.state.pending[summary] = Due(at=at, attempts=0)
+    async def release(self, session: ReadingSessionId, language: Language, at: datetime) -> None:
+        entry = self.state.pending.get(session)
+        if entry is not None:
+            due = at if entry.attempts == 0 else entry.at
+            self.state.pending[session] = replace(entry, at=due, language=language)
+
+    @override
+    async def retry_now(self, pending: PendingAssessment, at: datetime) -> None:
+        entry = self.state.pending.get(pending.session)
+        if entry is not None:
+            self.state.pending[pending.session] = replace(entry, at=at, attempts=pending.attempts)
 
     @override
     async def claim(self, at: datetime) -> PendingAssessment | None:
         due = [
-            (entry.at, summary) for summary, entry in self.state.pending.items() if entry.at <= at
+            (entry.at, session) for session, entry in self.state.pending.items() if entry.at <= at
         ]
         if not due:
             return None
-        _, summary = min(due)
-        return PendingAssessment(
-            summary=summary,
-            text=self.text_of(summary),
-            attempts=self.state.pending[summary].attempts,
-        )
+        _, session = min(due)
+        entry = self.state.pending[session]
+        return PendingAssessment(session=session, language=entry.language, attempts=entry.attempts)
 
     @override
     async def postpone(self, pending: PendingAssessment, until: datetime) -> None:
-        entry = self.state.pending[pending.summary]
-        self.state.pending[pending.summary] = replace(entry, at=until, attempts=entry.attempts + 1)
+        entry = self.state.pending.get(pending.session)
+        if entry is not None:
+            attempts = pending.attempts + 1
+            self.state.pending[pending.session] = replace(entry, at=until, attempts=attempts)
 
     @override
     async def record(self, assessment: Assessment) -> None:
-        self.state.assessments[assessment.summary] = assessment
-        _ = self.state.pending.pop(assessment.summary, None)
+        _ = self.state.assessments.setdefault(assessment.session, assessment)
+        _ = self.state.pending.pop(assessment.session, None)
 
     @override
-    async def by_summary(self, summary: SummaryId) -> Assessment | None:
-        return self.state.assessments.get(summary)
+    async def remove(self, session: ReadingSessionId) -> None:
+        _ = self.state.pending.pop(session, None)
+
+    @override
+    async def pending_of(self, session: ReadingSessionId) -> PendingAssessment | None:
+        entry = self.state.pending.get(session)
+        if entry is None:
+            return None
+        return PendingAssessment(session=session, language=entry.language, attempts=entry.attempts)
+
+    @override
+    async def of_session(self, session: ReadingSessionId) -> Assessment | None:
+        return self.state.assessments.get(session)
+
+    @override
+    async def add_answer(self, answer: Answer) -> None:
+        _ = self.state.answers.setdefault(answer.question, answer)
+
+    @override
+    async def answers(self, session: ReadingSessionId) -> Sequence[Answer]:
+        assessment = self.state.assessments.get(session)
+        questions = () if assessment is None else assessment.questions
+        return [
+            self.state.answers[question.id]
+            for question in questions
+            if question.id in self.state.answers
+        ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -782,7 +827,7 @@ class MemoryDatabase(Database):
     async def reachable(self) -> bool:
         return True
 
-    def pending_summaries(self) -> list[SummaryId]:
+    def pending_assessments(self) -> list[ReadingSessionId]:
         return list(self.state.pending)
 
     def held_sessions(self) -> list[ReadingSessionId]:

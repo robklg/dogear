@@ -51,6 +51,8 @@ export const problemCodes = [
   "page_reading_unavailable",
   "reading_session_not_completed",
   "retelling_unavailable",
+  "question_unknown",
+  "question_answered",
 ] as const;
 
 export type ProblemCode = (typeof problemCodes)[number];
@@ -126,6 +128,13 @@ export const codesOfOperation = {
     "page_reading_unavailable",
   ],
   removeScan: ["request_malformed", "reading_session_unknown", "scan_conflict"],
+  requestAssessment: [
+    "request_malformed",
+    "language_malformed",
+    "reading_session_unknown",
+    "reading_session_not_completed",
+  ],
+  answerQuestion: ["request_malformed", "reading_session_unknown", "question_unknown", "question_answered"],
 } as const satisfies Readonly<Record<string, readonly RejectionCode[]>>;
 
 export type SessionOperation = keyof typeof codesOfOperation;
@@ -214,6 +223,36 @@ export interface ReadingSessionWrites {
   ) => Promise<Answer<unknown, CodeOf<"finishBook">>>;
   /** Delete a reading session that is not handed in. A later start with its identifier is refused. */
   discardReadingSession: (readingSessionId: string) => Promise<Answer<unknown, CodeOf<"discardReadingSession">>>;
+  /** Tell that every photo of a handed-in reading session has its answer, so its questions are made. */
+  requestAssessment: (
+    readingSessionId: string,
+    request: { readonly language: string },
+  ) => Promise<Answer<unknown, CodeOf<"requestAssessment">>>;
+  answerQuestion: (
+    readingSessionId: string,
+    questionId: string,
+    answer: { readonly option: number },
+  ) => Promise<Answer<unknown, CodeOf<"answerQuestion">>>;
+}
+
+/** A question on what was read, with the answer that it takes to be right. */
+export interface Question {
+  readonly id: string;
+  readonly text: string;
+  readonly options: readonly string[];
+  readonly rightOption: number;
+  /** The sentence of the book that answers it. */
+  readonly quote: string;
+  readonly page?: number;
+  readonly chosenOption?: number;
+}
+
+/** The stars or points of one reading session. */
+export interface Score {
+  readonly unit: "stars" | "points";
+  readonly amount: number;
+  /** From 0 to 100. Missing until every question has its answer. */
+  readonly understanding?: number;
 }
 
 /** One page that was read on a photo. */
@@ -401,8 +440,11 @@ export interface CoverStore {
 /** What the logic reads of a reading session that the core server recorded. */
 export interface RecordedReadingSession {
   readonly state: "reading" | "awaiting_summary" | "completed";
-  /** Present once the assessment worker has answered. */
-  readonly assessment?: { readonly score: number };
+  /** The questions on what was read, in the order to ask them. Present while there is one. */
+  readonly questions?: readonly Question[];
+  /** Whether questions can still come. Present once the reading session is handed in. */
+  readonly questionsAwaited?: boolean;
+  readonly score?: Score;
   /** Present once a page is read. */
   readonly wordsRead?: number;
   readonly pagesRead?: number;
@@ -469,6 +511,10 @@ export interface Bookmark {
   readonly wordsRead?: number;
   /** Whether story notes are stored or awaited, so a retelling may be had. */
   readonly hasStory: boolean;
+  /** Missing on a bookmark that the device made and on one that an earlier version kept. */
+  readonly score?: Score;
+  /** Whether a question waits for its answer. Missing as `score` is. */
+  readonly openQuestions?: boolean;
 }
 
 /** What happened in a reading session. The text is missing while the core server has none. */

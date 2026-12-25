@@ -65,7 +65,8 @@ test("DEVICE-001 DEVICE-003 a reload at each step of a reading session loses no 
   // The core server returns, and the page loads once more. The score tells that it has the summary.
   await page.unroute(coreServer);
   await page.reload();
-  await expectScore(page);
+  // Ten minutes with a photo: two stars, as points.
+  await expectScore(page, 20);
   await expect(page.getByRole("main")).toContainText(countedWords);
   await expect(status(page, unsent)).toBeHidden();
   await button(page, "Done").click();

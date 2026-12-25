@@ -12,16 +12,15 @@ from dogear_adapters.fakes import (
     ScriptedStoryNoteWriter,
 )
 from dogear_application.books import BookUseCases
+from dogear_application.passages import NOTES_BEFORE, nearest
 from dogear_application.ports import ReadPages, WrittenNotes
 from dogear_application.reading import ReadingUseCases, Retake
 from dogear_application.story_notes import (
-    NOTES_BEFORE,
     Postponed,
     Removed,
     Stale,
     StoryNoteUseCases,
     Written,
-    nearest,
 )
 from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId

@@ -38,9 +38,7 @@ async def completed(reading: ReadingUseCases, book: BookId) -> ReadingSessionVie
 async def test_a_started_reading_session_is_stored(reading: ReadingUseCases, book: BookId) -> None:
     started = await reading.start(READER, SESSION, book, START)
 
-    expected = ReadingSessionView(
-        Reading(id=SESSION, reader=READER, book=book, started_at=START), assessment=None
-    )
+    expected = ReadingSessionView(Reading(id=SESSION, reader=READER, book=book, started_at=START))
     assert started == expected
     assert await reading.get(READER, SESSION) == expected
 
@@ -123,7 +121,9 @@ async def test_a_stop_and_a_summary_complete_a_reading_session(
     assert isinstance(stopped.session, AwaitingSummary)
     assert isinstance(view, ReadingSessionView)
     assert isinstance(view.session, Completed)
-    assert (view.session.summary.text, view.assessment) == (TEXT, None)
+    assert view.session.summary.text == TEXT
+    assert view.quiz is not None
+    assert view.quiz.questions == []
     assert await reading.get(READER, SESSION) == view
 
 
@@ -234,7 +234,7 @@ async def test_a_stored_summary_has_a_pending_assessment(
     view = await completed(reading, book)
 
     assert isinstance(view.session, Completed)
-    assert database.pending_summaries() == [view.session.summary.id]
+    assert database.pending_assessments() == [SESSION]
 
 
 @pytest.mark.requirement("ASM-002")
@@ -246,7 +246,7 @@ async def test_a_repeated_summary_queues_no_second_assessment(
     repeated = await reading.submit_summary(READER, SESSION, TEXT, WRITTEN)
 
     assert repeated == view
-    assert len(database.pending_summaries()) == 1
+    assert database.pending_assessments() == [SESSION]
 
 
 async def handed_in(reading: ReadingUseCases, book: BookId) -> ReadingSessionView:
@@ -266,7 +266,7 @@ async def test_a_stopped_reading_session_is_handed_in_without_a_summary(
     assert isinstance(view.session, CompletedWithoutSummary)
     assert view.session.completed_at == WRITTEN
     assert await reading.get(READER, SESSION) == view
-    assert database.pending_summaries() == []
+    assert database.pending_assessments() == [SESSION]
 
 
 @pytest.mark.requirement("SES-003")

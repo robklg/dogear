@@ -1,13 +1,20 @@
+import base64
 from datetime import datetime
 from uuid import UUID
 
 import httpx
 import pytest
 
+from dogear_adapters.fakes import ScriptedPageReader
 from dogear_api import models
 from dogear_api.composition import Wiring
+from dogear_application.ports import ReadPages
+from dogear_domain.reading import ReadPage
 
 SESSION = "/reading-sessions/018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f"
+SCAN = SESSION + "/scans/018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2b"
+PHOTO = base64.b64encode(b"\xff\xd8\xff-a-page").decode()
+PAGE = "The fox saw a crow with a piece of cheese."
 START = "2026-03-14T16:00:00Z"
 STOP = "2026-03-14T16:20:00Z"
 WRITTEN = "2026-03-14T16:25:00Z"
@@ -79,26 +86,84 @@ async def test_a_refused_book_names_the_reason_as_a_code(
     assert problem(response) == code
 
 
-async def test_a_reader_records_a_reading_session_from_start_to_assessment(
-    wiring: Wiring, reader: httpx.AsyncClient
+async def assessed_session(
+    wiring: Wiring, reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> models.ReadingSession:
+    """A handed-in reading session with a photographed page and its questions."""
+    page = ReadPage(number=12, text=PAGE, framing="whole", legibility="clear")
+    page_reader.answer = ReadPages(pages=[page], model="a-model")
+    _ = await started(reader)
+    _ = await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP})
+    photo = {"photo": PHOTO, "mediaType": "image/jpeg", "takenAt": STOP}
+    assert (await reader.put(SCAN, json=photo)).status_code == httpx.codes.OK
+    _ = await reader.put(f"{SESSION}/summary", json=SUMMARY)
+    requested = await reader.put(f"{SESSION}/assessment-request", json={"language": "en"})
+    assert requested.status_code == httpx.codes.NO_CONTENT
+    assert await wiring.assessment.assess_next()
+    return session(await reader.get(SESSION))
+
+
+async def test_a_reader_records_a_reading_session_from_start_to_score(
+    wiring: Wiring, reader: httpx.AsyncClient, page_reader: ScriptedPageReader
 ) -> None:
-    reading = await started(reader)
+    assessed = await assessed_session(wiring, reader, page_reader)
+    assert assessed.questions is not None
+    answered = assessed
+    for question in assessed.questions:
+        body = {"option": question.rightOption}
+        answered = session(await reader.put(f"{SESSION}/answers/{question.id}", json=body))
 
-    awaiting = session(await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP}))
-    completed = session(await reader.put(f"{SESSION}/summary", json=SUMMARY))
-    handled = await wiring.assessment.assess_next()
-    assessed = session(await reader.get(SESSION))
+    assert (assessed.state, assessed.questionsAwaited) == ("completed", False)
+    assert assessed.score == models.Score(unit="points", amount=40)
+    assert [question.chosenOption for question in assessed.questions] == [None, None, None]
+    assert [question.page for question in assessed.questions] == [12, 12, 12]
+    assert answered.score == models.Score(unit="points", amount=60, understanding=100)
 
-    assert handled
-    assert (reading.state, awaiting.state, completed.state) == (
-        "reading",
-        "awaiting_summary",
-        "completed",
+
+async def test_a_score_is_listed_with_the_bookmark(
+    wiring: Wiring, reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    _ = await assessed_session(wiring, reader, page_reader)
+
+    listed = models.BookmarkList.model_validate_json((await reader.get("/bookmarks")).content)
+
+    (bookmark,) = listed.bookmarks
+    assert bookmark.score == models.Score(unit="points", amount=40)
+    assert bookmark.openQuestions
+
+
+@pytest.mark.requirement("API-001")
+@pytest.mark.requirement("QUIZ-002")
+async def test_a_refused_answer_names_the_reason_as_a_code(
+    wiring: Wiring, reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    assessed = await assessed_session(wiring, reader, page_reader)
+    assert assessed.questions is not None
+    question = assessed.questions[0]
+    path = f"{SESSION}/answers/{question.id}"
+    _ = await reader.put(path, json={"option": question.rightOption})
+
+    other = await reader.put(path, json={"option": (question.rightOption + 1) % 3})
+    unknown = await reader.put(f"{SESSION}/answers/{UUID(int=999)}", json={"option": 0})
+    outside = await reader.put(path, json={"option": 3})
+
+    assert (other.status_code, problem(other)) == (httpx.codes.CONFLICT, "question_answered")
+    assert (unknown.status_code, problem(unknown)) == (httpx.codes.NOT_FOUND, "question_unknown")
+    assert problem(outside) == "request_malformed"
+
+
+@pytest.mark.requirement("API-001")
+async def test_the_pages_of_an_unfinished_reading_session_are_not_complete(
+    reader: httpx.AsyncClient,
+) -> None:
+    _ = await started(reader)
+
+    response = await reader.put(f"{SESSION}/assessment-request", json={"language": "en"})
+
+    assert (response.status_code, problem(response)) == (
+        httpx.codes.CONFLICT,
+        "reading_session_not_completed",
     )
-    assert (reading.stoppedAt, awaiting.summary, completed.assessment) == (None, None, None)
-    assert assessed.summary is not None
-    assert assessed.summary.text == "A fox outwits a crow."
-    assert assessed.assessment == models.Assessment(score=50)
 
 
 async def test_a_parent_records_a_reading_session_too(

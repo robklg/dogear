@@ -8,7 +8,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, assert_never
 
-from dogear_application.ports import Database, Reteller, RetellerRejection
+from dogear_application.ports import Clock, Database, Reteller, RetellerRejection, UnitOfWork
+from dogear_application.quiz import QuizView, quiz_of
 from dogear_derived.reading import bookmarks, last_page, read_count
 from dogear_domain.identifiers import AccountId, ReadingSessionId
 from dogear_domain.language import LanguageRejection, parse_language
@@ -43,6 +44,7 @@ class BookmarkView:
     words_read: int | None
     # Whether there is something to retell, or story notes are pending.
     has_story: bool
+    quiz: QuizView
 
 
 def retold(notes: StoryNoteSet) -> Sequence[NoteContent]:
@@ -70,10 +72,22 @@ def handed_in(
             assert_never(session)
 
 
+async def has_question_to_come(work: UnitOfWork, session: ReadingSessionId) -> bool:
+    """A retelling tells what a question may ask, so it waits while one is made or unanswered."""
+    if await work.assessments.pending_of(session) is not None:
+        return True
+    assessment = await work.assessments.of_session(session)
+    if assessment is None:
+        return False
+    answered = {answer.question for answer in await work.assessments.answers(session)}
+    return any(question.id not in answered for question in assessment.questions)
+
+
 @dataclass(frozen=True, slots=True)
 class BookmarkUseCases:
     database: Database
     reteller: Reteller
+    clock: Clock
 
     async def of_reader(self, reader: AccountId) -> Sequence[BookmarkView]:
         """The bookmarks of the reader, one for each book that has one."""
@@ -85,18 +99,20 @@ class BookmarkUseCases:
             ids = [session.id for session in found.values()]
             scans = await work.pages.of_sessions(ids)
             retellable = await work.story_notes.retellable(ids)
-        views: list[BookmarkView] = []
-        for session in found.values():
-            own = [scan for scan in scans if scan.session == session.id]
-            read = read_count(own, session.id) if any(scan.pages for scan in own) else None
-            views.append(
-                BookmarkView(
-                    session,
-                    last_page=last_page(own, session.id),
-                    words_read=None if read is None else read.words,
-                    has_story=session.id in retellable,
+            today = self.clock.now().date()
+            views: list[BookmarkView] = []
+            for session in found.values():
+                own = [scan for scan in scans if scan.session == session.id]
+                read = read_count(own, session.id) if any(scan.pages for scan in own) else None
+                views.append(
+                    BookmarkView(
+                        session,
+                        last_page=last_page(own, session.id),
+                        words_read=None if read is None else read.words,
+                        has_story=session.id in retellable,
+                        quiz=await quiz_of(work, session, own, today),
+                    )
                 )
-            )
         return views
 
     async def retelling(
@@ -104,7 +120,8 @@ class BookmarkUseCases:
     ) -> Retelling | Rejected[RetellingRejection] | None:
         """The retelling of a reading session, written now where it is missing.
 
-        None while the notes are pending, and where they hold nothing to retell.
+        None while the notes are pending, while a question on the session is made or
+        waits for its answer, and where the notes hold nothing to retell.
         No unit of work is open while the worker is asked.
         """
         language = parse_language(code)
@@ -116,7 +133,8 @@ class BookmarkUseCases:
                 return refusal
             notes = await work.story_notes.settled(session_id)
             stored = await work.retellings.of(session_id, language)
-        if not isinstance(notes, StoryNoteSet):
+            waits = await has_question_to_come(work, session_id)
+        if waits or not isinstance(notes, StoryNoteSet):
             return None
         material = retold(notes)
         if stored is not None or not material:

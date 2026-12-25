@@ -10,6 +10,8 @@ import { momentInWords, readForOf, type ReadFor } from "./format";
 import type { LanguageCode } from "./languages";
 import type { Navigation } from "./navigation";
 import type { Answer, Bookmark, BookmarkApi, KeyValueStorage, Retelling, Scheduler } from "./ports";
+import type { Line } from "./progress";
+import { isHandedIn, scoreLine } from "./quiz";
 import { createRead } from "./read";
 import type { Reading } from "./reading";
 import { forgetBookmarks, keepBookmarks, keepRetelling, storedBookmarks, storedRetelling } from "./stored-bookmarks";
@@ -25,6 +27,10 @@ export interface ShownBookmark {
   readonly retelling: string | null;
   /** What to say in place of a retelling that is being written, or null. */
   readonly notice: MessageKey | null;
+  /** The stars or points of that reading session, or null while the core server has not told them. */
+  readonly score: Line | null;
+  /** Whether a question on it waits for its answer. */
+  readonly hasOpenQuestions: boolean;
 }
 
 // The functions are properties, so a component can pass one on as a handler.
@@ -33,6 +39,8 @@ export interface Bookmarks {
   readonly has: ReadonlySignal<boolean>;
   /** That of the current book, or null. */
   readonly shown: ReadonlySignal<ShownBookmark | null>;
+  /** The reading session of the bookmark of the current book, once the core server has its hand-in, or null. */
+  readonly readingSessionId: ReadonlySignal<string | null>;
   /** Start to read the current book. */
   readonly start: () => void;
   /** Ask the core server again: a screen that shows the current book appears. */
@@ -114,7 +122,15 @@ function finishedBy(writes: readonly PendingWrite[]): readonly Finish[] {
 }
 
 function nameOf(write: PendingWrite): string {
+  if (write.kind === "answer") {
+    return `${write.kind} ${write.readingSessionId} ${write.questionId}`;
+  }
   return `${write.kind} ${write.kind === "finish" ? write.bookId : write.readingSessionId}`;
+}
+
+/** Whether an answered write changed what the core server says of a bookmark. */
+function changesQuestions({ kind }: PendingWrite): boolean {
+  return kind === "answer" || kind === "pagesComplete";
 }
 
 /** The page where the count of the book allows it, else the words. A page beyond the count is of another printing. */
@@ -162,7 +178,9 @@ export function createBookmarks(ports: BookmarkPorts): Bookmarks {
     const account = reading.accountId.value;
     const bookmark = current.value;
     const waiting = ports.waitingSessions.value;
-    if (!wanted.value || account === null || bookmark?.hasStory !== true || waiting === null) {
+    // A retelling tells what the questions ask, so it waits for them.
+    const isAsked = bookmark?.openQuestions === true;
+    if (!wanted.value || account === null || bookmark?.hasStory !== true || isAsked || waiting === null) {
       return null;
     }
     const id = bookmark.readingSessionId;
@@ -232,6 +250,8 @@ export function createBookmarks(ports: BookmarkPorts): Bookmarks {
     if (handedIn.length > 0 || finishes.length > 0) {
       list.update((bookmarks) => withChanges(bookmarks ?? [], handedIn, finishes));
       void list.refresh();
+    } else if (answered.some(changesQuestions)) {
+      void list.refresh();
     }
   });
 
@@ -271,7 +291,13 @@ export function createBookmarks(ports: BookmarkPorts): Bookmarks {
         readFor: readForOf(bookmark.startedAt, bookmark.stoppedAt, locale.value),
         retelling: text,
         notice: isAwaited ? "retellingAwaited" : null,
+        score: bookmark.score === undefined ? null : scoreLine(bookmark.score),
+        hasOpenQuestions: bookmark.openQuestions === true,
       };
+    }),
+    readingSessionId: computed(() => {
+      const id = current.value?.readingSessionId;
+      return id !== undefined && isHandedIn(id, reading.pendingWrites.value) ? id : null;
     }),
     start: () => {
       const book = books.current.peek();

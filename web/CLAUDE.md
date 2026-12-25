@@ -92,6 +92,12 @@ server answered last, for the account that signed in last, until it is signed
 out, and take in at once what the reader hands in or finishes on the device.
 Rationale: a book opens where the reader left off also without a connection.
 
+### DEVICE-014 Answers are kept
+The browser app shall keep each answer, and the message that the pages are
+complete, on the device until the core server has answered.
+Rationale: a reader answers without a connection, and the questions are made
+without the message only a day later.
+
 ### FAULT-001 A fault is recorded and told
 If the browser app meets an error that no code handles, an answer outside
 the HTTP contract, a stored value that it cannot read or a storage that

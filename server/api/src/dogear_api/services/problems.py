@@ -55,6 +55,8 @@ type ProblemCode = Literal[
     "page_reading_unavailable",
     "reading_session_not_completed",
     "retelling_unavailable",
+    "question_unknown",
+    "question_answered",
 ]
 
 UNAUTHORIZED = 401
@@ -84,6 +86,8 @@ STATUS: Mapping[ProblemCode, int] = {
     "page_reading_unavailable": SERVICE_UNAVAILABLE,
     "reading_session_not_completed": CONFLICT,
     "retelling_unavailable": SERVICE_UNAVAILABLE,
+    "question_unknown": NOT_FOUND,
+    "question_answered": CONFLICT,
 }
 
 

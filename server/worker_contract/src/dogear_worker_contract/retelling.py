@@ -7,8 +7,8 @@ from typing import Annotated
 
 from pydantic import Field
 
+from dogear_worker_contract.message import Message
 from dogear_worker_contract.story_notes import StoryNotes
-from dogear_worker_contract.summary_assessment import Message
 
 RETELLING_PATH = "/retellings"
 RETELLING_MAX_LENGTH = 1000

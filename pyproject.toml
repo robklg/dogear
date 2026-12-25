@@ -208,7 +208,7 @@ type = "layers"
 layers = [
     "dogear_worker.app",
     "dogear_worker.providers",
-    "dogear_worker.summary_assessment",
+    "dogear_worker.assessment",
     "dogear_worker.ports | dogear_worker.rubrics",
 ]
 

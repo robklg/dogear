@@ -42,6 +42,8 @@ OperationDependencies = TypedDict(
         "complete_without_summary": Sequence[params.Depends],
         "list_bookmarks": Sequence[params.Depends],
         "tell_again": Sequence[params.Depends],
+        "request_assessment": Sequence[params.Depends],
+        "answer_question": Sequence[params.Depends],
     },
     total=False,
 )
@@ -435,5 +437,36 @@ class TellAgain:
             "422": Declared(media_type="application/json", model=models.Problem),
             "500": Declared(media_type="application/json", model=models.Fault),
             "503": Declared(media_type="application/json", model=models.Problem),
+        },
+    )
+
+
+class RequestAssessment:
+    """Plans of the request_assessment operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "204": Declared(),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "409": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+        primary=204,
+    )
+
+
+class AnswerQuestion:
+    """Plans of the answer_question operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.ReadingSession),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "409": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
         },
     )

@@ -32,7 +32,7 @@ Rationale: the repository is public, and a pushed commit cannot be recalled.
 
 ## Core flows
 
-- FLOW-001 A reader signs in, adds a book, completes a reading session with a summary and sees its assessment.
+- FLOW-001 A reader signs in, adds a book, reads, photographs a page, hands in a summary, answers the questions and sees the score.
 
 ## Working rules
 

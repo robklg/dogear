@@ -5,11 +5,11 @@ with kustomize. An instance supplies the namespace, the image registry and
 tags, its limits and network policies towards its proxy, the ConfigMap
 `dogear-settings` (`DOGEAR_BOOK_CATALOGUE`, `DOGEAR_FALLBACK_CATALOGUE`,
 `DOGEAR_LLM_PROVIDER`, `DOGEAR_RECOGNISER`, `DOGEAR_PAGE_READER`, and
-optionally `DOGEAR_PHOTO_MODEL`, `DOGEAR_TEXT_MODEL`, `DOGEAR_PAGE_MODEL`,
+optionally `DOGEAR_ASSESSMENT_MODEL`, `DOGEAR_PHOTO_MODEL`, `DOGEAR_TEXT_MODEL`, `DOGEAR_PAGE_MODEL`,
 `DOGEAR_PAGE_BREAK_MODEL`, `DOGEAR_STORY_NOTE_MODEL` and
 `DOGEAR_RETELLING_MODEL`),
 the Secret `database-app` (`host`, `port`, `dbname`, `username`, `password`)
-and, where the recogniser or the page reader is `anthropic`, the Secret
+and, where the LLM provider, the recogniser or the page reader is `anthropic`, the Secret
 `anthropic` (`api-key`) and, where the fallback catalogue is `google_books`,
 the Secret `google-books` (`api-key`).
 `make deploy-lint` checks the rendered manifests.

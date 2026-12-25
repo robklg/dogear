@@ -46,13 +46,11 @@ from dogear_adapters.postgres.schema import (
     account_password_hash,
     account_role,
     accounts,
-    assessment_assessed_at,
-    assessment_id,
-    assessment_model,
-    assessment_rubric,
-    assessment_score,
-    assessment_summary,
-    assessments,
+    answer_answered_at,
+    answer_option,
+    answer_question,
+    answers,
+    assessment_findings,
     book_added_at,
     book_author,
     book_covers,
@@ -68,10 +66,25 @@ from dogear_adapters.postgres.schema import (
     break_model,
     break_second,
     break_session,
+    checked_at,
+    checked_id,
+    checked_model,
+    checked_rubric,
+    checked_session,
     cover_book,
     cover_image,
     discarded_reading_sessions,
     discarded_session,
+    due_at,
+    due_attempts,
+    due_language,
+    due_session,
+    finding_assessment,
+    finding_kind,
+    finding_passage_quote,
+    finding_position,
+    finding_summary_quote,
+    finding_text,
     finished_at,
     finished_book,
     finished_books,
@@ -102,11 +115,19 @@ from dogear_adapters.postgres.schema import (
     page_text,
     page_words,
     pages,
-    pending_assessments,
-    pending_attempts,
-    pending_due_at,
+    pending_reading_session_assessments,
     pending_story_notes,
-    pending_summary,
+    question_assessment,
+    question_first,
+    question_page,
+    question_position,
+    question_quote,
+    question_right,
+    question_second,
+    question_text,
+    question_third,
+    questions,
+    reading_session_assessments,
     reading_sessions,
     retelling_instructions,
     retelling_language,
@@ -138,6 +159,7 @@ from dogear_adapters.postgres.schema import (
     summary_written_at,
 )
 from dogear_adapters.postgres.schema import book_id as book_key
+from dogear_adapters.postgres.schema import question_id as question_key
 from dogear_adapters.postgres.schema import scan_id as scan_key
 from dogear_adapters.postgres.schema import session_id as session_key
 from dogear_application.ports import (
@@ -166,12 +188,22 @@ from dogear_domain.accounts import (
     role_named,
     tier_named,
 )
-from dogear_domain.assessment import Assessment, ModelId, Origin, RubricVersion, Score
+from dogear_domain.assessment import (
+    Answer,
+    Assessment,
+    Finding,
+    FindingKind,
+    ModelId,
+    Origin,
+    Question,
+    RubricVersion,
+)
 from dogear_domain.books import Author, Book, BookTitle, Cover, PageCount
 from dogear_domain.identifiers import (
     AccountId,
     AssessmentId,
     BookId,
+    QuestionId,
     ReadingSessionId,
     ScanId,
     SummaryId,
@@ -726,75 +758,207 @@ class PostgresAssessments(Assessments):
     connection: AsyncConnection
 
     @override
-    async def enqueue(self, summary: SummaryId, at: datetime) -> None:
-        statement = insert(pending_assessments).values(
-            {pending_summary: summary, pending_due_at: at, pending_attempts: 0}
+    async def enqueue(self, session: ReadingSessionId, due: datetime) -> None:
+        statement = insert(pending_reading_session_assessments).values(
+            {due_session: session, due_at: due, due_attempts: 0}
+        )
+        _ = await self.connection.execute(statement)
+
+    @override
+    async def release(self, session: ReadingSessionId, language: Language, at: datetime) -> None:
+        statement = (
+            update(pending_reading_session_assessments)
+            .where(due_session == session)
+            .values({due_language: language, due_at: case((due_attempts == 0, at), else_=due_at)})
+        )
+        _ = await self.connection.execute(statement)
+
+    @override
+    async def retry_now(self, pending: PendingAssessment, at: datetime) -> None:
+        statement = (
+            update(pending_reading_session_assessments)
+            .where(due_session == pending.session)
+            .values({due_at: at, due_attempts: pending.attempts})
         )
         _ = await self.connection.execute(statement)
 
     @override
     async def claim(self, at: datetime) -> PendingAssessment | None:
         statement = (
-            select(pending_summary, summary_text, pending_attempts)
-            .join_from(pending_assessments, summaries, pending_summary == summary_id)
-            .where(pending_due_at <= at)
-            .order_by(pending_due_at)
+            select(due_session, due_language, due_attempts)
+            .where(due_at <= at)
+            .order_by(due_at, due_session)
             .limit(1)
-            .with_for_update(of=pending_assessments, skip_locked=True)
+            .with_for_update(skip_locked=True)
         )
         row = (await self.connection.execute(statement)).one_or_none()
         if row is None:
             return None
-        summary, text, attempts = row
+        session, language, attempts = row
         return PendingAssessment(
-            summary=SummaryId(summary), text=SummaryText(text), attempts=attempts
+            session=ReadingSessionId(session),
+            language=None if language is None else stored_language(language),
+            attempts=attempts,
         )
 
     @override
     async def postpone(self, pending: PendingAssessment, until: datetime) -> None:
         statement = (
-            update(pending_assessments)
-            .where(pending_summary == pending.summary)
-            .values({pending_due_at: until, pending_attempts: pending.attempts + 1})
+            update(pending_reading_session_assessments)
+            .where(due_session == pending.session)
+            .values({due_at: until, due_attempts: pending.attempts + 1})
         )
         _ = await self.connection.execute(statement)
 
     @override
     async def record(self, assessment: Assessment) -> None:
-        stored = insert(assessments).values(
-            {
-                assessment_id: assessment.id,
-                assessment_summary: assessment.summary,
-                assessment_score: assessment.score,
-                assessment_model: assessment.origin.model,
-                assessment_rubric: assessment.origin.rubric,
-                assessment_assessed_at: assessment.assessed_at,
-            }
+        stored = (
+            insert(reading_session_assessments)
+            .values(
+                {
+                    checked_id: assessment.id,
+                    checked_session: assessment.session,
+                    checked_model: assessment.origin.model,
+                    checked_rubric: assessment.origin.rubric,
+                    checked_at: assessment.assessed_at,
+                }
+            )
+            .on_conflict_do_nothing(index_elements=[checked_session])
+            .returning(checked_id)
         )
-        _ = await self.connection.execute(stored)
-        done = delete(pending_assessments).where(pending_summary == assessment.summary)
+        if (await self.connection.execute(stored)).one_or_none() is not None:
+            await self._add_contents(assessment)
+        await self.remove(assessment.session)
+
+    async def _add_contents(self, assessment: Assessment) -> None:
+        for position, finding in enumerate(assessment.findings):
+            added = insert(assessment_findings).values(
+                {
+                    finding_assessment: assessment.id,
+                    finding_position: position,
+                    finding_kind: finding.kind,
+                    finding_text: finding.text,
+                    finding_summary_quote: finding.summary_quote,
+                    finding_passage_quote: finding.passage_quote,
+                }
+            )
+            _ = await self.connection.execute(added)
+        for position, question in enumerate(assessment.questions):
+            first, second, third = question.options
+            asked = insert(questions).values(
+                {
+                    question_key: question.id,
+                    question_assessment: assessment.id,
+                    question_position: position,
+                    question_text: question.text,
+                    question_first: first,
+                    question_second: second,
+                    question_third: third,
+                    question_right: question.right,
+                    question_quote: question.quote,
+                    question_page: question.page,
+                }
+            )
+            _ = await self.connection.execute(asked)
+
+    @override
+    async def remove(self, session: ReadingSessionId) -> None:
+        done = delete(pending_reading_session_assessments).where(due_session == session)
         _ = await self.connection.execute(done)
 
     @override
-    async def by_summary(self, summary: SummaryId) -> Assessment | None:
-        statement = select(
-            assessment_id,
-            assessment_score,
-            assessment_model,
-            assessment_rubric,
-            assessment_assessed_at,
-        ).where(assessment_summary == summary)
+    async def pending_of(self, session: ReadingSessionId) -> PendingAssessment | None:
+        statement = select(due_language, due_attempts).where(due_session == session)
         row = (await self.connection.execute(statement)).one_or_none()
         if row is None:
             return None
-        identifier, score, model, rubric, assessed_at = row
+        language, attempts = row
+        return PendingAssessment(
+            session=session,
+            language=None if language is None else stored_language(language),
+            attempts=attempts,
+        )
+
+    @override
+    async def of_session(self, session: ReadingSessionId) -> Assessment | None:
+        statement = select(checked_id, checked_model, checked_rubric, checked_at).where(
+            checked_session == session
+        )
+        row = (await self.connection.execute(statement)).one_or_none()
+        if row is None:
+            return None
+        identifier, model, rubric, assessed_at = row
         return Assessment(
             id=AssessmentId(identifier),
-            summary=summary,
-            score=Score(score),
+            session=session,
+            findings=await self._findings(identifier),
+            questions=await self._questions(identifier),
             origin=Origin(model=ModelId(model), rubric=RubricVersion(rubric)),
             assessed_at=utc(assessed_at),
         )
+
+    async def _findings(self, assessment: UUID) -> tuple[Finding, ...]:
+        statement = (
+            select(finding_kind, finding_text, finding_summary_quote, finding_passage_quote)
+            .where(finding_assessment == assessment)
+            .order_by(finding_position)
+        )
+        rows = await self.connection.execute(statement)
+        return tuple(
+            Finding(finding_kind_of(kind), text, summary_quote, passage_quote)
+            for kind, text, summary_quote, passage_quote in rows
+        )
+
+    async def _questions(self, assessment: UUID) -> tuple[Question, ...]:
+        statement = (
+            select(
+                question_key,
+                question_text,
+                question_first,
+                question_second,
+                question_third,
+                question_right,
+                question_quote,
+                question_page,
+            )
+            .where(question_assessment == assessment)
+            .order_by(question_position)
+        )
+        rows = await self.connection.execute(statement)
+        return tuple(
+            Question(QuestionId(identifier), text, (first, second, third), right, quote, page)
+            for identifier, text, first, second, third, right, quote, page in rows
+        )
+
+    @override
+    async def add_answer(self, answer: Answer) -> None:
+        statement = (
+            insert(answers)
+            .values(
+                {
+                    answer_question: answer.question,
+                    answer_option: answer.option,
+                    answer_answered_at: answer.answered_at,
+                }
+            )
+            .on_conflict_do_nothing(index_elements=[answer_question])
+        )
+        _ = await self.connection.execute(statement)
+
+    @override
+    async def answers(self, session: ReadingSessionId) -> Sequence[Answer]:
+        statement = (
+            select(answer_question, answer_option, answer_answered_at)
+            .join_from(answers, questions, answer_question == question_key)
+            .join(reading_session_assessments, question_assessment == checked_id)
+            .where(checked_session == session)
+            .order_by(question_position)
+        )
+        rows = await self.connection.execute(statement)
+        return [
+            Answer(QuestionId(question), option, utc(answered_at))
+            for question, option, answered_at in rows
+        ]
 
 
 type StoredPage = tuple[int | None, int | None, str | None, str | None, str | None, str | None]
@@ -1187,6 +1351,14 @@ class PostgresRetellings(Retellings):
             return None
         text, model, instructions = row
         return Retelling(language, text, model, instructions)
+
+
+def finding_kind_of(name: str) -> FindingKind:
+    match name:
+        case "misunderstanding" | "missing":
+            return name
+        case _:
+            raise ValueError(f"the database holds a finding of an unknown kind: {name}")
 
 
 def answer_of(name: str) -> BreakAnswer:

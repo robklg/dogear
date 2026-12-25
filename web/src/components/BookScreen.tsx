@@ -4,18 +4,20 @@ import type { Logic, ShownBookmark } from "../logic";
 import { fill, messages } from "../messages";
 import { changeScreen } from "../motion";
 import { CurrentBook } from "./SessionBook";
+import { Button } from "./ui/Button";
 import { Status } from "./ui/Notice";
 import { ScreenFrame } from "./ui/ScreenFrame";
 
 /** When the reader last read in the book, how long, and what happened. */
 function LastTime({ shown }: { readonly shown: ShownBookmark }): JSX.Element {
   const text = messages.value;
-  const { moment, readFor, retelling, notice } = shown;
+  const { moment, readFor, retelling, notice, score } = shown;
   return (
     <section>
       <h2>{text.bookLastTime}</h2>
       <p class="hint">{moment}</p>
       <p class="hint">{fill(text[readFor.message], readFor.values)}</p>
+      {score === null ? null : <p>{fill(text[score.message], score.values)}</p>}
       {retelling === null ? null : <p>{retelling}</p>}
       <Status message={notice} />
     </section>
@@ -33,6 +35,22 @@ function Place({ shown }: { readonly shown: ShownBookmark | null }): JSX.Element
       {page === null ? null : <p>{fill(messages.value[page.message], page.values)}</p>}
       <LastTime shown={shown} />
     </>
+  );
+}
+
+/** The way to the questions of the last reading session, while one waits for its answer. */
+function OpenQuestions({ logic }: { readonly logic: Logic }): JSX.Element | null {
+  if (logic.bookmarks.shown.value?.hasOpenQuestions !== true) {
+    return null;
+  }
+  return (
+    <Button
+      press={() => {
+        logic.navigation.open("questions");
+      }}
+    >
+      {messages.value.answerQuestionsAction}
+    </Button>
   );
 }
 
@@ -55,6 +73,7 @@ export function BookScreen({ logic }: { readonly logic: Logic }): JSX.Element {
     >
       <CurrentBook logic={logic} />
       <Place shown={bookmarks.shown.value} />
+      <OpenQuestions logic={logic} />
     </ScreenFrame>
   );
 }

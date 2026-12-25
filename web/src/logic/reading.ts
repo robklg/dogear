@@ -5,6 +5,9 @@ import { createBackoff } from "./backoff";
 import {
   acceptMissing,
   adopt,
+  answerQuestion,
+  completePages,
+  untoldOf,
   canStart,
   changeDraft,
   discard,
@@ -43,6 +46,8 @@ import {
   type StoredRecord,
 } from "./device-record";
 import { parseVersion1, withVersion1 } from "./device-record-v1";
+import type { LanguageCode } from "./languages";
+import type { HeldAnswer } from "./quiz-record";
 import type {
   Answer,
   Clock,
@@ -138,6 +143,13 @@ export interface Reading {
   readonly finished: ReadonlySignal<readonly string[]>;
   /** Forget the finished reading sessions, apart from those with photos that wait. */
   readonly forgetFinished: (withPhotos: ReadonlySet<string>) => void;
+  /** The handed-in reading sessions whose pages are not yet recorded as complete. */
+  readonly untold: ReadonlySignal<readonly string[]>;
+  /** Tell that the pages are complete of those without a photo that waits, with the app language. */
+  readonly completePages: (withPhotos: ReadonlySet<string>, language: LanguageCode) => void;
+  /** The answers to questions that the core server has not answered. */
+  readonly answered: ReadonlySignal<readonly HeldAnswer[]>;
+  readonly answer: (readingSessionId: string, questionId: string, option: number) => void;
   /** That the reading session which the reader was in ended on another device, and the device forgot it. */
   readonly endedNotice: ReadonlySignal<MessageKey | null>;
   readonly clearEnded: () => void;
@@ -184,6 +196,10 @@ export function version1Key(accountId: string): string {
 /** Discard a reading session of the device, or one that only the core server holds. */
 function discardAny(record: DeviceRecord, id: string): DeviceRecord {
   return record.sessions.some((session) => session.id === id) ? discard(record, id) : discardRecorded(record, id);
+}
+
+function isFact(write: PendingWrite): boolean {
+  return write.kind === "start" || write.kind === "stop" || write.kind === "summary" || write.kind === "finish";
 }
 
 export function createReading(ports: ReadingPorts): Reading {
@@ -306,6 +322,10 @@ export function createReading(ports: ReadingPorts): Reading {
         return writes.finishBook(write.bookId, { finishedAt: write.finishedAt });
       case "discard":
         return writes.discardReadingSession(write.readingSessionId);
+      case "pagesComplete":
+        return writes.requestAssessment(write.readingSessionId, { language: write.language });
+      case "answer":
+        return writes.answerQuestion(write.readingSessionId, write.questionId, { option: write.option });
     }
   }
 
@@ -440,7 +460,8 @@ export function createReading(ports: ReadingPorts): Reading {
   const pendingWrites = computed(() => (record.value === null ? NO_WRITES : pendingWritesOf(record.value)));
   const sessions = computed(() => record.value?.sessions ?? NO_SESSIONS);
   // The reader is done with what they discarded, so a discard that waits is not told as unsaved work.
-  const facts = computed(() => pendingWrites.value.filter((write) => write.kind !== "discard"));
+  // Nor is what follows a hand-in: that the pages are complete, and the answers to questions.
+  const facts = computed(() => pendingWrites.value.filter(isFact));
 
   return {
     unfinished: computed(() => (record.value === null ? NO_SESSIONS : unfinishedOf(record.value))),
@@ -550,6 +571,18 @@ export function createReading(ports: ReadingPorts): Reading {
       }
     },
     finished: computed(() => (record.value === null ? [] : finishedWith(record.value, new Set()))),
+    untold: computed(() => (record.value === null ? [] : untoldOf(record.value))),
+    completePages: (withPhotos, language) => {
+      // Without one that is due, the record is left as it is: a change of it asks again which are due.
+      const held = record.peek();
+      if (held !== null && completePages(held, withPhotos, language) !== held) {
+        act((current) => completePages(current, withPhotos, language));
+      }
+    },
+    answered: computed(() => record.value?.answers ?? []),
+    answer: (readingSessionId, questionId, option) => {
+      act((current) => answerQuestion(current, readingSessionId, questionId, option));
+    },
     forgetFinished: (withPhotos) => {
       const held = record.peek();
       if (held === null || finishedWith(held, withPhotos).length === 0) {

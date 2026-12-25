@@ -26,12 +26,12 @@ from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
 from dogear_adapters.recent_covers import RecentCovers
 from dogear_adapters.system import SecretTokens, SystemClock, TimeOrderedIdentifiers
 from dogear_adapters.worker_client import (
+    HttpAssessor,
     HttpPageBreakChecker,
     HttpPageReader,
     HttpRecogniser,
     HttpReteller,
     HttpStoryNoteWriter,
-    HttpSummaryAssessor,
 )
 from dogear_api import server
 from dogear_api.background import BackgroundWork, run_background_work
@@ -47,6 +47,7 @@ from dogear_application.assessment import ATTEMPT_TIME_LIMIT, AssessmentUseCases
 from dogear_application.bookmarks import BookmarkUseCases
 from dogear_application.books import BookUseCases
 from dogear_application.ports import (
+    Assessor,
     Catalogue,
     Clock,
     Database,
@@ -57,7 +58,6 @@ from dogear_application.ports import (
     Recogniser,
     Reteller,
     StoryNoteWriter,
-    SummaryAssessor,
     Tokens,
 )
 from dogear_application.reading import ReadingUseCases
@@ -103,7 +103,7 @@ class Wiring:
     """An adapter for every port. The use cases follow from it."""
 
     database: Database
-    assessor: SummaryAssessor
+    assessor: Assessor
     recogniser: Recogniser
     page_reader: PageReader
     page_break_checker: PageBreakChecker
@@ -147,7 +147,7 @@ class Wiring:
 
     @property
     def bookmarks(self) -> BookmarkUseCases:
-        return BookmarkUseCases(database=self.database, reteller=self.reteller)
+        return BookmarkUseCases(database=self.database, reteller=self.reteller, clock=self.clock)
 
     @property
     def story_notes(self) -> StoryNoteUseCases:
@@ -296,7 +296,7 @@ def production() -> Production:
     )
     wiring = Wiring(
         database=PostgresDatabase(engine),
-        assessor=HttpSummaryAssessor(worker, time_limit=ATTEMPT_TIME_LIMIT),
+        assessor=HttpAssessor(worker, time_limit=ATTEMPT_TIME_LIMIT),
         recogniser=HttpRecogniser(
             worker, photo_time_limit=PHOTO_TIME_LIMIT, text_time_limit=TEXT_TIME_LIMIT
         ),

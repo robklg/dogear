@@ -3,9 +3,10 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import assert_never
 
 from dogear_application import story_notes
-from dogear_application.assessment import AssessmentUseCases, Postponed
+from dogear_application.assessment import AssessmentUseCases, GivenUp, Postponed
 from dogear_logs import request_id
 from dogear_logs.events import get_logger
 
@@ -37,15 +38,25 @@ def fault_wait(idle_seconds: float, faults: int) -> float:
     return min(idle_seconds * (1 << faults), LONGEST_FAULT_WAIT_SECONDS)
 
 
-def report(outcome: Postponed) -> None:
-    """An outage is a warning. One that lasts is a fault that a person repairs."""
-    write = logger.error if outcome.keeps_failing else logger.warning
-    write(
-        "assessment_postponed",
-        code=outcome.code,
-        summary=outcome.summary,
-        attempts=outcome.attempts,
-    )
+def report(outcome: Postponed | GivenUp) -> None:
+    """An outage is a warning. A given-up assessment is a fault that a person repairs."""
+    match outcome:
+        case Postponed():
+            logger.warning(
+                "assessment_postponed",
+                code=outcome.code,
+                reading_session=outcome.session,
+                attempts=outcome.attempts,
+            )
+        case GivenUp():
+            logger.error(
+                "assessment_given_up",
+                code=outcome.code,
+                reading_session=outcome.session,
+                attempts=outcome.attempts,
+            )
+        case _:
+            assert_never(outcome)
 
 
 def report_notes(outcome: story_notes.Postponed) -> None:
@@ -83,14 +94,14 @@ async def work_through(
             await pause(wait)
 
 
-async def assess_pending_summaries(
+async def assess_pending(
     use_cases: AssessmentUseCases, idle_seconds: float = 2.0, pause: Pause = asyncio.sleep
 ) -> None:
-    """Assess pending summaries until cancelled."""
+    """Make pending assessments until cancelled."""
 
     async def step() -> bool:
         outcome = await use_cases.assess_next()
-        if isinstance(outcome, Postponed):
+        if isinstance(outcome, Postponed | GivenUp):
             report(outcome)
         return outcome is not None
 
@@ -124,8 +135,8 @@ async def run_background_work(
     """
     async with asyncio.TaskGroup() as group:
         if idle_seconds is None:
-            _ = group.create_task(assess_pending_summaries(assessment))
+            _ = group.create_task(assess_pending(assessment))
             _ = group.create_task(write_pending_story_notes(notes))
         else:
-            _ = group.create_task(assess_pending_summaries(assessment, idle_seconds))
+            _ = group.create_task(assess_pending(assessment, idle_seconds))
             _ = group.create_task(write_pending_story_notes(notes, idle_seconds))

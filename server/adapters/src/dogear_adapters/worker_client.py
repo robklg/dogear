@@ -11,6 +11,8 @@ import httpx
 from pydantic import ValidationError
 
 from dogear_application.ports import (
+    AssessmentRequest,
+    Assessor,
     AssessorRejection,
     CheckedBreak,
     Judgement,
@@ -26,9 +28,9 @@ from dogear_application.ports import (
     StoryNoteWriter,
     StoryRequest,
     StoryWriterRejection,
-    SummaryAssessor,
     WrittenNotes,
 )
+from dogear_domain.assessment import Finding, QuestionDraft
 from dogear_domain.books import (
     Recognition,
     RecognitionRejection,
@@ -45,11 +47,15 @@ from dogear_domain.reading import (
     PageText,
     ReadPage,
     Retelling,
-    SummaryText,
 )
 from dogear_domain.rejection import Rejected
 from dogear_logs import request_id
 from dogear_logs.events import get_logger
+from dogear_worker_contract.assessment import (
+    ASSESSMENT_PATH,
+    AssessmentResponse,
+)
+from dogear_worker_contract.assessment import AssessmentRequest as AssessmentMessage
 from dogear_worker_contract.book_recognition import (
     PHOTO_RECOGNITION_PATH,
     TEXT_RECOGNITION_PATH,
@@ -81,11 +87,6 @@ from dogear_worker_contract.story_notes import (
     StoryNotesRequest,
     StoryNotesResponse,
     StoryQuestion,
-)
-from dogear_worker_contract.summary_assessment import (
-    SUMMARY_ASSESSMENT_PATH,
-    SummaryAssessmentRequest,
-    SummaryAssessmentResponse,
 )
 
 logger = get_logger(__name__)
@@ -133,7 +134,7 @@ def refused(error: httpx.HTTPStatusError) -> Rejected[AssessorRejection]:
 
 
 @dataclass(frozen=True, slots=True)
-class HttpSummaryAssessor(SummaryAssessor):
+class HttpAssessor(Assessor):
     """The client carries the base URL of the worker.
 
     The time limit holds for the whole question. The timeout of the client
@@ -144,18 +145,16 @@ class HttpSummaryAssessor(SummaryAssessor):
     time_limit: timedelta
 
     @override
-    async def assess(self, text: SummaryText) -> Judgement | Rejected[AssessorRejection]:
-        request = SummaryAssessmentRequest(summary=text)
+    async def assess(self, request: AssessmentRequest) -> Judgement | Rejected[AssessorRejection]:
+        sent = assessment_message(request)
         try:
             async with asyncio.timeout(self.time_limit.total_seconds()):
                 response = await self.client.post(
-                    SUMMARY_ASSESSMENT_PATH,
-                    content=request.model_dump_json(),
+                    ASSESSMENT_PATH,
+                    content=sent.model_dump_json(),
                     headers={"content-type": "application/json", **request_id.header()},
                 )
-            answer = SummaryAssessmentResponse.model_validate_json(
-                response.raise_for_status().content
-            )
+            answer = AssessmentResponse.model_validate_json(response.raise_for_status().content)
         except (TimeoutError, httpx.TimeoutException) as error:
             return unavailable("timeout", error)
         except httpx.HTTPStatusError as error:
@@ -164,7 +163,36 @@ class HttpSummaryAssessor(SummaryAssessor):
             return unavailable("unreachable", error)
         except ValidationError as error:
             return unavailable("answer_outside_contract", error)
-        return Judgement(score=answer.score, model=answer.model_id, rubric=answer.rubric_version)
+        return judgement_of(answer)
+
+
+def assessment_message(request: AssessmentRequest) -> AssessmentMessage:
+    story = request.story
+    return AssessmentMessage(
+        language=story.language,
+        # A part that holds only a picture has no text.
+        passage=[part for part in story.parts if part.strip()],
+        earlier=[contract_notes(contents) for contents in story.earlier],
+        absent_before=story.absent_before,
+        summary=request.summary,
+        own_language=request.own,
+        youngest=request.youngest,
+        oldest=request.oldest,
+        three_questions=request.three_questions,
+    )
+
+
+def judgement_of(answer: AssessmentResponse) -> Judgement:
+    wrong = [
+        Finding("misunderstanding", each.explanation, each.summary_quote, each.passage_quote)
+        for each in answer.misunderstandings
+    ]
+    missing = [Finding("missing", each.what, "", each.passage_quote) for each in answer.missing]
+    drafts = [
+        QuestionDraft(each.question, tuple(each.options), each.answer, each.passage_quote)
+        for each in answer.questions
+    ]
+    return Judgement(wrong + missing, drafts, model=answer.model_id, rubric=answer.rubric_version)
 
 
 def page_reader_unavailable(

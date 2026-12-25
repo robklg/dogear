@@ -9,7 +9,9 @@ import type {
   Account,
   AccountList,
   AccountUnknownResponse,
+  Answer,
   AppLanguage,
+  AssessmentRequest,
   Book,
   BookFinished,
   BookLanguages,
@@ -1865,6 +1867,148 @@ export const tellAgain = async (readingSessionId: string,
 
   const data: tellAgainResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as tellAgainResponse
+}
+
+
+
+export type requestAssessmentResponse204 = {
+  data: void
+  status: 204
+}
+
+export type requestAssessmentResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type requestAssessmentResponse404 = {
+  data: ReadingSessionUnknownResponse
+  status: 404
+}
+
+export type requestAssessmentResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type requestAssessmentResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type requestAssessmentResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type requestAssessmentResponseSuccess = (requestAssessmentResponse204) & {
+  headers: Headers;
+};
+export type requestAssessmentResponseError = (requestAssessmentResponse401 | requestAssessmentResponse404 | requestAssessmentResponse409 | requestAssessmentResponse422 | requestAssessmentResponse500) & {
+  headers: Headers;
+};
+
+export type requestAssessmentResponse = (requestAssessmentResponseSuccess | requestAssessmentResponseError)
+
+export const getRequestAssessmentUrl = (readingSessionId: string,) => {
+
+
+
+
+  return `/api/reading-sessions/${readingSessionId}/assessment-request`
+}
+
+/**
+ * The questions are then made at once. A repeat changes nothing.
+ * @summary Tell that every photo of a handed-in reading session has its answer
+ */
+export const requestAssessment = async (readingSessionId: string,
+    assessmentRequest: AssessmentRequest, options?: RequestInit): Promise<requestAssessmentResponse> => {
+
+  const res = await fetch(getRequestAssessmentUrl(readingSessionId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', assessmentRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: requestAssessmentResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as requestAssessmentResponse
+}
+
+
+
+export type answerQuestionResponse200 = {
+  data: ReadingSession
+  status: 200
+}
+
+export type answerQuestionResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type answerQuestionResponse404 = {
+  data: Problem
+  status: 404
+}
+
+export type answerQuestionResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type answerQuestionResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type answerQuestionResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type answerQuestionResponseSuccess = (answerQuestionResponse200) & {
+  headers: Headers;
+};
+export type answerQuestionResponseError = (answerQuestionResponse401 | answerQuestionResponse404 | answerQuestionResponse409 | answerQuestionResponse422 | answerQuestionResponse500) & {
+  headers: Headers;
+};
+
+export type answerQuestionResponse = (answerQuestionResponseSuccess | answerQuestionResponseError)
+
+export const getAnswerQuestionUrl = (readingSessionId: string,
+    questionId: string,) => {
+
+
+
+
+  return `/api/reading-sessions/${readingSessionId}/answers/${questionId}`
+}
+
+/**
+ * A repeat with the same option returns the recorded reading session.
+ * @summary Answer one question on a reading session
+ */
+export const answerQuestion = async (readingSessionId: string,
+    questionId: string,
+    answer: Answer, options?: RequestInit): Promise<answerQuestionResponse> => {
+
+  const res = await fetch(getAnswerQuestionUrl(readingSessionId,questionId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', answer, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: answerQuestionResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as answerQuestionResponse
 }
 
 

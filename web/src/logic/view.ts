@@ -5,6 +5,7 @@ import type { Bookmarks } from "./bookmarks";
 import type { Books } from "./books";
 import { formatElapsed, readingTimeInWords } from "./format";
 import type { Navigation, Route } from "./navigation";
+import { submittedShown } from "./quiz";
 import type { Reading } from "./reading";
 import type { Scanning } from "./scanning";
 import { bookIdOf, draftOf, screenFor, summaryIsSaved, summaryOf, type Screen } from "./screen";
@@ -61,6 +62,8 @@ export interface View {
   readonly unreadNotice: ReadonlySignal<MessageKey | null>;
   /** Leave the screen of the submitted reading session, for the books. */
   readonly showBooks: () => void;
+  /** Open the questions over the screen of the submitted reading session. */
+  readonly showQuestions: () => void;
   /** Leave the photos or the summary for the books, and finish the reading session later. */
   readonly finishLater: () => void;
 }
@@ -72,7 +75,7 @@ export interface ViewPorts {
     "session" | "sessions" | "elapsedMilliseconds" | "waitingWrites" | "waitingCauses" | "leaveSubmitted" | "setAside"
   >;
   readonly books: Pick<Books, "titleOf" | "coverOf" | "notice" | "fromDevice">;
-  readonly navigation: Pick<Navigation, "route" | "home">;
+  readonly navigation: Pick<Navigation, "route" | "home" | "open">;
   readonly scanning: Pick<Scanning, "pages" | "sending" | "waiting" | "unread">;
   readonly unfinished: Pick<Unfinished, "sessions">;
   readonly bookmarks: Pick<Bookmarks, "has">;
@@ -116,6 +119,12 @@ export function createView(ports: ViewPorts): View {
   const { signIn, reading, books, navigation, scanning, unfinished, bookmarks, summaryAsked } = ports;
   const { session } = reading;
 
+  /** The screens of the current book need its bookmark, unless the questions are of a submitted reading session. */
+  function isWithoutBookmark(chosen: Route): boolean {
+    const isOfSubmitted = chosen === "questions" && submittedShown(session.value) !== null;
+    return (chosen === "book" || chosen === "questions") && !bookmarks.has.value && !isOfSubmitted;
+  }
+
   const route = computed<Route>(() => {
     const chosen = navigation.route.value;
     // Only a parent sees the household. A reader who opens its path lands on the account.
@@ -127,7 +136,10 @@ export function createView(ports: ViewPorts): View {
       return "books";
     }
     // An unfinished reading session goes before the bookmark.
-    return chosen === "book" && (!bookmarks.has.value || unfinished.sessions.value.length > 0) ? "books" : chosen;
+    if ((chosen === "book" && unfinished.sessions.value.length > 0) || isWithoutBookmark(chosen)) {
+      return "books";
+    }
+    return chosen;
   });
 
   const screen = computed(() => screenFor(signIn.state.value, session.value, route.value));
@@ -192,6 +204,9 @@ export function createView(ports: ViewPorts): View {
       reading.leaveSubmitted();
       // The reader leaves a screen of the history too, wherever it stands.
       navigation.home();
+    },
+    showQuestions: () => {
+      navigation.open("questions");
     },
     finishLater: () => {
       reading.setAside();

@@ -69,6 +69,8 @@ class Problem(ContractModel):
             "page_reading_unavailable",
             "reading_session_not_completed",
             "retelling_unavailable",
+            "question_unknown",
+            "question_answered",
         ],
         Field(description="The reason of the refusal.", examples=["book_title_blank"]),
     ]
@@ -537,63 +539,6 @@ class PhotoToRetake(ContractModel):
     ]
 
 
-class Bookmark(ContractModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    bookId: Annotated[
-        UUID,
-        Field(
-            description="The identifier of the book.",
-            examples=["018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"],
-        ),
-    ]
-    readingSessionId: Annotated[
-        UUID,
-        Field(
-            description="The identifier of the reading session.",
-            examples=["018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f"],
-        ),
-    ]
-    startedAt: Annotated[
-        AwareDatetime,
-        Field(
-            description="The moment the reader started to read.", examples=["2026-03-14T16:00:00Z"]
-        ),
-    ]
-    stoppedAt: Annotated[
-        AwareDatetime,
-        Field(
-            description="The moment the reader stopped reading.", examples=["2026-03-14T16:20:00Z"]
-        ),
-    ]
-    lastPage: Annotated[
-        int | None,
-        Field(
-            description="The highest page number read in the reading session, where a page prints one.",
-            examples=[41],
-            ge=1,
-            le=100000,
-        ),
-    ] = None
-    wordsRead: Annotated[
-        int | None,
-        Field(
-            description="The words of the pages of the reading session. Present once a page is read.",
-            examples=[412],
-            ge=0,
-            le=1000000,
-        ),
-    ] = None
-    hasStory: Annotated[
-        bool,
-        Field(
-            description="Whether there is something to retell, or story notes are pending, so a retelling can be asked for.",
-            examples=[True],
-        ),
-    ]
-
-
 class Retelling(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -722,13 +667,116 @@ class Assessment(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    score: Annotated[
+    score: Annotated[int, Field(description="A score of a summary.", examples=[70], ge=0, le=100)]
+
+
+class Option(RootModel[str]):
+    root: Annotated[str, Field(max_length=1000)]
+
+
+class Question(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the question.",
+            examples=["018f4e9f-4d5e-7f6a-8b7c-9d0e1f2a3b4c"],
+        ),
+    ]
+    text: Annotated[
+        str,
+        Field(
+            description="The question, in the app language.",
+            examples=["What did the fox want?"],
+            max_length=1000,
+        ),
+    ]
+    options: Annotated[
+        list[Option],
+        Field(
+            description="The three options, in the order to show them.",
+            examples=[["the cheese", "a song", "a friend"]],
+            max_length=3,
+            min_length=3,
+        ),
+    ]
+    rightOption: Annotated[
         int,
         Field(
-            description="How well the summary reflects what the reader read.",
-            examples=[70],
+            description="The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.",
+            examples=[0],
+            ge=0,
+            le=2,
+        ),
+    ]
+    quote: Annotated[
+        str,
+        Field(
+            description="The sentence of the book that answers the question.",
+            examples=["The fox wanted the cheese."],
+            max_length=1000,
+        ),
+    ]
+    page: Annotated[
+        int | None,
+        Field(
+            description="The page of the quote, where it prints a number.",
+            examples=[12],
+            ge=1,
+            le=100000,
+        ),
+    ] = None
+    chosenOption: Annotated[
+        int | None,
+        Field(
+            description="The option that the reader chose. Present once they have answered.",
+            examples=[1],
+            ge=0,
+            le=2,
+        ),
+    ] = None
+
+
+class Score(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    unit: Annotated[
+        Literal["stars", "points"],
+        Field(description="What the tier of the reader earns.", examples=["stars"]),
+    ]
+    amount: Annotated[int, Field(description="How many.", examples=[5], ge=1, le=100000000)]
+    understanding: Annotated[
+        int | None,
+        Field(
+            description="How well the reader understood what they read. Present once every question has its answer.",
+            examples=[67],
             ge=0,
             le=100,
+        ),
+    ] = None
+
+
+class Answer(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    option: Annotated[
+        int, Field(description="The place of the option, counted from 0.", examples=[1], ge=0, le=2)
+    ]
+
+
+class AssessmentRequest(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    language: Annotated[
+        str,
+        Field(
+            description="The app language of the questions, as a code of ISO 639-1. The core server holds the bound.",
+            examples=["nl"],
         ),
     ]
 
@@ -770,6 +818,9 @@ type SignOutPostCookieDogearSignInParameter = str
 
 
 type ReadingSessionsReadingSessionIdRetellingsLanguagePutPathLanguageParameter = str
+
+
+type ReadingSessionsReadingSessionIdAnswersQuestionIdPutPathQuestionIdParameter = UUID
 
 
 class Account(ContractModel):
@@ -894,6 +945,33 @@ class ReadingSession(ContractModel):
     ] = None
     summary: Summary | None = None
     assessment: Assessment | None = None
+    questions: Annotated[
+        list[Question] | None,
+        Field(
+            description="The questions on what was read, in the order to ask them. Present while there is one.",
+            examples=[
+                [
+                    {
+                        "id": "018f4e9f-4d5e-7f6a-8b7c-9d0e1f2a3b4c",
+                        "text": "What did the fox want?",
+                        "options": ["the cheese", "a song", "a friend"],
+                        "rightOption": 0,
+                        "quote": "The fox wanted the cheese.",
+                        "page": 12,
+                    }
+                ]
+            ],
+            max_length=3,
+        ),
+    ] = None
+    questionsAwaited: Annotated[
+        bool | None,
+        Field(
+            description="Whether questions can still come. Present once the reading session is handed in.",
+            examples=[False],
+        ),
+    ] = None
+    score: Score | None = None
     wordsRead: Annotated[
         int | None,
         Field(
@@ -984,6 +1062,85 @@ class ReadingSessionList(ContractModel):
     ]
 
 
+class Bookmark(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    bookId: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the book.",
+            examples=["018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"],
+        ),
+    ]
+    readingSessionId: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the reading session.",
+            examples=["018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f"],
+        ),
+    ]
+    startedAt: Annotated[
+        AwareDatetime,
+        Field(
+            description="The moment the reader started to read.", examples=["2026-03-14T16:00:00Z"]
+        ),
+    ]
+    stoppedAt: Annotated[
+        AwareDatetime,
+        Field(
+            description="The moment the reader stopped reading.", examples=["2026-03-14T16:20:00Z"]
+        ),
+    ]
+    lastPage: Annotated[
+        int | None,
+        Field(
+            description="The highest page number read in the reading session, where a page prints one.",
+            examples=[41],
+            ge=1,
+            le=100000,
+        ),
+    ] = None
+    wordsRead: Annotated[
+        int | None,
+        Field(
+            description="The words of the pages of the reading session. Present once a page is read.",
+            examples=[412],
+            ge=0,
+            le=1000000,
+        ),
+    ] = None
+    hasStory: Annotated[
+        bool,
+        Field(
+            description="Whether there is something to retell, or story notes are pending, so a retelling can be asked for.",
+            examples=[True],
+        ),
+    ]
+    score: Score
+    openQuestions: Annotated[
+        bool,
+        Field(
+            description="Whether a question on the reading session is being made or waits for its answer.",
+            examples=[False],
+        ),
+    ]
+
+
+class Scan(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    pages: Annotated[
+        list[ScannedPage],
+        Field(
+            description="The pages, the left one first.",
+            examples=[[{"number": 12, "words": 214}]],
+            max_length=2,
+        ),
+    ]
+
+
 class BookmarkList(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -1002,22 +1159,10 @@ class BookmarkList(ContractModel):
                         "lastPage": 41,
                         "wordsRead": 412,
                         "hasStory": True,
+                        "score": {"unit": "points", "amount": 40},
+                        "openQuestions": True,
                     }
                 ]
             ],
-        ),
-    ]
-
-
-class Scan(ContractModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    pages: Annotated[
-        list[ScannedPage],
-        Field(
-            description="The pages, the left one first.",
-            examples=[[{"number": 12, "words": 214}]],
-            max_length=2,
         ),
     ]

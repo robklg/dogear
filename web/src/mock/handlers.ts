@@ -6,6 +6,8 @@ import type { RequestHandler } from "msw";
 import {
   getAddBookMockHandler,
   getAddBookResponseMock,
+  getAnswerQuestionMockHandler,
+  getAnswerQuestionResponseMock,
   getCompleteWithoutSummaryMockHandler,
   getCompleteWithoutSummaryResponseMock,
   getDogearMock,
@@ -86,6 +88,10 @@ export function mockApiHandlers(): RequestHandler[] {
     })),
     getSubmitSummaryMockHandler(({ params }) => ({
       ...getSubmitSummaryResponseMock(),
+      id: params.readingSessionId,
+    })),
+    getAnswerQuestionMockHandler(({ params }) => ({
+      ...getAnswerQuestionResponseMock(),
       id: params.readingSessionId,
     })),
     ...getDogearMock(),

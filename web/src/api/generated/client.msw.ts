@@ -17,6 +17,7 @@ import type {
 
 import {
   getAddBookResponseMock,
+  getAnswerQuestionResponseMock,
   getCompleteWithoutSummaryResponseMock,
   getGetAccountResponseMock,
   getGetBookCoverResponseMock,
@@ -45,7 +46,9 @@ import {
 import type {
   Account,
   AccountList,
+  Answer,
   AppLanguage,
+  AssessmentRequest,
   Book,
   BookFinished,
   BookLanguages,
@@ -72,7 +75,7 @@ import type {
   TierSettings
 } from './client.schemas';
 
-export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getSetAppLanguageResponseMock, getSetTierResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getListUnfinishedReadingSessionsResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getScanPagesResponseMock, getSubmitSummaryResponseMock, getCompleteWithoutSummaryResponseMock, getListBookmarksResponseMock, getTellAgainResponseMock } from './client.faker';
+export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getSetAppLanguageResponseMock, getSetTierResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getListUnfinishedReadingSessionsResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getScanPagesResponseMock, getSubmitSummaryResponseMock, getCompleteWithoutSummaryResponseMock, getListBookmarksResponseMock, getTellAgainResponseMock, getAnswerQuestionResponseMock } from './client.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -404,6 +407,28 @@ export const getTellAgainMockHandler = (overrideResponse?: Retelling | ((info: P
       })
   }, options)
 }
+
+export const getRequestAssessmentMockHandler = (overrideResponse?: void | ((info: Parameters<HttpResponseResolver<{ readingSessionId: string }, AssessmentRequest>>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.put<{ readingSessionId: string }, AssessmentRequest>('*/reading-sessions/:readingSessionId/assessment-request', async (info: Parameters<HttpResponseResolver<{ readingSessionId: string }, AssessmentRequest>>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
+      })
+  }, options)
+}
+
+export const getAnswerQuestionMockHandler = (overrideResponse?: ReadingSession | ((info: Parameters<HttpResponseResolver<{ readingSessionId: string; questionId: string }, Answer>>[0]) => Promise<ReadingSession> | ReadingSession), options?: RequestHandlerOptions) => {
+  return http.put<{ readingSessionId: string; questionId: string }, Answer>('*/reading-sessions/:readingSessionId/answers/:questionId', async (info: Parameters<HttpResponseResolver<{ readingSessionId: string; questionId: string }, Answer>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getAnswerQuestionResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
 export const getDogearMock = () => [
   getGetHealthMockHandler(),
   getGetReadinessMockHandler(),
@@ -432,4 +457,6 @@ export const getDogearMock = () => [
   getSubmitSummaryMockHandler(),
   getCompleteWithoutSummaryMockHandler(),
   getListBookmarksMockHandler(),
-  getTellAgainMockHandler()]
+  getTellAgainMockHandler(),
+  getRequestAssessmentMockHandler(),
+  getAnswerQuestionMockHandler()]

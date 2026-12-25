@@ -8,8 +8,8 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from dogear_worker_contract.message import Message
 from dogear_worker_contract.page_reading import PAGE_TEXT_MAX_LENGTH
-from dogear_worker_contract.summary_assessment import Message
 
 PAGE_BREAK_PATH = "/page-breaks"
 

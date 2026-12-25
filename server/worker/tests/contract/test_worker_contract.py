@@ -6,6 +6,7 @@ runs.
 
 import json
 import logging
+from dataclasses import dataclass
 from typing import override
 from uuid import UUID
 
@@ -15,19 +16,43 @@ from pydantic import ValidationError
 
 from dogear_logs.lines import JsonLines, line_of
 from dogear_worker.app import build_app
-from dogear_worker.ports import LlmProvider, ProviderUnavailable, Recogniser, Scored
+from dogear_worker.ports import CheckWritten, LlmProvider, ProviderUnavailable, Recogniser
 from dogear_worker.providers.fixed import FixedProvider
 from dogear_worker.providers.fixed_recogniser import FixedRecogniser
-from dogear_worker.rubrics import SUMMARY_RUBRIC
-from dogear_worker_contract.summary_assessment import (
-    SUMMARY_ASSESSMENT_PATH,
+from dogear_worker.rubrics import VERSION
+from dogear_worker_contract.assessment import (
+    ASSESSMENT_PATH,
     SUMMARY_MAX_LENGTH,
-    SummaryAssessmentRequest,
-    SummaryAssessmentResponse,
+    AssessmentRequest,
+    AssessmentResponse,
 )
 
 SUMMARY = "A fox outwits a crow."
 JSON = {"content-type": "application/json"}
+REQUEST = AssessmentRequest(
+    language="en",
+    passage=["The fox sat by the river."],
+    earlier=[],
+    absent_before=False,
+    summary=SUMMARY,
+    own_language="nl",
+    youngest=9,
+    oldest=11,
+    three_questions=True,
+)
+
+
+def body(**change: object) -> str:
+    return json.dumps(REQUEST.model_dump(mode="json") | change)
+
+
+OUTSIDE_THE_CONTRACT = (
+    "{}",
+    body(summary=""),
+    body(summary="a" * (SUMMARY_MAX_LENGTH + 1)),
+    body(summary=5),
+    "not json",
+)
 
 
 def worker(provider: LlmProvider, recogniser: Recogniser | None = None) -> httpx.AsyncClient:
@@ -35,76 +60,62 @@ def worker(provider: LlmProvider, recogniser: Recogniser | None = None) -> httpx
     return httpx.AsyncClient(transport=transport, base_url="http://worker.test")
 
 
-async def ask(provider: LlmProvider, body: str) -> httpx.Response:
+async def ask(provider: LlmProvider, content: str) -> httpx.Response:
     async with worker(provider) as client:
-        return await client.post(SUMMARY_ASSESSMENT_PATH, content=body, headers=JSON)
+        return await client.post(ASSESSMENT_PATH, content=content, headers=JSON)
+
+
+@dataclass(frozen=True)
+class UnavailableProvider(LlmProvider):
+    @override
+    async def check(
+        self, request: AssessmentRequest, instructions: str, material: str
+    ) -> CheckWritten | ProviderUnavailable:
+        return ProviderUnavailable()
 
 
 @pytest.mark.requirement("ASM-005")
 async def test_a_request_of_the_contract_gets_a_response_of_the_contract() -> None:
-    provider = FixedProvider(Scored(score=70, model_id="model-a"))
-    request = SummaryAssessmentRequest(summary=SUMMARY)
-
-    response = await ask(provider, request.model_dump_json())
+    response = await ask(FixedProvider(), body())
 
     assert response.status_code == httpx.codes.OK
-    assert SummaryAssessmentResponse.model_validate_json(
-        response.content
-    ) == SummaryAssessmentResponse(
-        score=70, model_id="model-a", rubric_version=SUMMARY_RUBRIC.version
-    )
+    answer = AssessmentResponse.model_validate_json(response.content)
+    assert (answer.model_id, answer.rubric_version) == ("fixed", VERSION)
 
 
 async def test_the_longest_summary_of_the_contract_is_assessed() -> None:
-    request = SummaryAssessmentRequest(summary="a" * SUMMARY_MAX_LENGTH)
-
-    response = await ask(FixedProvider(), request.model_dump_json())
+    response = await ask(FixedProvider(), body(summary="a" * SUMMARY_MAX_LENGTH))
 
     assert response.status_code == httpx.codes.OK
 
 
-@pytest.mark.parametrize(
-    "body",
-    [
-        json.dumps({}),
-        json.dumps({"summary": ""}),
-        json.dumps({"summary": "a" * (SUMMARY_MAX_LENGTH + 1)}),
-        json.dumps({"summary": 5}),
-        "not json",
-    ],
-)
-async def test_a_request_outside_the_contract_is_refused(body: str) -> None:
-    response = await ask(FixedProvider(), body)
+@pytest.mark.parametrize("content", OUTSIDE_THE_CONTRACT)
+async def test_a_request_outside_the_contract_is_refused(content: str) -> None:
+    response = await ask(FixedProvider(), content)
 
     assert response.status_code == httpx.codes.UNPROCESSABLE_ENTITY
 
 
 @pytest.mark.requirement("PRIV-002")
 async def test_a_request_that_names_a_reader_is_refused() -> None:
-    body = json.dumps({"summary": SUMMARY, "reader": "Bookworm"})
-
-    response = await ask(FixedProvider(), body)
+    response = await ask(FixedProvider(), body(reader="Bookworm"))
 
     assert response.status_code == httpx.codes.UNPROCESSABLE_ENTITY
 
 
 @pytest.mark.requirement("ASM-006")
 async def test_an_unavailable_llm_provider_makes_the_worker_unavailable() -> None:
-    request = SummaryAssessmentRequest(summary=SUMMARY)
-
-    response = await ask(FixedProvider(ProviderUnavailable()), request.model_dump_json())
+    response = await ask(UnavailableProvider(), body())
 
     assert response.status_code == httpx.codes.SERVICE_UNAVAILABLE
     with pytest.raises(ValidationError):
-        _ = SummaryAssessmentResponse.model_validate_json(response.content)
+        _ = AssessmentResponse.model_validate_json(response.content)
 
 
 @pytest.mark.requirement("ASM-011")
-@pytest.mark.parametrize(
-    "body", [json.dumps({}), json.dumps({"summary": ""}), json.dumps({"summary": 5}), "not json"]
-)
-async def test_a_request_outside_the_contract_is_answered_with_a_code(body: str) -> None:
-    response = await ask(FixedProvider(), body)
+@pytest.mark.parametrize("content", OUTSIDE_THE_CONTRACT)
+async def test_a_request_outside_the_contract_is_answered_with_a_code(content: str) -> None:
+    response = await ask(FixedProvider(), content)
 
     assert response.status_code == httpx.codes.UNPROCESSABLE_ENTITY
     assert response.json() == {"code": "request_malformed"}
@@ -122,7 +133,7 @@ async def test_a_path_that_the_worker_does_not_serve_is_answered_with_a_code() -
 @pytest.mark.requirement("ASM-011")
 async def test_a_method_that_the_worker_does_not_serve_is_answered_with_a_code() -> None:
     async with worker(FixedProvider()) as client:
-        response = await client.get(SUMMARY_ASSESSMENT_PATH)
+        response = await client.get(ASSESSMENT_PATH)
 
     assert response.status_code == httpx.codes.METHOD_NOT_ALLOWED
     assert response.json() == {"code": "method_unsupported"}
@@ -131,9 +142,7 @@ async def test_a_method_that_the_worker_does_not_serve_is_answered_with_a_code()
 
 @pytest.mark.requirement("ASM-011")
 async def test_an_unavailable_llm_provider_is_answered_with_a_code() -> None:
-    request = SummaryAssessmentRequest(summary=SUMMARY)
-
-    response = await ask(FixedProvider(ProviderUnavailable()), request.model_dump_json())
+    response = await ask(UnavailableProvider(), body())
 
     assert response.status_code == httpx.codes.SERVICE_UNAVAILABLE
     assert response.json() == {"code": "llm_provider_unavailable"}
@@ -143,8 +152,10 @@ class FaultyProvider(LlmProvider):
     """Raises as a library does: with a message that quotes what it failed on."""
 
     @override
-    async def score(self, instructions: str, text: str) -> Scored | ProviderUnavailable:
-        raise RuntimeError(f"no score for {text}")
+    async def check(
+        self, request: AssessmentRequest, instructions: str, material: str
+    ) -> CheckWritten | ProviderUnavailable:
+        raise RuntimeError(f"no check of {material}")
 
 
 @pytest.mark.requirement("LOG-001")
@@ -152,17 +163,15 @@ class FaultyProvider(LlmProvider):
 async def test_a_fault_is_answered_with_a_code_and_leaves_a_line_without_the_summary(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    request = SummaryAssessmentRequest(summary=SUMMARY)
-
     with caplog.at_level(logging.INFO):
-        response = await ask(FaultyProvider(), request.model_dump_json())
+        response = await ask(FaultyProvider(), body())
 
     assert response.status_code == httpx.codes.INTERNAL_SERVER_ERROR
     assert response.json() == {"code": "internal_error"}
     (record,) = [record for record in caplog.records if record.name == "dogear_logs.requests"]
     line = line_of(record)
     assert line["event"] == "request_failed"
-    assert line["route"] == SUMMARY_ASSESSMENT_PATH
+    assert line["route"] == ASSESSMENT_PATH
     assert line["request_id"] == UUID(response.headers["x-request-id"])
     assert SUMMARY not in JsonLines().format(record)
 
@@ -171,15 +180,12 @@ async def test_a_fault_is_answered_with_a_code_and_leaves_a_line_without_the_sum
 async def test_the_worker_answers_and_logs_with_the_id_that_the_core_server_sent(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    request = SummaryAssessmentRequest(summary=SUMMARY)
     attempt = UUID(int=401)
 
     with caplog.at_level(logging.INFO):
         async with worker(FixedProvider()) as client:
             response = await client.post(
-                SUMMARY_ASSESSMENT_PATH,
-                content=request.model_dump_json(),
-                headers={**JSON, "x-request-id": str(attempt)},
+                ASSESSMENT_PATH, content=body(), headers={**JSON, "x-request-id": str(attempt)}
             )
 
     (record,) = [record for record in caplog.records if record.name == "dogear_logs.requests"]

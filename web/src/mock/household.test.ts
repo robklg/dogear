@@ -93,6 +93,8 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.completeWithoutSummary(first, { completedAt: writtenAt })).toEqual(notSignedIn);
   expect(await api.listBookmarks()).toEqual(notSignedIn);
   expect(await api.tellAgain(first, knownLanguage("en"))).toEqual(notSignedIn);
+  expect(await api.requestAssessment(first, { language: "en" })).toEqual(notSignedIn);
+  expect(await api.answerQuestion(first, first, { option: 0 })).toEqual(notSignedIn);
   const notAsked = handlers.filter((handler) => !handler.isUsed).map((handler) => handler.info.header);
   expect(
     notAsked,
@@ -177,17 +179,23 @@ test("a reading session goes from reading over awaiting a summary to completed",
   expect(await api.stopReading(first, { stoppedAt })).toMatchObject({ kind: "confirmed", data: { id: first } });
   expect(await recorded()).toEqual({ id: first, bookId, state: "awaiting_summary", startedAt, stoppedAt });
   expect(await api.submitSummary(first, summary)).toMatchObject({ kind: "confirmed", data: { id: first } });
-  expect(await recorded()).toEqual({ id: first, bookId, state: "completed", startedAt, stoppedAt, summary });
+  // Until the device tells that the pages are complete, a photo can still come: the time counts.
+  const handedIn = { questionsAwaited: true, score: { unit: "points", amount: 40 } };
+  expect(await recorded()).toEqual({ id: first, bookId, state: "completed", startedAt, stoppedAt, summary, ...handedIn });
 });
 
-test("the assessment of a completed reading session is there at the second request", async () => {
+test("the questions of a reading session with complete pages are there at the second request", async () => {
   await reading();
   await api.stopReading(first, { stoppedAt });
   await api.submitSummary(first, summary);
+  await api.scanPages(first, first, PAGE, TAKEN);
+  await api.requestAssessment(first, { language: "en" });
 
-  expect(await recorded()).not.toHaveProperty("assessment");
-  expect(await recorded()).toMatchObject({ state: "completed", assessment: { score: 70 } });
-  expect(await recorded()).toMatchObject({ state: "completed", assessment: { score: 70 } });
+  expect(await recorded()).not.toHaveProperty("questions");
+  const { questions } = (await recorded()) as { readonly questions: readonly { readonly id: string }[] };
+  expect(questions).toHaveLength(3);
+  const answered = await api.answerQuestion(first, questions[0]?.id ?? "", { option: 0 });
+  expect(answered).toMatchObject({ kind: "confirmed", data: { questions: [{ chosenOption: 0 }, {}, {}] } });
 });
 
 test("a write of a reading session that was never started is rejected as unknown", async () => {

@@ -4,14 +4,23 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol, runtime_checkable
 
+from dogear_worker.check_format import Check
 from dogear_worker.story_note_instructions import StoryNotes
+from dogear_worker_contract.assessment import AssessmentRequest
 
 
 @dataclass(frozen=True, slots=True)
-class Scored:
-    """A score as the model gave it. The worker contract decides whether it is usable."""
+class BrokenOutput:
+    """An answer of a model that is not in the format, as the rules that it breaks."""
 
-    score: int
+    rules: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CheckWritten:
+    """A check as a model wrote it. The worker contract decides whether it is usable."""
+
+    check: Check
     model_id: str
 
 
@@ -22,8 +31,13 @@ class ProviderUnavailable:
 
 @runtime_checkable
 class LlmProvider(Protocol):
-    async def score(self, instructions: str, text: str) -> Scored | ProviderUnavailable:
-        """Have a model score the text by the instructions."""
+    async def check(
+        self, request: AssessmentRequest, instructions: str, material: str
+    ) -> CheckWritten | BrokenOutput | ProviderUnavailable:
+        """Have a model check the reading session of the request.
+
+        The instructions and the material are what the request is as text.
+        """
         ...
 
 
@@ -43,13 +57,6 @@ class PagesRead:
 
     pages: Sequence[PageRead]
     model_id: str
-
-
-@dataclass(frozen=True, slots=True)
-class BrokenOutput:
-    """An answer of a model that is not in the format, as the rules that it breaks."""
-
-    rules: tuple[str, ...]
 
 
 @runtime_checkable

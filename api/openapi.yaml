@@ -612,8 +612,17 @@ paths:
                 summary:
                   text: A fox outwits a crow.
                   writtenAt: "2026-03-14T16:25:00Z"
-                assessment:
-                  score: 70
+                questions:
+                  - id: 018f4e9f-4d5e-7f6a-8b7c-9d0e1f2a3b4c
+                    text: What did the fox want?
+                    options: [the cheese, a song, a friend]
+                    rightOption: 0
+                    quote: The fox wanted the cheese.
+                    page: 12
+                questionsAwaited: false
+                score:
+                  unit: stars
+                  amount: 4
         "401":
           $ref: "#/components/responses/NotSignedIn"
         "404":
@@ -877,7 +886,7 @@ paths:
               completedAt: "2026-03-14T16:25:00Z"
       responses:
         "200":
-          description: The reading session is complete. It gets no assessment.
+          description: The reading session is complete.
           content:
             application/json:
               schema:
@@ -925,6 +934,10 @@ paths:
                     lastPage: 41
                     wordsRead: 412
                     hasStory: true
+                    score:
+                      unit: points
+                      amount: 40
+                    openQuestions: true
         "401":
           $ref: "#/components/responses/NotSignedIn"
         "500":
@@ -978,6 +991,102 @@ paths:
                 $ref: "#/components/schemas/Problem"
               example:
                 code: retelling_unavailable
+  /reading-sessions/{readingSessionId}/assessment-request:
+    parameters:
+      - $ref: "#/components/parameters/ReadingSessionId"
+    put:
+      operationId: requestAssessment
+      summary: Tell that every photo of a handed-in reading session has its answer
+      description: The questions are then made at once. A repeat changes nothing.
+      tags: [reading]
+      requestBody:
+        description: The app language of the questions.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssessmentRequest"
+            example:
+              language: nl
+      responses:
+        "204":
+          description: The core server has taken note.
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/ReadingSessionUnknown"
+        "409":
+          description: The reading session is not handed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: reading_session_not_completed
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
+  /reading-sessions/{readingSessionId}/answers/{questionId}:
+    parameters:
+      - $ref: "#/components/parameters/ReadingSessionId"
+      - name: questionId
+        in: path
+        required: true
+        description: The identifier of the question.
+        schema:
+          type: string
+          format: uuid
+        example: 018f4e9f-4d5e-7f6a-8b7c-9d0e1f2a3b4c
+    put:
+      operationId: answerQuestion
+      summary: Answer one question on a reading session
+      description: A repeat with the same option returns the recorded reading session.
+      tags: [reading]
+      requestBody:
+        description: The option that the reader chose.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Answer"
+            example:
+              option: 1
+      responses:
+        "200":
+          description: The reading session, with the answer and the score.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadingSession"
+              example:
+                id: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+                bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                state: completed
+                startedAt: "2026-03-14T16:00:00Z"
+                stoppedAt: "2026-03-14T16:20:00Z"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          description: The account has no such reading session, or the reading session no such question.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: question_unknown
+        "409":
+          description: The question has another answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: question_answered
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
 components:
   securitySchemes:
     signIn:
@@ -1202,6 +1311,8 @@ components:
             - page_reading_unavailable
             - reading_session_not_completed
             - retelling_unavailable
+            - question_unknown
+            - question_answered
           example: book_title_blank
     Unavailable:
       type: object
@@ -1642,6 +1753,25 @@ components:
           $ref: "#/components/schemas/Summary"
         assessment:
           $ref: "#/components/schemas/Assessment"
+        questions:
+          type: array
+          description: The questions on what was read, in the order to ask them. Present while there is one.
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/Question"
+          example:
+            - id: 018f4e9f-4d5e-7f6a-8b7c-9d0e1f2a3b4c
+              text: What did the fox want?
+              options: [the cheese, a song, a friend]
+              rightOption: 0
+              quote: The fox wanted the cheese.
+              page: 12
+        questionsAwaited:
+          type: boolean
+          description: Whether questions can still come. Present once the reading session is handed in.
+          example: false
+        score:
+          $ref: "#/components/schemas/Score"
         wordsRead:
           type: integer
           format: int32
@@ -1792,6 +1922,10 @@ components:
               lastPage: 41
               wordsRead: 412
               hasStory: true
+              score:
+                unit: points
+                amount: 40
+              openQuestions: true
           items:
             $ref: "#/components/schemas/Bookmark"
     Bookmark:
@@ -1800,7 +1934,7 @@ components:
         Where a reader is in a book: the reading session handed in that stopped
         last since the book was last finished.
       additionalProperties: false
-      required: [bookId, readingSessionId, startedAt, stoppedAt, hasStory]
+      required: [bookId, readingSessionId, startedAt, stoppedAt, hasStory, score, openQuestions]
       properties:
         bookId:
           type: string
@@ -1840,6 +1974,12 @@ components:
           type: boolean
           description: Whether there is something to retell, or story notes are pending, so a retelling can be asked for.
           example: true
+        score:
+          $ref: "#/components/schemas/Score"
+        openQuestions:
+          type: boolean
+          description: Whether a question on the reading session is being made or waits for its answer.
+          example: false
     Retelling:
       type: object
       description: What happened in one reading session, in one app language.
@@ -1961,7 +2101,8 @@ components:
           example: "2026-03-14T16:25:00Z"
     Assessment:
       type: object
-      description: The judgement of a summary. Present once the assessment worker has answered.
+      deprecated: true
+      description: A score of an earlier version. It is never sent.
       additionalProperties: false
       required: [score]
       properties:
@@ -1970,5 +2111,104 @@ components:
           format: int32
           minimum: 0
           maximum: 100
-          description: How well the summary reflects what the reader read.
+          description: A score of a summary.
           example: 70
+    Question:
+      type: object
+      description: A multiple-choice question on what was read. It is answered once.
+      additionalProperties: false
+      required: [id, text, options, rightOption, quote]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The identifier of the question.
+          example: 018f4e9f-4d5e-7f6a-8b7c-9d0e1f2a3b4c
+        text:
+          type: string
+          maxLength: 1000
+          description: The question, in the app language.
+          example: What did the fox want?
+        options:
+          type: array
+          description: The three options, in the order to show them.
+          minItems: 3
+          maxItems: 3
+          items:
+            type: string
+            maxLength: 1000
+          example: [the cheese, a song, a friend]
+        rightOption:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2
+          description: The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.
+          example: 0
+        quote:
+          type: string
+          maxLength: 1000
+          description: The sentence of the book that answers the question.
+          example: The fox wanted the cheese.
+        page:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100000
+          description: The page of the quote, where it prints a number.
+          example: 12
+        chosenOption:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2
+          description: The option that the reader chose. Present once they have answered.
+          example: 1
+    Score:
+      type: object
+      description: The stars or points of one reading session, derived from its reading time and understanding.
+      additionalProperties: false
+      required: [unit, amount]
+      properties:
+        unit:
+          type: string
+          enum: [stars, points]
+          description: What the tier of the reader earns.
+          example: stars
+        amount:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100000000
+          description: How many.
+          example: 5
+        understanding:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+          description: How well the reader understood what they read. Present once every question has its answer.
+          example: 67
+    Answer:
+      type: object
+      description: The option that the reader chose.
+      additionalProperties: false
+      required: [option]
+      properties:
+        option:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2
+          description: The place of the option, counted from 0.
+          example: 1
+    AssessmentRequest:
+      type: object
+      description: That every photo of a reading session has its answer.
+      additionalProperties: false
+      required: [language]
+      properties:
+        language:
+          type: string
+          description: The app language of the questions, as a code of ISO 639-1. The core server holds the bound.
+          example: nl

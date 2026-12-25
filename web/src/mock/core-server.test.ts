@@ -6,7 +6,7 @@ import { describe, expect, test } from "vitest";
 
 import * as api from "../api";
 import type { Api, Answer, Photo } from "../logic/ports";
-import { fakeCoreServer, fakeStorage, PASSWORD, SCORE } from "../test/fakes";
+import { fakeCoreServer, fakeStorage, PASSWORD } from "../test/fakes";
 import { mockApi } from "../test/setup";
 import {
   AUTHOR_MAX_LENGTH,
@@ -31,7 +31,8 @@ const bookworm = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm",
 const storyteller = { id: "00000000-0000-4000-8000-00000000000c", name: "storyteller", role: "parent", bookLanguages: [], tier: "navigator" } as const;
 
 const first = "00000000-0000-4000-8000-000000000001";
-const unknownBook = "00000000-0000-4000-8000-0000000000ff";
+const second = "00000000-0000-4000-8000-000000000002";
+const unknownBook ="00000000-0000-4000-8000-0000000000ff";
 const startedAt = "2026-03-14T16:00:00.000Z";
 const stoppedAt = "2026-03-14T16:20:00.000Z";
 const writtenAt = "2026-03-14T16:25:00.000Z";
@@ -117,12 +118,22 @@ describe.each(standIns)("$name", ({ open }) => {
     expect(await dataOf(server.getReadingSession(first))).toMatchObject({ state: "awaiting_summary" });
     expect(await server.submitSummary(first, summary)).toMatchObject(confirmed);
 
-    // The assessment worker answers some time after the summary.
-    expect(await dataOf(server.getReadingSession(first))).toMatchObject({ state: "completed" });
-    expect(await dataOf(server.getReadingSession(first))).toMatchObject({
-      state: "completed",
-      assessment: { score: SCORE },
+    // The questions follow once the pages are complete, some time after the hand-in.
+    const handedIn = { state: "completed", questionsAwaited: true, score: { unit: "points", amount: 40 } };
+    expect(await dataOf(server.getReadingSession(first))).toMatchObject(handedIn);
+    expect(await server.scanPages(first, second, photoOf(100), stoppedAt)).toMatchObject(confirmed);
+    expect(await server.requestAssessment(first, { language: "en" })).toMatchObject(confirmed);
+    await server.getReadingSession(first);
+    const { questions = [] } = await dataOf(server.getReadingSession(first));
+    const [one] = questions;
+
+    expect(questions).toHaveLength(3);
+    expect(await server.answerQuestion(first, one?.id ?? "", { option: 0 })).toMatchObject(confirmed);
+    expect(await server.answerQuestion(first, one?.id ?? "", { option: 0 })).toMatchObject(confirmed);
+    expect(await server.answerQuestion(first, one?.id ?? "", { option: 1 })).toMatchObject({
+      code: "question_answered",
     });
+    expect(await server.answerQuestion(first, "other", { option: 0 })).toMatchObject({ code: "question_unknown" });
   });
 
   test("every operation but the sign-in and the sign-out is answered 'not signed in' without a sign-in", async () => {

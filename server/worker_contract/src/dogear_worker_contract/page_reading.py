@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from dogear_worker_contract.book_recognition import PHOTO_BASE64_MAX_LENGTH
-from dogear_worker_contract.summary_assessment import Message
+from dogear_worker_contract.message import Message
 
 PAGE_READING_PATH = "/page-readings"
 PAGES_PER_PHOTO = 2
