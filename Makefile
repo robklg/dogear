@@ -260,16 +260,18 @@ run-server:
 
 # A local worker calls no model by default: the fixed provider gives every
 # summary the same score, the fixed recogniser reads one invented book and the
-# fixed page reader one invented page. With RECOGNISER=anthropic it reads photos
-# of books, and with PAGE_READER=anthropic photos of pages, with a real model. It
+# fixed page reader one invented page. With LLM_PROVIDER=anthropic it assesses
+# summaries and asks the questions, with RECOGNISER=anthropic it reads photos of
+# books, and with PAGE_READER=anthropic photos of pages, with a real model. It
 # then takes ANTHROPIC_API_KEY from the shell and refuses to start without it.
 # KEEP_PHOTOS=<folder> keeps each photo of pages with its answer, in a folder
 # outside the repository, to find out why a page was misread.
+LLM_PROVIDER ?= fixed
 RECOGNISER ?= fixed
 PAGE_READER ?= fixed
 KEEP_PHOTOS ?=
 run-worker:
-	DOGEAR_LLM_PROVIDER=fixed DOGEAR_RECOGNISER=$(RECOGNISER) DOGEAR_PAGE_READER=$(PAGE_READER) DOGEAR_KEEP_PHOTOS="$(KEEP_PHOTOS)" $(UV) python -m dogear_worker.serve --reload --port 8001
+	DOGEAR_LLM_PROVIDER=$(LLM_PROVIDER) DOGEAR_RECOGNISER=$(RECOGNISER) DOGEAR_PAGE_READER=$(PAGE_READER) DOGEAR_KEEP_PHOTOS="$(KEEP_PHOTOS)" $(UV) python -m dogear_worker.serve --reload --port 8001
 
 # The evaluation of the models asks them for real, which costs money: it takes
 # ANTHROPIC_API_KEY from the shell and is no part of `make check`. RUN continues
