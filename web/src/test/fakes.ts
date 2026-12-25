@@ -6,6 +6,7 @@ import type {
   Answer,
   Book,
   BookApi,
+  BookmarkApi,
   BrowserHistory,
   Clock,
   CoverApi,
@@ -242,7 +243,12 @@ export interface FakeCoreServer
     CoverApi,
     ReadingSessionReads,
     UnfinishedReadingSessionApi,
+    BookmarkApi,
     ScanApi {
+  /** The retellings that were asked for, as "reading session language". */
+  readonly retellingsAsked: readonly string[];
+  /** Answer each retelling as not written yet, as unavailable, or again as the core server would. */
+  setRetellings: (answer: "awaited" | "unavailable" | "written") => void;
   readonly received: readonly ReceivedWrite[];
   /** The photos of pages that reached the core server, in the order of their arrival. */
   readonly scans: readonly ReceivedScan[];
@@ -364,6 +370,8 @@ export function fakeCoreServer(
     },
   );
   const received: ReceivedWrite[] = [];
+  const retellingsAsked: string[] = [];
+  let retellingAnswer: "awaited" | "unavailable" | "written" = "written";
   const scans: ReceivedScan[] = [];
   let scanRejection: RejectionCode | null = null;
   let scanReading: readonly ScannedPage[] | null = null;
@@ -537,6 +545,20 @@ export function fakeCoreServer(
         return core.getReadingSession(sender, readingSessionId);
       }),
     listUnfinishedReadingSessions: async () => answer(core.listUnfinishedReadingSessions),
+    listBookmarks: async () => answer(core.listBookmarks),
+    retellingsAsked,
+    setRetellings: (next) => {
+      retellingAnswer = next;
+    },
+    tellAgain: async (readingSessionId, language) => {
+      retellingsAsked.push(`${readingSessionId} ${language}`);
+      const told = await answer((sender) => core.tellAgain(sender, readingSessionId, language));
+      if (told.kind !== "confirmed" || retellingAnswer === "written") {
+        return told;
+      }
+      // The API module takes a core server that cannot write as one that failed.
+      return retellingAnswer === "awaited" ? { kind: "confirmed", data: { language } } : { kind: "failed" };
+    },
     discardReadingSession: async (readingSessionId) =>
       answerToSession(
         "discardReadingSession",

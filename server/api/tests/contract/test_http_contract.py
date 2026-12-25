@@ -35,6 +35,7 @@ from dogear_adapters.fakes import (
     ScriptedPageBreakChecker,
     ScriptedPageReader,
     ScriptedRecogniser,
+    ScriptedReteller,
     ScriptedStoryNoteWriter,
 )
 from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
@@ -128,7 +129,14 @@ PREPARED: dict[str, tuple[State | None, State, State, State]] = {
         "awaiting_summary",
         "awaiting_summary",
     ),
+    "PUT /reading-sessions/{readingSessionId}/retellings/{language}": (
+        None,
+        "reading",
+        "assessed",
+        "assessed",
+    ),
 }
+RETELLING = "PUT /reading-sessions/{readingSessionId}/retellings/{language}"
 FINISHED_BOOK = "PUT /books/{bookId}/finished"
 # The cover of the household's book, and the cover of the catalogue, are found by
 # an identifier of the last kind and an odd one.
@@ -211,6 +219,11 @@ class Household:
         cover: object = case.path_parameters.get("coverId")
         if label_of(case) == COVER_OF_A_CANDIDATE and is_odd(str(cover)):
             case.path_parameters["coverId"] = COVER_ID
+        if (
+            label_of(case) == RETELLING
+            and kind_of(case.path_parameters.get("readingSessionId")) == KINDS - 1
+        ):
+            case.path_parameters["language"] = "nl"
         states = PREPARED.get(label_of(case))
         state = states[kind_of(case.path_parameters.get("readingSessionId"))] if states else None
         if state is not None:
@@ -271,6 +284,7 @@ def wiring(database_url: str) -> Wiring:
         ),
         page_break_checker=ScriptedPageBreakChecker(),
         story_note_writer=ScriptedStoryNoteWriter(),
+        reteller=ScriptedReteller(),
         catalogue=ScriptedCatalogue(candidates=[FOX], covers={COVER_ID: cover}),
         hasher=PlainHasher(),
         tokens=SecretTokens(),

@@ -11,6 +11,7 @@ from dogear_api.server import HTTPResult
 from dogear_api.server.services import ReadingService
 from dogear_api.services.photos import decoded
 from dogear_api.services.problems import ProblemCode, refused
+from dogear_application.bookmarks import BookmarkUseCases, BookmarkView
 from dogear_application.reading import ReadingSessionView, ReadingUseCases, Retake
 from dogear_domain.accounts import Account
 from dogear_domain.identifiers import BookId, ReadingSessionId, ScanId
@@ -52,6 +53,22 @@ def session_model(view: ReadingSessionView) -> models.ReadingSession:
             models.MissingBetweenPhotos(afterScanId=place.after, beforeScanId=place.before)
             for place in view.missing_between
         ]
+    return model
+
+
+def bookmark_model(view: BookmarkView) -> models.Bookmark:
+    """A field without a value is left out of the answer, as the HTTP contract says."""
+    model = models.Bookmark(
+        bookId=view.session.book,
+        readingSessionId=view.session.id,
+        startedAt=view.session.started_at,
+        stoppedAt=view.session.stopped_at,
+        hasStory=view.has_story,
+    )
+    if view.last_page is not None:
+        model.lastPage = view.last_page
+    if view.words_read is not None:
+        model.wordsRead = view.words_read
     return model
 
 
@@ -116,6 +133,25 @@ def answer(result: ReadingSessionView | Rejected[ProblemCode]) -> Answer:
 @dataclass(frozen=True, slots=True)
 class ReadingSessions(ReadingService[Account]):
     use_cases: ReadingUseCases
+    bookmarks: BookmarkUseCases
+
+    @override
+    async def list_bookmarks(self, *, principal: Account) -> models.BookmarkList:
+        found = await self.bookmarks.of_reader(principal.id)
+        return models.BookmarkList(bookmarks=[bookmark_model(each) for each in found])
+
+    @override
+    async def tell_again(
+        self, *, principal: Account, readingSessionId: UUID, language: str
+    ) -> models.Retelling | HTTPResult[models.Retelling | models.Problem] | Response:
+        told = await self.bookmarks.retelling(
+            principal.id, ReadingSessionId(readingSessionId), language
+        )
+        if isinstance(told, Rejected):
+            return refused(told.code)
+        if told is None:
+            return models.Retelling(language=language)
+        return models.Retelling(language=language, text=told.text)
 
     @override
     async def start_reading_session(

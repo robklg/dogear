@@ -67,6 +67,8 @@ class Problem(ContractModel):
             "page_photo_malformed",
             "page_not_recognised",
             "page_reading_unavailable",
+            "reading_session_not_completed",
+            "retelling_unavailable",
         ],
         Field(description="The reason of the refusal.", examples=["book_title_blank"]),
     ]
@@ -535,6 +537,86 @@ class PhotoToRetake(ContractModel):
     ]
 
 
+class Bookmark(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    bookId: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the book.",
+            examples=["018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"],
+        ),
+    ]
+    readingSessionId: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the reading session.",
+            examples=["018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f"],
+        ),
+    ]
+    startedAt: Annotated[
+        AwareDatetime,
+        Field(
+            description="The moment the reader started to read.", examples=["2026-03-14T16:00:00Z"]
+        ),
+    ]
+    stoppedAt: Annotated[
+        AwareDatetime,
+        Field(
+            description="The moment the reader stopped reading.", examples=["2026-03-14T16:20:00Z"]
+        ),
+    ]
+    lastPage: Annotated[
+        int | None,
+        Field(
+            description="The highest page number read in the reading session, where a page prints one.",
+            examples=[41],
+            ge=1,
+            le=100000,
+        ),
+    ] = None
+    wordsRead: Annotated[
+        int | None,
+        Field(
+            description="The words of the pages of the reading session. Present once a page is read.",
+            examples=[412],
+            ge=0,
+            le=1000000,
+        ),
+    ] = None
+    hasStory: Annotated[
+        bool,
+        Field(
+            description="Whether there is something to retell, or story notes are pending, so a retelling can be asked for.",
+            examples=[True],
+        ),
+    ]
+
+
+class Retelling(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    language: Annotated[
+        str,
+        Field(
+            description="The language that was asked for, as a code of ISO 639-1.", examples=["nl"]
+        ),
+    ]
+    text: Annotated[
+        str | None,
+        Field(
+            description="A few sentences as a model wrote them. Left out while the story notes of the reading session are pending, or where it has none to retell.",
+            examples=[
+                "The fox saw a crow with a piece of cheese. He asked her to sing, and the cheese fell."
+            ],
+            max_length=1000,
+            min_length=1,
+        ),
+    ] = None
+
+
 class PagePhoto(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -685,6 +767,9 @@ class SignInPostResponse200SetCookieHeader(RootModel[str]):
 
 
 type SignOutPostCookieDogearSignInParameter = str
+
+
+type ReadingSessionsReadingSessionIdRetellingsLanguagePutPathLanguageParameter = str
 
 
 class Account(ContractModel):
@@ -892,6 +977,31 @@ class ReadingSessionList(ContractModel):
                         "bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
                         "state": "reading",
                         "startedAt": "2026-03-14T16:00:00Z",
+                    }
+                ]
+            ],
+        ),
+    ]
+
+
+class BookmarkList(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    bookmarks: Annotated[
+        list[Bookmark],
+        Field(
+            description="At most one bookmark for each book.",
+            examples=[
+                [
+                    {
+                        "bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+                        "readingSessionId": "018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f",
+                        "startedAt": "2026-03-14T16:00:00Z",
+                        "stoppedAt": "2026-03-14T16:20:00Z",
+                        "lastPage": 41,
+                        "wordsRead": 412,
+                        "hasStory": True,
                     }
                 ]
             ],

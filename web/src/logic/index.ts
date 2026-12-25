@@ -4,6 +4,7 @@ import { computed, effect, type ReadonlySignal } from "@preact/signals";
 import { createAssessment, submissionToAssess, type Assessment } from "./assessment";
 import { createAppLanguageEditor, type AppLanguageEditor } from "./app-language";
 import { createBookLanguagesEditor, type BookLanguagesEditor } from "./book-languages";
+import { createBookmarks, type Bookmarks } from "./bookmarks";
 import { createBooks, type Books } from "./books";
 import { createFaultNotices, type FaultNotices } from "./faults";
 import { createHousehold, type Household } from "./household";
@@ -38,6 +39,7 @@ import { createUnsaved, type Unsaved } from "./unsaved";
 import { createView, type View } from "./view";
 
 export type { Assessment, AssessmentState } from "./assessment";
+export type { Bookmarks, ShownBookmark } from "./bookmarks";
 export type { BookForm, Books } from "./books";
 export type { AuthorChip, BookSearch, CandidateChoice } from "./book-search";
 export { faultOf, faults, reportFault, takeFaults } from "./faults";
@@ -142,6 +144,8 @@ export interface Logic {
   readonly unsaved: Unsaved;
   /** The reading sessions that the reader can go on with. */
   readonly unfinished: Unfinished;
+  /** Where the reader is in the current book. */
+  readonly bookmarks: Bookmarks;
   /** What to tell the person about the faults of this page. */
   readonly faults: FaultNotices;
   readonly view: View;
@@ -337,18 +341,33 @@ export function createLogic(ports: LogicPorts): Logic {
     onNotSignedIn: signIn.expire,
   });
   const unsaved = createUnsaved({ signIn, reading, books, waitingSessions: scanning.waitingSessions });
+  const bookmarks = createBookmarks({
+    api,
+    storage,
+    scheduler,
+    reading,
+    books,
+    navigation,
+    language: appLanguage,
+    waitingSessions: scanning.waitingSessions,
+    sending: scanning.sending,
+    maySend: computed(() => owner.value?.maySend === true),
+    signedOut: computed(() => signIn.state.value.kind === "signedOut"),
+    onNotSignedIn: signIn.expire,
+  });
   const unfinished = createUnfinished({
     api,
     reads,
     scheduler,
     reading,
     books,
+    bookmarks,
     navigation,
     maySend: computed(() => owner.value?.maySend === true),
     onNotSignedIn: signIn.expire,
   });
   const signInForm = createSignInForm(signIn);
-  const view = createView({ signIn, reading, books, navigation, scanning, unfinished, summaryAsked });
+  const view = createView({ signIn, reading, books, navigation, scanning, unfinished, bookmarks, summaryAsked });
   // What a form says belongs to the visit of its screen, and the sign-in form
   // holds a password. What a person typed stays for the way back.
   view.screen.subscribe((screen) => {
@@ -364,8 +383,13 @@ export function createLogic(ports: LogicPorts): Logic {
       reading.clearEnded();
       unsaved.cancel();
     }
-    if (screen === "books" || screen === "unfinished") {
+    if (screen === "books" || screen === "unfinished" || screen === "book") {
       unfinished.show();
+    }
+    if (screen === "books" || screen === "book") {
+      bookmarks.show();
+    } else {
+      bookmarks.hide();
     }
     if (screen !== "unfinished") {
       unfinished.cancel();
@@ -380,14 +404,17 @@ export function createLogic(ports: LogicPorts): Logic {
       signInForm.clear();
     }
   });
-  // The books screen stands in for the unfinished reading sessions where there are none. Once that is
-  // known, or the reader chooses another book on it, the history follows.
-  const standIn = computed(() => ({
-    isOnRoute: navigation.route.value === "unfinished",
-    bookId: view.screen.value === "books" ? (books.current.value?.id ?? null) : null,
-    currentId: books.current.value?.id ?? null,
-    isSettled: unfinished.settled.value,
-  }));
+  // The books screen stands in for the unfinished reading sessions or the bookmark where there are
+  // none. Once that is known, or the reader chooses another book on it, the history follows.
+  const standIn = computed(() => {
+    const route = navigation.route.value;
+    return {
+      isOnRoute: route === "unfinished" || route === "book",
+      bookId: view.screen.value === "books" ? (books.current.value?.id ?? null) : null,
+      currentId: books.current.value?.id ?? null,
+      isSettled: unfinished.settled.value && (route !== "book" || bookmarks.settled.value),
+    };
+  });
   let standsInFor: string | null = null;
   // The history moves later than it is asked to, and is asked once.
   let isLeaving = false;
@@ -412,7 +439,7 @@ export function createLogic(ports: LogicPorts): Logic {
   async function wake(): Promise<void> {
     await signIn.check();
     scanning.wake();
-    await Promise.all([reading.wake(), books.wake(), assessment.wake(), unfinished.wake()]);
+    await Promise.all([reading.wake(), books.wake(), assessment.wake(), unfinished.wake(), bookmarks.wake()]);
   }
 
   return {
@@ -430,6 +457,7 @@ export function createLogic(ports: LogicPorts): Logic {
     progress,
     unsaved,
     unfinished,
+    bookmarks,
     faults: createFaultNotices(ports.reload),
     view,
     navigation,

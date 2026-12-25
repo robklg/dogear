@@ -44,6 +44,8 @@ import {
   scanPages,
   finishBook,
   discardReadingSession,
+  listBookmarks,
+  tellAgain,
   listUnfinishedReadingSessions,
 } from ".";
 import { knownLanguage } from "../mock/language";
@@ -160,6 +162,13 @@ const requests = [
     "*/reading-sessions/:id",
     async () => discardReadingSession(readingSessionId),
   ],
+  ["listBookmarks", "get", "*/bookmarks", async () => listBookmarks()],
+  [
+    "tellAgain",
+    "put",
+    "*/reading-sessions/:id/retellings/:language",
+    async () => tellAgain(readingSessionId, knownLanguage("en")),
+  ],
 ] as const;
 
 const signedInRequests = requests.filter(([name]) => name !== "signIn" && name !== "signOut");
@@ -226,6 +235,28 @@ describe("a confirmed request", () => {
 
     expect(answer).toEqual({ kind: "confirmed", data: { ...account, appLanguage: "nl" } });
     expect(sent).toEqual([{ appLanguage: "nl" }, {}]);
+  });
+
+  test("listBookmarks gives the bookmarks, and tellAgain the retelling", async () => {
+    const bookmark = {
+      bookId: book.id,
+      readingSessionId,
+      startedAt: "2026-03-14T16:00:00Z",
+      stoppedAt: "2026-03-14T16:20:00Z",
+      lastPage: 41,
+      wordsRead: 900,
+      hasStory: true,
+    };
+    mockApi.use(
+      http.get("*/bookmarks", () => HttpResponse.json({ bookmarks: [bookmark] })),
+      http.put("*/reading-sessions/:id/retellings/:language", () => HttpResponse.json({ language: "en", text: "A fox." })),
+    );
+
+    expect(await listBookmarks()).toEqual({ kind: "confirmed", data: [bookmark] });
+    expect(await tellAgain(readingSessionId, knownLanguage("en"))).toEqual({
+      kind: "confirmed",
+      data: { language: "en", text: "A fox." },
+    });
   });
 
   test("listUnfinishedReadingSessions gives the reading sessions, and discardReadingSession no data", async () => {
@@ -808,6 +839,8 @@ describe("a request that the core server does not answer in time", () => {
     addBook: 15_000,
     recognisePhoto: 25_000,
     recogniseText: 12_000,
+    // The core server may take 45 seconds to have a retelling written.
+    tellAgain: 50_000,
   };
 
   test.each(requests)("%s is unreachable after its time", async (name, method, path, send) => {

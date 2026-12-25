@@ -296,3 +296,22 @@ story_notes = Table(
     note_page,
     CheckConstraint("kind IN ('event', 'character', 'open_question')", name="kind"),
 )
+
+retelling_session: Column[UUID] = Column(
+    "reading_session_id", ForeignKey(note_set_session), primary_key=True
+)
+retelling_language: Column[str] = Column("language", Text, primary_key=True)
+retelling_text: Column[str] = Column("text", Text, nullable=False)
+retelling_model: Column[str] = Column("model_id", Text, nullable=False)
+retelling_instructions: Column[str] = Column("instructions_version", Text, nullable=False)
+retellings = Table(
+    "retellings",
+    metadata,
+    retelling_session,
+    retelling_language,
+    retelling_text,
+    retelling_model,
+    retelling_instructions,
+    CheckConstraint("language ~ '^[a-z]{2}$'", name="language_format"),
+    CheckConstraint("length(text) BETWEEN 1 AND 1000", name="text_length"),
+)

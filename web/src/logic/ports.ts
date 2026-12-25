@@ -49,6 +49,8 @@ export const problemCodes = [
   "page_photo_malformed",
   "page_not_recognised",
   "page_reading_unavailable",
+  "reading_session_not_completed",
+  "retelling_unavailable",
 ] as const;
 
 export type ProblemCode = (typeof problemCodes)[number];
@@ -455,6 +457,33 @@ export interface UnfinishedReadingSessionApi {
   listUnfinishedReadingSessions: () => Promise<Answer<readonly UnfinishedReadingSession[]>>;
 }
 
+/** Where a reader is in a book: the reading session handed in last since the book was last finished. */
+export interface Bookmark {
+  readonly bookId: string;
+  readonly readingSessionId: string;
+  readonly startedAt: string;
+  readonly stoppedAt: string;
+  /** Missing where no page number was read. */
+  readonly lastPage?: number;
+  /** Missing where no page was read. */
+  readonly wordsRead?: number;
+  /** Whether story notes are stored or awaited, so a retelling may be had. */
+  readonly hasStory: boolean;
+}
+
+/** What happened in a reading session. The text is missing while the core server has none. */
+export interface Retelling {
+  /** The language that was asked for. */
+  readonly language: string;
+  readonly text?: string;
+}
+
+export interface BookmarkApi {
+  /** Those of the signed-in account, one for each book that has one. */
+  listBookmarks: () => Promise<Answer<readonly Bookmark[]>>;
+  tellAgain: (readingSessionId: string, language: LanguageCode) => Promise<Answer<Retelling>>;
+}
+
 /** Every operation of the core server that the logic uses. */
 export type Api = AccountApi &
   ReadingSessionWrites &
@@ -462,6 +491,7 @@ export type Api = AccountApi &
   CoverApi &
   ReadingSessionReads &
   UnfinishedReadingSessionApi &
+  BookmarkApi &
   ScanApi;
 
 export type Operation = keyof Api;

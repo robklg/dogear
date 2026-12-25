@@ -169,6 +169,7 @@ type = "independence"
 modules = [
     "dogear_application.accounts",
     "dogear_application.assessment",
+    "dogear_application.bookmarks",
     "dogear_application.books",
     "dogear_application.reading",
     "dogear_application.story_notes",

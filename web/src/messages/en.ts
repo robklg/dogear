@@ -36,6 +36,11 @@ export const en = {
   chooseUnfinishedBook: "Choose {title}, with an unfinished reading session",
   finishLaterAction: "Finish later",
 
+  bookScreenTitle: "Where you are",
+  bookPage: "You are at page {page}.",
+  bookLastTime: "Last time",
+  retellingAwaited: "What happened is being written down.",
+
   unfinishedTitle: "Go on reading?",
   unfinishedOne: "You did not finish this reading session.",
   unfinishedMany: "You did not finish {count} reading sessions.",
@@ -275,6 +280,8 @@ export const en = {
   rejectionPagePhotoMalformed: "The app cannot read that photo. Take it again.",
   rejectionPageNotRecognised: "I could not see a page. Take the photo again.",
   rejectionPageReadingUnavailable: "The app cannot read pages right now.",
+  rejectionReadingSessionNotCompleted: "This reading session is not handed in yet.",
+  rejectionRetellingUnavailable: "The app cannot tell what happened right now.",
 } as const;
 
 export type MessageKey = keyof typeof en;

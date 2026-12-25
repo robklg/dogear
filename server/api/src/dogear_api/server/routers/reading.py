@@ -644,8 +644,130 @@ def _add_complete_without_summary(
     )
 
 
+def _add_list_bookmarks(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    list_bookmarks_handler = checked(
+        reading.list_bookmarks,
+        "The reading.list_bookmarks method of GET /bookmarks",
+        ("principal",),
+        asynchronous=True,
+    )
+
+    list_bookmarks_authorize = wiring.authorizer()
+
+    async def list_bookmarks_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            list_bookmarks_authorize,
+            "APIKey",
+        )
+
+    async def list_bookmarks(
+        *,
+        principal: Annotated[PrincipalT, Depends(list_bookmarks_principal)],
+    ) -> object:
+        return dispatch(
+            await list_bookmarks_handler(
+                principal=principal,
+            ),
+            contract.ListBookmarks.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/bookmarks",
+        list_bookmarks,
+        methods=["GET"],
+        status_code=200,
+        response_model=models.BookmarkList,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="listBookmarks",
+        tags=["reading"],
+        summary="List the bookmarks of the account that is signed in",
+        response_description="The bookmarks. A book without a handed-in reading session since it was finished has none.",
+        dependencies=wiring.dependencies.get("list_bookmarks"),
+    )
+
+
+def _add_tell_again(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    tell_again_handler = checked(
+        reading.tell_again,
+        "The reading.tell_again method of PUT /reading-sessions/{readingSessionId}/retellings/{language}",
+        ("principal", "readingSessionId", "language"),
+        asynchronous=True,
+    )
+
+    tell_again_authorize = wiring.authorizer()
+
+    async def tell_again_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            tell_again_authorize,
+            "APIKey",
+        )
+
+    async def tell_again(
+        *,
+        principal: Annotated[PrincipalT, Depends(tell_again_principal)],
+        readingSessionId: Annotated[
+            UUID,
+            Path(
+                alias="readingSessionId",
+                description="The identifier of a reading session. The browser app chooses it.",
+            ),
+        ],
+        language: Annotated[
+            str,
+            Path(
+                alias="language",
+                description="The app language of the retelling, as a code of ISO 639-1. The core server holds the bound.",
+            ),
+        ],
+    ) -> object:
+        return dispatch(
+            await tell_again_handler(
+                principal=principal,
+                readingSessionId=readingSessionId,
+                language=language,
+            ),
+            contract.TellAgain.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/reading-sessions/{readingSessionId}/retellings/{language}",
+        tell_again,
+        methods=["PUT"],
+        status_code=200,
+        response_model=models.Retelling,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="tellAgain",
+        tags=["reading"],
+        summary="Return the retelling of a handed-in reading session in one language, and have it written where it is missing",
+        description="A repeat returns the stored retelling.",
+        response_description="The retelling, without its text while there is none to give yet.",
+        dependencies=wiring.dependencies.get("tell_again"),
+    )
+
+
 LITERAL_ROUTES: Final = (
     ("list_unfinished_reading_sessions", _add_list_unfinished_reading_sessions),
+    ("list_bookmarks", _add_list_bookmarks),
 )
 TEMPLATED_ROUTES: Final = (
     ("start_reading_session", _add_start_reading_session),
@@ -657,6 +779,7 @@ TEMPLATED_ROUTES: Final = (
     ("finish_book", _add_finish_book),
     ("submit_summary", _add_submit_summary),
     ("complete_without_summary", _add_complete_without_summary),
+    ("tell_again", _add_tell_again),
 )
 
 

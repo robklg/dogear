@@ -4,6 +4,7 @@
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
 
 import { locale, type MessageKey } from "../messages";
+import type { Bookmarks } from "./bookmarks";
 import type { Books } from "./books";
 import { writesOf } from "./device-record";
 import { momentInWords, readForOf, startOfText, type ReadFor } from "./format";
@@ -44,7 +45,7 @@ export interface Unfinished {
   readonly bookIds: ReadonlySignal<ReadonlySet<string>>;
   /** What the button of the current book says, and its accessible name with a place for the title. */
   readonly action: ReadonlySignal<{ readonly label: MessageKey; readonly name: MessageKey }>;
-  /** Show those of the current book, or start to read it where it has none. */
+  /** Show those of the current book, else its bookmark, else start to read it. */
   readonly open: () => void;
   /** How many the current book has. */
   readonly told: ReadonlySignal<Counted>;
@@ -76,6 +77,7 @@ export interface UnfinishedPorts {
     "accountId" | "sessions" | "unfinished" | "discards" | "start" | "startInstead" | "goOn"
   >;
   readonly books: Pick<Books, "current">;
+  readonly bookmarks: Pick<Bookmarks, "has">;
   readonly navigation: Pick<Navigation, "open" | "home">;
   /** Whether the core server confirmed the sign-in of the account whose record the device shows. */
   readonly maySend: ReadonlySignal<boolean>;
@@ -183,6 +185,8 @@ export function createUnfinished(ports: UnfinishedPorts): Unfinished {
       const book = books.current.peek();
       if (ofCurrent.peek().length > 0) {
         navigation.open("unfinished");
+      } else if (ports.bookmarks.has.peek()) {
+        navigation.open("book");
       } else if (book !== null) {
         reading.start(book.id);
       }

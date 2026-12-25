@@ -7,11 +7,6 @@ nothing about people.
 
 ## Next
 
-- **A screen per book.** For a book read in before,
-  tapping it or "Start reading" opens a screen with the last page, the words,
-  the reading sessions and a short retelling under "Last time" in the app
-  language, shown only after the summary or quiz of that session. Reading
-  starts from there. A book never read starts at once.
 - **Check and reward.** The summary is checked against the passage and the
   story notes, with new questions where it shows a misunderstanding. A fair
   interpretation of the reader's own, or a statement about a missing or
@@ -29,7 +24,9 @@ nothing about people.
   format and asked again. While the questions of a quiz without a summary are
   made, the reader sees the words they read count up, and "still processing" up
   to a time limit, then a button to try again; the reader can always go on. A
-  score can be found again after Done. The flow then becomes a core flow.
+  score can be found again after Done. The flow then becomes a core flow. The
+  retelling of a reading session then waits for its quiz, so that it gives no
+  answer away.
   Pages are never translated, and quotes stay in the language of the book. A
   parent sets a language mode per reader and book language, and a reader may
   choose a harder one: Own (the summary, the quiz and the feedback in the app

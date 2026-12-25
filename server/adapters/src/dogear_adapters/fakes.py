@@ -6,10 +6,11 @@ describes what the real adapter does.
 """
 
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from collections.abc import Set as AbstractSet
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
-from typing import override
+from typing import Literal, override
 from uuid import UUID
 
 from dogear_application.ports import (
@@ -42,6 +43,9 @@ from dogear_application.ports import (
     ReadPages,
     Recogniser,
     RecogniserRejection,
+    Reteller,
+    RetellerRejection,
+    Retellings,
     SignInToken,
     StoryNotes,
     StoryNoteWriter,
@@ -68,14 +72,18 @@ from dogear_domain.language import Language
 from dogear_domain.photo import Photo
 from dogear_domain.reading import (
     AwaitingSummary,
+    CharacterNote,
     Completed,
     CompletedWithoutSummary,
     EventNote,
     FinishedBook,
+    HandedInReadingSession,
+    NoteContent,
     PageBreak,
     PageText,
     Reading,
     ReadingSession,
+    Retelling,
     Scan,
     StoryNoteSet,
     SummaryText,
@@ -255,6 +263,27 @@ class ScriptedStoryNoteWriter(StoryNoteWriter):
         return WrittenNotes(notes=[note], model="scripted", instructions="scripted-1")
 
 
+@dataclass(slots=True)
+class ScriptedReteller(Reteller):
+    """Gives the scripted answers in order, and a fixed text once they run out."""
+
+    answers: list[Retelling | Rejected[RetellerRejection]] = field(default_factory=list)
+    asked: list[tuple[Language, Sequence[NoteContent]]] = field(default_factory=list)
+    # Called at each question, so that a test changes what holds during it.
+    observe: Callable[[], Awaitable[None]] | None = None
+
+    @override
+    async def retell(
+        self, language: Language, notes: Sequence[NoteContent]
+    ) -> Retelling | Rejected[RetellerRejection]:
+        self.asked.append((language, list(notes)))
+        if self.observe is not None:
+            await self.observe()
+        if self.answers:
+            return self.answers.pop(0)
+        return Retelling(language, f"A retelling in {language}.", "scripted", "scripted-1")
+
+
 @dataclass(frozen=True, slots=True)
 class Due:
     at: datetime
@@ -283,6 +312,7 @@ class State:
     page_breaks: dict[ReadingSessionId, tuple[PageBreak, ...]] = field(default_factory=dict)
     pending_notes: dict[ReadingSessionId, DueNotes] = field(default_factory=dict)
     story_notes: dict[ReadingSessionId, StoryNoteSet] = field(default_factory=dict)
+    retellings: dict[tuple[ReadingSessionId, Language], Retelling] = field(default_factory=dict)
     # The reading sessions that this unit of work held. The next one starts with none.
     held: list[ReadingSessionId] = field(default_factory=list)
 
@@ -301,7 +331,14 @@ class State:
             page_breaks=dict(self.page_breaks),
             pending_notes=dict(self.pending_notes),
             story_notes=dict(self.story_notes),
+            retellings=dict(self.retellings),
         )
+
+    def forget_notes(self, session: ReadingSessionId) -> None:
+        """Remove the story notes of a reading session, with their retellings."""
+        _ = self.story_notes.pop(session, None)
+        for key in [key for key in self.retellings if key[0] == session]:
+            del self.retellings[key]
 
 
 @dataclass(frozen=True, slots=True)
@@ -437,6 +474,14 @@ class MemoryReadingSessions(ReadingSessions):
         return sorted(found, key=lambda session: (session.started_at, session.id))
 
     @override
+    async def handed_in(self, reader: AccountId) -> Sequence[HandedInReadingSession]:
+        return [
+            session
+            for session in self.state.sessions.values()
+            if session.reader == reader and isinstance(session, Completed | CompletedWithoutSummary)
+        ]
+
+    @override
     async def discard(self, session_id: ReadingSessionId) -> None:
         self.state.discarded.add(session_id)
         _ = self.state.sessions.pop(session_id, None)
@@ -444,7 +489,7 @@ class MemoryReadingSessions(ReadingSessions):
             del self.state.scans[scan.id]
         _ = self.state.page_breaks.pop(session_id, None)
         _ = self.state.pending_notes.pop(session_id, None)
-        _ = self.state.story_notes.pop(session_id, None)
+        self.state.forget_notes(session_id)
 
     @override
     async def is_discarded(self, session_id: ReadingSessionId) -> bool:
@@ -550,6 +595,15 @@ class MemoryPages(Pages):
     async def finish(self, finished: FinishedBook) -> None:
         self.state.finished.add(finished)
 
+    @override
+    async def all_finishes(self, reader: AccountId) -> Sequence[FinishedBook]:
+        return [finished for finished in self.state.finished if finished.reader == reader]
+
+    @override
+    async def of_sessions(self, sessions: Sequence[ReadingSessionId]) -> Sequence[Scan]:
+        scans = (scan for scan in self.state.scans.values() if scan.session in sessions)
+        return sorted(scans, key=lambda scan: (scan.taken_at, scan.id))
+
 
 @dataclass(frozen=True, slots=True)
 class MemoryPageBreaks(PageBreaks):
@@ -607,6 +661,7 @@ class MemoryStoryNotes(StoryNotes):
     ) -> bool:
         if not self.holds(pending):
             return False
+        self.state.forget_notes(pending.session)
         self.state.story_notes[pending.session] = notes
         if is_done:
             del self.state.pending_notes[pending.session]
@@ -617,13 +672,48 @@ class MemoryStoryNotes(StoryNotes):
         if not self.holds(pending):
             return False
         del self.state.pending_notes[pending.session]
-        _ = self.state.story_notes.pop(pending.session, None)
+        self.state.forget_notes(pending.session)
         return True
 
     @override
     async def of_book(self, reader: AccountId, book: BookId) -> Sequence[StoryNoteSet]:
         sessions = MemoryPages(self.state).of(reader, book)
         return [notes for session, notes in self.state.story_notes.items() if session in sessions]
+
+    @override
+    async def settled(self, session: ReadingSessionId) -> StoryNoteSet | Literal["pending"] | None:
+        if session in self.state.pending_notes:
+            return "pending"
+        return self.state.story_notes.get(session)
+
+    @override
+    async def retellable(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> AbstractSet[ReadingSessionId]:
+        told = {
+            session
+            for session, notes in self.state.story_notes.items()
+            if any(
+                note.quoted and isinstance(note.content, EventNote | CharacterNote)
+                for note in notes.notes
+            )
+        }
+        return set(sessions) & (told | self.state.pending_notes.keys())
+
+
+@dataclass(frozen=True, slots=True)
+class MemoryRetellings(Retellings):
+    state: State
+
+    @override
+    async def add(self, session: ReadingSessionId, retelling: Retelling) -> None:
+        if session not in self.state.story_notes:
+            raise LookupError(f"reading session {session} has no story notes")
+        _ = self.state.retellings.setdefault((session, retelling.language), retelling)
+
+    @override
+    async def of(self, session: ReadingSessionId, language: Language) -> Retelling | None:
+        return self.state.retellings.get((session, language))
 
 
 @dataclass(frozen=True, slots=True)
@@ -664,6 +754,11 @@ class MemoryUnitOfWork(UnitOfWork):
     @override
     def story_notes(self) -> StoryNotes:
         return MemoryStoryNotes(self.state)
+
+    @property
+    @override
+    def retellings(self) -> Retellings:
+        return MemoryRetellings(self.state)
 
 
 @dataclass(slots=True)

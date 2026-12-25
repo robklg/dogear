@@ -91,6 +91,8 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.setTier(first, {})).toEqual(notSignedIn);
   expect(await api.setAppLanguage(first, null)).toEqual(notSignedIn);
   expect(await api.completeWithoutSummary(first, { completedAt: writtenAt })).toEqual(notSignedIn);
+  expect(await api.listBookmarks()).toEqual(notSignedIn);
+  expect(await api.tellAgain(first, knownLanguage("en"))).toEqual(notSignedIn);
   const notAsked = handlers.filter((handler) => !handler.isUsed).map((handler) => handler.info.header);
   expect(
     notAsked,
@@ -279,6 +281,23 @@ test("an unfinished reading session is listed for its account until it is discar
   expect(await api.discardReadingSession(first)).toMatchObject({ kind: "confirmed" });
   expect(await api.listUnfinishedReadingSessions()).toEqual({ kind: "confirmed", data: [] });
   expect(await api.startReadingSession(first, { bookId, startedAt })).toEqual(rejected("reading_session_discarded"));
+});
+
+test("a handed-in reading session is the bookmark of its book until the book is finished", async () => {
+  const { bookId } = await reading();
+  await api.stopReading(first, { stoppedAt });
+  expect(await api.listBookmarks()).toEqual({ kind: "confirmed", data: [] });
+  expect(await api.tellAgain(first, knownLanguage("en"))).toEqual(rejected("reading_session_not_completed"));
+  await api.submitSummary(first, summary);
+
+  expect(await api.listBookmarks()).toMatchObject({
+    kind: "confirmed",
+    data: [{ bookId, readingSessionId: first, hasStory: false }],
+  });
+  expect(await api.tellAgain(first, knownLanguage("en"))).toEqual({ kind: "confirmed", data: { language: "en" } });
+
+  await api.finishBook(bookId, { finishedAt: later });
+  expect(await api.listBookmarks()).toEqual({ kind: "confirmed", data: [] });
 });
 
 test("a completed reading session is neither listed nor discarded", async () => {

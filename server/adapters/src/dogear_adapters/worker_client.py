@@ -21,6 +21,8 @@ from dogear_application.ports import (
     ReadPages,
     Recogniser,
     RecogniserRejection,
+    Reteller,
+    RetellerRejection,
     StoryNoteWriter,
     StoryRequest,
     StoryWriterRejection,
@@ -42,6 +44,7 @@ from dogear_domain.reading import (
     OpenQuestionNote,
     PageText,
     ReadPage,
+    Retelling,
     SummaryText,
 )
 from dogear_domain.rejection import Rejected
@@ -65,6 +68,11 @@ from dogear_worker_contract.page_reading import (
     PageReadingResponse,
 )
 from dogear_worker_contract.problem import Problem, ProblemCode
+from dogear_worker_contract.retelling import (
+    RETELLING_PATH,
+    RetellingRequest,
+    RetellingResponse,
+)
 from dogear_worker_contract.story_notes import (
     STORY_NOTES_PATH,
     StoryCharacter,
@@ -387,6 +395,60 @@ class HttpStoryNoteWriter(StoryNoteWriter):
             model=answer.model_id,
             instructions=answer.instructions_version,
         )
+
+
+@dataclass(frozen=True, slots=True)
+class HttpReteller(Reteller):
+    """Has notes retold through the worker. A log line holds codes, never a text."""
+
+    client: httpx.AsyncClient
+    time_limit: timedelta
+
+    @override
+    async def retell(
+        self, language: Language, notes: Sequence[NoteContent]
+    ) -> Retelling | Rejected[RetellerRejection]:
+        sent = RetellingRequest(language=language, notes=contract_notes(notes))
+        try:
+            async with asyncio.timeout(self.time_limit.total_seconds()):
+                response = await self.client.post(
+                    RETELLING_PATH,
+                    content=sent.model_dump_json(),
+                    headers={"content-type": "application/json", **request_id.header()},
+                )
+            answer = RetellingResponse.model_validate_json(response.raise_for_status().content)
+        except (TimeoutError, httpx.TimeoutException) as error:
+            return reteller_unavailable("timeout", error)
+        except httpx.HTTPStatusError as error:
+            return reteller_refused(error)
+        except httpx.HTTPError as error:
+            return reteller_unavailable("unreachable", error)
+        except ValidationError as error:
+            return reteller_unavailable("answer_outside_contract", error)
+        return Retelling(language, answer.text, answer.model_id, answer.instructions_version)
+
+
+def reteller_unavailable(
+    reason: LiteralString,
+    error: BaseException,
+    status: int | None = None,
+    problem: ProblemCode | None = None,
+) -> Rejected[RetellerRejection]:
+    """An outage of the reteller: the next request for the retelling asks again."""
+    logger.warning(
+        "reteller_gave_no_answer", reason=reason, status=status, problem=problem, cause=error
+    )
+    return Rejected("retelling_unavailable")
+
+
+def reteller_refused(error: httpx.HTTPStatusError) -> Rejected[RetellerRejection]:
+    status = error.response.status_code
+    problem = problem_of(error.response)
+    if BAD_REQUEST <= status < INTERNAL_SERVER_ERROR:
+        # The core server sent a request outside the worker contract: a defect.
+        logger.error("reteller_refused_request", status=status, problem=problem, cause=error)
+        return Rejected("retelling_unavailable")
+    return reteller_unavailable("status", error, status, problem)
 
 
 def recogniser_unavailable(

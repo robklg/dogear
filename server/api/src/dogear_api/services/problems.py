@@ -53,6 +53,8 @@ type ProblemCode = Literal[
     "page_photo_malformed",
     "page_not_recognised",
     "page_reading_unavailable",
+    "reading_session_not_completed",
+    "retelling_unavailable",
 ]
 
 UNAUTHORIZED = 401
@@ -80,6 +82,8 @@ STATUS: Mapping[ProblemCode, int] = {
     "reading_session_not_stopped": CONFLICT,
     "scan_conflict": CONFLICT,
     "page_reading_unavailable": SERVICE_UNAVAILABLE,
+    "reading_session_not_completed": CONFLICT,
+    "retelling_unavailable": SERVICE_UNAVAILABLE,
 }
 
 

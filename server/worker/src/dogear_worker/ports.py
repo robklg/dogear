@@ -99,6 +99,23 @@ class NoteWriter(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class Told:
+    """A retelling as a model wrote it. The worker contract decides whether it is usable."""
+
+    text: str
+    model_id: str
+
+
+@runtime_checkable
+class Reteller(Protocol):
+    async def retell(
+        self, instructions: str, material: str
+    ) -> Told | BrokenOutput | ProviderUnavailable:
+        """Have a model retell the material by the instructions."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
 class Read:
     """What a model read of a book. Any part may be missing.
 

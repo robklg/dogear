@@ -11,9 +11,10 @@ from functools import cache
 from itertools import pairwise
 from typing import Literal
 
-from dogear_domain.identifiers import ReadingSessionId, ScanId
+from dogear_domain.identifiers import BookId, ReadingSessionId, ScanId
 from dogear_domain.reading import (
     AwaitingSummary,
+    FinishedBook,
     HandedInReadingSession,
     Page,
     Scan,
@@ -50,6 +51,25 @@ def reading_time(session: StoppedReadingSession) -> timedelta:
     if read < timedelta(0):
         raise ValueError(f"reading session {session.id} stopped before it started")
     return read
+
+
+def bookmarks(
+    sessions: Sequence[HandedInReadingSession], finished: Sequence[FinishedBook]
+) -> Mapping[BookId, HandedInReadingSession]:
+    """Return for each book of one reader the reading session where the reader left off.
+
+    That is the one that stopped last. A book that was finished after it has
+    none: the reader starts it afresh.
+    """
+    last = {
+        session.book: session
+        for session in sorted(sessions, key=lambda each: (each.stopped_at, each.id))
+    }
+    return {
+        book: session
+        for book, session in last.items()
+        if not any(each.book == book and each.finished_at > session.stopped_at for each in finished)
+    }
 
 
 @dataclass(frozen=True, slots=True)

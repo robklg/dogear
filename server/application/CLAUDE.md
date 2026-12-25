@@ -81,6 +81,20 @@ If the assessment worker gives no answer on a page break, then the core server
 shall store the photo and name the missing pages as without that check.
 Rationale: the check helps where it works, and a photo is never lost to it.
 
+### RETELL-001 A retelling is written once
+When a reader asks for the retelling of a handed-in reading session in a
+language, the core server shall answer with the stored one, or have it written
+from the quoted events and characters of its story notes and store it with the
+model and the version of the instructions.
+Rationale: an answer that is stored is not paid for twice, and a note without
+its quote is used nowhere (FOLLOW-003).
+
+### RETELL-002 A retelling matches its notes
+When the story notes of a reading session are replaced or removed, the core
+server shall remove its retellings. While its notes are pending, it shall
+answer that the retelling is awaited.
+Rationale: a retelling of other photos tells a reader what they did not read.
+
 ### ASM-002 Every summary gets its assessment
 When a summary is stored, the core server shall make its assessment pending
 in the same unit of work.

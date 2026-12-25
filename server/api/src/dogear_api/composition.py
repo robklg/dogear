@@ -29,6 +29,7 @@ from dogear_adapters.worker_client import (
     HttpPageBreakChecker,
     HttpPageReader,
     HttpRecogniser,
+    HttpReteller,
     HttpStoryNoteWriter,
     HttpSummaryAssessor,
 )
@@ -43,6 +44,7 @@ from dogear_api.services.reading import ReadingSessions
 from dogear_api.services.system import System
 from dogear_application.accounts import AccountUseCases
 from dogear_application.assessment import ATTEMPT_TIME_LIMIT, AssessmentUseCases
+from dogear_application.bookmarks import BookmarkUseCases
 from dogear_application.books import BookUseCases
 from dogear_application.ports import (
     Catalogue,
@@ -53,6 +55,7 @@ from dogear_application.ports import (
     PageReader,
     PasswordHasher,
     Recogniser,
+    Reteller,
     StoryNoteWriter,
     SummaryAssessor,
     Tokens,
@@ -72,6 +75,8 @@ TEXT_TIME_LIMIT = timedelta(seconds=8)
 PAGE_TIME_LIMIT = timedelta(seconds=50)
 # The time the worker has to check a page break. A photo waits for two rounds of them at most.
 PAGE_BREAK_TIME_LIMIT = timedelta(seconds=8)
+# The worker ends its attempts at 40 seconds. Nobody waits on a screen for this answer.
+RETELLING_TIME_LIMIT = timedelta(seconds=45)
 # Names the book catalogue: `open_library`, or `none` for an instance that sends no search anywhere.
 BOOK_CATALOGUE_VARIABLE = "DOGEAR_BOOK_CATALOGUE"
 # Names the catalogue that answers where the book catalogue finds nothing:
@@ -103,6 +108,7 @@ class Wiring:
     page_reader: PageReader
     page_break_checker: PageBreakChecker
     story_note_writer: StoryNoteWriter
+    reteller: Reteller
     catalogue: Catalogue
     hasher: PasswordHasher
     tokens: Tokens
@@ -138,6 +144,10 @@ class Wiring:
             page_reader=self.page_reader,
             page_break_checker=self.page_break_checker,
         )
+
+    @property
+    def bookmarks(self) -> BookmarkUseCases:
+        return BookmarkUseCases(database=self.database, reteller=self.reteller)
 
     @property
     def story_notes(self) -> StoryNoteUseCases:
@@ -202,7 +212,7 @@ def build_app(
         system=System(SystemUseCases(wiring.database), background or BackgroundWork()),
         accounts=Accounts(accounts, SignInCookie(secure=secure_cookie)),
         books=Books(wiring.books),
-        reading=ReadingSessions(wiring.reading),
+        reading=ReadingSessions(wiring.reading, wiring.bookmarks),
         authorize=Authorizer(accounts),
         prefix=API_PREFIX,
         lifespan=lifespan,
@@ -293,6 +303,7 @@ def production() -> Production:
         page_reader=HttpPageReader(worker, time_limit=PAGE_TIME_LIMIT),
         page_break_checker=HttpPageBreakChecker(worker, time_limit=PAGE_BREAK_TIME_LIMIT),
         story_note_writer=HttpStoryNoteWriter(worker, time_limit=STORY_NOTE_TIME_LIMIT),
+        reteller=HttpReteller(worker, time_limit=RETELLING_TIME_LIMIT),
         catalogue=catalogue,
         hasher=Argon2Hasher(),
         tokens=SecretTokens(),

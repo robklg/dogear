@@ -904,6 +904,80 @@ paths:
           $ref: "#/components/responses/Refused"
         "500":
           $ref: "#/components/responses/Fault"
+  /bookmarks:
+    get:
+      operationId: listBookmarks
+      summary: List the bookmarks of the account that is signed in
+      tags: [reading]
+      responses:
+        "200":
+          description: The bookmarks. A book without a handed-in reading session since it was finished has none.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookmarkList"
+              example:
+                bookmarks:
+                  - bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                    readingSessionId: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+                    startedAt: "2026-03-14T16:00:00Z"
+                    stoppedAt: "2026-03-14T16:20:00Z"
+                    lastPage: 41
+                    wordsRead: 412
+                    hasStory: true
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "500":
+          $ref: "#/components/responses/Fault"
+  /reading-sessions/{readingSessionId}/retellings/{language}:
+    parameters:
+      - $ref: "#/components/parameters/ReadingSessionId"
+      - name: language
+        in: path
+        required: true
+        description: The app language of the retelling, as a code of ISO 639-1. The core server holds the bound.
+        schema:
+          type: string
+        example: nl
+    put:
+      operationId: tellAgain
+      summary: Return the retelling of a handed-in reading session in one language, and have it written where it is missing
+      description: A repeat returns the stored retelling.
+      tags: [reading]
+      responses:
+        "200":
+          description: The retelling, without its text while there is none to give yet.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Retelling"
+              example:
+                language: en
+                text: The fox saw a crow with a piece of cheese. He asked her to sing, and the cheese fell.
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/ReadingSessionUnknown"
+        "409":
+          description: The reading session is not handed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: reading_session_not_completed
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
+        "503":
+          description: The assessment worker gives no usable retelling now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: retelling_unavailable
 components:
   securitySchemes:
     signIn:
@@ -1126,6 +1200,8 @@ components:
             - page_photo_malformed
             - page_not_recognised
             - page_reading_unavailable
+            - reading_session_not_completed
+            - retelling_unavailable
           example: book_title_blank
     Unavailable:
       type: object
@@ -1699,6 +1775,90 @@ components:
               startedAt: "2026-03-14T16:00:00Z"
           items:
             $ref: "#/components/schemas/ReadingSession"
+    BookmarkList:
+      type: object
+      description: The bookmarks of a reader.
+      additionalProperties: false
+      required: [bookmarks]
+      properties:
+        bookmarks:
+          type: array
+          description: At most one bookmark for each book.
+          example:
+            - bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+              readingSessionId: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+              startedAt: "2026-03-14T16:00:00Z"
+              stoppedAt: "2026-03-14T16:20:00Z"
+              lastPage: 41
+              wordsRead: 412
+              hasStory: true
+          items:
+            $ref: "#/components/schemas/Bookmark"
+    Bookmark:
+      type: object
+      description: >-
+        Where a reader is in a book: the reading session handed in that stopped
+        last since the book was last finished.
+      additionalProperties: false
+      required: [bookId, readingSessionId, startedAt, stoppedAt, hasStory]
+      properties:
+        bookId:
+          type: string
+          format: uuid
+          description: The identifier of the book.
+          example: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+        readingSessionId:
+          type: string
+          format: uuid
+          description: The identifier of the reading session.
+          example: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+        startedAt:
+          type: string
+          format: date-time
+          description: The moment the reader started to read.
+          example: "2026-03-14T16:00:00Z"
+        stoppedAt:
+          type: string
+          format: date-time
+          description: The moment the reader stopped reading.
+          example: "2026-03-14T16:20:00Z"
+        lastPage:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100000
+          description: The highest page number read in the reading session, where a page prints one.
+          example: 41
+        wordsRead:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 1000000
+          description: The words of the pages of the reading session. Present once a page is read.
+          example: 412
+        hasStory:
+          type: boolean
+          description: Whether there is something to retell, or story notes are pending, so a retelling can be asked for.
+          example: true
+    Retelling:
+      type: object
+      description: What happened in one reading session, in one app language.
+      additionalProperties: false
+      required: [language]
+      properties:
+        language:
+          type: string
+          description: The language that was asked for, as a code of ISO 639-1.
+          example: nl
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: >-
+            A few sentences as a model wrote them. Left out while the story
+            notes of the reading session are pending, or where it has none to
+            retell.
+          example: The fox saw a crow with a piece of cheese. He asked her to sing, and the cheese fell.
     PagePhoto:
       type: object
       description: A photo of one or two pages of a book.

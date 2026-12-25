@@ -435,3 +435,29 @@ export const CompleteWithoutSummaryResponse = v.pipe(v.object({
   beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
 }), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
 }), v.description('A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.'))
+
+
+/**
+ * @summary List the bookmarks of the account that is signed in
+ */
+export const ListBookmarksResponse = v.pipe(v.object({
+  bookmarks: v.pipe(v.array(v.pipe(v.object({
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
+  readingSessionId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the reading session.')),
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
+  stoppedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading.')),
+  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in the reading session, where a page prints one.'))),
+  wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words of the pages of the reading session. Present once a page is read.'))),
+  hasStory: v.pipe(v.boolean(), v.description('Whether there is something to retell, or story notes are pending, so a retelling can be asked for.'))
+}), v.description('Where a reader is in a book: the reading session handed in that stopped last since the book was last finished.'))), v.description('At most one bookmark for each book.'))
+}), v.description('The bookmarks of a reader.'))
+
+
+/**
+ * A repeat returns the stored retelling.
+ * @summary Return the retelling of a handed-in reading session in one language, and have it written where it is missing
+ */
+export const TellAgainResponse = v.pipe(v.object({
+  language: v.pipe(v.string(), v.description('The language that was asked for, as a code of ISO 639-1.')),
+  text: v.exactOptional(v.pipe(v.string(), v.minLength(1), v.maxCodePoints(1000), v.description('A few sentences as a model wrote them. Left out while the story notes of the reading session are pending, or where it has none to retell.')))
+}), v.description('What happened in one reading session, in one app language.'))

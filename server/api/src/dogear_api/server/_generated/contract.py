@@ -40,6 +40,8 @@ OperationDependencies = TypedDict(
         "finish_book": Sequence[params.Depends],
         "submit_summary": Sequence[params.Depends],
         "complete_without_summary": Sequence[params.Depends],
+        "list_bookmarks": Sequence[params.Depends],
+        "tell_again": Sequence[params.Depends],
     },
     total=False,
 )
@@ -405,5 +407,33 @@ class CompleteWithoutSummary:
             "409": Declared(media_type="application/json", model=models.Problem),
             "422": Declared(media_type="application/json", model=models.Problem),
             "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class ListBookmarks:
+    """Plans of the list_bookmarks operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.BookmarkList),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class TellAgain:
+    """Plans of the tell_again operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.Retelling),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "409": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+            "503": Declared(media_type="application/json", model=models.Problem),
         },
     )

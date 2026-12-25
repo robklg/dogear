@@ -1056,12 +1056,12 @@ button.tile {
   width: auto;
 }
 
-/* A bookmark on the cover of a book with an unfinished reading session. */
-button.tile:has(> .bookmark) {
+/* A ribbon on the cover of a book with an unfinished reading session. */
+button.tile:has(> .unfinished-mark) {
   position: relative;
 }
 
-.bookmark {
+.unfinished-mark {
   position: absolute;
   top: 0;
   left: var(--space-2);

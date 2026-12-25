@@ -10,6 +10,8 @@ import {
   type Account,
   type Answer,
   type Book,
+  type Bookmark,
+  type Retelling,
   type CandidatePage,
   type CodeOf,
   type Operation,
@@ -105,6 +107,8 @@ const PHOTO_TIMEOUT_MILLISECONDS = 25_000;
 const TEXT_TIMEOUT_MILLISECONDS = 12_000;
 // The core server gives the worker 50 seconds to read the pages on a photo, and then twice 8 to check page breaks.
 const PAGE_TIMEOUT_MILLISECONDS = 70_000;
+// The core server gives the assessment worker 45 seconds to write a retelling.
+const RETELLING_TIMEOUT_MILLISECONDS = 50_000;
 // A removal waits for page breaks too.
 const REMOVAL_TIMEOUT_MILLISECONDS = 26_000;
 
@@ -459,6 +463,27 @@ export async function listUnfinishedReadingSessions(): Promise<Answer<readonly R
     shaped(contract.ListUnfinishedReadingSessionsResponse),
   );
   return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.readingSessions } : answer;
+}
+
+/** For each book of the signed-in account that has one, the reading session handed in last. */
+export async function listBookmarks(): Promise<Answer<readonly Bookmark[]>> {
+  const answer = await answerTo(
+    "listBookmarks",
+    async () => client.listBookmarks(inTime()),
+    200,
+    shaped(contract.ListBookmarksResponse),
+  );
+  return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.bookmarks } : answer;
+}
+
+/** What happened in a handed-in reading session. The text is missing while the core server has none. */
+export async function tellAgain(readingSessionId: string, language: LanguageCode): Promise<Answer<Retelling>> {
+  return answerTo(
+    "tellAgain",
+    async () => client.tellAgain(readingSessionId, language, inTime(RETELLING_TIMEOUT_MILLISECONDS)),
+    200,
+    shaped(contract.TellAgainResponse),
+  );
 }
 
 export async function getReadingSession(readingSessionId: string): Promise<Answer<ReadingSession>> {

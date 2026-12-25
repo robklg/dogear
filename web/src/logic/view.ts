@@ -1,6 +1,7 @@
 import { computed, type ReadonlySignal } from "@preact/signals";
 
 import { locale, type MessageKey } from "../messages";
+import type { Bookmarks } from "./bookmarks";
 import type { Books } from "./books";
 import { formatElapsed, readingTimeInWords } from "./format";
 import type { Navigation, Route } from "./navigation";
@@ -74,6 +75,7 @@ export interface ViewPorts {
   readonly navigation: Pick<Navigation, "route" | "home">;
   readonly scanning: Pick<Scanning, "pages" | "sending" | "waiting" | "unread">;
   readonly unfinished: Pick<Unfinished, "sessions">;
+  readonly bookmarks: Pick<Bookmarks, "has">;
   /** Whether the account has to write a summary to hand in. */
   readonly summaryAsked: ReadonlySignal<boolean>;
 }
@@ -111,7 +113,7 @@ function isParent(state: SignInState): boolean {
 }
 
 export function createView(ports: ViewPorts): View {
-  const { signIn, reading, books, navigation, scanning, unfinished, summaryAsked } = ports;
+  const { signIn, reading, books, navigation, scanning, unfinished, bookmarks, summaryAsked } = ports;
   const { session } = reading;
 
   const route = computed<Route>(() => {
@@ -121,7 +123,11 @@ export function createView(ports: ViewPorts): View {
       return "account";
     }
     // A current book without an unfinished reading session has nothing to go on with.
-    return chosen === "unfinished" && unfinished.sessions.value.length === 0 ? "books" : chosen;
+    if (chosen === "unfinished" && unfinished.sessions.value.length === 0) {
+      return "books";
+    }
+    // An unfinished reading session goes before the bookmark.
+    return chosen === "book" && (!bookmarks.has.value || unfinished.sessions.value.length > 0) ? "books" : chosen;
   });
 
   const screen = computed(() => screenFor(signIn.state.value, session.value, route.value));

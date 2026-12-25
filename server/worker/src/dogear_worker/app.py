@@ -28,6 +28,7 @@ from dogear_worker.ports import (
     PageReader,
     ProviderUnavailable,
     Recogniser,
+    Reteller,
 )
 from dogear_worker.providers.anthropic_note_writer import AnthropicNoteWriter
 from dogear_worker.providers.anthropic_page_break_checker import AnthropicPageBreakChecker
@@ -40,16 +41,21 @@ from dogear_worker.providers.anthropic_recogniser import (
     DEFAULT_TEXT_MODEL,
     AnthropicRecogniser,
 )
+from dogear_worker.providers.anthropic_reteller import AnthropicReteller
 from dogear_worker.providers.fixed import FixedProvider
 from dogear_worker.providers.fixed_note_writer import FixedNoteWriter
 from dogear_worker.providers.fixed_page_break_checker import FixedPageBreakChecker
 from dogear_worker.providers.fixed_page_reader import FixedPageReader
 from dogear_worker.providers.fixed_recogniser import FixedRecogniser
+from dogear_worker.providers.fixed_reteller import FixedReteller
 from dogear_worker.providers.no_note_writer import NoNoteWriter
 from dogear_worker.providers.no_page_break_checker import NoPageBreakChecker
 from dogear_worker.providers.no_page_reader import NoPageReader
 from dogear_worker.providers.no_recogniser import NoRecogniser
+from dogear_worker.providers.no_reteller import NoReteller
 from dogear_worker.recognition import recognise_photo, recognise_text
+from dogear_worker.retelling import retell
+from dogear_worker.retelling_instructions import DEFAULT_MODEL as DEFAULT_RETELLING_MODEL
 from dogear_worker.rubrics import SUMMARY_RUBRIC
 from dogear_worker.story_note_instructions import DEFAULT_MODEL as DEFAULT_STORY_NOTE_MODEL
 from dogear_worker.story_notes import write_story_notes
@@ -72,6 +78,11 @@ from dogear_worker_contract.page_reading import (
     PageReadingResponse,
 )
 from dogear_worker_contract.problem import Problem, ProblemCode
+from dogear_worker_contract.retelling import (
+    RETELLING_PATH,
+    RetellingRequest,
+    RetellingResponse,
+)
 from dogear_worker_contract.story_notes import (
     STORY_NOTES_PATH,
     StoryNotesRequest,
@@ -91,6 +102,7 @@ PAGE_READER_VARIABLE = "DOGEAR_PAGE_READER"
 PAGE_MODEL_VARIABLE = "DOGEAR_PAGE_MODEL"
 PAGE_BREAK_MODEL_VARIABLE = "DOGEAR_PAGE_BREAK_MODEL"
 STORY_NOTE_MODEL_VARIABLE = "DOGEAR_STORY_NOTE_MODEL"
+RETELLING_MODEL_VARIABLE = "DOGEAR_RETELLING_MODEL"
 ANTHROPIC_KEY_VARIABLE = "ANTHROPIC_API_KEY"
 SERVICE_UNAVAILABLE = 503
 NOT_FOUND = 404
@@ -183,6 +195,17 @@ class StoryNoteWritings:
         return answer
 
 
+@dataclass(frozen=True, slots=True)
+class Retellings:
+    reteller: Reteller
+
+    async def retell(self, request: RetellingRequest) -> RetellingResponse | Response:
+        answer = await retell(self.reteller, request)
+        if isinstance(answer, ProviderUnavailable):
+            return problem(SERVICE_UNAVAILABLE, "reteller_unavailable")
+        return answer
+
+
 async def malformed_request(_request: Request, _error: Exception) -> Response:
     return problem(UNPROCESSABLE, "request_malformed")
 
@@ -253,6 +276,16 @@ def build_app(
     )
     # Only the core server calls the worker, so the worker takes over its ID.
     app.add_middleware(RequestLog, accepts_request_id=True)
+    return app
+
+
+def add_retellings(app: FastAPI, reteller: Reteller) -> FastAPI:
+    app.add_api_route(
+        RETELLING_PATH,
+        Retellings(reteller).retell,
+        methods=["POST"],
+        response_model=RetellingResponse,
+    )
     return app
 
 
@@ -344,6 +377,23 @@ def note_writer_from(environment: Mapping[str, str]) -> NoteWriter:
             raise ConfigurationError(f"{PAGE_READER_VARIABLE} names no known page reader: {name!r}")
 
 
+def reteller_from(environment: Mapping[str, str]) -> Reteller:
+    """Retellings follow from the pages that are read, so one setting chooses both."""
+    name = environment.get(PAGE_READER_VARIABLE, "")
+    match name:
+        case "fixed":
+            return FixedReteller()
+        case "none":
+            return NoReteller()
+        case "anthropic":
+            return AnthropicReteller(
+                api_key=anthropic_key(environment, PAGE_READER_VARIABLE),
+                model=environment.get(RETELLING_MODEL_VARIABLE) or DEFAULT_RETELLING_MODEL,
+            )
+        case _:
+            raise ConfigurationError(f"{PAGE_READER_VARIABLE} names no known page reader: {name!r}")
+
+
 def page_break_checker_from(environment: Mapping[str, str]) -> PageBreakChecker:
     """Page breaks lie between pages that are read, so one setting chooses both."""
     name = environment.get(PAGE_READER_VARIABLE, "")
@@ -363,10 +413,11 @@ def page_break_checker_from(environment: Mapping[str, str]) -> PageBreakChecker:
 
 def create_app() -> FastAPI:
     """The application that the worker process runs."""
-    return build_app(
+    app = build_app(
         provider_from(os.environ),
         recogniser_from(os.environ),
         page_reader_from(os.environ),
         note_writer_from(os.environ),
         page_break_checker_from(os.environ),
     )
+    return add_retellings(app, reteller_from(os.environ))

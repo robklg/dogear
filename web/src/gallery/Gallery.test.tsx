@@ -19,6 +19,7 @@ test("the gallery shows every component in the light and in the dark theme", () 
       "Figure",
       "Score",
       "Cover",
+      "The last reading session of a book",
       "Photos of pages",
       "Mark",
     ]);

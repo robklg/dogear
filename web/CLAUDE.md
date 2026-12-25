@@ -86,6 +86,12 @@ tell a reader who was in that reading session that it ended.
 Rationale: the reader decided already, and only their own work needs another
 decision. Time that was seen counting does not vanish without a word.
 
+### DEVICE-013 Bookmarks are kept on the device
+The browser app shall keep the bookmarks and the retellings that the core
+server answered last, for the account that signed in last, until it is signed
+out, and take in at once what the reader hands in or finishes on the device.
+Rationale: a book opens where the reader left off also without a connection.
+
 ### FAULT-001 A fault is recorded and told
 If the browser app meets an error that no code handles, an answer outside
 the HTTP contract, a stored value that it cannot read or a storage that
@@ -121,6 +127,10 @@ Rationale: a page of one version with the script of another does not start.
 
 ## Decisions
 
+- The browser app asks for a retelling only while a screen shows the current
+  book, and gives one up after three failures until the app is opened again.
+  Reason: a model that fails once mostly fails again, and each question costs
+  money.
 - Until the core server has said who is signed in, the browser app shows the
   screens, the books and the stored state of the account that signed in last
   on the device, and sends nothing. Reason: a reader who opens the app during

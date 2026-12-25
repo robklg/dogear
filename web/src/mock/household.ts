@@ -123,6 +123,8 @@ const STATUS: Partial<Readonly<Record<ProblemCode, number>>> = {
   reading_session_not_stopped: 409,
   scan_conflict: 409,
   page_reading_unavailable: 503,
+  reading_session_not_completed: 409,
+  retelling_unavailable: 503,
 };
 
 function respondWithCover(outcome: Outcome<Uint8Array>): Response {
@@ -242,6 +244,14 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
         listed.kind === "confirmed" ? { ...listed, data: { readingSessions: [...listed.data] } } : listed,
       );
     }),
+    http.get("*/bookmarks", () => {
+      const listed = server.listBookmarks(server.signedIn());
+      return respond(listed.kind === "confirmed" ? { ...listed, data: { bookmarks: [...listed.data] } } : listed);
+    }),
+    http.put<ReadingSessionPath & { readonly language: string }>(
+      "*/reading-sessions/:readingSessionId/retellings/:language",
+      ({ params }) => respond(server.tellAgain(server.signedIn(), params.readingSessionId, params.language)),
+    ),
     http.delete<ReadingSessionPath>("*/reading-sessions/:readingSessionId", ({ params }) => {
       const discarded = server.discardReadingSession(server.signedIn(), params.readingSessionId);
       return discarded.kind === "confirmed" ? new HttpResponse(null, { status: 204 }) : respond(discarded);

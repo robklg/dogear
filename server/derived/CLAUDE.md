@@ -20,6 +20,13 @@ stop.
 Rationale: every derived value that counts time read gets it from one
 calculation, and the time zone of a device does not change it.
 
+### SES-009 Bookmark of a book
+The core server shall derive the bookmark of a reader in a book from the reading
+session that stopped last among those handed in that stopped at or after the last
+finish of the book.
+Rationale: a reader goes on where they left off, and a finished book starts
+afresh.
+
 ### SCAN-002 Every page of a passage counts
 The core server shall count for a reading session the words of each page of its
 passage, also of a page that another reading session holds.

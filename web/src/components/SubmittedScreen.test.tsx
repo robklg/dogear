@@ -145,6 +145,8 @@ test("the score goes from the books when the next reading session starts", async
   });
 
   press("Start reading The Fox and the Crow");
+  await heading("Where you are");
+  press("Start reading The Fox and the Crow");
   await heading("You are reading");
 
   expect(said().statuses).toEqual([]);
@@ -173,6 +175,8 @@ test("a reader goes back to the books and starts the next reading session", asyn
 
   press("Done");
   await heading("Books");
+  press("Start reading The Fox and the Crow");
+  await heading("Where you are");
   press("Start reading The Fox and the Crow");
 
   expect(await heading("You are reading")).toBeDefined();

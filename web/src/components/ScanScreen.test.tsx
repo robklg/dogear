@@ -261,6 +261,8 @@ test("SCAN-002 a page that is read again counts again on every screen", async ()
   press("Done");
   await heading("Books");
   press("Start reading The Fox and the Crow");
+  await heading("Where you are");
+  press("Start reading The Fox and the Crow");
   await heading("You are reading");
   press("Stop reading");
   await heading("Show your pages");

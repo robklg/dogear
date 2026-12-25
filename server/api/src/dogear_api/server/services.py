@@ -355,3 +355,29 @@ class ReadingService(Protocol[PrincipalT_contra]):
         """
         Handle PUT /reading-sessions/{readingSessionId}/completion.
         """
+
+    @abstractmethod
+    async def list_bookmarks(
+        self,
+        *,
+        principal: PrincipalT_contra,
+    ) -> (
+        models.BookmarkList
+        | HTTPResult[models.BookmarkList | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle GET /bookmarks.
+        """
+
+    @abstractmethod
+    async def tell_again(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        readingSessionId: UUID,
+        language: str,
+    ) -> models.Retelling | HTTPResult[models.Retelling | models.Problem | models.Fault] | Response:
+        """
+        Handle PUT /reading-sessions/{readingSessionId}/retellings/{language}.
+        """

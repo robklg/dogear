@@ -3,6 +3,7 @@ import type { JSX } from "preact";
 import type { Logic, Screen } from "../logic";
 import { messages } from "../messages";
 import { AccountScreen } from "./AccountScreen";
+import { BookScreen } from "./BookScreen";
 import { BooksScreen } from "./BooksScreen";
 import { CheckBookScreen } from "./CheckBookScreen";
 import { CheckingScreen } from "./CheckingScreen";
@@ -25,6 +26,7 @@ const screens: Readonly<Record<Screen, (props: { readonly logic: Logic }) => JSX
   signIn: SignInScreen,
   books: BooksScreen,
   unfinished: UnfinishedScreen,
+  book: BookScreen,
   findBook: FindBookScreen,
   checkBook: CheckBookScreen,
   account: AccountScreen,

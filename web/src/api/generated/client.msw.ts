@@ -25,6 +25,7 @@ import {
   getGetReadinessResponseMock,
   getGetReadingSessionResponseMock,
   getListAccountsResponseMock,
+  getListBookmarksResponseMock,
   getListBooksResponseMock,
   getListUnfinishedReadingSessionsResponseMock,
   getRecogniseBookPhotoResponseMock,
@@ -37,7 +38,8 @@ import {
   getSignInResponseMock,
   getStartReadingSessionResponseMock,
   getStopReadingResponseMock,
-  getSubmitSummaryResponseMock
+  getSubmitSummaryResponseMock,
+  getTellAgainResponseMock
 } from './client.faker';
 
 import type {
@@ -50,6 +52,7 @@ import type {
   BookList,
   BookPhoto,
   BookSearch,
+  BookmarkList,
   CandidateList,
   Completion,
   CoverResponse,
@@ -64,11 +67,12 @@ import type {
   ReadingStop,
   RecognisedResponse,
   RecognitionText,
+  Retelling,
   Scan,
   TierSettings
 } from './client.schemas';
 
-export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getSetAppLanguageResponseMock, getSetTierResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getListUnfinishedReadingSessionsResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getScanPagesResponseMock, getSubmitSummaryResponseMock, getCompleteWithoutSummaryResponseMock } from './client.faker';
+export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getSetAppLanguageResponseMock, getSetTierResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getListUnfinishedReadingSessionsResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getScanPagesResponseMock, getSubmitSummaryResponseMock, getCompleteWithoutSummaryResponseMock, getListBookmarksResponseMock, getTellAgainResponseMock } from './client.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -376,6 +380,30 @@ export const getCompleteWithoutSummaryMockHandler = (overrideResponse?: ReadingS
       })
   }, options)
 }
+
+export const getListBookmarksMockHandler = (overrideResponse?: BookmarkList | ((info: Parameters<HttpResponseResolver>[0]) => Promise<BookmarkList> | BookmarkList), options?: RequestHandlerOptions) => {
+  return http.get('*/bookmarks', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListBookmarksResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getTellAgainMockHandler = (overrideResponse?: Retelling | ((info: Parameters<HttpResponseResolver<{ readingSessionId: string; language: string }>>[0]) => Promise<Retelling> | Retelling), options?: RequestHandlerOptions) => {
+  return http.put<{ readingSessionId: string; language: string }>('*/reading-sessions/:readingSessionId/retellings/:language', async (info: Parameters<HttpResponseResolver<{ readingSessionId: string; language: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getTellAgainResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
 export const getDogearMock = () => [
   getGetHealthMockHandler(),
   getGetReadinessMockHandler(),
@@ -402,4 +430,6 @@ export const getDogearMock = () => [
   getRemoveScanMockHandler(),
   getFinishBookMockHandler(),
   getSubmitSummaryMockHandler(),
-  getCompleteWithoutSummaryMockHandler()]
+  getCompleteWithoutSummaryMockHandler(),
+  getListBookmarksMockHandler(),
+  getTellAgainMockHandler()]

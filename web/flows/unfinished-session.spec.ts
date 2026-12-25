@@ -52,7 +52,9 @@ test("SCREEN-029 SCREEN-030 a reader finishes later, on this device or another, 
   await button(page, "Done").click();
   await expectScreen(page, "Books");
 
-  // The next one is deleted for a new one.
+  // The next one is deleted for a new one. The book opens where the reader left off.
+  await button(page, `Start reading ${book}`).click();
+  await expectScreen(page, "Where you are");
   await button(page, `Start reading ${book}`).click();
   await button(page, "Stop reading").click();
   await expectScreen(page, "Show your pages");

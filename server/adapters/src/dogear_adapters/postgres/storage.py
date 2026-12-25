@@ -7,10 +7,11 @@ concurrent writes are resolved by PostgreSQL and never in memory.
 
 import asyncio
 from collections.abc import AsyncGenerator, Sequence
+from collections.abc import Set as AbstractSet
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
-from typing import assert_never, override
+from typing import Literal, assert_never, override
 from uuid import UUID
 
 from sqlalchemy import (
@@ -22,8 +23,10 @@ from sqlalchemy import (
     delete,
     exists,
     func,
+    or_,
     select,
     type_coerce,
+    union,
     update,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by, insert
@@ -105,6 +108,12 @@ from dogear_adapters.postgres.schema import (
     pending_story_notes,
     pending_summary,
     reading_sessions,
+    retelling_instructions,
+    retelling_language,
+    retelling_model,
+    retelling_session,
+    retelling_text,
+    retellings,
     scan_handed_in_at,
     scan_model,
     scan_retake_of,
@@ -143,6 +152,7 @@ from dogear_application.ports import (
     PendingAssessment,
     PendingStoryNotes,
     ReadingSessions,
+    Retellings,
     StoryNotes,
     TokenDigest,
     UnitOfWork,
@@ -176,6 +186,7 @@ from dogear_domain.reading import (
     EventNote,
     FinishedBook,
     Framing,
+    HandedInReadingSession,
     Legibility,
     NoteContent,
     OpenQuestionNote,
@@ -185,6 +196,7 @@ from dogear_domain.reading import (
     PageText,
     Reading,
     ReadingSession,
+    Retelling,
     Scan,
     StoryNote,
     StoryNoteSet,
@@ -653,6 +665,44 @@ class PostgresReadingSessions(ReadingSessions):
         return [without_summary((*row,)) for row in rows]
 
     @override
+    async def handed_in(self, reader: AccountId) -> Sequence[HandedInReadingSession]:
+        statement = (
+            select(
+                session_key,
+                session_book,
+                session_started_at,
+                session_stopped_at,
+                session_completed_at,
+                summary_id,
+                summary_text,
+                summary_written_at,
+            )
+            .join_from(reading_sessions, summaries, summary_session == session_key, isouter=True)
+            .where(
+                session_reader == reader,
+                or_(session_completed_at.is_not(None), summary_id.is_not(None)),
+            )
+        )
+        found: list[HandedInReadingSession] = []
+        for row in (await self.connection.execute(statement)).all():
+            session, book, started_at, stopped_at, completed_at, summary, text, written_at = row
+            if stopped_at is None:
+                raise LookupError(f"reading session {session} is handed in and still runs")
+            values = (
+                ReadingSessionId(session),
+                reader,
+                BookId(book),
+                utc(started_at),
+                utc(stopped_at),
+            )
+            if completed_at is not None:
+                found.append(CompletedWithoutSummary(*values, completed_at=utc(completed_at)))
+            else:
+                written = Summary(SummaryId(summary), SummaryText(text), utc(written_at))
+                found.append(Completed(*values, summary=written))
+        return found
+
+    @override
     async def discard(self, session_id: ReadingSessionId) -> None:
         remembered = insert(discarded_reading_sessions).values({discarded_session: session_id})
         _ = await self.connection.execute(remembered.on_conflict_do_nothing())
@@ -872,6 +922,18 @@ class PostgresPages(Pages):
         return [utc(moment) for moment in (await self.connection.execute(statement)).scalars()]
 
     @override
+    async def all_finishes(self, reader: AccountId) -> Sequence[FinishedBook]:
+        statement = select(finished_book, finished_at).where(finished_reader == reader)
+        return [
+            FinishedBook(reader, BookId(book), utc(moment))
+            for book, moment in (await self.connection.execute(statement)).all()
+        ]
+
+    @override
+    async def of_sessions(self, sessions: Sequence[ReadingSessionId]) -> Sequence[Scan]:
+        return await self.stored(scan_session.in_(sessions))
+
+    @override
     async def finish(self, finished: FinishedBook) -> None:
         record = insert(finished_books).values(
             {
@@ -997,6 +1059,8 @@ class PostgresStoryNotes(StoryNotes):
         return (await self.connection.execute(statement)).scalar_one_or_none() == pending.change
 
     async def delete_set(self, session: ReadingSessionId) -> None:
+        """Remove the notes of a reading session, with what was written from them."""
+        _ = await self.connection.execute(delete(retellings).where(retelling_session == session))
         _ = await self.connection.execute(delete(story_notes).where(note_session == session))
         _ = await self.connection.execute(
             delete(story_note_sets).where(note_set_session == session)
@@ -1042,6 +1106,31 @@ class PostgresStoryNotes(StoryNotes):
 
     @override
     async def of_book(self, reader: AccountId, book: BookId) -> Sequence[StoryNoteSet]:
+        return await self.sets(session_reader == reader, session_book == book)
+
+    @override
+    async def settled(self, session: ReadingSessionId) -> StoryNoteSet | Literal["pending"] | None:
+        due = select(notes_due_session).where(notes_due_session == session)
+        if (await self.connection.execute(due)).one_or_none() is not None:
+            return "pending"
+        found = await self.sets(note_set_session == session)
+        return found[0] if found else None
+
+    @override
+    async def retellable(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> AbstractSet[ReadingSessionId]:
+        statement = union(
+            select(note_session).where(
+                note_session.in_(sessions), note_quoted, note_kind.in_(["event", "character"])
+            ),
+            select(notes_due_session).where(notes_due_session.in_(sessions)),
+        )
+        found = (await self.connection.execute(statement)).scalars()
+        return {ReadingSessionId(session) for session in found}
+
+    async def sets(self, *conditions: ColumnElement[bool]) -> Sequence[StoryNoteSet]:
+        """The notes of the reading sessions that meet the conditions, in one query."""
         statement = (
             select(
                 note_set_session,
@@ -1057,7 +1146,7 @@ class PostgresStoryNotes(StoryNotes):
             )
             .join_from(story_note_sets, reading_sessions, note_set_session == session_key)
             .join(story_notes, note_session == note_set_session, isouter=True)
-            .where(session_reader == reader, session_book == book)
+            .where(*conditions)
             .order_by(note_set_session, note_position)
         )
         found: dict[ReadingSessionId, StoryNoteSet] = {}
@@ -1069,6 +1158,35 @@ class PostgresStoryNotes(StoryNotes):
             )
             found[held.session] = with_note(held, note)
         return list(found.values())
+
+
+@dataclass(frozen=True, slots=True)
+class PostgresRetellings(Retellings):
+    connection: AsyncConnection
+
+    @override
+    async def add(self, session: ReadingSessionId, retelling: Retelling) -> None:
+        statement = insert(retellings).values(
+            {
+                retelling_session: session,
+                retelling_language: retelling.language,
+                retelling_text: retelling.text,
+                retelling_model: retelling.model,
+                retelling_instructions: retelling.instructions,
+            }
+        )
+        _ = await self.connection.execute(statement.on_conflict_do_nothing())
+
+    @override
+    async def of(self, session: ReadingSessionId, language: Language) -> Retelling | None:
+        statement = select(retelling_text, retelling_model, retelling_instructions).where(
+            retelling_session == session, retelling_language == language
+        )
+        row = (await self.connection.execute(statement)).one_or_none()
+        if row is None:
+            return None
+        text, model, instructions = row
+        return Retelling(language, text, model, instructions)
 
 
 def answer_of(name: str) -> BreakAnswer:
@@ -1154,6 +1272,11 @@ class PostgresUnitOfWork(UnitOfWork):
     @override
     def story_notes(self) -> StoryNotes:
         return PostgresStoryNotes(self.connection)
+
+    @property
+    @override
+    def retellings(self) -> Retellings:
+        return PostgresRetellings(self.connection)
 
 
 @dataclass(frozen=True, slots=True)

@@ -16,6 +16,7 @@ import type {
   BookList,
   BookPhoto,
   BookSearch,
+  BookmarkList,
   CandidateList,
   CatalogueUnavailableResponse,
   Completion,
@@ -39,6 +40,7 @@ import type {
   RecognitionText,
   RecognitionUnavailableResponse,
   RefusedResponse,
+  Retelling,
   Scan,
   TierSettings,
   Unavailable
@@ -1730,6 +1732,139 @@ export const completeWithoutSummary = async (readingSessionId: string,
 
   const data: completeWithoutSummaryResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as completeWithoutSummaryResponse
+}
+
+
+
+export type listBookmarksResponse200 = {
+  data: BookmarkList
+  status: 200
+}
+
+export type listBookmarksResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type listBookmarksResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type listBookmarksResponseSuccess = (listBookmarksResponse200) & {
+  headers: Headers;
+};
+export type listBookmarksResponseError = (listBookmarksResponse401 | listBookmarksResponse500) & {
+  headers: Headers;
+};
+
+export type listBookmarksResponse = (listBookmarksResponseSuccess | listBookmarksResponseError)
+
+export const getListBookmarksUrl = () => {
+
+
+
+
+  return `/api/bookmarks`
+}
+
+/**
+ * @summary List the bookmarks of the account that is signed in
+ */
+export const listBookmarks = async ( options?: RequestInit): Promise<listBookmarksResponse> => {
+
+  const res = await fetch(getListBookmarksUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listBookmarksResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listBookmarksResponse
+}
+
+
+
+export type tellAgainResponse200 = {
+  data: Retelling
+  status: 200
+}
+
+export type tellAgainResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type tellAgainResponse404 = {
+  data: ReadingSessionUnknownResponse
+  status: 404
+}
+
+export type tellAgainResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type tellAgainResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type tellAgainResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type tellAgainResponse503 = {
+  data: Problem
+  status: 503
+}
+
+export type tellAgainResponseSuccess = (tellAgainResponse200) & {
+  headers: Headers;
+};
+export type tellAgainResponseError = (tellAgainResponse401 | tellAgainResponse404 | tellAgainResponse409 | tellAgainResponse422 | tellAgainResponse500 | tellAgainResponse503) & {
+  headers: Headers;
+};
+
+export type tellAgainResponse = (tellAgainResponseSuccess | tellAgainResponseError)
+
+export const getTellAgainUrl = (readingSessionId: string,
+    language: string,) => {
+
+
+
+
+  return `/api/reading-sessions/${readingSessionId}/retellings/${language}`
+}
+
+/**
+ * A repeat returns the stored retelling.
+ * @summary Return the retelling of a handed-in reading session in one language, and have it written where it is missing
+ */
+export const tellAgain = async (readingSessionId: string,
+    language: string, options?: RequestInit): Promise<tellAgainResponse> => {
+
+  const res = await fetch(getTellAgainUrl(readingSessionId,language),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: tellAgainResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as tellAgainResponse
 }
 
 

@@ -15,6 +15,7 @@ from dogear_adapters.fakes import (
     ScriptedPageBreakChecker,
     ScriptedPageReader,
     ScriptedRecogniser,
+    ScriptedReteller,
     ScriptedStoryNoteWriter,
     SequentialIdentifiers,
     SequentialTokens,
@@ -45,7 +46,13 @@ def page_break_checker() -> ScriptedPageBreakChecker:
 
 
 @pytest.fixture
+def reteller() -> ScriptedReteller:
+    return ScriptedReteller()
+
+
+@pytest.fixture
 def wiring(
+    reteller: ScriptedReteller,
     catalogue: ScriptedCatalogue,
     recogniser: ScriptedRecogniser,
     page_reader: ScriptedPageReader,
@@ -58,6 +65,7 @@ def wiring(
         page_reader=page_reader,
         page_break_checker=page_break_checker,
         story_note_writer=ScriptedStoryNoteWriter(),
+        reteller=reteller,
         catalogue=catalogue,
         hasher=PlainHasher(),
         tokens=SequentialTokens(),

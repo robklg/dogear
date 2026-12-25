@@ -51,6 +51,10 @@ _Avoid_: excerpt, fragment, book text
 
 **Page**: One page of a book, with its number where it prints one.
 
+**Bookmark**: Where a reader is in a book: the reading session handed in last since the book was last finished, with its last page and its words. A book without such a reading session has none.
+
+**Retelling**: A few sentences in the app language that tell a reader what happened in their last reading session, as a model writes them from its story notes.
+
 **Missing page**: A page of the book between two pages of a passage that no photo shows.
 
 **Page break**: The place between the end of one page of a passage and the start of the next. The text runs on over it, does not, or it is unclear.

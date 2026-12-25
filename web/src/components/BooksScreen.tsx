@@ -23,7 +23,7 @@ interface BookProps {
   readonly book: Book;
 }
 
-/** Go on with the current book, or start to read it: its cover and the primary action do the same. */
+/** Go on with the current book, open its bookmark or start to read it: its cover and the primary action do the same. */
 function opening(logic: Logic): () => void {
   return () => {
     changeScreen(logic.unfinished.open);
@@ -65,7 +65,7 @@ function Tile({ logic, book }: BookProps): JSX.Element {
         }}
       >
         <Cover url={logic.books.coverOf(book.id)} title={book.title} size="tile" />
-        {isMarked ? <span class="bookmark" /> : null}
+        {isMarked ? <span class="unfinished-mark" /> : null}
       </Button>
     </li>
   );

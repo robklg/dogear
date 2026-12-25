@@ -27,6 +27,8 @@ HANDLES_AN_EXPECTED_OUTCOME = {
     "worker/src/dogear_worker/page_reading.py": "pages outside the worker contract",
     "worker/src/dogear_worker/page_breaks.py": "a check of a page break that takes too long",
     "worker/src/dogear_worker/story_notes.py": "story notes outside the worker contract",
+    "worker/src/dogear_worker/retelling.py": "a retelling outside the worker contract",
+    "worker/src/dogear_worker/providers/anthropic_reteller.py": "an outage of Anthropic",
     "worker/src/dogear_worker/app.py": "a photo that is no base64",
     "worker/src/dogear_worker/providers/anthropic_note_writer.py": "an outage of Anthropic",
     "worker/src/dogear_worker/providers/anthropic_recogniser.py": "an outage of Anthropic",

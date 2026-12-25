@@ -117,6 +117,8 @@ test("SCREEN-027 a refused summary of an earlier reading session can be changed 
   press("Done");
   await heading("Books");
   press("Start reading The Fox and the Crow");
+  await heading("Where you are");
+  press("Start reading The Fox and the Crow");
   await heading("You are reading");
   server.comeUp();
   server.rejectNext("summary", "summary_too_long");

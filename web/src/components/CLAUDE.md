@@ -65,11 +65,23 @@ Rationale: a reader who goes back to check something does not type it again.
 
 ### SCREEN-010 The books screen offers the current book
 While the household has books, the books screen shall show the current book
-large, with the action to start reading it or to go on with its unfinished
-reading session on the cover and the primary action, and the other books as
-covers that each make their book the current book and tell whether it has one.
-Rationale: a reader starts reading with one tap, most often in the book they
-read last.
+large, with one action on the cover and the primary action that starts it, goes
+on with it or opens its bookmark, and the other books as covers that each make
+their book current and tell whether it has an unfinished reading session.
+Rationale: a reader gets to the book they read last with one tap.
+
+### SCREEN-035 A book opens at its bookmark
+When a reader opens a book that has a bookmark and no unfinished reading
+session, the browser app shall show where the reader is, when they last read
+and the retelling, with the action to start reading. A book without a bookmark
+shall start at once.
+Rationale: a reader who comes back after some days knows again where they were
+and what happened, before they read on.
+
+### SCREEN-036 A retelling holds up nobody
+While a retelling is awaited or missing, the book screen shall offer to start
+reading.
+Rationale: reading never waits for a model.
 
 ### SCREEN-011 Reduced motion moves nothing
 While the device asks for reduced motion, the browser app shall show each

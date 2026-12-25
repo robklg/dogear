@@ -236,7 +236,7 @@ function Components(): JSX.Element {
               press={nothing}
             >
               <Cover url={picture} title="The Lighthouse Cat" size="tile" />
-              <span class="bookmark" />
+              <span class="unfinished-mark" />
             </Button>
           </li>
           <li>
@@ -245,6 +245,15 @@ function Components(): JSX.Element {
             </Link>
           </li>
         </ul>
+      </Samples>
+      <Samples of="The last reading session of a book">
+        <p>You are at page 41 of 120.</p>
+        <section>
+          <h3>Last time</h3>
+          <p class="hint">Saturday, March 14 at 4:00 PM</p>
+          <p class="hint">You read for 20 minutes.</p>
+          <p>A fox saw a crow with a piece of cheese. The fox asked the crow to sing.</p>
+        </section>
       </Samples>
       <Samples of="Photos of pages">
         <div style="position: relative; display: flex; height: 16rem">

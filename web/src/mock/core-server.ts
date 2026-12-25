@@ -25,6 +25,8 @@ import type {
   Scan,
   ScannedPage,
   TierSettings,
+  Bookmark,
+  Retelling,
 } from "../api/generated/client.schemas";
 import { languageCodeOf, type LanguageCode } from "../logic/languages";
 import type { Account, Book, CandidatePage } from "../logic/ports";
@@ -59,6 +61,8 @@ export interface Household {
   readonly readingSessions: readonly RecordedReadingSession[];
   /** The identifiers of the reading sessions that a reader discarded. */
   readonly discarded: readonly string[];
+  /** The books that a reader read to the end. Missing in a household that was stored without any. */
+  readonly finishes?: readonly { readonly accountId: string; readonly bookId: string; readonly finishedAt: string }[];
 }
 
 export const EMPTY_HOUSEHOLD: Household = {
@@ -298,6 +302,49 @@ export type Outcome<Data> =
   | { readonly kind: "confirmed"; readonly data: Data }
   | { readonly kind: "refused"; readonly code: ProblemCode };
 
+/** The retelling of every reading session, as the fixed reteller of a local assessment worker writes it. */
+export const RETELLING = "A fox saw a crow with a piece of cheese. The fox asked the crow to sing.";
+
+function hasPages({ scans = {} }: RecordedReadingSession): boolean {
+  return Object.values(scans).flat().length > 0;
+}
+
+function bookmarkOf(found: RecordedReadingSession): Bookmark {
+  const { id, bookId, startedAt, stoppedAt = startedAt } = found.readingSession;
+  const { lastPage, wordsRead } = progressOf(found);
+  return {
+    bookId,
+    readingSessionId: id,
+    startedAt,
+    stoppedAt,
+    ...(lastPage === undefined ? {} : { lastPage }),
+    ...(wordsRead === undefined ? {} : { wordsRead }),
+    hasStory: hasPages(found),
+  };
+}
+
+function bookmarksOf({ readingSessions, finishes = [] }: Household, accountId: string): readonly Bookmark[] {
+  const last = new Map<string, Bookmark>();
+  for (const found of readingSessions) {
+    const { state, bookId } = found.readingSession;
+    if (found.accountId !== accountId || state !== "completed") {
+      continue;
+    }
+    const bookmark = bookmarkOf(found);
+    const isBeforeFinish = finishes.some(
+      (finish) =>
+        finish.accountId === accountId &&
+        finish.bookId === bookId &&
+        isBefore(bookmark.stoppedAt, finish.finishedAt),
+    );
+    const other = last.get(bookId);
+    if (!isBeforeFinish && (other === undefined || isBefore(other.stoppedAt, bookmark.stoppedAt))) {
+      last.set(bookId, bookmark);
+    }
+  }
+  return [...last.values()];
+}
+
 /** Where a stand-in keeps the household between two requests. */
 export interface HouseholdStore {
   readonly read: () => Household;
@@ -375,6 +422,10 @@ export interface CoreServer {
   readonly finishBook: (sender: Account | null, bookId: string, finished: BookFinished) => Outcome<null>;
   /** The reading sessions of the sender that are not handed in, in the order in which they started. */
   readonly listUnfinishedReadingSessions: (sender: Account | null) => Outcome<readonly ReadingSession[]>;
+  /** For each book of the sender, the reading session handed in last since its last finish. */
+  readonly listBookmarks: (sender: Account | null) => Outcome<readonly Bookmark[]>;
+  /** What happened in a handed-in reading session with photographed pages. */
+  readonly tellAgain: (sender: Account | null, readingSessionId: string, language: string) => Outcome<Retelling>;
   /** The reading session is gone, and its identifier starts no other. */
   readonly discardReadingSession: (sender: Account | null, readingSessionId: string) => Outcome<null>;
   /** The assessment worker answers: every summary gets its assessment. */
@@ -804,10 +855,32 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         record({ ...found, scans: { ...scans, [scanId]: [] } });
         return confirmed(null);
       }),
-    finishBook: (sender, bookId) =>
-      asSignedIn(sender, () =>
-        store.read().books.some((book) => book.id === bookId) ? confirmed(null) : refused("book_unknown"),
-      ),
+    finishBook: (sender, bookId, { finishedAt }) =>
+      asSignedIn(sender, (account) => {
+        if (!store.read().books.some((book) => book.id === bookId)) {
+          return refused("book_unknown");
+        }
+        change((household) => ({
+          ...household,
+          finishes: [...(household.finishes ?? []), { accountId: account.id, bookId, finishedAt }],
+        }));
+        return confirmed(null);
+      }),
+    listBookmarks: (sender) => asSignedIn(sender, (account) => confirmed(bookmarksOf(store.read(), account.id))),
+    tellAgain: (sender, readingSessionId, language) =>
+      asSignedIn(sender, (account) => {
+        const found = recorded(readingSessionId);
+        if (found?.accountId !== account.id) {
+          return refused("reading_session_unknown");
+        }
+        if (languageCodeOf(language) === null) {
+          return refused("language_malformed");
+        }
+        if (found.readingSession.state !== "completed") {
+          return refused("reading_session_not_completed");
+        }
+        return confirmed(hasPages(found) ? { language, text: RETELLING } : { language });
+      }),
     listUnfinishedReadingSessions: (sender) =>
       asSignedIn(sender, (account) =>
         confirmed(

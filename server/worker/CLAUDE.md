@@ -85,10 +85,16 @@ worker shall ask once more, naming the broken rules, within its time limit,
 and then answer that it is unavailable.
 Rationale: as SCAN-006, a bound keeps the wait and the cost predictable.
 
+### RETELL-003 A retelling that breaks the format
+If the output of the reteller breaks the format, then the assessment worker
+shall ask once more, naming the broken rules, within its time limit, and then
+answer that it is unavailable.
+Rationale: as SCAN-006, and a reader waits for this answer.
+
 ## Decisions
 
-- `DOGEAR_PAGE_READER` also chooses the `NoteWriter` and the `PageBreakChecker`.
-  `DOGEAR_PAGE_BREAK_MODEL` names another model.
+- `DOGEAR_PAGE_READER` also chooses the `NoteWriter`, `PageBreakChecker` and
+  `Reteller`. `DOGEAR_PAGE_BREAK_MODEL` and `DOGEAR_RETELLING_MODEL` name models.
 - A page reader is a class in `providers/` that implements the `PageReader`
   port. `app.py` chooses one by the name in `DOGEAR_PAGE_READER`: `fixed`,
   `none` or `anthropic`. The `anthropic` page reader needs `ANTHROPIC_API_KEY`

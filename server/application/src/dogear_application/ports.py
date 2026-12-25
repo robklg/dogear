@@ -8,6 +8,7 @@ every argument that is a port.
 """
 
 from collections.abc import Sequence
+from collections.abc import Set as AbstractSet
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -33,12 +34,14 @@ from dogear_domain.reading import (
     Completed,
     CompletedWithoutSummary,
     FinishedBook,
+    HandedInReadingSession,
     NoteContent,
     PageBreak,
     PageText,
     Reading,
     ReadingSession,
     ReadPage,
+    Retelling,
     Scan,
     StoryNoteSet,
     SummaryText,
@@ -247,6 +250,10 @@ class ReadingSessions(Protocol):
         """Return the reader's sessions not handed in, in the order in which they started."""
         ...
 
+    async def handed_in(self, reader: AccountId) -> Sequence[HandedInReadingSession]:
+        """Return every handed-in session of the reader, in any order."""
+        ...
+
     async def discard(self, session_id: ReadingSessionId) -> None:
         """Delete the session, which is not handed in, with its scans and pages, if it is stored.
 
@@ -333,6 +340,14 @@ class Pages(Protocol):
 
     async def finishes(self, reader: AccountId, book: BookId) -> Sequence[datetime]:
         """Return the moments at which the reader finished the book."""
+        ...
+
+    async def all_finishes(self, reader: AccountId) -> Sequence[FinishedBook]:
+        """Return every time that the reader finished a book."""
+        ...
+
+    async def of_sessions(self, sessions: Sequence[ReadingSessionId]) -> Sequence[Scan]:
+        """Return every scan of these reading sessions."""
         ...
 
     async def finish(self, finished: FinishedBook) -> None:
@@ -448,6 +463,43 @@ class StoryNotes(Protocol):
         """Return the notes of every reading session of the reader and the book."""
         ...
 
+    async def settled(self, session: ReadingSessionId) -> StoryNoteSet | Literal["pending"] | None:
+        """Return the notes of the reading session, "pending" while they are, or None."""
+        ...
+
+    async def retellable(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> AbstractSet[ReadingSessionId]:
+        """Return those of these reading sessions whose notes are pending or hold a quoted
+        event or character."""
+        ...
+
+
+type RetellerRejection = Literal["retelling_unavailable"]
+
+
+@runtime_checkable
+class Reteller(Protocol):
+    async def retell(
+        self, language: Language, notes: Sequence[NoteContent]
+    ) -> Retelling | Rejected[RetellerRejection]:
+        """Have a model retell the notes in this language. An outage is a rejection."""
+        ...
+
+
+@runtime_checkable
+class Retellings(Protocol):
+    """Removing or replacing the story notes of a reading session removes its retellings."""
+
+    async def add(self, session: ReadingSessionId, retelling: Retelling) -> None:
+        """Store the retelling of a reading session that has notes.
+
+        The first one of a session and a language is kept.
+        """
+        ...
+
+    async def of(self, session: ReadingSessionId, language: Language) -> Retelling | None: ...
+
 
 @runtime_checkable
 class UnitOfWork(Protocol):
@@ -471,6 +523,9 @@ class UnitOfWork(Protocol):
 
     @property
     def story_notes(self) -> StoryNotes: ...
+
+    @property
+    def retellings(self) -> Retellings: ...
 
 
 @runtime_checkable

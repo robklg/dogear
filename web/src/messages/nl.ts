@@ -35,6 +35,11 @@ export const nl: Messages = {
   chooseUnfinishedBook: "Kies {title}, met een leessessie die nog niet af is",
   finishLaterAction: "Later afmaken",
 
+  bookScreenTitle: "Hier was je",
+  bookPage: "Je bent op bladzijde {page}.",
+  bookLastTime: "De vorige keer",
+  retellingAwaited: "Wat er gebeurde wordt opgeschreven.",
+
   unfinishedTitle: "Verder lezen?",
   unfinishedOne: "Deze leessessie is nog niet af.",
   unfinishedMany: "Er zijn {count} leessessies nog niet af.",
@@ -275,4 +280,6 @@ export const nl: Messages = {
   rejectionPagePhotoMalformed: "De app kan die foto niet lezen. Maak de foto opnieuw.",
   rejectionPageNotRecognised: "Ik zag geen bladzijde. Maak de foto opnieuw.",
   rejectionPageReadingUnavailable: "De app kan nu geen bladzijden lezen.",
+  rejectionReadingSessionNotCompleted: "Deze leessessie is nog niet ingeleverd.",
+  rejectionRetellingUnavailable: "De app kan nu niet vertellen wat er gebeurde.",
 };

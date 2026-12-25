@@ -5,8 +5,8 @@ import type { Logic, UnfinishedSession } from "../logic";
 import { fill, messages } from "../messages";
 import { changeScreen } from "../motion";
 import { Question } from "./Question";
+import { CurrentBook } from "./SessionBook";
 import { Button } from "./ui/Button";
-import { Cover } from "./ui/Cover";
 import { ScreenFrame } from "./ui/ScreenFrame";
 
 function goOn(logic: Logic, session: UnfinishedSession): () => void {
@@ -67,16 +67,6 @@ function StartAgain({ logic }: { readonly logic: Logic }): JSX.Element {
       ) : (
         <Button press={unfinished.ask}>{text.startAgainAction}</Button>
       )}
-    </div>
-  );
-}
-
-function CurrentBook({ logic }: { readonly logic: Logic }): JSX.Element | null {
-  const book = logic.books.current.value;
-  return book === null ? null : (
-    <div class="session-book">
-      <Cover url={logic.books.coverOf(book.id)} title={book.title} />
-      <p class="about">{book.title}</p>
     </div>
   );
 }

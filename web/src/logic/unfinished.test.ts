@@ -475,6 +475,10 @@ describe("a reading session that ended on another device", () => {
       expect(app.logic.view.screen.value).toBe("books");
       expect(app.logic.reading.endedNotice.value).toBe("endedElsewhere");
       app.logic.unfinished.open();
+      // A book whose reading session was handed in opens at its bookmark.
+      if (how === "handed in") {
+        app.logic.bookmarks.start();
+      }
       expect(app.logic.view.screen.value).toBe("reading");
       expect(app.logic.reading.endedNotice.value).toBeNull();
     },

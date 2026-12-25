@@ -74,6 +74,8 @@ export const ProblemCode = {
   page_photo_malformed: 'page_photo_malformed',
   page_not_recognised: 'page_not_recognised',
   page_reading_unavailable: 'page_reading_unavailable',
+  reading_session_not_completed: 'reading_session_not_completed',
+  retelling_unavailable: 'retelling_unavailable',
 } as const;
 
 /**
@@ -524,6 +526,56 @@ export interface ReadingSession {
 export interface ReadingSessionList {
   /** The reading sessions, in the order in which they started. */
   readingSessions: ReadingSession[];
+}
+
+/**
+ * Where a reader is in a book: the reading session handed in that stopped last since the book was last finished.
+ */
+export interface Bookmark {
+  /** The identifier of the book. */
+  bookId: string;
+  /** The identifier of the reading session. */
+  readingSessionId: string;
+  /** The moment the reader started to read. */
+  startedAt: string;
+  /** The moment the reader stopped reading. */
+  stoppedAt: string;
+  /**
+     * The highest page number read in the reading session, where a page prints one.
+     * @minimum 1
+     * @maximum 100000
+     */
+  lastPage?: number;
+  /**
+     * The words of the pages of the reading session. Present once a page is read.
+     * @minimum 0
+     * @maximum 1000000
+     */
+  wordsRead?: number;
+  /** Whether there is something to retell, or story notes are pending, so a retelling can be asked for. */
+  hasStory: boolean;
+}
+
+/**
+ * The bookmarks of a reader.
+ */
+export interface BookmarkList {
+  /** At most one bookmark for each book. */
+  bookmarks: Bookmark[];
+}
+
+/**
+ * What happened in one reading session, in one app language.
+ */
+export interface Retelling {
+  /** The language that was asked for, as a code of ISO 639-1. */
+  language: string;
+  /**
+     * A few sentences as a model wrote them. Left out while the story notes of the reading session are pending, or where it has none to retell.
+     * @minLength 1
+     * @maxLength 1000
+     */
+  text?: string;
 }
 
 /**

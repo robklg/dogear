@@ -22,6 +22,7 @@ from typing import Literal, NewType, assert_never
 from unicodedata import normalize
 
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId, SummaryId
+from dogear_domain.language import Language
 from dogear_domain.rejection import Rejected
 
 SUMMARY_MAX_LENGTH = 4000
@@ -247,6 +248,22 @@ class StoryNoteSet:
     model: str
     instructions: str
     notes: Sequence[StoryNote]
+
+
+RETELLING_MAX_LENGTH = 1000
+
+
+@dataclass(frozen=True, slots=True)
+class Retelling:
+    """What happened in one reading session, in one app language, as a model wrote it.
+
+    The text has 1 to ``RETELLING_MAX_LENGTH`` characters.
+    """
+
+    language: Language
+    text: str
+    model: str
+    instructions: str
 
 
 type Words = list[tuple[str, int | None]]

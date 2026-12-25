@@ -14,6 +14,7 @@ type ProblemCode = Literal[
     "page_reader_unavailable",
     "page_break_checker_unavailable",
     "story_note_writer_unavailable",
+    "reteller_unavailable",
 ]
 
 
