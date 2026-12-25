@@ -55,6 +55,8 @@ NOW = datetime(2026, 3, 14, 17, 0, tzinfo=UTC)
 START = NOW - timedelta(hours=1)
 PHOTO = b"\xff\xd8\xff\xe0 a page"
 PAGE_TEXT = "The fox sat by the river and waited for the crow."
+# Words enough for a timer of 20 minutes to be the reading time.
+LONG_PAGE = f"{PAGE_TEXT} {'Then it waited on. ' * 300}"
 SUMMARY = "A fox waits."
 UNAVAILABLE: Rejected[AssessorRejection] = Rejected("assessor_unavailable")
 DUTCH = Language("nl")
@@ -457,7 +459,7 @@ async def answer_all(app: App, *given: Given) -> None:
 
 @pytest.mark.requirement("SCORE-002")
 async def test_the_score_grows_once_every_question_is_answered(app: App) -> None:
-    await read_session(app, minutes=20)
+    await read_session(app, text=LONG_PAGE, minutes=20)
     handed_in = await quiz(app)
     await complete_pages(app)
     _ = await app.assessment.assess_next()
@@ -489,14 +491,15 @@ async def test_a_reading_session_without_photos_scores_one_and_awaits_no_questio
 
 
 @pytest.mark.requirement("SCORE-002")
-async def test_while_photos_can_still_come_the_time_counts_and_questions_are_awaited(
+async def test_while_photos_can_still_come_the_time_waits_and_questions_are_awaited(
     app: App,
 ) -> None:
     await read_session(app, text=None, minutes=20)
 
     found = await quiz(app)
 
-    assert (found.score, found.awaited) == (Score("points", 40, None), True)
+    assert (found.score, found.awaited) == (Score("points", 10, None), True)
+    assert found.reading_time is None
 
 
 @pytest.mark.requirement("ASM-003")

@@ -410,3 +410,19 @@ class ReadingService(Protocol[PrincipalT_contra]):
         """
         Handle PUT /reading-sessions/{readingSessionId}/answers/{questionId}.
         """
+
+    @abstractmethod
+    async def state_reading_time(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        readingSessionId: UUID,
+        body: models.StatedReadingTime,
+    ) -> (
+        models.ReadingSession
+        | HTTPResult[models.ReadingSession | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle PUT /reading-sessions/{readingSessionId}/reading-time.
+        """

@@ -300,6 +300,19 @@ export const en = {
   rejectionRetellingUnavailable: "The app cannot tell what happened right now.",
   rejectionQuestionUnknown: "That question is not there any more.",
   rejectionQuestionAnswered: "You answered this question before. The first answer counts.",
+  rejectionReadingTimeTooLong: "That is longer than the timer ran.",
+  changeTimeAction: "Change",
+  changeTimeLabel: "Change your reading time",
+  timeRanLong: "The timer ran for {timer}. That is long for these pages. Did you read for about {time}?",
+  timeYesAction: "Yes, {time}",
+  timeChangeAction: "Change the time",
+  timerRightAction: "The timer is right",
+  timeViewLabel: "Your reading time",
+  timeField: "Minutes you read",
+  timeFieldHint: "From 1 to {timer}, the minutes of the timer.",
+  timeRefused: "Type a whole number from 1 to {timer}.",
+  timeSaveAction: "Save",
+  timeCancelAction: "Cancel",
 } as const;
 
 export type MessageKey = keyof typeof en;

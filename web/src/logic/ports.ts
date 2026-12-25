@@ -53,6 +53,7 @@ export const problemCodes = [
   "retelling_unavailable",
   "question_unknown",
   "question_answered",
+  "reading_time_too_long",
 ] as const;
 
 export type ProblemCode = (typeof problemCodes)[number];
@@ -135,6 +136,12 @@ export const codesOfOperation = {
     "reading_session_not_completed",
   ],
   answerQuestion: ["request_malformed", "reading_session_unknown", "question_unknown", "question_answered"],
+  stateReadingTime: [
+    "request_malformed",
+    "reading_session_unknown",
+    "reading_session_not_completed",
+    "reading_time_too_long",
+  ],
 } as const satisfies Readonly<Record<string, readonly RejectionCode[]>>;
 
 export type SessionOperation = keyof typeof codesOfOperation;
@@ -233,6 +240,19 @@ export interface ReadingSessionWrites {
     questionId: string,
     answer: { readonly option: number },
   ) => Promise<Answer<unknown, CodeOf<"answerQuestion">>>;
+  /** State how long the reader read in a handed-in reading session. A new time replaces the earlier one. */
+  stateReadingTime: (
+    readingSessionId: string,
+    stated: { readonly minutes: number },
+  ) => Promise<Answer<unknown, CodeOf<"stateReadingTime">>>;
+}
+
+/** How long the reader read, as the core server counts it. */
+export interface RecordedReadingTime {
+  /** The full minutes that count. */
+  readonly minutes: number;
+  /** Whether the likely time counts because the timer ran far longer, so the reader is asked for theirs. */
+  readonly asked: boolean;
 }
 
 /** A question on what was read, with the answer that it takes to be right. */
@@ -445,6 +465,8 @@ export interface RecordedReadingSession {
   /** Whether questions can still come. Present once the reading session is handed in. */
   readonly questionsAwaited?: boolean;
   readonly score?: Score;
+  /** Present once the reading session is handed in and no photo of it can still come. */
+  readonly readingTime?: RecordedReadingTime;
   /** Present once a page is read. */
   readonly wordsRead?: number;
   readonly pagesRead?: number;
@@ -515,6 +537,8 @@ export interface Bookmark {
   readonly score?: Score;
   /** Whether a question waits for its answer. Missing as `score` is. */
   readonly openQuestions?: boolean;
+  /** Missing as `score` is, and while a photo of the reading session can still come. */
+  readonly readingTime?: RecordedReadingTime;
 }
 
 /** What happened in a reading session. The text is missing while the core server has none. */

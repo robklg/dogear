@@ -565,6 +565,15 @@ export function fakeCoreServer(
         await answer((sender) => core.answerQuestion(sender, readingSessionId, questionId, { ...chosen })),
       );
     },
+    stateReadingTime: async (readingSessionId, stated) => {
+      if (unanswered.has(readingSessionId)) {
+        return { kind: "unreachable" };
+      }
+      return answerToSession(
+        "stateReadingTime",
+        await answer((sender) => core.stateReadingTime(sender, readingSessionId, { ...stated })),
+      );
+    },
     listUnfinishedReadingSessions: async () => answer(core.listUnfinishedReadingSessions),
     listBookmarks: async () => answer(core.listBookmarks),
     retellingsAsked,

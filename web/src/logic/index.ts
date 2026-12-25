@@ -36,9 +36,11 @@ import { createSignOut, type SignOut } from "./sign-out";
 import { createUnfinished, type Unfinished } from "./unfinished";
 import { createUnsaved, type Unsaved } from "./unsaved";
 import { createView, type View } from "./view";
+import { createTimeEditor, type TimeEditor } from "./reading-time";
 
 export type { Quiz, QuizState, ShownOption, ShownQuestion } from "./quiz";
 export type { Line } from "./progress";
+export type { TimePanel, TimeShown } from "./reading-time";
 export type { Bookmarks, ShownBookmark } from "./bookmarks";
 export type { BookForm, Books } from "./books";
 export type { AuthorChip, BookSearch, CandidateChoice } from "./book-search";
@@ -136,6 +138,8 @@ export interface Logic {
   readonly household: Household;
   /** The score and the questions of a handed-in reading session. */
   readonly quiz: Quiz;
+  /** The field in which a reader types their reading time. */
+  readonly timeEditor: TimeEditor;
   /** The photos of the pages of the reading session. */
   readonly scanning: Scanning;
   /** What the reader read, and the finished book. */
@@ -328,6 +332,8 @@ export function createLogic(ports: LogicPorts): Logic {
     }),
     answered: reading.answered,
     answer: reading.answer,
+    unsent: computed(() => reading.answered.value.length + reading.unsentTimes.value.length),
+    takenTime: reading.takenTime,
     maySend: computed(() => owner.value?.maySend === true),
     onNotSignedIn: signIn.expire,
   });
@@ -385,7 +391,18 @@ export function createLogic(ports: LogicPorts): Logic {
     onNotSignedIn: signIn.expire,
   });
   const signInForm = createSignInForm(signIn);
-  const view = createView({ signIn, reading, books, navigation, scanning, unfinished, bookmarks, summaryAsked });
+  const timeEditor = createTimeEditor(reading.stateTime);
+  const view = createView({
+    signIn,
+    reading,
+    books,
+    navigation,
+    scanning,
+    unfinished,
+    bookmarks,
+    summaryAsked,
+    recordedTime: computed(() => quiz.recorded.value?.readingTime),
+  });
   // What a form says belongs to the visit of its screen, and the sign-in form
   // holds a password. What a person typed stays for the way back.
   view.screen.subscribe((screen) => {
@@ -395,6 +412,9 @@ export function createLogic(ports: LogicPorts): Logic {
     }
     if (screen !== "checkBook") {
       books.form.clearMessages();
+    }
+    if (screen !== "submitted" && screen !== "book") {
+      timeEditor.close();
     }
     if (screen !== "books") {
       books.clearAdded();
@@ -471,6 +491,7 @@ export function createLogic(ports: LogicPorts): Logic {
     appLanguageEditor,
     household,
     quiz,
+    timeEditor,
     scanning,
     progress,
     unsaved,

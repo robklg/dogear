@@ -8,6 +8,8 @@ import {
   getAddBookResponseMock,
   getAnswerQuestionMockHandler,
   getAnswerQuestionResponseMock,
+  getStateReadingTimeMockHandler,
+  getStateReadingTimeResponseMock,
   getCompleteWithoutSummaryMockHandler,
   getCompleteWithoutSummaryResponseMock,
   getDogearMock,
@@ -92,6 +94,10 @@ export function mockApiHandlers(): RequestHandler[] {
     })),
     getAnswerQuestionMockHandler(({ params }) => ({
       ...getAnswerQuestionResponseMock(),
+      id: params.readingSessionId,
+    })),
+    getStateReadingTimeMockHandler(({ params }) => ({
+      ...getStateReadingTimeResponseMock(),
       id: params.readingSessionId,
     })),
     ...getDogearMock(),

@@ -1087,6 +1087,61 @@ paths:
           $ref: "#/components/responses/Refused"
         "500":
           $ref: "#/components/responses/Fault"
+  /reading-sessions/{readingSessionId}/reading-time:
+    parameters:
+      - $ref: "#/components/parameters/ReadingSessionId"
+    put:
+      operationId: stateReadingTime
+      summary: State how long the reader read in a handed-in reading session
+      description: At most the time of the timer. A new time replaces the earlier one.
+      tags: [reading]
+      requestBody:
+        description: The whole minutes that the reader read.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StatedReadingTime"
+            example:
+              minutes: 20
+      responses:
+        "200":
+          description: The reading session, with the reading time and the score.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadingSession"
+              example:
+                id: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+                bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                state: completed
+                startedAt: "2026-03-14T16:00:00Z"
+                stoppedAt: "2026-03-14T17:40:00Z"
+                readingTime:
+                  minutes: 20
+                  asked: false
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/ReadingSessionUnknown"
+        "409":
+          description: The reading session is not handed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: reading_session_not_completed
+        "422":
+          description: The time is longer than the timer ran, or the request is not well formed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: reading_time_too_long
+        "500":
+          $ref: "#/components/responses/Fault"
 components:
   securitySchemes:
     signIn:
@@ -1313,6 +1368,7 @@ components:
             - retelling_unavailable
             - question_unknown
             - question_answered
+            - reading_time_too_long
           example: book_title_blank
     Unavailable:
       type: object
@@ -1772,6 +1828,8 @@ components:
           example: false
         score:
           $ref: "#/components/schemas/Score"
+        readingTime:
+          $ref: "#/components/schemas/ReadingTime"
         wordsRead:
           type: integer
           format: int32
@@ -1980,6 +2038,40 @@ components:
           type: boolean
           description: Whether a question on the reading session is being made or waits for its answer.
           example: false
+        readingTime:
+          $ref: "#/components/schemas/ReadingTime"
+    ReadingTime:
+      type: object
+      description: >-
+        How long the reader read, which the score counts. Absent while photos of
+        the pages can still come and the reader has stated no time.
+      additionalProperties: false
+      required: [minutes, asked]
+      properties:
+        minutes:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000000
+          description: The full minutes that count.
+          example: 20
+        asked:
+          type: boolean
+          description: Whether the likely time counts because the timer ran far longer, so the reader is asked how long they read.
+          example: true
+    StatedReadingTime:
+      type: object
+      description: How long the reader says they read.
+      additionalProperties: false
+      required: [minutes]
+      properties:
+        minutes:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100000
+          description: Whole minutes. At most the time of the timer.
+          example: 20
     Retelling:
       type: object
       description: What happened in one reading session, in one app language.

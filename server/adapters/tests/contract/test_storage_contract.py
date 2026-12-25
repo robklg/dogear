@@ -52,6 +52,7 @@ from dogear_domain.reading import (
     Reading,
     ReadingSession,
     Scan,
+    StatedReadingTime,
     Summary,
     SummaryText,
 )
@@ -633,6 +634,24 @@ class StorageContract:
 
         async with database.begin() as work:
             assert await work.assessments.of_session(COMPLETED.id) == ASSESSMENT
+
+    @pytest.mark.requirement("SES-010")
+    async def test_a_stated_reading_time_replaces_the_earlier_one(self, database: Database) -> None:
+        await store_completed_session(database)
+        first = StatedReadingTime(COMPLETED.id, 12, NOW + 30 * MINUTE)
+        second = StatedReadingTime(COMPLETED.id, 20, NOW + 31 * MINUTE)
+        async with database.begin() as work:
+            none = await work.reading_sessions.reading_times([COMPLETED.id])
+            await work.reading_sessions.record_reading_time(first)
+            await work.reading_sessions.record_reading_time(second)
+
+        async with database.begin() as work:
+            stored = await work.reading_sessions.reading_times([COMPLETED.id])
+            others = await work.reading_sessions.reading_times([ReadingSessionId(UUID(int=99))])
+            empty = await work.reading_sessions.reading_times([])
+
+        assert (list(none), list(stored)) == ([], [second])
+        assert (list(others), list(empty)) == ([], [])
 
     @pytest.mark.requirement("QUIZ-002")
     async def test_the_first_answer_to_a_question_is_kept(self, database: Database) -> None:

@@ -91,6 +91,14 @@ const recoveries: Recoveries = {
     question_unknown: "done",
     question_answered: "done",
   },
+  stateReadingTime: {
+    request_malformed: "done",
+    reading_session_unknown: "fromStart",
+    // The core server lacks the hand-in.
+    reading_session_not_completed: "fromStop",
+    // The timer of the core server is shorter, so what it counts holds.
+    reading_time_too_long: "done",
+  },
 };
 
 export function recoveryOf(operation: SessionOperation, code: RejectionCode): Recovery {

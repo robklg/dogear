@@ -46,6 +46,12 @@ _Avoid_: sitting, reading block
 **Unfinished reading session**: A reading session that is not handed in. It plays no part in a derived value of another one. A reader goes on with it or discards it.
 _Avoid_: open reading session, abandon
 
+**Reading time**: How long a reader read in a reading session: as they stated it, else the likely reading time where the timer ran far longer, else the time between start and stop.
+
+**Likely reading time**: The words of a passage divided by a reading speed.
+
+**Reading speed**: The words a reader reads in a minute, from their earlier reading sessions or as usual for their age.
+
 **Passage**: The text a reader read during one reading session, as the pages of its scans, each page once, in order.
 _Avoid_: excerpt, fragment, book text
 

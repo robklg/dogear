@@ -21,18 +21,51 @@ question left nothing to ask, so it is understood fully.
 
 ### SCORE-002 Score
 The core server shall derive one star for a reading session without a photo of
-pages, and else a star for each full five minutes of reading time, at least one,
-one more from an understanding of 60 and two from 80. The highest tier gets ten
-points for each star.
+pages, and else a star for each full five minutes of the reading time
+(SPEED-003) of the pages read so far, at least one, one more from an
+understanding of 60 and two from 80. The highest tier gets ten points for each
+star.
 Rationale: reading time is what counts, and understanding adds a little. A score
 is computed from facts, so a corrected fact corrects it.
 
-### SES-005 Reading time of a reading session
-The core server shall compute the reading time of a reading session that has
+### SES-005 Time of the timer
+The core server shall compute the time of the timer of a reading session that has
 stopped as the time between the moment of its start and the moment of its
 stop.
 Rationale: every derived value that counts time read gets it from one
 calculation, and the time zone of a device does not change it.
+
+### SPEED-001 A reader's own reading speed
+The core server shall derive the reading speed for a reading session as the
+median of the reader's last ten earlier reading sessions in that book language
+with 100 words or more, once there are three, counting missing pages as
+SPEED-002 does. One whose timer ran far longer (SPEED-003) by the usual speed
+counts only with a stated reading time.
+Rationale: a reader's own reading says the most about them. A timer that ran on
+would make them look slow.
+
+### SPEED-004 The usual speed for an age
+While a reader has no reading speed of their own, the core server shall take the
+words a minute of their age on that day: to 6 30, at 7 60, at 8 100, at 9 112,
+at 10 133, at 11 146, from 12 165, from 15 185, from 17 190, and without a birth
+date that of 12.
+Rationale: to 11 these are norms of reading aloud, after that of silent reading.
+
+### SPEED-002 Likely reading time
+The core server shall derive the likely reading time of a passage as its words
+divided by the reading speed, up to whole minutes, counting each page that is
+named as missing with the average words of a page that was read. While photos
+can still come, it shall count none.
+Rationale: a missing page was read and not photographed. One that a photo still
+brings must not make the stars go down.
+
+### SPEED-003 A timer that ran on
+Where no reading time is stated and the timer is at least 10 minutes over the
+likely reading time and more than 2 times as long by the reader's own speed, or 3
+times by the usual one for their age, the core server shall take the likely
+reading time as the reading time.
+Rationale: a timer that runs on would earn stars for all of it. The limit for age
+is wider, because children of one age differ much.
 
 ### SES-009 Bookmark of a book
 The core server shall derive the bookmark of a reader in a book from the reading

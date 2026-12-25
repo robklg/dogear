@@ -24,13 +24,18 @@ function isScore(value: unknown): boolean {
   return isRecord(value) && (value["unit"] === "stars" || value["unit"] === "points") && typeof value["amount"] === "number";
 }
 
+function isReadingTime(value: unknown): boolean {
+  return isRecord(value) && typeof value["minutes"] === "number" && typeof value["asked"] === "boolean";
+}
+
 function isBookmark(value: unknown): value is Bookmark {
   if (!isRecord(value)) {
     return false;
   }
   const { bookId, readingSessionId, startedAt, stoppedAt, lastPage, wordsRead, hasStory } = value;
-  const { score, openQuestions } = value;
+  const { score, openQuestions, readingTime } = value;
   return (
+    (readingTime === undefined || isReadingTime(readingTime)) &&
     (score === undefined || isScore(score)) &&
     (openQuestions === undefined || typeof openQuestions === "boolean") &&
     isString(bookId) &&

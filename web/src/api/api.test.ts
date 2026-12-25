@@ -49,6 +49,7 @@ import {
   listUnfinishedReadingSessions,
   requestAssessment,
   answerQuestion,
+  stateReadingTime,
 } from ".";
 import { knownLanguage } from "../mock/language";
 
@@ -163,6 +164,12 @@ const requests = [
     "put",
     "*/reading-sessions/:id/answers/:question",
     async () => answerQuestion(readingSessionId, bookId, { option: 1 }),
+  ],
+  [
+    "stateReadingTime",
+    "put",
+    "*/reading-sessions/:id/reading-time",
+    async () => stateReadingTime(readingSessionId, { minutes: 1 }),
   ],
   [
     "listUnfinishedReadingSessions",

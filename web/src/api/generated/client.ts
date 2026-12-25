@@ -44,6 +44,7 @@ import type {
   RefusedResponse,
   Retelling,
   Scan,
+  StatedReadingTime,
   TierSettings,
   Unavailable
 } from './client.schemas';
@@ -2009,6 +2010,76 @@ export const answerQuestion = async (readingSessionId: string,
 
   const data: answerQuestionResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as answerQuestionResponse
+}
+
+
+
+export type stateReadingTimeResponse200 = {
+  data: ReadingSession
+  status: 200
+}
+
+export type stateReadingTimeResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type stateReadingTimeResponse404 = {
+  data: ReadingSessionUnknownResponse
+  status: 404
+}
+
+export type stateReadingTimeResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type stateReadingTimeResponse422 = {
+  data: Problem
+  status: 422
+}
+
+export type stateReadingTimeResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type stateReadingTimeResponseSuccess = (stateReadingTimeResponse200) & {
+  headers: Headers;
+};
+export type stateReadingTimeResponseError = (stateReadingTimeResponse401 | stateReadingTimeResponse404 | stateReadingTimeResponse409 | stateReadingTimeResponse422 | stateReadingTimeResponse500) & {
+  headers: Headers;
+};
+
+export type stateReadingTimeResponse = (stateReadingTimeResponseSuccess | stateReadingTimeResponseError)
+
+export const getStateReadingTimeUrl = (readingSessionId: string,) => {
+
+
+
+
+  return `/api/reading-sessions/${readingSessionId}/reading-time`
+}
+
+/**
+ * At most the time of the timer. A new time replaces the earlier one.
+ * @summary State how long the reader read in a handed-in reading session
+ */
+export const stateReadingTime = async (readingSessionId: string,
+    statedReadingTime: StatedReadingTime, options?: RequestInit): Promise<stateReadingTimeResponse> => {
+
+  const res = await fetch(getStateReadingTimeUrl(readingSessionId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', statedReadingTime, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: stateReadingTimeResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as stateReadingTimeResponse
 }
 
 

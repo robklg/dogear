@@ -10,6 +10,7 @@ import {
   pendingWritesOf,
   settle,
   startReading,
+  stateReadingTime,
   stopReading,
   storedForm,
   submitSummary,
@@ -40,6 +41,45 @@ function sent(record: DeviceRecord): DeviceRecord {
 function kinds(record: DeviceRecord): readonly PendingWrite["kind"][] {
   return pendingWritesOf(record).map(({ kind }) => kind);
 }
+
+describe("DEVICE-014 a stated reading time is kept until answered", () => {
+  const written = (record: DeviceRecord): Record<string, unknown> => ({ ...storedForm({ record, changedAt: 0 }) });
+  const readBack = (value: unknown): DeviceRecord =>
+    parseStoredRecord(value, accountId)?.record ?? expect.fail("not read");
+  const times = (record: DeviceRecord): number[] =>
+    pendingWritesOf(record).flatMap((write) => (write.kind === "readingTime" ? [write.minutes] : []));
+  const confirm = (record: DeviceRecord, write: PendingWrite | undefined): DeviceRecord =>
+    settle(record, write ?? expect.fail("no write"), { kind: "confirmed" });
+
+  test("it follows the hand-in, survives a reload, and only the last one is sent", () => {
+    const stated = stateReadingTime(stateReadingTime(handedIn(), session, 20), session, 30);
+
+    expect(kinds(stated)).toEqual(["start", "stop", "summary", "readingTime"]);
+    expect(times(readBack(written(stated)))).toEqual([30]);
+  });
+
+  test("one that is stated while another is sent stays", () => {
+    const record = stateReadingTime(forget(sent(handedIn()), session), session, 20);
+    const onItsWay = pendingWritesOf(record)[0];
+
+    expect(times(confirm(stateReadingTime(record, session, 30), onItsWay))).toEqual([30]);
+    expect(times(confirm(record, onItsWay))).toEqual([]);
+  });
+
+  test("a refusal that is final drops it", () => {
+    const record = stateReadingTime(forget(sent(handedIn()), session), session, 20);
+    const write = pendingWritesOf(record)[0] ?? expect.fail("no write");
+
+    expect(times(settle(record, write, { kind: "rejected", code: "reading_time_too_long" }))).toEqual([]);
+  });
+
+  test("a record that an earlier version stored holds none", () => {
+    const { readingTimes, ...earlier } = written(handedIn());
+
+    expect(readingTimes).toEqual([]);
+    expect(readBack(earlier).readingTimes).toEqual([]);
+  });
+});
 
 describe("DEVICE-014 answers and the complete pages are kept until answered", () => {
   test("the message that the pages are complete follows the hand-in, once", () => {

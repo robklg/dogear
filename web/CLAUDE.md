@@ -93,8 +93,9 @@ out, and take in at once what the reader hands in or finishes on the device.
 Rationale: a book opens where the reader left off also without a connection.
 
 ### DEVICE-014 Answers are kept
-The browser app shall keep each answer, and the message that the pages are
-complete, on the device until the core server has answered.
+The browser app shall keep each answer, each stated reading time and the
+message that the pages are complete on the device until the core server has
+answered.
 Rationale: a reader answers without a connection, and the questions are made
 without the message only a day later.
 

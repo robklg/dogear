@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from uuid import UUID
 
 import pytest
@@ -10,12 +10,14 @@ from dogear_domain.reading import (
     Completed,
     CompletedWithoutSummary,
     Reading,
+    StatedReadingTime,
     Summary,
     SummaryText,
     complete_with_summary,
     complete_without_summary,
     may_discard,
     start_reading,
+    state_reading_time,
     stop_reading,
 )
 from dogear_domain.rejection import Rejected
@@ -210,6 +212,65 @@ def test_a_repeated_hand_in_at_another_moment_is_refused() -> None:
     completed = complete_without_summary(HANDED_IN, at=WRITTEN + timedelta(seconds=1))
 
     assert completed == Rejected("reading_session_not_awaiting_summary")
+
+
+LATER = WRITTEN + timedelta(minutes=1)
+
+
+@pytest.mark.requirement("SES-010")
+@pytest.mark.parametrize("session", [COMPLETED, HANDED_IN], ids=["with a summary", "without one"])
+@pytest.mark.parametrize("minutes", [1, 20])
+def test_a_reader_states_how_long_they_read(
+    session: Completed | CompletedWithoutSummary, minutes: int
+) -> None:
+    stated = state_reading_time(session, minutes, at=LATER)
+
+    assert stated == StatedReadingTime(SESSION, minutes, LATER)
+
+
+@pytest.mark.requirement("SES-010")
+def test_a_reading_time_longer_than_the_timer_is_refused() -> None:
+    assert state_reading_time(HANDED_IN, 21, at=LATER) == Rejected("reading_time_too_long")
+
+
+@pytest.mark.requirement("SES-010")
+def test_only_full_minutes_of_the_timer_can_be_stated() -> None:
+    session = replace(HANDED_IN, stopped_at=STOP - timedelta(seconds=1))
+
+    assert state_reading_time(session, 20, at=LATER) == Rejected("reading_time_too_long")
+
+
+@pytest.mark.requirement("SES-010")
+def test_a_timer_under_a_minute_takes_no_stated_time() -> None:
+    session = replace(HANDED_IN, stopped_at=START + timedelta(seconds=59))
+
+    assert state_reading_time(session, 1, at=LATER) == Rejected("reading_time_too_long")
+
+
+@pytest.mark.requirement("SES-010")
+def test_the_timer_is_counted_across_time_zones() -> None:
+    zone = timezone(timedelta(hours=2))
+    session = replace(HANDED_IN, started_at=START.astimezone(zone))
+
+    assert isinstance(state_reading_time(session, 20, at=LATER), StatedReadingTime)
+    assert state_reading_time(session, 21, at=LATER) == Rejected("reading_time_too_long")
+
+
+@pytest.mark.requirement("SES-010")
+@pytest.mark.parametrize("minutes", [0, -1])
+def test_a_reading_time_below_a_minute_is_a_fault(minutes: int) -> None:
+    with pytest.raises(ValueError, match="at least a minute"):
+        _ = state_reading_time(HANDED_IN, minutes, at=LATER)
+
+
+@pytest.mark.requirement("SES-010")
+@pytest.mark.parametrize("session", [READING, AWAITING_SUMMARY], ids=["reading", "stopped"])
+def test_only_a_handed_in_session_takes_a_stated_time(
+    session: Reading | AwaitingSummary,
+) -> None:
+    stated = state_reading_time(session, 10, at=LATER)
+
+    assert stated == Rejected("reading_session_not_completed")
 
 
 @pytest.mark.requirement("SES-001")

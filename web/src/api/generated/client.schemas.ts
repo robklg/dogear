@@ -78,6 +78,7 @@ export const ProblemCode = {
   retelling_unavailable: 'retelling_unavailable',
   question_unknown: 'question_unknown',
   question_answered: 'question_answered',
+  reading_time_too_long: 'reading_time_too_long',
 } as const;
 
 /**
@@ -487,6 +488,20 @@ export interface Score {
 }
 
 /**
+ * How long the reader read, which the score counts. Absent while photos of the pages can still come and the reader has stated no time.
+ */
+export interface ReadingTime {
+  /**
+     * The full minutes that count.
+     * @minimum 0
+     * @maximum 100000000
+     */
+  minutes: number;
+  /** Whether the likely time counts because the timer ran far longer, so the reader is asked how long they read. */
+  asked: boolean;
+}
+
+/**
  * What is wrong with the page. A part of it is missing, or its words cannot be read.
  */
 export type PhotoToRetakeReason = typeof PhotoToRetakeReason[keyof typeof PhotoToRetakeReason];
@@ -565,6 +580,7 @@ export interface ReadingSession {
   /** Whether questions can still come. Present once the reading session is handed in. */
   questionsAwaited?: boolean;
   score?: Score;
+  readingTime?: ReadingTime;
   /**
      * The words of the pages of this reading session. A page on several photos counts once. Present once a page is read.
      * @minimum 0
@@ -642,6 +658,7 @@ export interface Bookmark {
   score: Score;
   /** Whether a question on the reading session is being made or waits for its answer. */
   openQuestions: boolean;
+  readingTime?: ReadingTime;
 }
 
 /**
@@ -650,6 +667,18 @@ export interface Bookmark {
 export interface BookmarkList {
   /** At most one bookmark for each book. */
   bookmarks: Bookmark[];
+}
+
+/**
+ * How long the reader says they read.
+ */
+export interface StatedReadingTime {
+  /**
+     * Whole minutes. At most the time of the timer.
+     * @minimum 1
+     * @maximum 100000
+     */
+  minutes: number;
 }
 
 /**

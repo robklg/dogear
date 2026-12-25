@@ -7,6 +7,7 @@ import { locale, type MessageKey } from "../messages";
 import type { Books } from "./books";
 import type { HeldSession, PendingWrite } from "./device-record";
 import { momentInWords, readForOf, type ReadFor } from "./format";
+import { timeShown, type TimeShown } from "./reading-time";
 import type { LanguageCode } from "./languages";
 import type { Navigation } from "./navigation";
 import type { Answer, Bookmark, BookmarkApi, KeyValueStorage, Retelling, Scheduler } from "./ports";
@@ -23,6 +24,8 @@ export interface ShownBookmark {
   /** When that reading session ended, as a person reads it. */
   readonly moment: string;
   readonly readFor: ReadFor;
+  /** The reading time that can be changed, or null under a minute. */
+  readonly time: TimeShown | null;
   /** What happened in it, or null while the app has no text. */
   readonly retelling: string | null;
   /** What to say in place of a retelling that is being written, or null. */
@@ -57,7 +60,7 @@ export interface BookmarkPorts {
   readonly api: BookmarkApi;
   readonly storage: KeyValueStorage;
   readonly scheduler: Scheduler;
-  readonly reading: Pick<Reading, "accountId" | "sessions" | "pendingWrites" | "start">;
+  readonly reading: Pick<Reading, "accountId" | "sessions" | "pendingWrites" | "statedTimes" | "takenTime" | "start">;
   readonly books: Pick<Books, "current">;
   readonly navigation: Pick<Navigation, "home">;
   /** The language of the app, in which a retelling is asked for. */
@@ -130,7 +133,7 @@ function nameOf(write: PendingWrite): string {
 
 /** Whether an answered write changed what the core server says of a bookmark. */
 function changesQuestions({ kind }: PendingWrite): boolean {
-  return kind === "answer" || kind === "pagesComplete";
+  return kind === "answer" || kind === "pagesComplete" || kind === "readingTime";
 }
 
 /** The page where the count of the book allows it, else the words. A page beyond the count is of another printing. */
@@ -187,7 +190,10 @@ export function createBookmarks(ports: BookmarkPorts): Bookmarks {
     // What the core server has not got yet, it cannot tell.
     const isUnsent =
       waiting.has(id) ||
-      reading.pendingWrites.value.some((write) => write.kind !== "finish" && write.readingSessionId === id);
+      reading.pendingWrites.value.some(
+        // A stated time changes nothing of what is told.
+        (write) => write.kind !== "finish" && write.kind !== "readingTime" && write.readingSessionId === id,
+      );
     return isUnsent ? null : `${account} ${id} ${ports.language.value}`;
   });
 
@@ -255,6 +261,18 @@ export function createBookmarks(ports: BookmarkPorts): Bookmarks {
     }
   });
 
+  reading.takenTime.subscribe((taken) => {
+    const bookmarks = list.value.peek();
+    if (taken !== null && bookmarks !== null) {
+      const readingTime = { minutes: taken.minutes, asked: false };
+      list.update(() =>
+        bookmarks.map((bookmark) =>
+          bookmark.readingSessionId === taken.readingSessionId ? { ...bookmark, readingTime } : bookmark,
+        ),
+      );
+    }
+  });
+
   // A photo that is answered late changes the page and the story of a reading session.
   let wasSending = ports.sending.peek();
   ports.sending.subscribe((sending) => {
@@ -282,13 +300,17 @@ export function createBookmarks(ports: BookmarkPorts): Bookmarks {
       if (bookmark === null) {
         return null;
       }
+      const { readingSessionId: id, startedAt, stoppedAt, readingTime } = bookmark;
+      const times = reading.statedTimes.value;
+      const time = timeShown({ id, startedAt, stoppedAt }, readingTime, times, locale.value);
       const text = retelling.value.value?.text ?? null;
       const state = retelling.state.value.kind;
       const isAwaited = text === null && (state === "loading" || state === "loaded");
       return {
         page: pageOf(bookmark, books.current.value?.pageCount),
         moment: momentInWords(bookmark.stoppedAt, locale.value),
-        readFor: readForOf(bookmark.startedAt, bookmark.stoppedAt, locale.value),
+        readFor: readForOf(startedAt, stoppedAt, locale.value, time?.minutes),
+        time,
         retelling: text,
         notice: isAwaited ? "retellingAwaited" : null,
         score: bookmark.score === undefined ? null : scoreLine(bookmark.score),

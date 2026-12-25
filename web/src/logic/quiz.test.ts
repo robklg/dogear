@@ -1,4 +1,4 @@
-import { signal, type Signal } from "@preact/signals";
+import { computed, signal, type Signal } from "@preact/signals";
 import { describe, expect, test } from "vitest";
 
 import { fakeScheduler, settled, type FakeScheduler } from "../test/fakes";
@@ -32,6 +32,8 @@ function device(...answers: Answer<RecordedReadingSession>[]): Device {
     scheduler,
     readingSessionId: signal(session),
     answered,
+    unsent: computed(() => answered.value.length),
+    takenTime: signal(null),
     answer: (readingSessionId, questionId, option) => {
       answered.value = [...answered.value, { readingSessionId, questionId, option }];
     },

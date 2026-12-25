@@ -32,6 +32,7 @@ import {
   setAside,
   settle,
   startReading,
+  stateReadingTime,
   stopReading,
   storedForm,
   submitSummary,
@@ -47,7 +48,7 @@ import {
 } from "./device-record";
 import { parseVersion1, withVersion1 } from "./device-record-v1";
 import type { LanguageCode } from "./languages";
-import type { HeldAnswer } from "./quiz-record";
+import type { HeldAnswer, HeldReadingTime } from "./quiz-record";
 import type {
   Answer,
   Clock,
@@ -150,6 +151,16 @@ export interface Reading {
   /** The answers to questions that the core server has not answered. */
   readonly answered: ReadonlySignal<readonly HeldAnswer[]>;
   readonly answer: (readingSessionId: string, questionId: string, option: number) => void;
+  /** The stated reading times that the core server has not answered. */
+  readonly unsentTimes: ReadonlySignal<readonly HeldReadingTime[]>;
+  /** The minutes of the unanswered ones, by reading session. */
+  readonly statedTimes: ReadonlySignal<ReadonlyMap<string, number>>;
+  /**
+   * The stated time that the core server confirmed last. It is told before the device forgets the write, so
+   * that what was read of the core server can take it in first.
+   */
+  readonly takenTime: ReadonlySignal<HeldReadingTime | null>;
+  readonly stateTime: (readingSessionId: string, minutes: number) => void;
   /** That the reading session which the reader was in ended on another device, and the device forgot it. */
   readonly endedNotice: ReadonlySignal<MessageKey | null>;
   readonly clearEnded: () => void;
@@ -207,6 +218,7 @@ export function createReading(ports: ReadingPorts): Reading {
   const record = signal<DeviceRecord | null>(null);
   const now = signal(clock.now());
   const endedNotice = signal<MessageKey | null>(null);
+  const takenTime = signal<HeldReadingTime | null>(null);
   const retry = createBackoff(ports.scheduler);
   // For what the core server had confirmed and lacks. It grows apart from the
   // retries, so a core server that loses the same thing each time is asked ever less.
@@ -326,6 +338,8 @@ export function createReading(ports: ReadingPorts): Reading {
         return writes.requestAssessment(write.readingSessionId, { language: write.language });
       case "answer":
         return writes.answerQuestion(write.readingSessionId, write.questionId, { option: write.option });
+      case "readingTime":
+        return writes.stateReadingTime(write.readingSessionId, { minutes: write.minutes });
     }
   }
 
@@ -385,6 +399,9 @@ export function createReading(ports: ReadingPorts): Reading {
           ended.add(lane);
           setWaiting(lane, answer.kind);
           continue;
+        }
+        if (write.kind === "readingTime" && answer.kind === "confirmed") {
+          takenTime.value = { readingSessionId: write.readingSessionId, minutes: write.minutes };
         }
         update((current) => settle(current, write, answer));
         const isRepair = answer.kind === "rejected" && write.kind !== "finish" && isUnsettled(write);
@@ -582,6 +599,14 @@ export function createReading(ports: ReadingPorts): Reading {
     answered: computed(() => record.value?.answers ?? []),
     answer: (readingSessionId, questionId, option) => {
       act((current) => answerQuestion(current, readingSessionId, questionId, option));
+    },
+    unsentTimes: computed(() => record.value?.readingTimes ?? []),
+    statedTimes: computed(
+      () => new Map((record.value?.readingTimes ?? []).map((time) => [time.readingSessionId, time.minutes])),
+    ),
+    takenTime,
+    stateTime: (readingSessionId, minutes) => {
+      act((current) => stateReadingTime(current, readingSessionId, minutes));
     },
     forgetFinished: (withPhotos) => {
       const held = record.peek();

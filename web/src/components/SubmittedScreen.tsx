@@ -4,6 +4,7 @@ import type { Logic } from "../logic";
 import { fill, messages } from "../messages";
 import { FinishBook } from "./FinishBook";
 import { PagePhotos } from "./PagePhotos";
+import { ReadingTime } from "./ReadingTime";
 import { ReadFor, SessionBook } from "./SessionBook";
 import { Button } from "./ui/Button";
 import { Status } from "./ui/Notice";
@@ -64,6 +65,7 @@ export function SubmittedScreen({ logic }: { readonly logic: Logic }): JSX.Eleme
       <div>
         <SessionBook logic={logic} />
         <ReadFor logic={logic} />
+        <ReadingTime logic={logic} time={logic.view.time.value} />
       </div>
       <Read logic={logic} />
       <Unread logic={logic} />

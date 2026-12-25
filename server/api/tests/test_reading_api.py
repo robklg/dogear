@@ -15,6 +15,8 @@ SESSION = "/reading-sessions/018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f"
 SCAN = SESSION + "/scans/018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2b"
 PHOTO = base64.b64encode(b"\xff\xd8\xff-a-page").decode()
 PAGE = "The fox saw a crow with a piece of cheese."
+# Words enough for a timer of 20 minutes to be the reading time.
+LONG_PAGE = f"{PAGE} {'Then it waited on. ' * 300}"
 START = "2026-03-14T16:00:00Z"
 STOP = "2026-03-14T16:20:00Z"
 WRITTEN = "2026-03-14T16:25:00Z"
@@ -90,7 +92,7 @@ async def assessed_session(
     wiring: Wiring, reader: httpx.AsyncClient, page_reader: ScriptedPageReader
 ) -> models.ReadingSession:
     """A handed-in reading session with a photographed page and its questions."""
-    page = ReadPage(number=12, text=PAGE, framing="whole", legibility="clear")
+    page = ReadPage(number=12, text=LONG_PAGE, framing="whole", legibility="clear")
     page_reader.answer = ReadPages(pages=[page], model="a-model")
     _ = await started(reader)
     _ = await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP})
@@ -130,6 +132,46 @@ async def test_a_score_is_listed_with_the_bookmark(
     (bookmark,) = listed.bookmarks
     assert bookmark.score == models.Score(unit="points", amount=40)
     assert bookmark.openQuestions
+
+
+@pytest.mark.requirement("SES-010")
+async def test_a_reader_states_how_long_they_read(
+    wiring: Wiring, reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    assessed = await assessed_session(wiring, reader, page_reader)
+
+    stated = session(await reader.put(f"{SESSION}/reading-time", json={"minutes": 10}))
+    listed = models.BookmarkList.model_validate_json((await reader.get("/bookmarks")).content)
+
+    assert assessed.readingTime == models.ReadingTime(minutes=20, asked=False)
+    assert stated.readingTime == models.ReadingTime(minutes=10, asked=False)
+    assert stated.score == models.Score(unit="points", amount=20)
+    assert listed.bookmarks[0].readingTime == stated.readingTime
+
+
+@pytest.mark.requirement("API-001")
+@pytest.mark.requirement("SES-010")
+async def test_a_refused_reading_time_names_the_reason_as_a_code(
+    reader: httpx.AsyncClient,
+) -> None:
+    _ = await started(reader)
+    path = f"{SESSION}/reading-time"
+    _ = await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP})
+
+    unfinished = await reader.put(path, json={"minutes": 10})
+    _ = await reader.put(f"{SESSION}/completion", json={"completedAt": WRITTEN})
+    long = await reader.put(path, json={"minutes": 21})
+    none = await reader.put(path, json={"minutes": 0})
+
+    assert (unfinished.status_code, problem(unfinished)) == (
+        httpx.codes.CONFLICT,
+        "reading_session_not_completed",
+    )
+    assert (long.status_code, problem(long)) == (
+        httpx.codes.UNPROCESSABLE_ENTITY,
+        "reading_time_too_long",
+    )
+    assert problem(none) == "request_malformed"
 
 
 @pytest.mark.requirement("API-001")

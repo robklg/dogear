@@ -60,6 +60,12 @@ const table: Readonly<Record<SessionOperation, Readonly<Record<string, Recovery>
     question_unknown: "done",
     question_answered: "done",
   },
+  stateReadingTime: {
+    request_malformed: "done",
+    reading_session_unknown: "fromStart",
+    reading_session_not_completed: "fromStop",
+    reading_time_too_long: "done",
+  },
 };
 
 const operations: readonly SessionOperation[] = [

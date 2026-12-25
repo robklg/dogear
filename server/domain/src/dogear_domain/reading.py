@@ -16,7 +16,7 @@ photo: the pages that a model read on it, never the photo.
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from typing import Literal, NewType, assert_never
 from unicodedata import normalize
@@ -60,6 +60,7 @@ type SummaryRejection = (
     Literal["reading_session_not_awaiting_summary", "summary_written_before_stop"]
     | SummaryTextRejection
 )
+type ReadingTimeRejection = Literal["reading_session_not_completed", "reading_time_too_long"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +111,15 @@ type UnfinishedReadingSession = Reading | AwaitingSummary
 # A completed reading session is one that was handed in.
 type HandedInReadingSession = Completed | CompletedWithoutSummary
 type ReadingSession = UnfinishedReadingSession | HandedInReadingSession
+
+
+@dataclass(frozen=True, slots=True)
+class StatedReadingTime:
+    """How long a reader says they read in a reading session, in whole minutes."""
+
+    session: ReadingSessionId
+    minutes: int
+    stated_at: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -346,6 +356,25 @@ def may_discard(session: ReadingSession) -> UnfinishedReadingSession | Rejected[
             return session
         case Completed() | CompletedWithoutSummary():
             return Rejected("reading_session_completed")
+        case _:
+            assert_never(session)
+
+
+def state_reading_time(
+    session: ReadingSession, minutes: int, at: datetime
+) -> StatedReadingTime | Rejected[ReadingTimeRejection]:
+    """A reader can state less than the timer ran, and no more. A new time replaces the old one."""
+    if minutes < 1:
+        raise ValueError("a stated reading time is at least a minute")
+    match session:
+        case Reading() | AwaitingSummary():
+            return Rejected("reading_session_not_completed")
+        case Completed() | CompletedWithoutSummary():
+            # By UTC: two moments of one time zone subtract as the clock on the wall shows them.
+            timer = session.stopped_at.astimezone(UTC) - session.started_at.astimezone(UTC)
+            if minutes > timer // timedelta(minutes=1):
+                return Rejected("reading_time_too_long")
+            return StatedReadingTime(session.id, minutes, at)
         case _:
             assert_never(session)
 

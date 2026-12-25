@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { focusScreenHeading } from "./ui/ScreenFrame";
 
 /**
- * A panel across the screen about one thing of the row of photos, in a native dialog as a cover
+ * A panel across the screen about one thing of it, such as a photo, in a native dialog as a cover
  * is shown. `first` takes the focus, which returns to the opener when the panel goes, and to the
  * heading of the screen when the opener went with it.
  */
@@ -16,7 +16,7 @@ export function PanelDialog({
 }: {
   readonly name: string;
   readonly close: () => void;
-  readonly first: RefObject<HTMLButtonElement | null>;
+  readonly first: RefObject<HTMLElement | null>;
   readonly children: ComponentChildren;
 }): JSX.Element {
   const dialog = useRef<HTMLDialogElement | null>(null);

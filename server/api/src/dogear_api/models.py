@@ -71,6 +71,7 @@ class Problem(ContractModel):
             "retelling_unavailable",
             "question_unknown",
             "question_answered",
+            "reading_time_too_long",
         ],
         Field(description="The reason of the refusal.", examples=["book_title_blank"]),
     ]
@@ -539,6 +540,37 @@ class PhotoToRetake(ContractModel):
     ]
 
 
+class ReadingTime(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    minutes: Annotated[
+        int, Field(description="The full minutes that count.", examples=[20], ge=0, le=100000000)
+    ]
+    asked: Annotated[
+        bool,
+        Field(
+            description="Whether the likely time counts because the timer ran far longer, so the reader is asked how long they read.",
+            examples=[True],
+        ),
+    ]
+
+
+class StatedReadingTime(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    minutes: Annotated[
+        int,
+        Field(
+            description="Whole minutes. At most the time of the timer.",
+            examples=[20],
+            ge=1,
+            le=100000,
+        ),
+    ]
+
+
 class Retelling(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -972,6 +1004,7 @@ class ReadingSession(ContractModel):
         ),
     ] = None
     score: Score | None = None
+    readingTime: ReadingTime | None = None
     wordsRead: Annotated[
         int | None,
         Field(
@@ -1125,6 +1158,7 @@ class Bookmark(ContractModel):
             examples=[False],
         ),
     ]
+    readingTime: ReadingTime | None = None
 
 
 class Scan(ContractModel):

@@ -148,8 +148,20 @@ PREPARED: dict[str, tuple[State | None, State, State, State]] = {
         "assessed",
         "assessed",
     ),
+    "PUT /reading-sessions/{readingSessionId}/reading-time": (
+        None,
+        "reading",
+        "assessed",
+        "assessed",
+    ),
 }
 PAGES_COMPLETE = "PUT /reading-sessions/{readingSessionId}/assessment-request"
+READING_TIME = "PUT /reading-sessions/{readingSessionId}/reading-time"
+# The body with which an operation succeeds, where a generated one mostly does not.
+BODIES: dict[str, dict[str, str | int]] = {
+    PAGES_COMPLETE: {"language": "nl"},
+    READING_TIME: {"minutes": 1},
+}
 ANSWER = "PUT /reading-sessions/{readingSessionId}/answers/{questionId}"
 RETELLING = "PUT /reading-sessions/{readingSessionId}/retellings/{language}"
 FINISHED_BOOK = "PUT /books/{bookId}/finished"
@@ -248,11 +260,9 @@ class Household:
             and kind_of(case.path_parameters.get("readingSessionId")) == KINDS - 1
         ):
             case.path_parameters["language"] = "nl"
-        if (
-            label_of(case) == PAGES_COMPLETE
-            and kind_of(case.path_parameters.get("readingSessionId")) == KINDS - 1
-        ):
-            case.body = {"language": "nl"}
+        body = BODIES.get(label_of(case))
+        if body and kind_of(case.path_parameters.get("readingSessionId")) == KINDS - 1:
+            case.body = dict(body)
         states = PREPARED.get(label_of(case))
         state = states[kind_of(case.path_parameters.get("readingSessionId"))] if states else None
         if state is None:

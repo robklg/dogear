@@ -60,6 +60,23 @@ class PageBreakContract:
         assert await held(database, SESSION) == [RUNS_ON, BACKWARDS]
         assert await held(database, NEXT) == []
 
+    @pytest.mark.requirement("SPEED-001")
+    async def test_answers_of_several_reading_sessions_are_read_at_once(
+        self, database: Database
+    ) -> None:
+        _ = await add(database, SESSION, BACKWARDS)
+        _ = await add(database, SESSION, RUNS_ON)
+        _ = await add(database, NEXT, LATER)
+
+        async with database.begin() as work:
+            both = await work.page_breaks.of_sessions([SESSION, NEXT])
+            one = await work.page_breaks.of_sessions([NEXT])
+            none = await work.page_breaks.of_sessions([])
+
+        assert both == {SESSION: [RUNS_ON, BACKWARDS], NEXT: [LATER]}
+        assert one == {NEXT: [LATER]}
+        assert none == {}
+
     @pytest.mark.requirement("SCAN-038")
     async def test_the_first_answer_on_two_pages_stays(self, database: Database) -> None:
         assert await add(database, SESSION, RUNS_ON)

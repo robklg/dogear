@@ -144,6 +144,20 @@ summaries = Table(
     "summaries", metadata, summary_id, summary_session, summary_text, summary_written_at
 )
 
+stated_session: Column[UUID] = Column(
+    "reading_session_id", ForeignKey(session_id), primary_key=True
+)
+stated_minutes: Column[int] = Column("minutes", Integer, nullable=False)
+stated_at: Column[datetime] = Column("stated_at", DateTime(timezone=True), nullable=False)
+stated_reading_times = Table(
+    "stated_reading_times",
+    metadata,
+    stated_session,
+    stated_minutes,
+    stated_at,
+    CheckConstraint("minutes > 0", name="minutes_above_zero"),
+)
+
 # The scores of an earlier version, and its pending ones further down. They are
 # kept and no longer read (MIG-002).
 assessment_id: Column[UUID] = Column("id", Uuid, primary_key=True)

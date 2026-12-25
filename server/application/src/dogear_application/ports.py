@@ -7,7 +7,7 @@ The ports are checkable at run time, so that the tests can verify the type of
 every argument that is a port.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
@@ -43,6 +43,7 @@ from dogear_domain.reading import (
     ReadPage,
     Retelling,
     Scan,
+    StatedReadingTime,
     StoryNoteSet,
     SummaryText,
     UnfinishedReadingSession,
@@ -249,6 +250,16 @@ class ReadingSessions(Protocol):
 
     async def is_discarded(self, session_id: ReadingSessionId) -> bool: ...
 
+    async def record_reading_time(self, stated: StatedReadingTime) -> None:
+        """Store the time that a reader states for a reading session, in place of an earlier one."""
+        ...
+
+    async def reading_times(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Sequence[StatedReadingTime]:
+        """Return the stated times of these reading sessions, in any order."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class PendingAssessment:
@@ -401,6 +412,12 @@ class PageBreaks(Protocol):
 
     async def of_session(self, session: ReadingSessionId) -> Sequence[PageBreak]:
         """Return every answer of a reading session."""
+        ...
+
+    async def of_sessions(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Mapping[ReadingSessionId, Sequence[PageBreak]]:
+        """Return the answers of these reading sessions, for each that has one."""
         ...
 
 

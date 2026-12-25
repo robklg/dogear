@@ -44,6 +44,7 @@ OperationDependencies = TypedDict(
         "tell_again": Sequence[params.Depends],
         "request_assessment": Sequence[params.Depends],
         "answer_question": Sequence[params.Depends],
+        "state_reading_time": Sequence[params.Depends],
     },
     total=False,
 )
@@ -459,6 +460,21 @@ class RequestAssessment:
 
 class AnswerQuestion:
     """Plans of the answer_question operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.ReadingSession),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "409": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class StateReadingTime:
+    """Plans of the state_reading_time operation."""
 
     RESPONSES: Final = OperationResponses(
         responses={

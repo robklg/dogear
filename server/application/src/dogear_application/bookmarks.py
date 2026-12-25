@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Literal, assert_never
 
 from dogear_application.ports import Clock, Database, Reteller, RetellerRejection, UnitOfWork
-from dogear_application.quiz import QuizView, quiz_of
+from dogear_application.quiz import QuizView, history_of, quiz_of
 from dogear_derived.reading import bookmarks, last_page, read_count
 from dogear_domain.identifiers import AccountId, ReadingSessionId
 from dogear_domain.language import LanguageRejection, parse_language
@@ -100,6 +100,10 @@ class BookmarkUseCases:
             scans = await work.pages.of_sessions(ids)
             retellable = await work.story_notes.retellable(ids)
             today = self.clock.now().date()
+            account = await work.accounts.account(reader)
+            if account is None:
+                raise LookupError(f"account {reader} is not stored")
+            history = await history_of(work, account)
             views: list[BookmarkView] = []
             for session in found.values():
                 own = [scan for scan in scans if scan.session == session.id]
@@ -110,7 +114,7 @@ class BookmarkUseCases:
                         last_page=last_page(own, session.id),
                         words_read=None if read is None else read.words,
                         has_story=session.id in retellable,
-                        quiz=await quiz_of(work, session, own, today),
+                        quiz=await quiz_of(work, history, session, own, today),
                     )
                 )
         return views

@@ -57,6 +57,7 @@ type ProblemCode = Literal[
     "retelling_unavailable",
     "question_unknown",
     "question_answered",
+    "reading_time_too_long",
 ]
 
 UNAUTHORIZED = 401

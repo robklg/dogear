@@ -894,6 +894,69 @@ def _add_answer_question(
     )
 
 
+def _add_state_reading_time(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    state_reading_time_handler = checked(
+        reading.state_reading_time,
+        "The reading.state_reading_time method of PUT /reading-sessions/{readingSessionId}/reading-time",
+        ("principal", "readingSessionId", "body"),
+        asynchronous=True,
+    )
+
+    state_reading_time_authorize = wiring.authorizer()
+
+    async def state_reading_time_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            state_reading_time_authorize,
+            "APIKey",
+        )
+
+    async def state_reading_time(
+        *,
+        principal: Annotated[PrincipalT, Depends(state_reading_time_principal)],
+        readingSessionId: Annotated[
+            UUID,
+            Path(
+                alias="readingSessionId",
+                description="The identifier of a reading session. The browser app chooses it.",
+            ),
+        ],
+        body: Annotated[models.StatedReadingTime, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await state_reading_time_handler(
+                principal=principal,
+                readingSessionId=readingSessionId,
+                body=body,
+            ),
+            contract.StateReadingTime.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/reading-sessions/{readingSessionId}/reading-time",
+        state_reading_time,
+        methods=["PUT"],
+        status_code=200,
+        response_model=models.ReadingSession,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="stateReadingTime",
+        tags=["reading"],
+        summary="State how long the reader read in a handed-in reading session",
+        description="At most the time of the timer. A new time replaces the earlier one.",
+        response_description="The reading session, with the reading time and the score.",
+        dependencies=wiring.dependencies.get("state_reading_time"),
+    )
+
+
 LITERAL_ROUTES: Final = (
     ("list_unfinished_reading_sessions", _add_list_unfinished_reading_sessions),
     ("list_bookmarks", _add_list_bookmarks),
@@ -911,6 +974,7 @@ TEMPLATED_ROUTES: Final = (
     ("tell_again", _add_tell_again),
     ("request_assessment", _add_request_assessment),
     ("answer_question", _add_answer_question),
+    ("state_reading_time", _add_state_reading_time),
 )
 
 

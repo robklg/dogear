@@ -7,11 +7,6 @@ nothing about people.
 
 ## Next
 
-- **A forgotten timer.** A reading time that runs on after the reader has
-  stopped earns stars for all of it. Propose a likely reading time from the
-  reader's own reading speed, else from the usual speed for their age, and let
-  the reader change it. It changes a stored fact, and needs norms of reading
-  speed.
 - **Language modes.** A parent sets a mode per reader and book language, and a
   reader may choose a harder one: Own (the summary, the quiz and the feedback
   in the app language), Mixed (answer options in the language of the book) or
@@ -43,8 +38,8 @@ nothing about people.
   leads to the photos or the summary only, so a reader who wants to read
   further in the same reading session cannot start the timer again. Offer
   that beside finishing it. A reading session has one start and one stop, and
-  moves on in one order (SES-001), so its reading time (SES-005) then has to be
-  the sum of several stretches, without the time in between. Decide what
+  moves on in one order (SES-001), so the time of its timer (SES-005) then has to
+  be the sum of several stretches, without the time in between. Decide what
   happens to the photos and the text that are there already, and whether a
   stop by mistake is undone the same way.
 

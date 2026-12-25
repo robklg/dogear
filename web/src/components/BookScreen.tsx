@@ -3,20 +3,22 @@ import type { JSX } from "preact";
 import type { Logic, ShownBookmark } from "../logic";
 import { fill, messages } from "../messages";
 import { changeScreen } from "../motion";
+import { ReadingTime } from "./ReadingTime";
 import { CurrentBook } from "./SessionBook";
 import { Button } from "./ui/Button";
 import { Status } from "./ui/Notice";
 import { ScreenFrame } from "./ui/ScreenFrame";
 
 /** When the reader last read in the book, how long, and what happened. */
-function LastTime({ shown }: { readonly shown: ShownBookmark }): JSX.Element {
+function LastTime({ logic, shown }: { readonly logic: Logic; readonly shown: ShownBookmark }): JSX.Element {
   const text = messages.value;
-  const { moment, readFor, retelling, notice, score } = shown;
+  const { moment, readFor, time, retelling, notice, score } = shown;
   return (
     <section>
       <h2>{text.bookLastTime}</h2>
       <p class="hint">{moment}</p>
       <p class="hint">{fill(text[readFor.message], readFor.values)}</p>
+      <ReadingTime logic={logic} time={time} />
       {score === null ? null : <p>{fill(text[score.message], score.values)}</p>}
       {retelling === null ? null : <p>{retelling}</p>}
       <Status message={notice} />
@@ -25,7 +27,7 @@ function LastTime({ shown }: { readonly shown: ShownBookmark }): JSX.Element {
 }
 
 /** Where the reader is, and what they read last. */
-function Place({ shown }: { readonly shown: ShownBookmark | null }): JSX.Element | null {
+function Place({ logic, shown }: { readonly logic: Logic; readonly shown: ShownBookmark | null }): JSX.Element | null {
   if (shown === null) {
     return null;
   }
@@ -33,7 +35,7 @@ function Place({ shown }: { readonly shown: ShownBookmark | null }): JSX.Element
   return (
     <>
       {page === null ? null : <p>{fill(messages.value[page.message], page.values)}</p>}
-      <LastTime shown={shown} />
+      <LastTime logic={logic} shown={shown} />
     </>
   );
 }
@@ -72,7 +74,7 @@ export function BookScreen({ logic }: { readonly logic: Logic }): JSX.Element {
       }}
     >
       <CurrentBook logic={logic} />
-      <Place shown={bookmarks.shown.value} />
+      <Place logic={logic} shown={bookmarks.shown.value} />
       <OpenQuestions logic={logic} />
     </ScreenFrame>
   );

@@ -5,7 +5,7 @@ import type { MessageKey } from "../messages";
 import type { DeviceReadingSession, PendingWrite } from "./device-record";
 import type { Line } from "./progress";
 import type { Question, ReadingSessionReads, RecordedReadingSession, Scheduler, Score } from "./ports";
-import type { HeldAnswer } from "./quiz-record";
+import type { HeldAnswer, HeldReadingTime } from "./quiz-record";
 import { createRead, type ReadState } from "./read";
 
 /** How far the questions of the reading session have come. */
@@ -67,6 +67,10 @@ export interface QuizPorts {
   /** The answers that the core server has not answered. */
   readonly answered: ReadonlySignal<readonly HeldAnswer[]>;
   readonly answer: (readingSessionId: string, questionId: string, option: number) => void;
+  /** The stated reading time that the core server confirmed last, or null. */
+  readonly takenTime: ReadonlySignal<HeldReadingTime | null>;
+  /** How many answers and stated reading times the core server has not answered. */
+  readonly unsent: ReadonlySignal<number>;
   /** Whether the core server confirmed the sign-in of the account of the reading session. */
   readonly maySend: ReadonlySignal<boolean>;
   /** Whether the device is about to tell that the pages are complete, which changes what the answer would be. */
@@ -202,12 +206,19 @@ export function createQuiz(ports: QuizPorts): Quiz {
     );
   });
 
-  // An answer that the core server took changes the score.
-  let pending = ports.answered.peek().length;
-  ports.answered.subscribe((answers) => {
-    const isAnswered = answers.length < pending;
-    pending = answers.length;
-    if (isAnswered) {
+  ports.takenTime.subscribe((taken) => {
+    const recorded = read.value.peek();
+    if (taken !== null && recorded !== null && ports.readingSessionId.peek() === taken.readingSessionId) {
+      read.update((value) => ({ ...(value ?? recorded), readingTime: { minutes: taken.minutes, asked: false } }));
+    }
+  });
+
+  // An answer or a stated reading time that the core server took changes the score.
+  let pending = ports.unsent.peek();
+  ports.unsent.subscribe((count) => {
+    const isTaken = count < pending;
+    pending = count;
+    if (isTaken) {
       void read.refresh();
     }
   });

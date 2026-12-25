@@ -51,6 +51,7 @@ export const rejectionMessage: Readonly<Record<RejectionCode, MessageKey>> = {
   retelling_unavailable: "rejectionRetellingUnavailable",
   question_unknown: "rejectionQuestionUnknown",
   question_answered: "rejectionQuestionAnswered",
+  reading_time_too_long: "rejectionReadingTimeTooLong",
 };
 
 /** What to tell a person whose request the core server did not confirm, or null when it did. */

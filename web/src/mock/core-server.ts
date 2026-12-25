@@ -30,8 +30,9 @@ import type {
   Answer as AnswerOfQuestion,
   AssessmentRequest,
   Question,
+  StatedReadingTime,
 } from "../api/generated/client.schemas";
-import { isAwaited, isOpen, QUESTIONS,quizOf, scoreOf, type Scored } from "./quiz";
+import { isAwaited, isOpen, QUESTIONS, quizOf, readingTimeOf, scoreOf, type Scored } from "./quiz";
 import { languageCodeOf, type LanguageCode } from "../logic/languages";
 import type { Account, Book, CandidatePage } from "../logic/ports";
 import { tiers, type Tier } from "../logic/tiers";
@@ -56,6 +57,8 @@ export interface RecordedReadingSession {
   readonly pagesComplete?: boolean;
   /** Missing until the assessment worker answered. */
   readonly questions?: readonly Question[];
+  /** The minutes that the reader stated. */
+  readonly statedMinutes?: number;
 }
 
 /** What the core server holds, as plain data that a stand-in can keep in the browser's storage. */
@@ -317,7 +320,21 @@ function hasPages({ scans = {} }: RecordedReadingSession): boolean {
 function scoredOf(found: RecordedReadingSession, account: Account): Scored {
   const { readingSession, questions } = found;
   const inPoints = account.tier === "navigator";
-  return { readingSession, hasPages: hasPages(found), isUntold: found.pagesComplete !== true, inPoints, questions };
+  const { wordsRead: words = 0 } = progressOf(found);
+  return {
+    readingSession,
+    hasPages: hasPages(found),
+    isUntold: found.pagesComplete !== true,
+    inPoints,
+    questions,
+    words,
+    stated: found.statedMinutes,
+  };
+}
+
+function readingTimeField(scored: Scored): Pick<Bookmark, "readingTime"> {
+  const readingTime = readingTimeOf(scored);
+  return readingTime === undefined ? {} : { readingTime };
 }
 
 function bookmarkOf(found: RecordedReadingSession, account: Account): Bookmark {
@@ -332,6 +349,7 @@ function bookmarkOf(found: RecordedReadingSession, account: Account): Bookmark {
     ...(wordsRead === undefined ? {} : { wordsRead }),
     hasStory: hasPages(found),
     score: scoreOf(scoredOf(found, account)),
+    ...readingTimeField(scoredOf(found, account)),
     openQuestions: isOpen(found.questions) || isAwaited(scoredOf(found, account)),
   };
 }
@@ -455,6 +473,11 @@ export interface CoreServer {
     readingSessionId: string,
     questionId: string,
     answer: AnswerOfQuestion,
+  ) => Outcome<ReadingSession>;
+  readonly stateReadingTime: (
+    sender: Account | null,
+    readingSessionId: string,
+    stated: StatedReadingTime,
   ) => Outcome<ReadingSession>;
   /** The assessment worker answers: every reading session with complete pages gets its questions. */
   readonly assess: () => void;
@@ -857,6 +880,22 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
           other === question ? { ...other, chosenOption: option } : other,
         );
         record({ ...found, questions });
+        return readSession(sender, readingSessionId);
+      }),
+    stateReadingTime: (sender, readingSessionId, { minutes }) =>
+      asSignedIn(sender, (account) => {
+        const found = recorded(readingSessionId);
+        if (found?.accountId !== account.id) {
+          return refused("reading_session_unknown");
+        }
+        const { state, startedAt, stoppedAt = startedAt } = found.readingSession;
+        if (state !== "completed") {
+          return refused("reading_session_not_completed");
+        }
+        if (minutes > Math.floor((Date.parse(stoppedAt) - Date.parse(startedAt)) / 60_000)) {
+          return refused("reading_time_too_long");
+        }
+        record({ ...found, statedMinutes: minutes });
         return readSession(sender, readingSessionId);
       }),
     // The order of the refusals is that of server/api and then of server/application.

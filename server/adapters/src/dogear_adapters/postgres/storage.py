@@ -6,7 +6,8 @@ concurrent writes are resolved by PostgreSQL and never in memory.
 """
 
 import asyncio
-from collections.abc import AsyncGenerator, Sequence
+from collections import defaultdict
+from collections.abc import AsyncGenerator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
@@ -150,6 +151,10 @@ from dogear_adapters.postgres.schema import (
     sign_in_digest,
     sign_in_expires_at,
     sign_ins,
+    stated_at,
+    stated_minutes,
+    stated_reading_times,
+    stated_session,
     story_note_sets,
     story_notes,
     summaries,
@@ -230,6 +235,7 @@ from dogear_domain.reading import (
     ReadingSession,
     Retelling,
     Scan,
+    StatedReadingTime,
     StoryNote,
     StoryNoteSet,
     Summary,
@@ -751,6 +757,29 @@ class PostgresReadingSessions(ReadingSessions):
     async def is_discarded(self, session_id: ReadingSessionId) -> bool:
         statement = select(discarded_session).where(discarded_session == session_id)
         return (await self.connection.execute(statement)).one_or_none() is not None
+
+    @override
+    async def record_reading_time(self, stated: StatedReadingTime) -> None:
+        values = {stated_minutes: stated.minutes, stated_at: stated.stated_at}
+        statement = (
+            insert(stated_reading_times)
+            .values({stated_session: stated.session, **values})
+            .on_conflict_do_update(index_elements=[stated_session], set_=values)
+        )
+        _ = await self.connection.execute(statement)
+
+    @override
+    async def reading_times(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Sequence[StatedReadingTime]:
+        statement = select(stated_session, stated_minutes, stated_at).where(
+            stated_session.in_(sessions)
+        )
+        rows = await self.connection.execute(statement)
+        return [
+            StatedReadingTime(ReadingSessionId(session), minutes, utc(at))
+            for session, minutes, at in rows
+        ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -1404,6 +1433,33 @@ class PostgresPageBreaks(PageBreaks):
                 await self.connection.execute(statement)
             ).all()
         ]
+
+    @override
+    async def of_sessions(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Mapping[ReadingSessionId, Sequence[PageBreak]]:
+        statement = (
+            select(
+                break_session,
+                break_first,
+                break_second,
+                break_answer,
+                break_model,
+                break_instructions,
+            )
+            .where(break_session.in_(sessions))
+            .order_by(break_session, break_first, break_second)
+        )
+        found: defaultdict[ReadingSessionId, list[PageBreak]] = defaultdict(list)
+        for session, first, second, answer, model, instructions in (
+            await self.connection.execute(statement)
+        ).all():
+            found[ReadingSessionId(session)].append(
+                PageBreak(
+                    PageDigest(first), PageDigest(second), answer_of(answer), model, instructions
+                )
+            )
+        return dict(found)
 
 
 @dataclass(frozen=True, slots=True)

@@ -29,6 +29,7 @@ import type {
   Answer as AnswerOfQuestion,
   AssessmentRequest,
   BookFinished,
+  StatedReadingTime,
   Completion,
   Credentials,
   NewBook,
@@ -423,6 +424,18 @@ export async function answerQuestion(
   return answerToSession(
     "answerQuestion",
     async () => client.answerQuestion(readingSessionId, questionId, answer, inTime()),
+    200,
+    names(readingSessionId),
+  );
+}
+
+export async function stateReadingTime(
+  readingSessionId: string,
+  stated: StatedReadingTime,
+): Promise<Answer<WrittenReadingSession, CodeOf<"stateReadingTime">>> {
+  return answerToSession(
+    "stateReadingTime",
+    async () => client.stateReadingTime(readingSessionId, stated, inTime()),
     200,
     names(readingSessionId),
   );

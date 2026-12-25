@@ -17,7 +17,7 @@ export function formatElapsed(milliseconds: number): string {
     : `${String(hours)}:${twoDigits(minutes % 60)}:${tail}`;
 }
 
-const MINUTE = 60 * SECOND;
+export const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 
 function unitOf(unit: "hour" | "minute", count: number, locale: string): string {
@@ -47,9 +47,10 @@ export interface ReadFor {
   readonly values: Readonly<Record<string, string>>;
 }
 
-/** How long a reader read between two moments. */
-export function readForOf(startedAt: string, stoppedAt: string, locale: string): ReadFor {
-  const time = readingTimeInWords(Date.parse(stoppedAt) - Date.parse(startedAt), locale);
+/** How long a reader read: the minutes that count where they are known, else the time between two moments. */
+export function readForOf(startedAt: string, stoppedAt: string, locale: string, minutes?: number): ReadFor {
+  const read = minutes === undefined ? Date.parse(stoppedAt) - Date.parse(startedAt) : minutes * MINUTE;
+  const time = readingTimeInWords(read, locale);
   return time === null ? { message: "readForUnderMinute", values: {} } : { message: "readFor", values: { time } };
 }
 

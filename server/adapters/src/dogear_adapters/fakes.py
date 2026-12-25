@@ -5,7 +5,7 @@ fakes and against the PostgreSQL adapters, so a test that passes on a fake
 describes what the real adapter does.
 """
 
-from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
@@ -86,6 +86,7 @@ from dogear_domain.reading import (
     ReadingSession,
     Retelling,
     Scan,
+    StatedReadingTime,
     StoryNoteSet,
     UnfinishedReadingSession,
 )
@@ -317,6 +318,7 @@ class State:
     covers: dict[BookId, Cover] = field(default_factory=dict)
     sessions: dict[ReadingSessionId, ReadingSession] = field(default_factory=dict)
     discarded: set[ReadingSessionId] = field(default_factory=set)
+    reading_times: dict[ReadingSessionId, StatedReadingTime] = field(default_factory=dict)
     pending: dict[ReadingSessionId, Due] = field(default_factory=dict)
     assessments: dict[ReadingSessionId, Assessment] = field(default_factory=dict)
     answers: dict[QuestionId, Answer] = field(default_factory=dict)
@@ -337,6 +339,7 @@ class State:
             covers=dict(self.covers),
             sessions=dict(self.sessions),
             discarded=set(self.discarded),
+            reading_times=dict(self.reading_times),
             pending=dict(self.pending),
             assessments=dict(self.assessments),
             answers=dict(self.answers),
@@ -509,6 +512,18 @@ class MemoryReadingSessions(ReadingSessions):
     async def is_discarded(self, session_id: ReadingSessionId) -> bool:
         return session_id in self.state.discarded
 
+    @override
+    async def record_reading_time(self, stated: StatedReadingTime) -> None:
+        self.state.reading_times[stated.session] = stated
+
+    @override
+    async def reading_times(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Sequence[StatedReadingTime]:
+        return [
+            self.state.reading_times[each] for each in sessions if each in self.state.reading_times
+        ]
+
 
 @dataclass(frozen=True, slots=True)
 class MemoryAssessments(Assessments):
@@ -666,6 +681,16 @@ class MemoryPageBreaks(PageBreaks):
     async def of_session(self, session: ReadingSessionId) -> Sequence[PageBreak]:
         held = self.state.page_breaks.get(session, ())
         return sorted(held, key=lambda each: (each.first, each.second))
+
+    @override
+    async def of_sessions(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Mapping[ReadingSessionId, Sequence[PageBreak]]:
+        return {
+            session: await self.of_session(session)
+            for session in sessions
+            if session in self.state.page_breaks
+        }
 
 
 @dataclass(frozen=True, slots=True)

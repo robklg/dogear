@@ -105,6 +105,13 @@ Rationale: the app decides who may leave out a summary. A reader can send days
 later, after a birthday or a change by a parent, and a refusal would leave the
 reading session stuck.
 
+### SES-010 Stated reading time
+The core server shall record for a handed-in reading session the reading time
+that its reader states, in whole minutes, from one to those of the timer, and
+replace an earlier one.
+Rationale: a timer can run on after the reader has stopped, and a reader knows
+when they did. More than the timer would earn stars that nothing shows.
+
 ### ASM-001 Origin of an assessment
 The core server shall record with every assessment the model and the rubric
 version that produced it.

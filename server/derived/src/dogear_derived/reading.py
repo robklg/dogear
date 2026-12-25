@@ -36,8 +36,8 @@ SHORT_PAGE = 30
 MOST_MISSING = 2
 
 
-def reading_time(session: StoppedReadingSession) -> timedelta:
-    """Return how long the reader read.
+def timer_time(session: StoppedReadingSession) -> timedelta:
+    """Return how long the timer ran.
 
     A stop before the start is a fault (SES-002), and so is a moment without
     a time zone: it would be read in the time zone of the machine.
@@ -651,7 +651,7 @@ def number_from_photo(entry: Placed, printed: Sequence[Placed]) -> int | None:
 
 def words_per_minute(session: StoppedReadingSession, words: int) -> int | None:
     """Return the reading speed, or None where there is no time or no word."""
-    minutes = reading_time(session) / timedelta(minutes=1)
+    minutes = timer_time(session) / timedelta(minutes=1)
     if not minutes or not words:
         return None
     return round(words / minutes)

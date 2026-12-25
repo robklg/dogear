@@ -22,7 +22,7 @@ from dogear_application.ports import (
     PageReaderRejection,
     UnitOfWork,
 )
-from dogear_application.quiz import QuizView, quiz_of
+from dogear_application.quiz import QuizView, history_of, quiz_of
 from dogear_derived.missing import (
     MissingBetween,
     breaks_to_check,
@@ -61,6 +61,7 @@ from dogear_domain.reading import (
     PageRejection,
     Reading,
     ReadingSession,
+    ReadingTimeRejection,
     Scan,
     ScanRejection,
     StopRejection,
@@ -71,6 +72,7 @@ from dogear_domain.reading import (
     may_scan,
     new_scan,
     start_reading,
+    state_reading_time,
     stop_reading,
 )
 from dogear_domain.rejection import Rejected
@@ -136,7 +138,10 @@ async def view_of(work: UnitOfWork, session: ReadingSession, today: date) -> Rea
     scans = await work.pages.history(session.reader, session.book)
     quiz = None
     if isinstance(session, Completed | CompletedWithoutSummary):
-        quiz = await quiz_of(work, session, scans, today)
+        account = await work.accounts.account(session.reader)
+        if account is None:
+            raise LookupError(f"reading session {session.id} names no stored account")
+        quiz = await quiz_of(work, await history_of(work, account), session, scans, today)
     if not any(scan.session == session.id and scan.pages for scan in scans):
         return ReadingSessionView(session, quiz)
     breaks = await work.page_breaks.of_session(session.id)
@@ -327,6 +332,20 @@ class ReadingUseCases:
                 return answered
             if answered != recorded:
                 await work.assessments.add_answer(answered)
+            return await view_of(work, session, self.clock.now().date())
+
+    async def state_reading_time(
+        self, reader: AccountId, session_id: ReadingSessionId, minutes: int
+    ) -> ReadingSessionView | Rejected[ReadingTimeRejection | Unknown]:
+        """Record how long the reader says they read in a handed-in reading session."""
+        async with self.database.begin() as work:
+            session = await owned_session(work, reader, session_id)
+            if isinstance(session, Rejected):
+                return session
+            stated = state_reading_time(session, minutes, self.clock.now())
+            if isinstance(stated, Rejected):
+                return stated
+            await work.reading_sessions.record_reading_time(stated)
             return await view_of(work, session, self.clock.now().date())
 
     async def scan(

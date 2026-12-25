@@ -1,6 +1,7 @@
 """Reading sessions, their summaries, questions and scores."""
 
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import assert_never, override
 from uuid import UUID
 
@@ -15,6 +16,7 @@ from dogear_application.bookmarks import BookmarkUseCases, BookmarkView
 from dogear_application.quiz import QuestionState, QuizView
 from dogear_application.reading import ReadingSessionView, ReadingUseCases, Retake
 from dogear_derived.score import Score
+from dogear_derived.speed import ReadingTime
 from dogear_domain.accounts import Account
 from dogear_domain.identifiers import BookId, QuestionId, ReadingSessionId, ScanId
 from dogear_domain.reading import (
@@ -83,9 +85,15 @@ def question_model(state: QuestionState) -> models.Question:
     return model
 
 
+def time_model(time: ReadingTime) -> models.ReadingTime:
+    return models.ReadingTime(minutes=time.counted // timedelta(minutes=1), asked=time.asked)
+
+
 def add_quiz(model: models.ReadingSession, quiz: QuizView) -> None:
     model.score = score_model(quiz.score)
     model.questionsAwaited = quiz.awaited
+    if quiz.reading_time is not None:
+        model.readingTime = time_model(quiz.reading_time)
     if quiz.questions:
         model.questions = [question_model(state) for state in quiz.questions]
 
@@ -105,6 +113,8 @@ def bookmark_model(view: BookmarkView) -> models.Bookmark:
         model.lastPage = view.last_page
     if view.words_read is not None:
         model.wordsRead = view.words_read
+    if view.quiz.reading_time is not None:
+        model.readingTime = time_model(view.quiz.reading_time)
     return model
 
 
@@ -207,6 +217,16 @@ class ReadingSessions(ReadingService[Account]):
                 ReadingSessionId(readingSessionId),
                 QuestionId(questionId),
                 body.option,
+            )
+        )
+
+    @override
+    async def state_reading_time(
+        self, *, principal: Account, readingSessionId: UUID, body: models.StatedReadingTime
+    ) -> Answer:
+        return answer(
+            await self.use_cases.state_reading_time(
+                principal.id, ReadingSessionId(readingSessionId), body.minutes
             )
         )
 

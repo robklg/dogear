@@ -3,7 +3,9 @@ import { computed, type ReadonlySignal } from "@preact/signals";
 import { locale, type MessageKey } from "../messages";
 import type { Bookmarks } from "./bookmarks";
 import type { Books } from "./books";
-import { formatElapsed, readingTimeInWords } from "./format";
+import { formatElapsed, MINUTE, readingTimeInWords } from "./format";
+import type { RecordedReadingTime } from "./ports";
+import { timeShown, type TimeShown } from "./reading-time";
 import type { Navigation, Route } from "./navigation";
 import { submittedShown } from "./quiz";
 import type { Reading } from "./reading";
@@ -33,6 +35,8 @@ export interface View {
    * any: a message and its values.
    */
   readonly readFor: ReadonlySignal<{ readonly message: MessageKey; readonly values: Readonly<Record<string, string>> }>;
+  /** The reading time of the submitted reading session that can be changed, or null. */
+  readonly time: ReadonlySignal<TimeShown | null>;
   /** The hint under the question of the summary. The one place that chooses it, for a hint per age range later. */
   readonly summaryHint: ReadonlySignal<MessageKey>;
   readonly draft: ReadonlySignal<string>;
@@ -72,8 +76,17 @@ export interface ViewPorts {
   readonly signIn: Pick<SignIn, "state" | "unanswered">;
   readonly reading: Pick<
     Reading,
-    "session" | "sessions" | "elapsedMilliseconds" | "waitingWrites" | "waitingCauses" | "leaveSubmitted" | "setAside"
+    | "session"
+    | "sessions"
+    | "elapsedMilliseconds"
+    | "waitingWrites"
+    | "waitingCauses"
+    | "leaveSubmitted"
+    | "setAside"
+    | "statedTimes"
   >;
+  /** The reading time that the core server counts for the submitted reading session, once it has told one. */
+  readonly recordedTime: ReadonlySignal<RecordedReadingTime | undefined>;
   readonly books: Pick<Books, "titleOf" | "coverOf" | "notice" | "fromDevice">;
   readonly navigation: Pick<Navigation, "route" | "home" | "open">;
   readonly scanning: Pick<Scanning, "pages" | "sending" | "waiting" | "unread">;
@@ -158,7 +171,15 @@ export function createView(ports: ViewPorts): View {
     return causes.includes("failed") ? "unsentFailed" : null;
   });
 
+  const time = computed(() => {
+    const shown = session.value;
+    return shown.kind === "submitted"
+      ? timeShown(shown, ports.recordedTime.value, reading.statedTimes.value, locale.value)
+      : null;
+  });
+
   return {
+    time,
     isParent: computed(() => isParent(signIn.state.value)),
     screen,
     unreadNotice: computed(() => {
@@ -171,8 +192,9 @@ export function createView(ports: ViewPorts): View {
     bookId: computed(() => bookIdOf(session.value)),
     elapsed: computed(() => formatElapsed(reading.elapsedMilliseconds.value)),
     readFor: computed(() => {
-      const time = readingTimeInWords(reading.elapsedMilliseconds.value, locale.value);
-      return readForOf(scanning.sending.value ? null : scanning.pages.value, time);
+      const counted = time.value === null ? reading.elapsedMilliseconds.value : time.value.minutes * MINUTE;
+      const words = readingTimeInWords(counted, locale.value);
+      return readForOf(scanning.sending.value ? null : scanning.pages.value, words);
     }),
     summaryHint: computed(() => "summaryHint"),
     draft,

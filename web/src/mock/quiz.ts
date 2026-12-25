@@ -1,7 +1,7 @@
 // The questions and the score of a handed-in reading session, as the stand-ins
 // for the core server give them: the questions of the fixed LLM provider of a
 // local assessment worker, and the score of server/derived.
-import type { Question, ReadingSession, Score } from "../api/generated/client.schemas";
+import type { Question, ReadingSession, ReadingTime, Score } from "../api/generated/client.schemas";
 
 export const QUESTIONS: readonly Question[] = [
   {
@@ -43,6 +43,10 @@ export interface Scored {
   readonly inPoints: boolean;
   /** Missing until the assessment worker answered. */
   readonly questions?: readonly Question[] | undefined;
+  /** The words of its pages. */
+  readonly words: number;
+  /** The minutes that its reader stated, if any. */
+  readonly stated?: number | undefined;
 }
 
 export function isOpen(questions: readonly Question[] = []): boolean {
@@ -70,9 +74,36 @@ export function isAwaited({ hasPages, isUntold, questions }: Scored): boolean {
   return questions === undefined && (hasPages || isUntold);
 }
 
-export function scoreOf({ readingSession, hasPages, isUntold, inPoints, questions }: Scored): Score {
-  const { startedAt, stoppedAt = startedAt } = readingSession;
-  const minutes = (Date.parse(stoppedAt) - Date.parse(startedAt)) / 60_000;
+// The stand-ins ask only about a timer of more than an hour, so that a short page does not start the
+// question in every trial. server/derived judges by the speed of the reader and their age.
+const WORDS_PER_MINUTE = 100;
+const LONG_TIMER_MINUTES = 60;
+
+function timerMinutes({ startedAt, stoppedAt = startedAt }: ReadingSession): number {
+  return (Date.parse(stoppedAt) - Date.parse(startedAt)) / 60_000;
+}
+
+/** The reading time that the score counts, from the words that are read so far. */
+function countedTime({ readingSession, isUntold, words, stated }: Scored): ReadingTime {
+  if (stated !== undefined) {
+    return { minutes: stated, asked: false };
+  }
+  const timer = Math.floor(timerMinutes(readingSession));
+  const likely = Math.ceil(words / WORDS_PER_MINUTE);
+  // While the words of a long timer are still to come, they count as none, so the stars only go up.
+  const isJudged = words > 0 || isUntold;
+  const ranFarLonger = isJudged && timer > LONG_TIMER_MINUTES && timer > 3 * likely;
+  return { minutes: ranFarLonger ? likely : timer, asked: ranFarLonger };
+}
+
+/** The reading time that is told: none while a photo can still come and the reader stated none. */
+export function readingTimeOf(scored: Scored): ReadingTime | undefined {
+  return scored.isUntold && scored.stated === undefined ? undefined : countedTime(scored);
+}
+
+export function scoreOf(scored: Scored): Score {
+  const { hasPages, isUntold, inPoints, questions } = scored;
+  const { minutes } = countedTime(scored);
   const understanding = understandingOf(questions);
   const forTime = Math.max(1, Math.floor(minutes / MINUTES_PER_STAR));
   const stars = hasPages || isUntold ? forTime + extraStars(understanding) : 1;
@@ -86,7 +117,9 @@ export function scoreOf({ readingSession, hasPages, isUntold, inPoints, question
 /** What a handed-in reading session tells of its questions and its score. */
 export function quizOf(scored: Scored): Partial<ReadingSession> {
   const { questions } = scored;
+  const readingTime = readingTimeOf(scored);
   return {
+    ...(readingTime === undefined ? {} : { readingTime }),
     ...(questions === undefined || questions.length === 0 ? {} : { questions: [...questions] }),
     questionsAwaited: isAwaited(scored),
     score: scoreOf(scored),

@@ -13,7 +13,15 @@ import {
   type UnfinishedReadingSession,
 } from "./ports";
 import type { LanguageCode } from "./languages";
-import { answerOf, completionOf, isSameQuestion, type HeldAnswer, type HeldCompletion } from "./quiz-record";
+import {
+  answerOf,
+  completionOf,
+  isSameQuestion,
+  readingTimeOf,
+  type HeldAnswer,
+  type HeldCompletion,
+  type HeldReadingTime,
+} from "./quiz-record";
 import { recoveryOf } from "./recovery";
 import { isRecord, isString } from "./shape";
 import { canHandIn } from "./summary-room";
@@ -61,7 +69,8 @@ export type PendingWrite =
   /** The reader discarded the reading session. */
   | { readonly kind: "discard"; readonly readingSessionId: string }
   | ({ readonly kind: "pagesComplete" } & HeldCompletion)
-  | ({ readonly kind: "answer" } & HeldAnswer);
+  | ({ readonly kind: "answer" } & HeldAnswer)
+  | ({ readonly kind: "readingTime" } & HeldReadingTime);
 
 const operationOf = {
   start: "startReadingSession",
@@ -71,6 +80,7 @@ const operationOf = {
   discard: "discardReadingSession",
   pagesComplete: "requestAssessment",
   answer: "answerQuestion",
+  readingTime: "stateReadingTime",
 } as const satisfies Readonly<Record<PendingWrite["kind"], SessionOperation>>;
 
 /** The facts of a reading session, in the order in which the core server takes them. */
@@ -153,6 +163,8 @@ export interface DeviceRecord {
   readonly completions: readonly HeldCompletion[];
   /** The answers that the core server has not answered. */
   readonly answers: readonly HeldAnswer[];
+  /** The stated reading times that the core server has not answered, one for each reading session. */
+  readonly readingTimes: readonly HeldReadingTime[];
 }
 
 /** The outcome of a write that the core server answered. */
@@ -170,7 +182,7 @@ export interface Rejection {
 }
 
 export function emptyRecord(accountId: string): DeviceRecord {
-  const empty = { sessions: [], finishes: [], discards: [], completions: [], answers: [] };
+  const empty = { sessions: [], finishes: [], discards: [], completions: [], answers: [], readingTimes: [] };
   return { version: RECORD_VERSION, accountId, shownId: null, ...empty };
 }
 
@@ -447,7 +459,7 @@ export function writesOf(session: HeldSession): readonly PendingWrite[] {
  * so they wait while the device has none of it to send.
  */
 export function pendingWritesOf(record: DeviceRecord): readonly PendingWrite[] {
-  const { sessions, finishes, discards, completions, answers } = record;
+  const { sessions, finishes, discards, completions, answers, readingTimes } = record;
   const unanswered = finishes.filter(({ refusal }) => refusal === null);
   const notHandedIn = new Set(
     sessions.filter(({ summary, refusal }) => summary === null || refusal?.final === true).map(({ id }) => id),
@@ -455,6 +467,7 @@ export function pendingWritesOf(record: DeviceRecord): readonly PendingWrite[] {
   const afterHandIn = [
     ...completions.map((completion) => ({ kind: "pagesComplete", ...completion }) as const),
     ...answers.map((answer) => ({ kind: "answer", ...answer }) as const),
+    ...readingTimes.map((stated) => ({ kind: "readingTime", ...stated }) as const),
   ];
   return [
     ...discards.map((readingSessionId) => ({ kind: "discard", readingSessionId }) as const),
@@ -501,15 +514,32 @@ export function answerQuestion(
     : { ...record, answers: [...record.answers, answer] };
 }
 
-type AfterHandIn = Extract<PendingWrite, { readonly kind: "pagesComplete" | "answer" }>;
+/** The reader states how long they read. A later statement replaces an earlier one. */
+export function stateReadingTime(record: DeviceRecord, readingSessionId: string, minutes: number): DeviceRecord {
+  const others = record.readingTimes.filter((held) => held.readingSessionId !== readingSessionId);
+  return { ...record, readingTimes: [...others, { readingSessionId, minutes }] };
+}
+
+type AfterHandIn = Extract<PendingWrite, { readonly kind: "pagesComplete" | "answer" | "readingTime" }>;
 
 function without(record: DeviceRecord, write: AfterHandIn): DeviceRecord {
-  return write.kind === "answer"
-    ? { ...record, answers: record.answers.filter((held) => !isSameQuestion(held, write)) }
-    : {
+  switch (write.kind) {
+    case "answer":
+      return { ...record, answers: record.answers.filter((held) => !isSameQuestion(held, write)) };
+    case "readingTime":
+      // A time that was stated while this one was sent stays.
+      return {
+        ...record,
+        readingTimes: record.readingTimes.filter(
+          (held) => held.readingSessionId !== write.readingSessionId || held.minutes !== write.minutes,
+        ),
+      };
+    case "pagesComplete":
+      return {
         ...record,
         completions: record.completions.filter((held) => held.readingSessionId !== write.readingSessionId),
       };
+  }
 }
 
 /** The core server answered: it took the write, lacks what comes before it, or will never take it. */
@@ -619,7 +649,7 @@ export function settle(record: DeviceRecord, write: PendingWrite, settlement: Se
   if (write.kind === "discard") {
     return settleDiscard(record, write.readingSessionId, settlement);
   }
-  if (write.kind === "pagesComplete" || write.kind === "answer") {
+  if (write.kind === "pagesComplete" || write.kind === "answer" || write.kind === "readingTime") {
     return settleAfterHandIn(record, write, settlement);
   }
   const step = write.kind;
@@ -974,8 +1004,10 @@ function parseRecord(value: unknown, accountId: string): DeviceRecord | null {
   if (!(shownId === null || isString(shownId)) || sessions === null || finishes === null) {
     return null;
   }
-  if (discards === null || completions === null || answers === null) {
+  const readingTimes = everyItemOf("readingTimes" in value ? value["readingTimes"] : [], readingTimeOf);
+  if (discards === null || completions === null || answers === null || readingTimes === null) {
     return null;
   }
-  return { version: RECORD_VERSION, accountId, shownId, sessions, finishes, discards, completions, answers };
+  const afterHandIn = { completions, answers, readingTimes };
+  return { version: RECORD_VERSION, accountId, shownId, sessions, finishes, discards, ...afterHandIn };
 }

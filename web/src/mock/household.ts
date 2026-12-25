@@ -9,6 +9,7 @@ import type {
   BookLanguages,
   Answer,
   AssessmentRequest,
+  StatedReadingTime,
   Completion,
   TierSettings,
   AppLanguage,
@@ -129,6 +130,7 @@ const STATUS: Partial<Readonly<Record<ProblemCode, number>>> = {
   retelling_unavailable: 503,
   question_unknown: 404,
   question_answered: 409,
+  reading_time_too_long: 422,
 };
 
 function respondWithCover(outcome: Outcome<Uint8Array>): Response {
@@ -273,6 +275,11 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
         respond(
           server.answerQuestion(server.signedIn(), params.readingSessionId, params.questionId, await request.json()),
         ),
+    ),
+    http.put<ReadingSessionPath, StatedReadingTime>(
+      "*/reading-sessions/:readingSessionId/reading-time",
+      async ({ params, request }) =>
+        respond(server.stateReadingTime(server.signedIn(), params.readingSessionId, await request.json())),
     ),
     // The assessment worker answers after each request for a reading session:
     // the first request with complete pages finds no questions, the next does.

@@ -95,6 +95,7 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.tellAgain(first, knownLanguage("en"))).toEqual(notSignedIn);
   expect(await api.requestAssessment(first, { language: "en" })).toEqual(notSignedIn);
   expect(await api.answerQuestion(first, first, { option: 0 })).toEqual(notSignedIn);
+  expect(await api.stateReadingTime(first, { minutes: 1 })).toEqual(notSignedIn);
   const notAsked = handlers.filter((handler) => !handler.isUsed).map((handler) => handler.info.header);
   expect(
     notAsked,
@@ -147,6 +148,19 @@ test("a stopped reading session is handed in without a summary, and gets no scor
   await recorded();
   expect(await recorded()).toMatchObject({ state: "completed" });
   expect(await recorded()).not.toHaveProperty("assessment");
+});
+
+test("a handed-in reading session takes a stated reading time up to its timer", async () => {
+  await reading();
+  await api.stopReading(first, { stoppedAt });
+  await api.submitSummary(first, summary);
+  const timer = Math.floor((Date.parse(stoppedAt) - Date.parse(startedAt)) / 60_000);
+
+  expect(await api.stateReadingTime(first, { minutes: timer })).toMatchObject({ kind: "confirmed" });
+  expect(await api.stateReadingTime(first, { minutes: timer + 1 })).toEqual({
+    kind: "rejected",
+    code: "reading_time_too_long",
+  });
 });
 
 test("two names are two accounts, and a name is the same account every time", async () => {

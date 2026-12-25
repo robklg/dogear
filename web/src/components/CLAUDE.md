@@ -248,6 +248,19 @@ The book screen shall show the score of the last reading session and offer its
 open questions.
 Rationale: a reader who left before the questions came finds both again.
 
+### SCREEN-040 A time can be made shorter
+The browser app shall let the reader change the reading time of a reading
+session that they handed in, up to the minutes of its timer.
+Rationale: a reader who put the book down and left the timer running knows how
+long they read.
+
+### SCREEN-041 A long timer is asked about
+Where the core server took the likely reading time, the browser app shall ask
+the reader for theirs, after the hand-in and at the book, and let them go on
+without an answer.
+Rationale: only the reader knows whether they read that long, and reading
+never waits for an answer.
+
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, the browser app shall let the
 reader photograph pages and go on to the summary at any moment.

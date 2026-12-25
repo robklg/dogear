@@ -6,7 +6,7 @@ import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from dogear_derived.reading import reading_time
+from dogear_derived.reading import timer_time
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
 from dogear_domain.reading import AwaitingSummary, Completed, Summary, SummaryText
 
@@ -44,11 +44,11 @@ def stopped(started_at: datetime, stopped_at: datetime) -> AwaitingSummary:
 def test_reading_time_runs_from_the_start_to_the_stop() -> None:
     session = stopped(START, START + 20 * MINUTE)
 
-    assert reading_time(session) == 20 * MINUTE
+    assert timer_time(session) == 20 * MINUTE
 
 
 @pytest.mark.requirement("SES-005")
-def test_writing_the_summary_adds_no_reading_time() -> None:
+def test_writing_the_summary_adds_no_timer_time() -> None:
     awaiting = stopped(START, START + 20 * MINUTE)
     completed = Completed(
         id=awaiting.id,
@@ -63,7 +63,7 @@ def test_writing_the_summary_adds_no_reading_time() -> None:
         ),
     )
 
-    assert reading_time(completed) == reading_time(awaiting)
+    assert timer_time(completed) == timer_time(awaiting)
 
 
 @pytest.mark.requirement("SES-005")
@@ -76,13 +76,13 @@ def test_reading_time_is_the_same_in_whatever_zone_a_moment_is_reported(
 ) -> None:
     session = stopped(started_at.astimezone(start_zone), (started_at + read).astimezone(stop_zone))
 
-    assert reading_time(session) == read
+    assert timer_time(session) == read
 
 
 @pytest.mark.requirement("SES-005")
 @given(started_at=starts, read=reading_times)
 def test_reading_time_is_never_negative(started_at: datetime, read: timedelta) -> None:
-    assert reading_time(stopped(started_at, started_at + read)) >= timedelta(0)
+    assert timer_time(stopped(started_at, started_at + read)) >= timedelta(0)
 
 
 @pytest.mark.requirement("SES-005")
@@ -90,7 +90,7 @@ def test_a_stop_before_the_start_is_a_fault() -> None:
     session = stopped(START, START - MINUTE)
 
     with pytest.raises(ValueError, match="stopped before it started"):
-        _ = reading_time(session)
+        _ = timer_time(session)
 
 
 @pytest.mark.requirement("SES-005")
@@ -107,4 +107,4 @@ def test_a_moment_without_a_time_zone_is_a_fault(
 ) -> None:
     """Such a moment would be read in the time zone of the machine."""
     with pytest.raises(ValueError, match="without a time zone"):
-        _ = reading_time(stopped(started_at, stopped_at))
+        _ = timer_time(stopped(started_at, stopped_at))
