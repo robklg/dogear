@@ -190,6 +190,94 @@ async def test_a_parent_who_sets_an_unknown_account_is_refused(accounts: Account
     assert refused == Rejected("account_not_found")
 
 
+@pytest.mark.requirement("ACC-008")
+@pytest.mark.parametrize(
+    ("code", "stored"), [("nl", "nl"), ("en", "en"), ("NL", "nl"), ("fr", "fr")]
+)
+async def test_the_app_language_of_an_account_is_stored(
+    accounts: AccountUseCases, code: str, stored: str
+) -> None:
+    result = await signed_in(accounts)
+
+    changed = await accounts.set_app_language(result.account, result.account.id, code)
+
+    assert isinstance(changed, Account)
+    assert changed.app_language == stored
+    assert await accounts.signed_in_account(result.token) == changed
+
+
+@pytest.mark.requirement("ACC-008")
+async def test_an_account_has_no_app_language_until_one_is_set_and_none_clears_it(
+    accounts: AccountUseCases,
+) -> None:
+    result = await signed_in(accounts)
+    assert result.account.app_language is None
+    _ = await accounts.set_app_language(result.account, result.account.id, "nl")
+
+    changed = await accounts.set_app_language(result.account, result.account.id, None)
+
+    assert isinstance(changed, Account)
+    assert changed.app_language is None
+    assert await accounts.signed_in_account(result.token) == changed
+
+
+@pytest.mark.requirement("ACC-008")
+@pytest.mark.requirement("DUR-001")
+@pytest.mark.parametrize("code", ["sh", "xx", ""], ids=["withdrawn", "unknown", "empty"])
+async def test_a_refused_app_language_changes_nothing(accounts: AccountUseCases, code: str) -> None:
+    result = await signed_in(accounts)
+    _ = await accounts.set_app_language(result.account, result.account.id, "nl")
+
+    refused = await accounts.set_app_language(result.account, result.account.id, code)
+
+    assert refused == Rejected("language_malformed")
+    stored = await accounts.signed_in_account(result.token)
+    assert stored is not None
+    assert stored.app_language == "nl"
+
+
+@pytest.mark.requirement("ACC-006")
+@pytest.mark.parametrize("target", ["known", "unknown"])
+async def test_a_reader_cannot_set_the_app_language_of_another_account(
+    accounts: AccountUseCases, target: str
+) -> None:
+    reader = await account_of(accounts, "Reader", "reader")
+    other = await account_of(accounts, "Other", "reader")
+    target_id = other.id if target == "known" else AccountId(uuid4())
+
+    refused = await accounts.set_app_language(reader, target_id, "nl")
+
+    assert refused == Rejected("not_a_parent")
+    household = await accounts.household(await account_of(accounts, "Parent", "parent"))
+    assert isinstance(household, tuple)
+    assert all(found.app_language is None for found in household)
+
+
+@pytest.mark.requirement("ACC-006")
+@pytest.mark.parametrize("role", ["reader", "parent"])
+async def test_a_parent_sets_the_app_language_of_every_account(
+    accounts: AccountUseCases, role: Role
+) -> None:
+    parent = await account_of(accounts, "Parent", "parent")
+    other = await account_of(accounts, "Other", role)
+
+    changed = await accounts.set_app_language(parent, other.id, "nl")
+
+    assert isinstance(changed, Account)
+    assert (changed.id, changed.app_language) == (other.id, "nl")
+
+
+@pytest.mark.requirement("ACC-006")
+async def test_a_parent_who_sets_the_app_language_of_an_unknown_account_is_refused(
+    accounts: AccountUseCases,
+) -> None:
+    parent = await account_of(accounts, "Parent", "parent")
+
+    refused = await accounts.set_app_language(parent, AccountId(uuid4()), "nl")
+
+    assert refused == Rejected("account_not_found")
+
+
 @pytest.mark.requirement("ACC-007")
 async def test_a_reader_gets_no_household(accounts: AccountUseCases) -> None:
     reader = await account_of(accounts, "Reader", "reader")

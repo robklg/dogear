@@ -28,6 +28,7 @@ import {
   listAccounts,
   setBookLanguages,
   setTier,
+  setAppLanguage,
   completeWithoutSummary,
   getReadingSession,
   listBooks,
@@ -86,6 +87,12 @@ const requests = [
     async () => setBookLanguages(account.id, [knownLanguage("en")]),
   ],
   ["setTier", "put", "*/accounts/:id/tier", async () => setTier(account.id, { birthDate: "2018-03-14" })],
+  [
+    "setAppLanguage",
+    "put",
+    "*/accounts/:id/app-language",
+    async () => setAppLanguage(account.id, knownLanguage("nl")),
+  ],
   [
     "completeWithoutSummary",
     "put",
@@ -203,6 +210,22 @@ describe("a confirmed request", () => {
     mockApi.use(getGetAccountMockHandler(account));
 
     expect(await getAccount()).toEqual({ kind: "confirmed", data: account });
+  });
+
+  test("setAppLanguage sends the language, or nothing to clear it", async () => {
+    const sent: unknown[] = [];
+    mockApi.use(
+      http.put("*/accounts/:id/app-language", async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ ...account, appLanguage: "nl" });
+      }),
+    );
+
+    const answer = await setAppLanguage(account.id, knownLanguage("nl"));
+    await setAppLanguage(account.id, null);
+
+    expect(answer).toEqual({ kind: "confirmed", data: { ...account, appLanguage: "nl" } });
+    expect(sent).toEqual([{ appLanguage: "nl" }, {}]);
   });
 
   test("listUnfinishedReadingSessions gives the reading sessions, and discardReadingSession no data", async () => {
@@ -541,6 +564,7 @@ describe("a language that is no code of ISO 639-1", () => {
       async () => setBookLanguages(account.id, [knownLanguage("en")]),
       { ...account, bookLanguages: [xx] },
     ],
+    ["getAccount", "get", "*/account", async () => getAccount(), { ...account, appLanguage: xx }],
     ["listBooks", "get", "*/books", async () => listBooks(), { books: [{ ...book, language: xx }] }],
     [
       "addBook",

@@ -9,6 +9,7 @@ import type {
   BookLanguages,
   Completion,
   TierSettings,
+  AppLanguage,
   BookFinished,
   BookPhoto,
   BookSearch,
@@ -172,6 +173,9 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
     }),
     http.put<AccountPath, BookLanguages>("*/accounts/:accountId/book-languages", async ({ params, request }) =>
       respond(server.setBookLanguages(server.signedIn(), params.accountId, await request.json())),
+    ),
+    http.put<AccountPath, AppLanguage>("*/accounts/:accountId/app-language", async ({ params, request }) =>
+      respond(server.setAppLanguage(server.signedIn(), params.accountId, await request.json())),
     ),
     http.put<AccountPath, TierSettings>("*/accounts/:accountId/tier", async ({ params, request }) =>
       respond(server.setTier(server.signedIn(), params.accountId, await request.json())),

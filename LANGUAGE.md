@@ -18,6 +18,8 @@ _Avoid_: tenant, organisation
 **Account**: The identity with which a reader or a parent signs in.
 _Avoid_: user, login
 
+**App language**: The language in which an account uses the app. While it has none, the browser decides.
+
 **Birth date**: The day a reader was born. Only a parent sets it and sees it.
 
 **Tier**: A named level that decides what a reader is asked, by their age or as a parent gave it.

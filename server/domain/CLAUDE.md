@@ -68,8 +68,9 @@ Rationale: the forms of the browser app offer the languages a reader reads, with
 the most read one first.
 
 ### ACC-006 Who manages an account
-If an account that is not a parent changes the book languages of another
-account, then the core server shall refuse it with `not_a_parent`.
+If an account that is not a parent changes the book languages or the app
+language of another account, then the core server shall refuse it with
+`not_a_parent`.
 Rationale: a reader decides about their own account, and a parent manages every
 account of the household.
 
@@ -77,6 +78,13 @@ account of the household.
 If an account that is not a parent asks for the accounts of the household, then
 the core server shall refuse it with `not_a_parent`.
 Rationale: a reader sees no other account.
+
+### ACC-008 App language of an account
+The core server shall store the app language of an account as a code of
+ISO 639-1, or none.
+Rationale: the choice holds on every device. Only the browser app knows which
+languages it has text for, so a new translation needs no change in the core
+server.
 
 ### TIER-002 Bounds of a birth date
 If a birth date lies after tomorrow or more than 120 years ago, then the core

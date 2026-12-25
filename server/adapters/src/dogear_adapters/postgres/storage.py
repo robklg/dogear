@@ -32,6 +32,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
 from dogear_adapters.postgres.schema import (
+    account_app_language,
     account_birth_date,
     account_book_languages,
     account_given_tier,
@@ -270,9 +271,9 @@ def account_of(
     name: str,
     role: str,
     languages: Sequence[str] | None,
-    tiering: tuple[date | None, str | None],
+    settings: tuple[date | None, str | None, str | None],
 ) -> Account:
-    birth_date, given_tier = tiering
+    birth_date, given_tier, app_language = settings
     return Account(
         id=AccountId(identifier),
         name=AccountName(name),
@@ -280,6 +281,7 @@ def account_of(
         book_languages=tuple(stored_language(code) for code in languages or ()),
         birth_date=None if birth_date is None else BirthDate(birth_date),
         given_tier=None if given_tier is None else tier_stored(given_tier),
+        app_language=None if app_language is None else stored_language(app_language),
     )
 
 
@@ -314,13 +316,14 @@ class PostgresAccounts(Accounts):
             account_languages,
             account_birth_date,
             account_given_tier,
+            account_app_language,
             account_password_hash,
         ).where(account_name_key == name.lower())
         row = (await self.connection.execute(statement)).one_or_none()
         if row is None:
             return None
-        identifier, stored_name, role, languages, born, given, password_hash = row
-        account = account_of(identifier, stored_name, role, languages, (born, given))
+        identifier, stored_name, role, languages, born, given, app_language, password_hash = row
+        account = account_of(identifier, stored_name, role, languages, (born, given, app_language))
         return Credential(account=account, password_hash=PasswordHash(password_hash))
 
     @override
@@ -342,6 +345,7 @@ class PostgresAccounts(Accounts):
                 account_languages,
                 account_birth_date,
                 account_given_tier,
+                account_app_language,
             )
             .join_from(sign_ins, accounts, sign_in_account == account_id)
             .where(sign_in_digest == digest, sign_in_expires_at > at)
@@ -349,8 +353,8 @@ class PostgresAccounts(Accounts):
         row = (await self.connection.execute(statement)).one_or_none()
         if row is None:
             return None
-        identifier, name, role, languages, born, given = row
-        return account_of(identifier, name, role, languages, (born, given))
+        identifier, name, role, languages, born, given, app_language = row
+        return account_of(identifier, name, role, languages, (born, given, app_language))
 
     @override
     async def end_sign_in(self, digest: TokenDigest) -> None:
@@ -374,6 +378,13 @@ class PostgresAccounts(Accounts):
             )
 
     @override
+    async def set_app_language(self, account: AccountId, language: Language | None) -> None:
+        statement = (
+            update(accounts).where(account_id == account).values({account_app_language: language})
+        )
+        _ = await self.connection.execute(statement)
+
+    @override
     async def set_tier(
         self, account: AccountId, birth_date: BirthDate | None, given_tier: Tier | None
     ) -> None:
@@ -393,12 +404,13 @@ class PostgresAccounts(Accounts):
             account_languages,
             account_birth_date,
             account_given_tier,
+            account_app_language,
         ).where(account_id == account)
         row = (await self.connection.execute(statement)).one_or_none()
         if row is None:
             return None
-        identifier, name, role, languages, born, given = row
-        return account_of(identifier, name, role, languages, (born, given))
+        identifier, name, role, languages, born, given, app_language = row
+        return account_of(identifier, name, role, languages, (born, given, app_language))
 
     @override
     async def household(self) -> tuple[Account, ...]:
@@ -409,11 +421,12 @@ class PostgresAccounts(Accounts):
             account_languages,
             account_birth_date,
             account_given_tier,
+            account_app_language,
         ).order_by(collate(func.lower(account_name), "C"), account_id)
         rows = (await self.connection.execute(statement)).all()
         return tuple(
-            account_of(identifier, name, role, languages, (born, given))
-            for identifier, name, role, languages, born, given in rows
+            account_of(identifier, name, role, languages, (born, given, app_language))
+            for identifier, name, role, languages, born, given, app_language in rows
         )
 
 

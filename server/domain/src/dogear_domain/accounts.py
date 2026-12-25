@@ -47,6 +47,8 @@ class Account:
     birth_date: BirthDate | None = None
     # A tier that a parent gave. It only raises the tier of the age.
     given_tier: Tier | None = None
+    # The language of the app for this account. Without one, the browser decides.
+    app_language: Language | None = None
 
 
 def may_manage(principal: Account, account: AccountId) -> bool:

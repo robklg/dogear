@@ -21,6 +21,8 @@ import {
   getRecogniseTextResponseMock,
   getSearchBooksMockHandler,
   getSearchBooksResponseMock,
+  getSetAppLanguageMockHandler,
+  getSetAppLanguageResponseMock,
   getSetBookLanguagesMockHandler,
   getSetBookLanguagesResponseMock,
   getSetTierMockHandler,
@@ -37,17 +39,19 @@ import {
 
 // A random language is no code of ISO 639-1.
 const LANGUAGE = "en";
+const LANGUAGES = { bookLanguages: [LANGUAGE], appLanguage: LANGUAGE };
 
 export function mockApiHandlers(): RequestHandler[] {
   return [
     // A random tier would change what the app asks of a reader from run to run.
-    getSignInMockHandler(() => getSignInResponseMock({ bookLanguages: [LANGUAGE], tier: "navigator" })),
-    getGetAccountMockHandler(() => getGetAccountResponseMock({ bookLanguages: [LANGUAGE], tier: "navigator" })),
+    getSignInMockHandler(() => getSignInResponseMock({ ...LANGUAGES, tier: "navigator" })),
+    getGetAccountMockHandler(() => getGetAccountResponseMock({ ...LANGUAGES, tier: "navigator" })),
     getListAccountsMockHandler(() => ({
-      accounts: getListAccountsResponseMock().accounts.map((account) => ({ ...account, bookLanguages: [LANGUAGE] })),
+      accounts: getListAccountsResponseMock().accounts.map((account) => ({ ...account, ...LANGUAGES })),
     })),
-    getSetBookLanguagesMockHandler(() => getSetBookLanguagesResponseMock({ bookLanguages: [LANGUAGE] })),
-    getSetTierMockHandler(() => getSetTierResponseMock({ bookLanguages: [LANGUAGE] })),
+    getSetBookLanguagesMockHandler(() => getSetBookLanguagesResponseMock(LANGUAGES)),
+    getSetAppLanguageMockHandler(() => getSetAppLanguageResponseMock(LANGUAGES)),
+    getSetTierMockHandler(() => getSetTierResponseMock(LANGUAGES)),
     getCompleteWithoutSummaryMockHandler(({ params }) => ({
       ...getCompleteWithoutSummaryResponseMock(),
       id: params.readingSessionId,

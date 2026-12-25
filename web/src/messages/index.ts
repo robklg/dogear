@@ -9,7 +9,8 @@ const catalogs = { en, nl } as const satisfies Record<string, Messages>;
 
 export type Locale = keyof typeof catalogs;
 
-function isLocale(code: string | undefined): code is Locale {
+/** Whether the app has text for the language of this code. */
+export function isLocale(code: string | undefined): code is Locale {
   return code !== undefined && Object.hasOwn(catalogs, code);
 }
 

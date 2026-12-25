@@ -31,7 +31,12 @@ from dogear_domain.accounts import (
     takes_a_tier,
 )
 from dogear_domain.identifiers import AccountId
-from dogear_domain.language import BookLanguagesRejection, parse_book_languages
+from dogear_domain.language import (
+    BookLanguagesRejection,
+    LanguageRejection,
+    parse_book_languages,
+    parse_language,
+)
 from dogear_domain.rejection import Rejected
 
 SIGN_IN_LIFETIME = timedelta(days=90)
@@ -110,6 +115,24 @@ class AccountUseCases:
                 return languages
             await work.accounts.set_book_languages(account_id, languages)
         return replace(account, book_languages=languages)
+
+    async def set_app_language(
+        self, principal: Account, account_id: AccountId, code: str | None
+    ) -> Account | Rejected[AccountRejection | LanguageRejection]:
+        """Replace the app language of an account. None clears it."""
+        if not may_manage(principal, account_id):
+            return Rejected("not_a_parent")
+        async with self.database.begin() as work:
+            account = await work.accounts.account(account_id)
+            if account is None:
+                return Rejected("account_not_found")
+            language = None
+            if code is not None:
+                language = parse_language(code)
+                if isinstance(language, Rejected):
+                    return language
+            await work.accounts.set_app_language(account_id, language)
+        return replace(account, app_language=language)
 
     async def set_tier(
         self,

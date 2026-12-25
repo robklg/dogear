@@ -1,11 +1,12 @@
-import { screen, waitFor } from "@testing-library/preact";
+import { fireEvent, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { reportFault, takeFaults, type Account, type Fault } from "./logic";
 import { locale } from "./messages";
+import { knownLanguage } from "./mock/language";
 import { startApp, type BrowserTimers, type StartedApp } from "./start";
 import { bookworm, follow, fox, heading, openFindBook, press, said } from "./test/app";
-import { fakeClock, fakeCoreServer, fakeCoverStore, fakeCovers, fakePhotoScaler, fakePhotoStore, fakeHistory, fakeStorage, fakeUuidSource, settled, type FakeCoreServer, type FakeHistory } from "./test/fakes";
+import { fakeClock, fakeCoreServer, PASSWORD, fakeCoverStore, fakeCovers, fakePhotoScaler, fakePhotoStore, fakeHistory, fakeStorage, fakeUuidSource, settled, type FakeCoreServer, type FakeHistory } from "./test/fakes";
 
 interface FakeTimers extends BrowserTimers {
   /** The waits of the tasks that run once, in the order in which they were set. */
@@ -83,6 +84,7 @@ function start(
   prepare: (server: FakeCoreServer) => void = () => undefined,
   languages = ["en-GB"],
   accounts: readonly Account[] = [bookworm],
+  storage = fakeStorage(),
 ): Page {
   const server = fakeCoreServer(accounts, [fox]);
   prepare(server);
@@ -101,7 +103,7 @@ function start(
     coverStore: fakeCoverStore(),
     events: window,
     timers,
-    storage: fakeStorage(),
+    storage,
     history,
     languages,
     isVisible: () => visible,
@@ -121,6 +123,239 @@ test("the app speaks the first supported language that the person prefers, and t
 
   expect(await heading("Inloggen")).toBeDefined();
   expect(page.lang).toBe("nl");
+});
+
+const dutchBookworm: Account = { ...bookworm, appLanguage: knownLanguage("nl") };
+
+/** A device on which this account signed in last. */
+function storageOf(account: Account): ReturnType<typeof fakeStorage> {
+  const storage = fakeStorage();
+  storage.setItem("dogear.account", JSON.stringify(account));
+  return storage;
+}
+
+test("SCREEN-033 a signed-in account sees the app in its own language, not that of the browser", async () => {
+  const { page } = start(
+    (server) => {
+      server.holdSignIn(dutchBookworm);
+    },
+    ["en-GB"],
+    [dutchBookworm],
+  );
+
+  expect(await heading("Boeken")).toBeDefined();
+  expect(page.lang).toBe("nl");
+});
+
+test("SCREEN-033 the last account on the device is shown in its language from the first render", () => {
+  const { page } = start(
+    (server) => {
+      server.goDown();
+    },
+    ["en-GB"],
+    [dutchBookworm],
+    storageOf(dutchBookworm),
+  );
+
+  expect(screen.getByRole("heading", { level: 1, name: "Boeken" })).toBeDefined();
+  expect(page.lang).toBe("nl");
+});
+
+test.each<[string, Account]>([
+  ["an account that an earlier version stored", bookworm],
+  ["a language that the app has no text for", { ...bookworm, appLanguage: knownLanguage("fr") }],
+])("SCREEN-033 with %s the app follows the browser", (_case, account) => {
+  const { page } = start(
+    (server) => {
+      server.goDown();
+    },
+    ["nl-NL"],
+    [account],
+    storageOf(account),
+  );
+
+  expect(page.lang).toBe("nl");
+});
+
+test("SCREEN-033 the sign-in screen follows the browser, and the next account its own language", async () => {
+  const storyteller: Account = { ...bookworm, id: "00000000-0000-4000-8000-00000000000c", name: "Storyteller" };
+  const { app, page } = start(
+    (server) => {
+      server.holdSignIn(dutchBookworm);
+    },
+    ["en-GB"],
+    [dutchBookworm, storyteller],
+  );
+  await heading("Boeken");
+
+  await app.logic.signOut.signOut();
+  expect(await heading("Sign in")).toBeDefined();
+  expect(page.lang).toBe("en");
+
+  await app.logic.signIn.signIn({ name: "Storyteller", password: PASSWORD });
+  expect(await heading("Books")).toBeDefined();
+});
+
+test("SCREEN-033 a language that a parent set arrives when the reader returns to the app", async () => {
+  const { server, page } = start((down) => {
+    down.holdSignIn(bookworm);
+  });
+  await heading("Books");
+
+  server.holdSignIn(dutchBookworm);
+  await server.setAppLanguage(dutchBookworm.id, knownLanguage("nl"));
+  document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+
+  expect(await heading("Boeken")).toBeDefined();
+  expect(page.lang).toBe("nl");
+});
+
+test("SCREEN-033 the app takes over the language of the account that another tab stored", async () => {
+  const storage = fakeStorage();
+  const { server } = start(undefined, ["en-GB"], [dutchBookworm], storage);
+  await heading("Sign in");
+  server.holdSignIn(dutchBookworm);
+  storage.setItem("dogear.account", JSON.stringify(dutchBookworm));
+
+  window.dispatchEvent(new StorageEvent("storage", { key: "dogear.account" }));
+
+  expect(await heading("Boeken")).toBeDefined();
+});
+
+const storytellerParent: Account = {
+  ...bookworm,
+  id: "00000000-0000-4000-8000-00000000000c",
+  name: "Storyteller",
+  role: "parent",
+};
+
+function chooseLanguage(select: HTMLElement, value: string): void {
+  fireEvent.change(select, { target: { value } });
+}
+
+/** The app on the account screen of the one who is signed in. */
+async function onAccountScreen(account: Account = bookworm, accounts: readonly Account[] = [account]): Promise<Page> {
+  const made = start(
+    (server) => {
+      server.holdSignIn(account);
+    },
+    ["en-GB"],
+    accounts,
+  );
+  await heading("Books");
+  made.app.logic.navigation.open("account");
+  await heading("Your account");
+  return made;
+}
+
+test("SCREEN-034 the account screen offers the device and each language in its own name", async () => {
+  await onAccountScreen();
+
+  const select = screen.getByLabelText<HTMLSelectElement>("Language of the app");
+
+  expect([...select.options].map((option) => [option.value, option.text])).toEqual([
+    ["", "Same as this device"],
+    ["en", "English"],
+    ["nl", "Nederlands"],
+  ]);
+  expect(select.value).toBe("");
+});
+
+test("SCREEN-034 a choice changes the text at once, and the device can be chosen again", async () => {
+  const { page } = await onAccountScreen();
+
+  chooseLanguage(screen.getByLabelText("Language of the app"), "nl");
+
+  expect(await heading("Je account")).toBeDefined();
+  expect(page.lang).toBe("nl");
+  expect(screen.getByLabelText<HTMLSelectElement>("Taal van de app").value).toBe("nl");
+  chooseLanguage(screen.getByLabelText("Taal van de app"), "");
+  expect(await heading("Your account")).toBeDefined();
+});
+
+test("SCREEN-034 a choice that is not stored keeps the earlier one, also a second time", async () => {
+  const { server } = await onAccountScreen();
+  server.goDown();
+  const select = screen.getByLabelText<HTMLSelectElement>("Language of the app");
+
+  const keptAndTold = async (): Promise<void> => {
+    chooseLanguage(select, "nl");
+    await waitFor(() => {
+      expect(select.value).toBe("");
+    });
+    expect(said().alerts).toEqual(["The app cannot reach its server. Wait a moment and try again."]);
+  };
+  await keptAndTold();
+  await keptAndTold();
+});
+
+test("SCREEN-034 a parent chooses the language of a reader, and their own stays", async () => {
+  const { server, page, app } = await onAccountScreen(storytellerParent, [storytellerParent, bookworm]);
+  app.logic.navigation.open("household");
+  await heading("The household");
+  const reader = await screen.findByRole("region", { name: "Bookworm" });
+
+  chooseLanguage(within(reader).getByLabelText("Language of the app"), "nl");
+  await settled();
+
+  expect(page.lang).toBe("en");
+  const listed = await server.listAccounts();
+  expect(listed.kind === "confirmed" ? listed.data.map((account) => account.appLanguage) : null).toEqual([
+    "nl",
+    undefined,
+  ]);
+});
+
+test("SCREEN-034 a parent who chooses their own language on the household screen sees it at once", async () => {
+  const { app } = await onAccountScreen(storytellerParent);
+  app.logic.navigation.open("household");
+  await heading("The household");
+  const own = await screen.findByRole("region", { name: "Storyteller" });
+
+  chooseLanguage(within(own).getByLabelText("Language of the app"), "nl");
+
+  expect(await heading("Het huishouden")).toBeDefined();
+});
+
+test("SCREEN-014 without book languages the add-book form follows a change of the app language", async () => {
+  const withoutLanguages = { ...bookworm, bookLanguages: [] };
+  const { app } = await onAccountScreen(withoutLanguages);
+  const { language } = app.logic.books.form;
+  expect(language.value).toBe("en");
+
+  await app.logic.appLanguageEditor.choose("nl");
+
+  expect(language.value).toBe("nl");
+});
+
+test.each<[string, (app: StartedApp) => void]>([
+  ["a running reading session", () => undefined],
+  [
+    "a summary that is being written",
+    (app) => {
+      app.logic.reading.stop();
+      app.logic.reading.changeDraft("A fox outwits a crow.");
+    },
+  ],
+])("%s survives a change of the app language", async (_case, goOn) => {
+  const { app } = start((server) => {
+    server.holdSignIn(bookworm);
+  });
+  await screen.findByRole("button", { name: "Start reading The Fox and the Crow" });
+  app.logic.reading.start(fox.id);
+  goOn(app);
+  const before = app.logic.reading.session.value;
+
+  await app.logic.appLanguageEditor.choose("nl");
+
+  expect(app.logic.reading.session.value).toEqual(before);
+});
+
+test("SCREEN-034 a reader is offered their own app language only", async () => {
+  await onAccountScreen(bookworm, [bookworm, storytellerParent]);
+
+  expect(screen.getAllByLabelText("Language of the app")).toHaveLength(1);
+  expect(screen.queryByRole("link", { name: "Everyone in the household" })).toBeNull();
 });
 
 test("the form for a book starts in the language of the app", async () => {

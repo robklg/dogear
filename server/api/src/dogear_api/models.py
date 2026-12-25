@@ -129,6 +129,16 @@ class TierSettings(ContractModel):
     givenTier: Tier | None = None
 
 
+class AppLanguage(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    appLanguage: Annotated[
+        str | None,
+        Field(description="A code of ISO 639-1. The core server holds the bound.", examples=["nl"]),
+    ] = None
+
+
 class Completion(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -704,6 +714,13 @@ class Account(ContractModel):
         ),
     ]
     tier: Tier
+    appLanguage: Annotated[
+        str | None,
+        Field(
+            description="The language of the app for this account, as a code of ISO 639-1. Present once it is set.",
+            examples=["nl"],
+        ),
+    ] = None
     birthDate: Annotated[
         date | None,
         Field(

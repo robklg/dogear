@@ -85,6 +85,8 @@ export const en = {
   addBookLink: "Add a book",
   typeBookLink: "Type it in yourself",
   accountTitle: "Your account",
+  appLanguageLabel: "Language of the app",
+  appLanguageDevice: "Same as this device",
   bookTitle: "Title",
   bookAuthor: "Author (you can skip this)",
   chosenCover: "The cover of the book you chose",

@@ -46,6 +46,7 @@ account_role: Column[str] = Column("role", Text, nullable=False)
 account_password_hash: Column[str] = Column("password_hash", Text, nullable=False)
 account_birth_date: Column[date | None] = Column("birth_date", Date, nullable=True)
 account_given_tier: Column[str | None] = Column("given_tier", Text, nullable=True)
+account_app_language: Column[str | None] = Column("app_language", Text, nullable=True)
 accounts = Table(
     "accounts",
     metadata,
@@ -56,8 +57,10 @@ accounts = Table(
     account_password_hash,
     account_birth_date,
     account_given_tier,
+    account_app_language,
     CheckConstraint("role IN ('reader', 'parent')", name="role"),
     CheckConstraint("given_tier IN ('starter', 'explorer', 'navigator')", name="given_tier"),
+    CheckConstraint("app_language ~ '^[a-z]{2}$'", name="app_language_format"),
 )
 
 # The book languages of an account, in order. The database checks the format

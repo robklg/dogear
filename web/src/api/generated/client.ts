@@ -9,6 +9,7 @@ import type {
   Account,
   AccountList,
   AccountUnknownResponse,
+  AppLanguage,
   Book,
   BookFinished,
   BookLanguages,
@@ -472,6 +473,76 @@ export const setBookLanguages = async (accountId: string,
 
   const data: setBookLanguagesResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as setBookLanguagesResponse
+}
+
+
+
+export type setAppLanguageResponse200 = {
+  data: Account
+  status: 200
+}
+
+export type setAppLanguageResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type setAppLanguageResponse403 = {
+  data: NotAParentResponse
+  status: 403
+}
+
+export type setAppLanguageResponse404 = {
+  data: AccountUnknownResponse
+  status: 404
+}
+
+export type setAppLanguageResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type setAppLanguageResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type setAppLanguageResponseSuccess = (setAppLanguageResponse200) & {
+  headers: Headers;
+};
+export type setAppLanguageResponseError = (setAppLanguageResponse401 | setAppLanguageResponse403 | setAppLanguageResponse404 | setAppLanguageResponse422 | setAppLanguageResponse500) & {
+  headers: Headers;
+};
+
+export type setAppLanguageResponse = (setAppLanguageResponseSuccess | setAppLanguageResponseError)
+
+export const getSetAppLanguageUrl = (accountId: string,) => {
+
+
+
+
+  return `/api/accounts/${accountId}/app-language`
+}
+
+/**
+ * The language replaces the earlier one, and is cleared when left out. The browser app shows its text in it on every device, and in the language of the browser while there is none. An account sets its own app language, and a parent that of every account.
+ * @summary Set the app language of an account
+ */
+export const setAppLanguage = async (accountId: string,
+    appLanguage: AppLanguage, options?: RequestInit): Promise<setAppLanguageResponse> => {
+
+  const res = await fetch(getSetAppLanguageUrl(accountId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', appLanguage, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setAppLanguageResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as setAppLanguageResponse
 }
 
 

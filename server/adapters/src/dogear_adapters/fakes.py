@@ -347,6 +347,12 @@ class MemoryAccounts(Accounts):
         )
 
     @override
+    async def set_app_language(self, account: AccountId, language: Language | None) -> None:
+        credential = self.state.credentials[account]
+        changed = replace(credential.account, app_language=language)
+        self.state.credentials[account] = replace(credential, account=changed)
+
+    @override
     async def set_tier(
         self, account: AccountId, birth_date: BirthDate | None, given_tier: Tier | None
     ) -> None:

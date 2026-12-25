@@ -31,6 +31,7 @@ import {
   getRecogniseTextResponseMock,
   getScanPagesResponseMock,
   getSearchBooksResponseMock,
+  getSetAppLanguageResponseMock,
   getSetBookLanguagesResponseMock,
   getSetTierResponseMock,
   getSignInResponseMock,
@@ -42,6 +43,7 @@ import {
 import type {
   Account,
   AccountList,
+  AppLanguage,
   Book,
   BookFinished,
   BookLanguages,
@@ -66,7 +68,7 @@ import type {
   TierSettings
 } from './client.schemas';
 
-export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getSetTierResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getListUnfinishedReadingSessionsResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getScanPagesResponseMock, getSubmitSummaryResponseMock, getCompleteWithoutSummaryResponseMock } from './client.faker';
+export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getSetAppLanguageResponseMock, getSetTierResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getListUnfinishedReadingSessionsResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getScanPagesResponseMock, getSubmitSummaryResponseMock, getCompleteWithoutSummaryResponseMock } from './client.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -146,6 +148,18 @@ export const getSetBookLanguagesMockHandler = (overrideResponse?: Account | ((in
     return HttpResponse.json(overrideResponse !== undefined
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getSetBookLanguagesResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getSetAppLanguageMockHandler = (overrideResponse?: Account | ((info: Parameters<HttpResponseResolver<{ accountId: string }, AppLanguage>>[0]) => Promise<Account> | Account), options?: RequestHandlerOptions) => {
+  return http.put<{ accountId: string }, AppLanguage>('*/accounts/:accountId/app-language', async (info: Parameters<HttpResponseResolver<{ accountId: string }, AppLanguage>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getSetAppLanguageResponseMock(),
       { status: 200
       })
   }, options)
@@ -370,6 +384,7 @@ export const getDogearMock = () => [
   getGetAccountMockHandler(),
   getListAccountsMockHandler(),
   getSetBookLanguagesMockHandler(),
+  getSetAppLanguageMockHandler(),
   getSetTierMockHandler(),
   getListBooksMockHandler(),
   getAddBookMockHandler(),

@@ -290,6 +290,8 @@ export interface FakeCoreServer
   rejectNextBookLanguages: (code: RejectionCode) => void;
   /** Refuse the next change of a tier with the code. */
   rejectNextTier: (code: RejectionCode) => void;
+  /** Refuse the next change of an app language with the code. */
+  rejectNextAppLanguage: (code: RejectionCode) => void;
   /** Keep back the assessments not given yet, as an assessment worker that has not answered. */
   withholdAssessments: () => void;
   /** Give every summary its assessment, as the assessment worker does when it answers. */
@@ -375,6 +377,7 @@ export function fakeCoreServer(
   let bookRejection: RejectionCode | null = null;
   let bookLanguagesRejection: RejectionCode | null = null;
   let tierRejection: RejectionCode | null = null;
+  let appLanguageRejection: RejectionCode | null = null;
   let assessing = true;
   let reachable = true;
   let paused: Promise<void> = Promise.resolve();
@@ -555,6 +558,18 @@ export function fakeCoreServer(
           (account) => core.setBookLanguages(account, accountId, { bookLanguages: [...bookLanguages] }),
         ),
       ),
+    setAppLanguage: async (accountId, appLanguage) =>
+      answer((sender) =>
+        injected(
+          sender,
+          () => {
+            const code = appLanguageRejection;
+            appLanguageRejection = null;
+            return code;
+          },
+          (account) => core.setAppLanguage(account, accountId, appLanguage === null ? {} : { appLanguage }),
+        ),
+      ),
     setTier: async (accountId, settings) =>
       answer((sender) =>
         injected(
@@ -633,6 +648,9 @@ export function fakeCoreServer(
     },
     rejectNextTier: (code) => {
       tierRejection = code;
+    },
+    rejectNextAppLanguage: (code) => {
+      appLanguageRejection = code;
     },
     withholdAssessments: () => {
       assessing = false;

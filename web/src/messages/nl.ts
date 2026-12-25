@@ -84,6 +84,8 @@ export const nl: Messages = {
   addBookLink: "Een boek toevoegen",
   typeBookLink: "Zelf invullen",
   accountTitle: "Je account",
+  appLanguageLabel: "Taal van de app",
+  appLanguageDevice: "Zoals dit apparaat",
   bookTitle: "Titel",
   bookAuthor: "Schrijver (mag je overslaan)",
   chosenCover: "De kaft van het boek dat je koos",

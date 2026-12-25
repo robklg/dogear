@@ -27,6 +27,8 @@ def account_model(account: Account, viewer: Account, use_cases: AccountUseCases)
         bookLanguages=list(account.book_languages),
         tier=models.Tier(use_cases.tier_of(account)),
     )
+    if account.app_language is not None:
+        model.appLanguage = account.app_language
     if viewer.role == "parent" and account.birth_date is not None:
         model.birthDate = account.birth_date
         by_age = use_cases.tier_by_age(account)
@@ -35,6 +37,11 @@ def account_model(account: Account, viewer: Account, use_cases: AccountUseCases)
     if viewer.role == "parent" and account.given_tier is not None:
         model.givenTier = models.Tier(account.given_tier)
     return model
+
+
+def sets_null(body: models.AppLanguage | models.TierSettings) -> bool:
+    """A value is cleared by leaving it out: the contract knows no null."""
+    return any(getattr(body, name) is None for name in body.model_fields_set)
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,11 +121,23 @@ class Accounts(AccountsService[Account]):
         return account_model(changed, principal, self.use_cases)
 
     @override
+    async def set_app_language(
+        self, *, principal: Account, accountId: UUID, body: models.AppLanguage
+    ) -> models.Account | HTTPResult[models.Account | models.Problem | models.Fault] | Response:
+        if sets_null(body):
+            return refused("request_malformed")
+        changed = await self.use_cases.set_app_language(
+            principal, AccountId(accountId), body.appLanguage
+        )
+        if isinstance(changed, Rejected):
+            return refused(changed.code)
+        return account_model(changed, principal, self.use_cases)
+
+    @override
     async def set_tier(
         self, *, principal: Account, accountId: UUID, body: models.TierSettings
     ) -> models.Account | HTTPResult[models.Account | models.Problem | models.Fault] | Response:
-        # A value is cleared by leaving it out: the contract knows no null.
-        if any(getattr(body, name) is None for name in body.model_fields_set):
+        if sets_null(body):
             return refused("request_malformed")
         given = None if body.givenTier is None else body.givenTier.root
         changed = await self.use_cases.set_tier(

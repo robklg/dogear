@@ -395,3 +395,96 @@ async def test_a_tier_that_cannot_be_set_is_refused_with_a_code(
     response = await client.put(f"/accounts/{ids[target]}/tier", json=body)
 
     assert (response.status_code, problem(response)) == refusal
+
+
+@pytest.mark.requirement("ACC-008")
+async def test_the_app_language_is_set_returned_and_cleared(reader: httpx.AsyncClient) -> None:
+    own = await account_id(reader)
+    before = await reader.get("/account")
+    response = await reader.put(f"/accounts/{own}/app-language", json={"appLanguage": "NL"})
+    after = await reader.get("/account")
+    cleared = await reader.put(f"/accounts/{own}/app-language", json={})
+
+    assert response.status_code == httpx.codes.OK
+    assert models.Account.model_validate_json(response.content).appLanguage == "nl"
+    assert models.Account.model_validate_json(after.content).appLanguage == "nl"
+    assert "appLanguage" not in before.text
+    assert "appLanguage" not in cleared.text
+
+
+@pytest.mark.requirement("ACC-008")
+@pytest.mark.requirement("API-001")
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        ({"appLanguage": "xx"}, "language_malformed"),
+        ({"appLanguage": ""}, "language_malformed"),
+        ({"appLanguage": None}, "request_malformed"),
+        ({"appLanguage": 7}, "request_malformed"),
+        ({"language": "nl"}, "request_malformed"),
+    ],
+    ids=["unknown code", "empty", "null", "a number", "another name"],
+)
+async def test_an_app_language_that_cannot_be_set_is_refused_with_a_code(
+    reader: httpx.AsyncClient, body: dict[str, object], code: str
+) -> None:
+    own = await account_id(reader)
+    _ = await reader.put(f"/accounts/{own}/app-language", json={"appLanguage": "nl"})
+
+    response = await reader.put(f"/accounts/{own}/app-language", json=body)
+
+    assert (response.status_code, problem(response)) == (422, code)
+    stored = models.Account.model_validate_json((await reader.get("/account")).content)
+    assert stored.appLanguage == "nl"
+
+
+@pytest.mark.requirement("ACC-008")
+async def test_the_app_language_needs_a_sign_in(client: httpx.AsyncClient) -> None:
+    response = await client.put(f"/accounts/{uuid4()}/app-language", json={"appLanguage": "nl"})
+
+    assert response.status_code == httpx.codes.UNAUTHORIZED
+
+
+@pytest.mark.requirement("ACC-006")
+async def test_a_reader_cannot_set_the_app_language_of_another_account(
+    reader: httpx.AsyncClient, parent: httpx.AsyncClient
+) -> None:
+    other = await account_id(parent)
+
+    response = await reader.put(f"/accounts/{other}/app-language", json={"appLanguage": "nl"})
+
+    assert (response.status_code, problem(response)) == (403, "not_a_parent")
+
+
+@pytest.mark.requirement("ACC-006")
+async def test_a_parent_who_names_an_unknown_account_for_the_app_language_gets_not_found(
+    parent: httpx.AsyncClient,
+) -> None:
+    response = await parent.put(f"/accounts/{uuid4()}/app-language", json={"appLanguage": "nl"})
+
+    assert (response.status_code, problem(response)) == (404, "account_not_found")
+
+
+@pytest.mark.requirement("ACC-008")
+async def test_every_answer_with_an_account_holds_its_app_language(
+    wiring: Wiring, client: httpx.AsyncClient
+) -> None:
+    reader_id = await account_id_of(wiring, "Bookworm", "reader")
+    await signed_in_as_parent(wiring, client)
+
+    changed = await client.put(f"/accounts/{reader_id}/app-language", json={"appLanguage": "nl"})
+    answers = [
+        changed,
+        await client.put(f"/accounts/{reader_id}/book-languages", json={"bookLanguages": ["en"]}),
+        await client.put(f"/accounts/{reader_id}/tier", json=SETTINGS),
+    ]
+    listed = await client.get("/accounts")
+    signed_in = await client.post("/sign-in", json=CREDENTIALS)
+
+    for answer in [*answers, signed_in]:
+        assert models.Account.model_validate_json(answer.content).appLanguage == "nl"
+    accounts = models.AccountList.model_validate_json(listed.content).accounts
+    assert {found.name: found.appLanguage for found in accounts} == {
+        "Bookworm": "nl",
+        "Parent": None,
+    }

@@ -96,6 +96,18 @@ class AccountsService(Protocol[PrincipalT_contra]):
         """
 
     @abstractmethod
+    async def set_app_language(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        accountId: UUID,
+        body: models.AppLanguage,
+    ) -> models.Account | HTTPResult[models.Account | models.Problem | models.Fault] | Response:
+        """
+        Handle PUT /accounts/{accountId}/app-language.
+        """
+
+    @abstractmethod
     async def set_tier(
         self,
         *,

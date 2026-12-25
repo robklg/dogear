@@ -30,8 +30,11 @@ export interface SignIn {
   readonly check: () => Promise<void>;
   readonly signIn: (credentials: Credentials) => Promise<Answer<Account>>;
   readonly signOut: () => Promise<Answer<unknown>>;
-  /** Take over the account as the core server holds it now, when it is the account that is signed in. */
-  readonly accountChanged: (account: Account) => void;
+  /**
+   * Take over what one change made of the account that is signed in. The answer
+   * of a change can be older than that of another, so only its own value counts.
+   */
+  readonly accountChanged: (account: Account, changed: "appLanguage" | "bookLanguages") => void;
   /** Record that the core server answered a request with "not signed in". */
   readonly expire: () => void;
   /**
@@ -55,17 +58,20 @@ function accountOf(value: unknown): Account | null {
     return null;
   }
   // An account that an earlier version stored has no book languages and no tier.
-  const { id, name, role, bookLanguages = [], tier = "navigator" } = value;
+  const { id, name, role, bookLanguages = [], tier = "navigator", appLanguage } = value;
   if (!isString(id) || !isString(name) || !isRole(role) || !Array.isArray(bookLanguages) || !isTier(tier)) {
     return null;
   }
   const codes: unknown[] = bookLanguages;
-  return codes.every(isLanguageCode) ? { id, name, role, bookLanguages: codes, tier } : null;
+  if (!codes.every(isLanguageCode) || (appLanguage !== undefined && !isLanguageCode(appLanguage))) {
+    return null;
+  }
+  return held({ id, name, role, bookLanguages: codes, tier, ...(appLanguage === undefined ? {} : { appLanguage }) });
 }
 
 /** The account as the device holds it: never with a birth date or what a parent gave. */
-function held({ id, name, role, bookLanguages, tier }: Account): Account {
-  return { id, name, role, bookLanguages, tier };
+function held({ id, name, role, bookLanguages, tier, appLanguage }: Account): Account {
+  return { id, name, role, bookLanguages, tier, ...(appLanguage === undefined ? {} : { appLanguage }) };
 }
 
 export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
@@ -177,10 +183,14 @@ export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
           }
         },
       ),
-    accountChanged(account) {
+    accountChanged(account, changed) {
       const current = state.value;
       if (current.kind === "signedIn" && current.account.id === account.id) {
-        signedIn(account);
+        signedIn(
+          changed === "bookLanguages"
+            ? { ...current.account, bookLanguages: account.bookLanguages }
+            : { ...account, bookLanguages: current.account.bookLanguages },
+        );
       }
     },
     expire() {

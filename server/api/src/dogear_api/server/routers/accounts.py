@@ -271,6 +271,65 @@ def _add_set_book_languages(
     )
 
 
+def _add_set_app_language(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    accounts: AccountsService[PrincipalT] = wiring.services["accounts"]
+    set_app_language_handler = checked(
+        accounts.set_app_language,
+        "The accounts.set_app_language method of PUT /accounts/{accountId}/app-language",
+        ("principal", "accountId", "body"),
+        asynchronous=True,
+    )
+
+    set_app_language_authorize = wiring.authorizer()
+
+    async def set_app_language_principal(
+        *,
+        sign_in: Annotated[str | None, Security(sign_in_1)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in},
+            set_app_language_authorize,
+            "APIKey",
+        )
+
+    async def set_app_language(
+        *,
+        principal: Annotated[PrincipalT, Depends(set_app_language_principal)],
+        accountId: Annotated[
+            UUID, Path(alias="accountId", description="The identifier of an account.")
+        ],
+        body: Annotated[models.AppLanguage, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await set_app_language_handler(
+                principal=principal,
+                accountId=accountId,
+                body=body,
+            ),
+            contract.SetAppLanguage.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/accounts/{accountId}/app-language",
+        set_app_language,
+        methods=["PUT"],
+        status_code=200,
+        response_model=models.Account,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="setAppLanguage",
+        tags=["accounts"],
+        summary="Set the app language of an account",
+        description="The language replaces the earlier one, and is cleared when left out. The browser app shows its text in it on every device, and in the language of the browser while there is none. An account sets its own app language, and a parent that of every account.",
+        response_description="The account with its new app language.",
+        dependencies=wiring.dependencies.get("set_app_language"),
+    )
+
+
 def _add_set_tier(
     router: APIRouter,
     wiring: Wiring[Services[PrincipalT], PrincipalT],
@@ -338,6 +397,7 @@ LITERAL_ROUTES: Final = (
 )
 TEMPLATED_ROUTES: Final = (
     ("set_book_languages", _add_set_book_languages),
+    ("set_app_language", _add_set_app_language),
     ("set_tier", _add_set_tier),
 )
 

@@ -26,7 +26,7 @@ export interface BookLanguagesPorts {
   /** The book languages that the core server holds for the account. Empty while it has none. */
   readonly held: ReadonlySignal<readonly LanguageCode[]>;
   /** The language of the app, which stands for an account without book languages. */
-  readonly fallback: LanguageCode;
+  readonly fallback: ReadonlySignal<LanguageCode>;
   /** Called with the account as the core server holds it after a change. */
   readonly onConfirmed: (account: Account) => void;
   /** Called when the core server answers a request with "not signed in". */
@@ -43,7 +43,7 @@ export function createBookLanguagesEditor({
 }: BookLanguagesPorts): BookLanguagesEditor {
   const pending = signal(false);
   const failure = signal<MessageKey | null>(null);
-  const languages = computed(() => (held.value.length > 0 ? held.value : [fallback]));
+  const languages = computed(() => (held.value.length > 0 ? held.value : [fallback.value]));
 
   async function change(next: readonly LanguageCode[]): Promise<void> {
     const id = accountId();

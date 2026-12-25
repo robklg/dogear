@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 
 import type { Logic } from "../logic";
 import { fill, messages } from "../messages";
+import { AppLanguage } from "./AppLanguage";
 import { BookLanguages } from "./BookLanguages";
 import { Button } from "./ui/Button";
 import { Link } from "./ui/Link";
@@ -14,6 +15,7 @@ export function AccountScreen({ logic }: { readonly logic: Logic }): JSX.Element
   return (
     <ScreenFrame title={text.accountTitle} back={logic.navigation.back}>
       <p>{fill(text.greeting, { name: signOut.accountName.value ?? "" })}</p>
+      <AppLanguage editor={logic.appLanguageEditor} />
       <BookLanguages editor={logic.bookLanguages} title={text.bookLanguagesTitle} level={2} />
       {logic.view.isParent.value ? (
         <Link

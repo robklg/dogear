@@ -112,6 +112,18 @@ test("SCREEN-015 the household screen loads the accounts, ordered by name, when 
   expect(logic.household.notice.value).toBeNull();
 });
 
+test("SCREEN-014 a reader without book languages starts from their own app language, not that of the parent", async () => {
+  const { logic } = await openAs(parent, "/household");
+  await settled();
+  const member = logic.household.members.value.find((other) => other.id === child.id);
+
+  await member?.appLanguage.choose("en");
+  expect(member?.editor.languages.value).toEqual([english]);
+  await member?.editor.add(german);
+
+  expect(member?.editor.languages.value).toEqual([english, german]);
+});
+
 test("the household screen is the child of the account screen", async () => {
   const { history } = await openAs(parent, "/household");
 

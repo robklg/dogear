@@ -1,10 +1,12 @@
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
 
-import type { MessageKey } from "../messages";
+import { isLocale, type MessageKey } from "../messages";
+import { createAppLanguageEditor, type AppLanguageEditor } from "./app-language";
 import { createBookLanguagesEditor, type BookLanguagesEditor } from "./book-languages";
 import type { LanguageCode } from "./languages";
 import { failureMessage } from "./message-keys";
 import type { Account, AccountApi } from "./ports";
+import type { SignIn } from "./sign-in";
 import { createTierEditor, type TierEditor } from "./tier-editor";
 
 /** An account of the household, with the editors of what a parent sets for it. */
@@ -13,6 +15,7 @@ export interface Member {
   readonly name: string;
   readonly role: Account["role"];
   readonly editor: BookLanguagesEditor;
+  readonly appLanguage: AppLanguageEditor;
   /** Null for an account that takes no tier: that of a parent. */
   readonly tier: TierEditor | null;
 }
@@ -27,13 +30,13 @@ export interface Household {
 }
 
 export interface HouseholdPorts {
-  readonly api: Pick<AccountApi, "listAccounts" | "setBookLanguages" | "setTier">;
+  readonly api: Pick<AccountApi, "listAccounts" | "setAppLanguage" | "setBookLanguages" | "setTier">;
   /** Whether the core server left the check of the sign-in unanswered. */
   readonly unanswered: ReadonlySignal<boolean>;
   /** The language of the app, which stands for an account without book languages. */
-  readonly fallback: LanguageCode;
+  readonly fallback: ReadonlySignal<LanguageCode>;
   /** Called with an account as the core server holds it after a change. */
-  readonly onConfirmed: (account: Account) => void;
+  readonly onConfirmed: SignIn["accountChanged"];
   /** Called when the core server answers a request with "not signed in". */
   readonly onNotSignedIn: () => void;
 }
@@ -46,19 +49,35 @@ export function createHousehold({ api, unanswered, fallback, onConfirmed, onNotS
 
   function memberOf(account: Account): Member {
     const held = signal(account.bookLanguages);
+    const heldAppLanguage = signal(account.appLanguage ?? null);
+    // The language of the app as this account sees it, where the app can tell.
+    const appLanguageOfMember = computed(() => {
+      const own = heldAppLanguage.value;
+      return own !== null && isLocale(own) ? own : fallback.value;
+    });
     return {
       id: account.id,
       name: account.name,
       role: account.role,
       tier: account.role === "reader" ? createTierEditor({ api, account, onNotSignedIn }) : null,
+      appLanguage: createAppLanguageEditor({
+        api,
+        accountId: () => account.id,
+        held: heldAppLanguage,
+        onConfirmed: (changed) => {
+          heldAppLanguage.value = changed.appLanguage ?? null;
+          onConfirmed(changed, "appLanguage");
+        },
+        onNotSignedIn,
+      }),
       editor: createBookLanguagesEditor({
         api,
         accountId: () => account.id,
         held,
-        fallback,
+        fallback: appLanguageOfMember,
         onConfirmed: (changed) => {
           held.value = changed.bookLanguages;
-          onConfirmed(changed);
+          onConfirmed(changed, "bookLanguages");
         },
         onNotSignedIn,
       }),

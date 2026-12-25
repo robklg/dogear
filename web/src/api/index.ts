@@ -72,7 +72,11 @@ function shaped<Schema extends v.GenericSchema>(
 const languageCode = v.custom<LanguageCode>(isLanguageCode);
 
 const accountEntries = contract.GetAccountResponse.pipe[0].entries;
-const accountSchema = v.object({ ...accountEntries, bookLanguages: v.array(languageCode) });
+const accountSchema = v.object({
+  ...accountEntries,
+  bookLanguages: v.array(languageCode),
+  appLanguage: v.exactOptional(languageCode),
+});
 const bookEntries = contract.AddBookResponse.pipe[0].entries;
 const bookSchema = v.object({ ...bookEntries, language: languageCode });
 const candidatesOfContract = contract.SearchBooksResponse.pipe[0].entries.candidates;
@@ -237,6 +241,16 @@ export async function setBookLanguages(
   return answerTo(
     "setBookLanguages",
     async () => client.setBookLanguages(accountId, { bookLanguages: [...bookLanguages] }, inTime()),
+    200,
+    shaped(accountSchema),
+  );
+}
+
+/** Replace the app language of an account, or clear it with null. */
+export async function setAppLanguage(accountId: string, appLanguage: LanguageCode | null): Promise<Answer<Account>> {
+  return answerTo(
+    "setAppLanguage",
+    async () => client.setAppLanguage(accountId, appLanguage === null ? {} : { appLanguage }, inTime()),
     200,
     shaped(accountSchema),
   );

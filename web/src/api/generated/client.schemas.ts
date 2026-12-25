@@ -167,6 +167,8 @@ export interface Account {
   /** The languages of the books of the account, the first one first. The list is empty until the account sets it. */
   bookLanguages: string[];
   tier: Tier;
+  /** The language of the app for this account, as a code of ISO 639-1. Present once it is set. */
+  appLanguage?: string;
   /** The birth date of a reader. Present only for a parent, once it is set. */
   birthDate?: string;
   givenTier?: Tier;
@@ -180,6 +182,14 @@ export interface TierSettings {
   /** The birth date of the reader. The core server holds its bounds. */
   birthDate?: string;
   givenTier?: Tier;
+}
+
+/**
+ * The app language of an account. Left out, it is cleared.
+ */
+export interface AppLanguage {
+  /** A code of ISO 639-1. The core server holds the bound. */
+  appLanguage?: string;
 }
 
 /**

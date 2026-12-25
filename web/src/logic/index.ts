@@ -1,13 +1,15 @@
 // The logic of the browser app, as the components and main.tsx use it.
-import { computed, effect } from "@preact/signals";
+import { computed, effect, type ReadonlySignal } from "@preact/signals";
 
 import { createAssessment, submissionToAssess, type Assessment } from "./assessment";
+import { createAppLanguageEditor, type AppLanguageEditor } from "./app-language";
 import { createBookLanguagesEditor, type BookLanguagesEditor } from "./book-languages";
 import { createBooks, type Books } from "./books";
 import { createFaultNotices, type FaultNotices } from "./faults";
 import { createHousehold, type Household } from "./household";
 import { createKeptCovers } from "./kept-covers";
 import type { LanguageCode } from "./languages";
+import { isLocale } from "../messages";
 import { createNavigation, type Navigation } from "./navigation";
 import { createProgress, type Progress } from "./progress";
 import { createScanning, type Scanning } from "./scanning";
@@ -46,6 +48,7 @@ export { flagOf } from "./flags";
 export { everyLanguage, languageCodeOf, languageName, languageOfApp } from "./languages";
 export type { Language, LanguageCode } from "./languages";
 export { rejectionMessage } from "./message-keys";
+export { appLanguageChoices, type AppLanguageEditor } from "./app-language";
 export type { BookLanguagesEditor } from "./book-languages";
 export type { Household, Member } from "./household";
 export type { TierEditor } from "./tier-editor";
@@ -109,7 +112,7 @@ export interface LogicPorts {
   readonly clock: Clock;
   readonly scheduler: Scheduler;
   readonly newId: UuidSource;
-  /** The language of the app. The form for a book offers it while the account has no book languages. */
+  /** The language of the app that the browser asks for. An account can choose another. */
   readonly bookLanguage: LanguageCode;
   /** Load the page again. The app starts from the state on the device. */
   readonly reload: () => void;
@@ -119,10 +122,14 @@ export interface Logic {
   readonly signIn: SignIn;
   readonly signInForm: SignInForm;
   readonly signOut: SignOut;
+  /** The language of the app: that of the account, and else that of the browser. */
+  readonly appLanguage: ReadonlySignal<LanguageCode>;
   readonly reading: Reading;
   readonly books: Books;
   /** The book languages of the signed-in account. */
   readonly bookLanguages: BookLanguagesEditor;
+  /** The app language of the signed-in account. */
+  readonly appLanguageEditor: AppLanguageEditor;
   /** The accounts of the household, for a parent. */
   readonly household: Household;
   /** The assessment of the submitted reading session on the device. */
@@ -170,11 +177,16 @@ export function createLogic(ports: LogicPorts): Logic {
         return null;
     }
   });
-  // While the core server confirms the sign-in once more, the tier of the account of the device counts.
-  const summaryAsked = computed(() => {
+  // While the core server confirms the sign-in once more, what the account of the device holds counts.
+  const deviceAccount = computed(() => {
     const state = signIn.state.value;
-    const account = state.kind === "signedIn" ? state.account : state.kind === "unknown" ? state.lastAccount : null;
-    return asksSummary(account?.tier ?? "navigator");
+    return state.kind === "signedIn" ? state.account : state.kind === "unknown" ? state.lastAccount : null;
+  });
+  const summaryAsked = computed(() => asksSummary(deviceAccount.value?.tier ?? "navigator"));
+  // A language that the app has no text for counts as none.
+  const appLanguage = computed(() => {
+    const chosen = deviceAccount.value?.appLanguage;
+    return chosen !== undefined && isLocale(chosen) ? chosen : ports.bookLanguage;
   });
   const reading = createReading({
     summaryAsked,
@@ -196,12 +208,7 @@ export function createLogic(ports: LogicPorts): Logic {
   });
   const signedInAccountId = computed(() => signedInAccount.value?.id ?? null);
   const keptCovers = createKeptCovers({ api, store: ports.coverStore });
-  // While the core server confirms the sign-in once more, the form keeps the languages of the account of the device.
-  const bookLanguagesOfAccount = computed(() => {
-    const state = signIn.state.value;
-    const account = state.kind === "signedIn" ? state.account : state.kind === "unknown" ? state.lastAccount : null;
-    return account?.bookLanguages ?? [];
-  });
+  const bookLanguagesOfAccount = computed(() => deviceAccount.value?.bookLanguages ?? []);
   const books = createBooks({
     api,
     covers: ports.covers,
@@ -209,7 +216,7 @@ export function createLogic(ports: LogicPorts): Logic {
     storage,
     clock,
     scheduler,
-    formLanguage: ports.bookLanguage,
+    formLanguage: appLanguage,
     bookLanguages: bookLanguagesOfAccount,
     accountId: signedInAccountId,
     shownAccountId: computed(() => owner.value?.accountId ?? null),
@@ -307,14 +314,25 @@ export function createLogic(ports: LogicPorts): Logic {
     api,
     accountId: () => signedInAccount.peek()?.id ?? null,
     held: bookLanguagesOfAccount,
-    fallback: ports.bookLanguage,
-    onConfirmed: signIn.accountChanged,
+    fallback: appLanguage,
+    onConfirmed: (changed) => {
+      signIn.accountChanged(changed, "bookLanguages");
+    },
+    onNotSignedIn: signIn.expire,
+  });
+  const appLanguageEditor = createAppLanguageEditor({
+    api,
+    accountId: () => signedInAccount.peek()?.id ?? null,
+    held: computed(() => deviceAccount.value?.appLanguage ?? null),
+    onConfirmed: (changed) => {
+      signIn.accountChanged(changed, "appLanguage");
+    },
     onNotSignedIn: signIn.expire,
   });
   const household = createHousehold({
     api,
     unanswered: signIn.unanswered,
-    fallback: ports.bookLanguage,
+    fallback: appLanguage,
     onConfirmed: signIn.accountChanged,
     onNotSignedIn: signIn.expire,
   });
@@ -400,10 +418,12 @@ export function createLogic(ports: LogicPorts): Logic {
   return {
     signIn,
     signInForm,
+    appLanguage,
     signOut: createSignOut(signIn, navigation),
     reading,
     books,
     bookLanguages,
+    appLanguageEditor,
     household,
     assessment,
     scanning,

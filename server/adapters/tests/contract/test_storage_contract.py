@@ -439,6 +439,35 @@ class StorageContract:
             expected = replace(ACCOUNT, birth_date=birth_date, given_tier=given)
             assert await stored() == [expected] * 4
 
+    @pytest.mark.requirement("ACC-008")
+    async def test_the_app_language_of_an_account_is_set_replaced_and_cleared(
+        self, database: Database
+    ) -> None:
+        born = BirthDate(date(2017, 3, 14))
+        dutch, english = Language("nl"), Language("en")
+        async with database.begin() as work:
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            await work.accounts.record_sign_in(DIGEST, ACCOUNT.id, NOW + MINUTE)
+            await work.accounts.set_book_languages(ACCOUNT.id, (english,))
+            await work.accounts.set_tier(ACCOUNT.id, born, "navigator")
+        kept = replace(ACCOUNT, book_languages=(english,), birth_date=born, given_tier="navigator")
+
+        for language in (dutch, english, None):
+            async with database.begin() as work:
+                await work.accounts.set_app_language(ACCOUNT.id, language)
+
+            async with database.begin() as work:
+                credential = await work.accounts.credential_by_name(ACCOUNT.name)
+                assert credential is not None
+                (listed,) = await work.accounts.household()
+                stored = [
+                    credential.account,
+                    listed,
+                    await work.accounts.account(ACCOUNT.id),
+                    await work.accounts.account_by_sign_in(DIGEST, NOW),
+                ]
+            assert stored == [replace(kept, app_language=language)] * 4
+
     @pytest.mark.requirement("SES-007")
     async def test_a_discarded_session_is_gone_and_its_identifier_is_remembered(
         self, database: Database

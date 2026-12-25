@@ -89,6 +89,7 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.listUnfinishedReadingSessions()).toEqual(notSignedIn);
   expect(await api.discardReadingSession(first)).toEqual(notSignedIn);
   expect(await api.setTier(first, {})).toEqual(notSignedIn);
+  expect(await api.setAppLanguage(first, null)).toEqual(notSignedIn);
   expect(await api.completeWithoutSummary(first, { completedAt: writtenAt })).toEqual(notSignedIn);
   const notAsked = handlers.filter((handler) => !handler.isUsed).map((handler) => handler.info.header);
   expect(

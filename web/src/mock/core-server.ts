@@ -6,6 +6,7 @@
 // them in the order of the core server. It never answers `request_malformed`:
 // its input is typed. It holds one sign-in: that of the browser.
 import type {
+  AppLanguage,
   BookFinished,
   BookLanguages,
   BookPhoto,
@@ -228,7 +229,7 @@ function yearsLater(day: string, years: number): string {
 
 /** The account as the core server holds it after a parent set these, or the code of the refusal. */
 function withTier(account: Account, { birthDate, givenTier }: TierSettings): Account | ProblemCode {
-  const { id, name, role, bookLanguages } = account;
+  const { id, name, role, bookLanguages, appLanguage } = account;
   const today = new Date().toISOString().slice(0, 10);
   const tomorrow = new Date(Date.now() + 24 * 3_600_000).toISOString().slice(0, 10);
   if (birthDate !== undefined && (birthDate > tomorrow || birthDate < yearsLater(today, -OLDEST_AGE))) {
@@ -246,6 +247,7 @@ function withTier(account: Account, { birthDate, givenTier }: TierSettings): Acc
     role,
     bookLanguages,
     tier,
+    ...(appLanguage === undefined ? {} : { appLanguage }),
     ...(birthDate === undefined ? {} : { birthDate }),
     ...(givenTier === undefined ? {} : { givenTier }),
     ...(tierByAge === undefined ? {} : { tierByAge }),
@@ -254,8 +256,22 @@ function withTier(account: Account, { birthDate, givenTier }: TierSettings): Acc
 
 /** The account as the viewer is told of it: only a parent learns a birth date and a given tier. */
 function toldTo(viewer: Account, account: Account): Account {
-  const { id, name, role, bookLanguages, tier } = account;
-  return viewer.role === "parent" ? account : { id, name, role, bookLanguages, tier };
+  if (viewer.role === "parent") {
+    return account;
+  }
+  const { id, name, role, bookLanguages, tier, appLanguage } = account;
+  return { id, name, role, bookLanguages, tier, ...(appLanguage === undefined ? {} : { appLanguage }) };
+}
+
+/** The account with this app language, or without one. */
+function withAppLanguage(account: Account, appLanguage: LanguageCode | null): Account {
+  const changed: { -readonly [Key in keyof Account]: Account[Key] } = { ...account };
+  if (appLanguage === null) {
+    delete changed.appLanguage;
+  } else {
+    changed.appLanguage = appLanguage;
+  }
+  return changed;
 }
 
 /** The codes of the book languages, or the code of the refusal. As the core server: the list is checked as a whole, then each code. */
@@ -318,6 +334,7 @@ export interface CoreServer {
   readonly setBookLanguages: (sender: Account | null, accountId: string, body: BookLanguages) => Outcome<Account>;
   /** Only a parent may set them, and only for a reader. A value that is left out is cleared. */
   readonly setTier: (sender: Account | null, accountId: string, settings: TierSettings) => Outcome<Account>;
+  readonly setAppLanguage: (sender: Account | null, accountId: string, body: AppLanguage) => Outcome<Account>;
   readonly listBooks: (sender: Account | null) => Outcome<readonly Book[]>;
   readonly addBook: (sender: Account | null, book: NewBook) => Outcome<Book>;
   readonly searchBooks: (sender: Account | null, search: BookSearch) => Outcome<CandidatePage>;
@@ -523,6 +540,27 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
           return refused(codes);
         }
         const changed: Account = { ...target, bookLanguages: codes };
+        change((household) => ({
+          ...household,
+          signedIn: household.signedIn?.id === accountId ? changed : household.signedIn,
+          accounts: household.accounts.map((other) => (other.id === accountId ? changed : other)),
+        }));
+        return confirmed(toldTo(account, changed));
+      }),
+    setAppLanguage: (sender, accountId, { appLanguage }) =>
+      asSignedIn(sender, (account) => {
+        if (account.id !== accountId && account.role !== "parent") {
+          return refused("not_a_parent");
+        }
+        const target = store.read().accounts.find((other) => other.id === accountId);
+        if (target === undefined) {
+          return refused("account_not_found");
+        }
+        const code = appLanguage === undefined ? null : languageCodeOf(appLanguage);
+        if (appLanguage !== undefined && code === null) {
+          return refused("language_malformed");
+        }
+        const changed = withAppLanguage(target, code);
         change((household) => ({
           ...household,
           signedIn: household.signedIn?.id === accountId ? changed : household.signedIn,

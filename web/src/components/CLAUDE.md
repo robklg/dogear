@@ -94,6 +94,20 @@ While an account has no book languages, the browser app shall use the language
 of the app as its one book language.
 Rationale: a new account needs no setting before its first book.
 
+### SCREEN-033 The app speaks the language of the account
+While an account is signed in, or is the last one on the device and not yet
+confirmed, the browser app shall show its text in the app language of that
+account, and else in that of the browser.
+Rationale: a reader reads the app in the language they chose, on every device,
+and the sign-in screen is for whoever holds the device.
+
+### SCREEN-034 The app language is a choice
+The account screen shall offer the languages of the app, each in its own name,
+and the language of the device. Where the account is a parent, the household
+screen shall offer them for each account.
+Rationale: a person who cannot read the current language finds theirs by its
+own name, and a parent sets up the app for a reader.
+
 ### SCREEN-015 A parent manages the book languages of the household
 Where the signed-in account is a parent, the browser app shall offer a
 household screen that lists every account of the household with its book

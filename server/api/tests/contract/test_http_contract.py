@@ -57,7 +57,12 @@ CREDENTIALS = ("bookworm", "correct horse battery staple")
 PARENT_CREDENTIALS = ("parent", "correct horse battery staple")
 # The operations that only a parent may use. Every other operation is a reader's.
 PARENT_OPERATIONS = frozenset(
-    {"GET /accounts", "PUT /accounts/{accountId}/book-languages", "PUT /accounts/{accountId}/tier"}
+    {
+        "GET /accounts",
+        "PUT /accounts/{accountId}/app-language",
+        "PUT /accounts/{accountId}/book-languages",
+        "PUT /accounts/{accountId}/tier",
+    }
 )
 STARTED = datetime(2026, 3, 14, 16, 0, tzinfo=UTC)
 STOPPED = datetime(2026, 3, 14, 16, 20, tzinfo=UTC)
@@ -195,7 +200,11 @@ class Household:
             case.path_parameters["bookId"] = str(self.book.id)
         if (
             label_of(case)
-            in {"PUT /accounts/{accountId}/book-languages", "PUT /accounts/{accountId}/tier"}
+            in {
+                "PUT /accounts/{accountId}/app-language",
+                "PUT /accounts/{accountId}/book-languages",
+                "PUT /accounts/{accountId}/tier",
+            }
             and kind_of(case.path_parameters.get("accountId")) != NOTHING
         ):
             case.path_parameters["accountId"] = str(self.reader.id)

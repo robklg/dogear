@@ -90,7 +90,7 @@ function device(
     signedOut,
     covers: fakeCovers,
     photos,
-    formLanguage: knownLanguage("en"),
+    formLanguage: signal(knownLanguage("en")),
     bookLanguages: signal(settings.languages ?? []),
     onNotSignedIn: () => {
       expired += 1;

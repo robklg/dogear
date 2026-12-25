@@ -34,6 +34,7 @@ export const SignInResponse = v.pipe(v.object({
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
   tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
   givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
   tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
@@ -49,6 +50,7 @@ export const GetAccountResponse = v.pipe(v.object({
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
   tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
   givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
   tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
@@ -66,6 +68,7 @@ export const ListAccountsResponse = v.pipe(v.object({
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
   tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
   givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
   tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
@@ -83,6 +86,24 @@ export const SetBookLanguagesResponse = v.pipe(v.object({
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
   tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
+  birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
+}), v.description('The identity with which a reader or a parent signs in.'))
+
+
+/**
+ * The language replaces the earlier one, and is cleared when left out. The browser app shows its text in it on every device, and in the language of the browser while there is none. An account sets its own app language, and a parent that of every account.
+ * @summary Set the app language of an account
+ */
+export const SetAppLanguageResponse = v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the account.')),
+  name: v.pipe(v.string(), v.description('The name of the account.')),
+  role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
+  bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
   givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
   tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
@@ -99,6 +120,7 @@ export const SetTierResponse = v.pipe(v.object({
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
   tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
   givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
   tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))

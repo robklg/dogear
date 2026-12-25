@@ -10,6 +10,7 @@ import {
   type FakeScheduler,
   type FakeStorage,
 } from "../test/fakes";
+import { knownLanguage } from "../mock/language";
 import { takeFaults } from "./faults";
 import { roles, type Account, type AccountApi, type Answer } from "./ports";
 import { createSignIn, type SignIn } from "./sign-in";
@@ -259,6 +260,21 @@ test("an unanswered sign-in of another account is followed by a check", async ()
   expect(signIn.state.value).toEqual({ kind: "signedIn", account: bookworm });
 });
 
+test("SCREEN-033 the answer to one change of the account undoes no other change", async () => {
+  const { signIn } = device();
+  await signIn.signIn(asBookworm);
+  const dutch = knownLanguage("nl");
+
+  // Each answer holds the account as the core server read it, before the other change.
+  signIn.accountChanged({ ...bookworm, appLanguage: dutch }, "appLanguage");
+  signIn.accountChanged({ ...bookworm, bookLanguages: [dutch] }, "bookLanguages");
+
+  expect(signIn.state.value).toEqual({
+    kind: "signedIn",
+    account: { ...bookworm, appLanguage: dutch, bookLanguages: [dutch] },
+  });
+});
+
 test("after a sign-in in another tab no account counts as signed in until the core server answers", async () => {
   const { server, signIn, restarted } = device();
   await signIn.signIn(asBookworm);
@@ -283,6 +299,7 @@ function deviceWithHeldChecks(): Device & { readonly checks: ((answer: Answer<Ac
     listAccounts: async () => server.listAccounts(),
     setBookLanguages: async (accountId, bookLanguages) => server.setBookLanguages(accountId, bookLanguages),
     setTier: async (accountId, settings) => server.setTier(accountId, settings),
+    setAppLanguage: async (accountId, appLanguage) => server.setAppLanguage(accountId, appLanguage),
     getAccount: async () =>
       new Promise((resolve) => {
         checks.push(resolve);

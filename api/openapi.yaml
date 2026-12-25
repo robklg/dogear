@@ -230,6 +230,51 @@ paths:
           $ref: "#/components/responses/Refused"
         "500":
           $ref: "#/components/responses/Fault"
+  /accounts/{accountId}/app-language:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+    put:
+      operationId: setAppLanguage
+      summary: Set the app language of an account
+      description: >-
+        The language replaces the earlier one, and is cleared when left out. The
+        browser app shows its text in it on every device, and in the language of
+        the browser while there is none. An account sets its own app language,
+        and a parent that of every account.
+      tags: [accounts]
+      requestBody:
+        description: The app language of the account.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppLanguage"
+            example:
+              appLanguage: nl
+      responses:
+        "200":
+          description: The account with its new app language.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+              example:
+                id: 018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d
+                name: bookworm
+                role: reader
+                bookLanguages: [nl, en]
+                tier: navigator
+                appLanguage: nl
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          $ref: "#/components/responses/NotAParent"
+        "404":
+          $ref: "#/components/responses/AccountUnknown"
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
   /accounts/{accountId}/tier:
     parameters:
       - $ref: "#/components/parameters/AccountId"
@@ -1149,6 +1194,10 @@ components:
             example: nl
         tier:
           $ref: "#/components/schemas/Tier"
+        appLanguage:
+          type: string
+          description: The language of the app for this account, as a code of ISO 639-1. Present once it is set.
+          example: nl
         birthDate:
           type: string
           format: date
@@ -1178,6 +1227,15 @@ components:
           example: "2017-03-14"
         givenTier:
           $ref: "#/components/schemas/Tier"
+    AppLanguage:
+      type: object
+      description: The app language of an account. Left out, it is cleared.
+      additionalProperties: false
+      properties:
+        appLanguage:
+          type: string
+          description: A code of ISO 639-1. The core server holds the bound.
+          example: nl
     Completion:
       type: object
       description: That a reader handed in a reading session without a summary.

@@ -37,7 +37,7 @@ function device(account: Account = reader): Device {
     api: server,
     accountId: () => account.id,
     held,
-    fallback: dutch,
+    fallback: signal(dutch),
     onConfirmed: (changed) => {
       held.value = changed.bookLanguages;
       confirmed.push(changed);
@@ -148,7 +148,7 @@ test("SCREEN-028 before the sign-in is confirmed a change is not sent, and the e
     api: server,
     accountId: () => null,
     held: signal([english]),
-    fallback: dutch,
+    fallback: signal(dutch),
     onConfirmed: (account) => confirmed.push(account),
     onNotSignedIn: () => undefined,
   });
@@ -169,7 +169,7 @@ test("a refusal of a reader for another account is told as not a parent", async 
     api: server,
     accountId: () => other.id,
     held,
-    fallback: dutch,
+    fallback: signal(dutch),
     onConfirmed: () => undefined,
     onNotSignedIn: () => undefined,
   });

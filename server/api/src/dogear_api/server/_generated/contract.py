@@ -21,6 +21,7 @@ OperationDependencies = TypedDict(
         "get_account": Sequence[params.Depends],
         "list_accounts": Sequence[params.Depends],
         "set_book_languages": Sequence[params.Depends],
+        "set_app_language": Sequence[params.Depends],
         "set_tier": Sequence[params.Depends],
         "list_books": Sequence[params.Depends],
         "add_book": Sequence[params.Depends],
@@ -120,6 +121,21 @@ class ListAccounts:
 
 class SetBookLanguages:
     """Plans of the set_book_languages operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.Account),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "403": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class SetAppLanguage:
+    """Plans of the set_app_language operation."""
 
     RESPONSES: Final = OperationResponses(
         responses={

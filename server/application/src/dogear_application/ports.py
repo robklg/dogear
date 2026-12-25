@@ -122,6 +122,10 @@ class Accounts(Protocol):
         """Replace the book languages of the account, in the order given."""
         ...
 
+    async def set_app_language(self, account: AccountId, language: Language | None) -> None:
+        """Replace the app language of the account. None clears it."""
+        ...
+
     async def set_tier(
         self, account: AccountId, birth_date: BirthDate | None, given_tier: Tier | None
     ) -> None:

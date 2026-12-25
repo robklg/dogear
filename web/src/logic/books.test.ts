@@ -14,6 +14,7 @@ import {
   type FakeStorage,
 } from "../test/fakes";
 import { createBooks, type BookForm, type Books } from "./books";
+import type { LanguageCode } from "./languages";
 import type { Account, Answer, Book, BookApi, Candidate, CandidatePage } from "./ports";
 import { knownLanguage } from "../mock/language";
 
@@ -56,7 +57,7 @@ function device(householdBooks: readonly Book[] = [fox], api?: (server: FakeCore
     signedOut: signal(false),
     covers: fakeCovers,
         photos: fakePhotoScaler(),
-    formLanguage: knownLanguage("en"),
+    formLanguage: signal(knownLanguage("en")),
     bookLanguages: signal([knownLanguage("en"), knownLanguage("fr"), knownLanguage("de")]),
     onNotSignedIn: () => {
       expired += 1;
@@ -302,7 +303,7 @@ test("the form starts in the language that it is given", () => {
     signedOut: signal(false),
     covers: fakeCovers,
         photos: fakePhotoScaler(),
-    formLanguage: knownLanguage("nl"),
+    formLanguage: signal(knownLanguage("nl")),
     bookLanguages: signal([]),
     onNotSignedIn: () => undefined,
     onCandidateChosen: () => undefined,
@@ -310,6 +311,54 @@ test("the form starts in the language that it is given", () => {
   });
 
   expect(values(books.form)).toEqual(["", "nl", ""]);
+});
+
+/** The form of an account without book languages, whose app language the test changes. */
+function formInAppLanguage(): { readonly formLanguage: Signal<LanguageCode>; readonly books: Books } {
+  const formLanguage = signal(knownLanguage("en"));
+  const books = createBooks({
+    api: fakeCoreServer([bookworm]),
+    storage: fakeStorage(),
+    clock: fakeClock(),
+    scheduler: fakeScheduler(),
+    accountId: signal(null),
+    shownAccountId: signal(null),
+    unanswered: signal(false),
+    keepCovers: () => undefined,
+    keptCovers: signal(new Set<string>()),
+    signedOut: signal(false),
+    covers: fakeCovers,
+    photos: fakePhotoScaler(),
+    formLanguage,
+    bookLanguages: signal([]),
+    onNotSignedIn: () => undefined,
+    onCandidateChosen: () => undefined,
+    onBookAdded: () => undefined,
+  });
+  return { formLanguage, books };
+}
+
+function candidateIn(language: "en" | "nl"): Candidate {
+  return { title: "The Fox and the Crow", authors: [], otherPageCounts: [], language: knownLanguage(language) };
+}
+
+test("SCREEN-014 the language that a candidate filled in stays when the app language changes", () => {
+  const { formLanguage, books } = formInAppLanguage();
+  books.form.fillFrom(candidateIn("en"));
+
+  formLanguage.value = knownLanguage("nl");
+
+  expect(books.form.language.value).toBe("en");
+  expect(books.form.languages.value).toEqual(["nl", "en"]);
+});
+
+test("SCREEN-014 the form offers no language twice", () => {
+  const { formLanguage, books } = formInAppLanguage();
+  books.form.fillFrom(candidateIn("nl"));
+
+  formLanguage.value = knownLanguage("nl");
+
+  expect(books.form.languages.value).toEqual(["nl"]);
 });
 
 test("an added book joins the list, and the form is emptied and says so", async () => {

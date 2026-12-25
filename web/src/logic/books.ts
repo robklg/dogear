@@ -117,7 +117,7 @@ export interface BooksPorts {
   /** Whether the core server confirmed that nobody is signed in. A sign-in that is asked about again is no sign-out. */
   readonly signedOut: ReadonlySignal<boolean>;
   /** The language of the app. The form offers it while the account has no book languages. */
-  readonly formLanguage: LanguageCode;
+  readonly formLanguage: ReadonlySignal<LanguageCode>;
   /** The book languages of the signed-in account, the first one first. Empty while it has none or the app does not know it. */
   readonly bookLanguages: ReadonlySignal<readonly LanguageCode[]>;
   /** Called when the core server answers a request with "not signed in". */
@@ -212,13 +212,17 @@ export function createBooks({
   onBookAdded,
 }: BooksPorts): Books {
   // The languages of the account, or the language of the app while it has none.
-  const accountLanguages = computed(() => (bookLanguages.value.length > 0 ? bookLanguages.value : [formLanguage]));
-  const defaultLanguage = computed(() => accountLanguages.value[0] ?? formLanguage);
-  // The language of the candidate that the account lacks, offered for this book only.
-  const candidateLanguage = signal<LanguageCode | null>(null);
-  const languages = computed(() =>
-    candidateLanguage.value === null ? accountLanguages.value : [...accountLanguages.value, candidateLanguage.value],
+  const accountLanguages = computed(() =>
+    bookLanguages.value.length > 0 ? bookLanguages.value : [formLanguage.value],
   );
+  const defaultLanguage = computed(() => accountLanguages.value[0] ?? formLanguage.value);
+  // The language that the candidate of the form is in. Where the account lacks it, it is offered for this book only.
+  const candidateLanguage = signal<LanguageCode | null>(null);
+  const languages = computed(() => {
+    const extra = candidateLanguage.value;
+    const own = accountLanguages.value;
+    return extra === null || own.includes(extra) ? own : [...own, extra];
+  });
   const title = signal("");
   const language = signal(defaultLanguage.peek());
   const pageCount = signal("");
@@ -290,8 +294,7 @@ export function createBooks({
   function fillFrom(candidate: Candidate): void {
     title.value = candidate.title;
     author.value = candidate.author ?? typed.author;
-    const offered = candidate.language !== undefined && !accountLanguages.peek().includes(candidate.language);
-    candidateLanguage.value = offered ? (candidate.language ?? null) : null;
+    candidateLanguage.value = candidate.language ?? null;
     language.value = candidate.language ?? (accountLanguages.peek().includes(typed.language) ? typed.language : defaultLanguage.peek());
     pageCount.value = candidate.pageCount === undefined ? typed.pageCount : String(candidate.pageCount);
     coverId.value = candidate.coverId ?? null;
@@ -383,16 +386,18 @@ export function createBooks({
     onNotSignedIn,
   });
 
-  // The account may set its book languages while the form is open. The form
-  // keeps a language that it still offers, and follows the first language
-  // when the person has not chosen another.
+  // The book languages of the account, or the app language that stands in for
+  // them, can change while the form is open. The form keeps the language of a
+  // candidate and one that it still offers, and follows the first language when
+  // the person has not chosen another.
   let firstLanguage = defaultLanguage.peek();
   languages.subscribe((offered) => {
     const first = defaultLanguage.peek();
     if (typed.language === firstLanguage) {
       typed = { ...typed, language: first };
     }
-    if (language.peek() === firstLanguage || !offered.includes(language.peek())) {
+    const isOfCandidate = language.peek() === candidateLanguage.peek();
+    if (!isOfCandidate && (language.peek() === firstLanguage || !offered.includes(language.peek()))) {
       language.value = first;
     }
     firstLanguage = first;

@@ -1,5 +1,6 @@
 // The app in a page of the browser: the logic on the parts of the browser,
 // and the components on the logic. main.tsx passes the browser in.
+import { effect } from "@preact/signals";
 import { render } from "preact";
 
 import { App } from "./components/App";
@@ -92,9 +93,7 @@ export function startApp(browser: Browser): StartedApp {
     all.slice(recorded).forEach(browser.recordFault);
     recorded = all.length;
   });
-  locale.value = localeFor(browser.languages);
-  // Assistive technology reads the text in the language of the document.
-  const stopFollowingLocale = followLocale(browser.page);
+  const browserLocale = localeFor(browser.languages);
   const logic = createLogic({
     api: browser.api,
     covers: browser.covers,
@@ -113,9 +112,15 @@ export function startApp(browser: Browser): StartedApp {
       },
     },
     newId: browser.newId,
-    bookLanguage: languageOfApp(locale.value),
+    bookLanguage: languageOfApp(browserLocale),
     reload: browser.reload,
   });
+  // Set before the first render, so no text appears in another language.
+  const stopChoosingLocale = effect(() => {
+    locale.value = localeFor([logic.appLanguage.value]);
+  });
+  // Assistive technology reads the text in the language of the document.
+  const stopFollowingLocale = followLocale(browser.page);
   events.addEventListener("online", () => void logic.wake(), { signal });
   // The person returns to the app: meanwhile another device can have gone on with a reading session.
   events.addEventListener(
@@ -155,6 +160,7 @@ export function startApp(browser: Browser): StartedApp {
       listening.abort();
       stopRecording();
       timers.clearInterval(ticking);
+      stopChoosingLocale();
       stopFollowingLocale();
       render(null, root);
     },

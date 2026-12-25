@@ -7,16 +7,10 @@ nothing about people.
 
 ## Next
 
-- **The language of an answer.** Pages are never translated. A parent sets a
-  mode per reader and book language, and a reader may choose a harder one: Own
-  (the summary, the quiz and the feedback in the reader's own language), Mixed
-  (answer options in the language of the book) or Book (all in the language of
-  the book). An account needs its own language. Quotes stay in the language of
-  the book.
 - **A screen per book.** For a book read in before,
   tapping it or "Start reading" opens a screen with the last page, the words,
-  the reading sessions and a short retelling under "Last time" in the language
-  of the mode, shown only after the summary or quiz of that session. Reading
+  the reading sessions and a short retelling under "Last time" in the app
+  language, shown only after the summary or quiz of that session. Reading
   starts from there. A book never read starts at once.
 - **Check and reward.** The summary is checked against the passage and the
   story notes, with new questions where it shows a misunderstanding. A fair
@@ -36,6 +30,11 @@ nothing about people.
   made, the reader sees the words they read count up, and "still processing" up
   to a time limit, then a button to try again; the reader can always go on. A
   score can be found again after Done. The flow then becomes a core flow.
+  Pages are never translated, and quotes stay in the language of the book. A
+  parent sets a language mode per reader and book language, and a reader may
+  choose a harder one: Own (the summary, the quiz and the feedback in the app
+  language), Mixed (answer options in the language of the book) or Book (all in
+  the language of the book).
 - **Automatic photos of pages**, and reading speed on a parent's screen.
 - **A limit on sign-in attempts.** The core server checks every password
   it is sent, so whoever reaches an instance can guess passwords without
@@ -54,14 +53,6 @@ nothing about people.
 
 ## Later
 
-- **The language of the app is a choice.** The app follows the language of the
-  browser, so a person whose browser is set to English cannot use the app in
-  Dutch. Offer the languages of the app on the account screen, for the account
-  itself and, for a parent, for each account of the household. The choice is
-  stored with the account, so it holds on every device. Without a choice, and
-  before the sign-in, the browser decides. Decide whether the device also
-  remembers the last choice, for the sign-in screen, and whether this is the
-  same setting as the reader's own language in "The language of an answer".
 - **Read on in an unfinished reading session.** After "Finish later", "Go on"
   leads to the photos or the summary only, so a reader who wants to read
   further in the same reading session cannot start the timer again. Offer

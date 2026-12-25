@@ -557,6 +557,28 @@ describe.each(standIns)("$name", ({ open }) => {
 describe("the book languages and the household, as the core server answers them", () => {
   const nl = "nl";
 
+  test.each(standIns)("$name stores an app language, tells it to the account and clears it", async ({ open }) => {
+    const server = open();
+    const own = await dataOf(server.signIn({ name: "storyteller", password: PASSWORD }));
+
+    const set = await dataOf(server.setAppLanguage(own.id, knownLanguage(nl)));
+    const asked = await dataOf(server.getAccount());
+    const cleared = await dataOf(server.setAppLanguage(own.id, null));
+
+    expect([set.appLanguage, asked.appLanguage]).toEqual([nl, nl]);
+    expect(cleared).not.toHaveProperty("appLanguage");
+  });
+
+  test("an app language is refused as the core server refuses it", async () => {
+    const server = fakeCoreServer([bookworm, storyteller]);
+    await dataOf(server.signIn({ name: bookworm.name, password: PASSWORD }));
+
+    expect(await server.setAppLanguage(storyteller.id, knownLanguage(nl))).toEqual(rejected("not_a_parent"));
+    expect(await server.setAppLanguage(bookworm.id, unchecked("xx"))).toEqual(rejected("language_malformed"));
+    await dataOf(server.signIn({ name: storyteller.name, password: PASSWORD }));
+    expect(await server.setAppLanguage(unknownBook, knownLanguage(nl))).toEqual(rejected("account_not_found"));
+  });
+
   test("every code is parsed before the repeats are looked for", async () => {
     const server = fakeCoreServer([bookworm, storyteller]);
     await dataOf(server.signIn({ name: storyteller.name, password: PASSWORD }));

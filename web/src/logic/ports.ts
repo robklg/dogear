@@ -153,6 +153,8 @@ export interface Account {
   readonly bookLanguages: readonly LanguageCode[];
   /** What the account is asked. */
   readonly tier: Tier;
+  /** The language of the app for this account. Without one, the browser decides. */
+  readonly appLanguage?: LanguageCode;
   /** The birth date of a reader, as the core server tells it to a parent only. */
   readonly birthDate?: string;
   /** The tier that a parent gave, told to a parent only. */
@@ -180,6 +182,8 @@ export interface AccountApi {
   listAccounts: () => Promise<Answer<readonly Account[]>>;
   /** Replace the book languages of an account. An account sets its own, and a parent those of every account. */
   setBookLanguages: (accountId: string, bookLanguages: readonly LanguageCode[]) => Promise<Answer<Account>>;
+  /** Replace the app language of an account, or clear it with null. Who may is as for the book languages. */
+  setAppLanguage: (accountId: string, appLanguage: LanguageCode | null) => Promise<Answer<Account>>;
   /** Only a parent may set them, and only for a reader. */
   setTier: (accountId: string, settings: TierSettings) => Promise<Answer<Account>>;
 }

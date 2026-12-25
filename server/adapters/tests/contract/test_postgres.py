@@ -243,6 +243,21 @@ async def test_the_database_refuses_an_account_language_that_is_no_code_or_no_pl
 
 
 @pytest.mark.requirement("BOOK-007")
+@pytest.mark.parametrize("language", ["dut", "NL", "n1", "n", ""])
+async def test_the_database_refuses_an_app_language_that_is_no_code(
+    postgres: PostgresDatabase, language: str
+) -> None:
+    async with postgres.begin() as work:
+        _ = await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+
+    with pytest.raises(IntegrityError):
+        async with postgres.engine.begin() as connection:
+            _ = await connection.execute(
+                text("UPDATE accounts SET app_language = :language"), {"language": language}
+            )
+
+
+@pytest.mark.requirement("BOOK-007")
 async def test_the_database_refuses_a_repeated_language_of_an_account(
     postgres: PostgresDatabase,
 ) -> None:

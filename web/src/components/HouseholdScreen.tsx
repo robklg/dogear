@@ -3,6 +3,7 @@ import { useId } from "preact/hooks";
 
 import type { Logic, Member } from "../logic";
 import { fill, messages } from "../messages";
+import { AppLanguage } from "./AppLanguage";
 import { BookLanguages } from "./BookLanguages";
 import { Alert, Status } from "./ui/Notice";
 import { ScreenFrame } from "./ui/ScreenFrame";
@@ -16,6 +17,7 @@ function MemberSection({ member }: { readonly member: Member }): JSX.Element {
       <h2 id={nameId}>{member.name}</h2>
       <p class="hint">{member.role === "parent" ? text.roleParent : text.roleReader}</p>
       {member.tier === null ? null : <TierSettings editor={member.tier} />}
+      <AppLanguage editor={member.appLanguage} />
       <BookLanguages editor={member.editor} title={fill(text.bookLanguagesOf, { name: member.name })} level={3} />
     </section>
   );
