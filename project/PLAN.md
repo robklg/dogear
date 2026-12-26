@@ -36,6 +36,97 @@ nothing about people.
 - **The screens of a parent.** Decide what a parent sees of a reader's
   progress. A parent gets the screens of a reader and the household screen.
 
+## Goals and dog-ears
+
+A reader chooses what they want to improve, does the practice of it, sees it
+grow and earns from the effort. The entries are in the order to build them;
+the bookshelf and the finished book need none of the others. Each number is
+a first value. Three rules hold for all of them:
+
+- Dog-ears are earned for effort. A challenge is the one place where a
+  result earns. A statistic is shown and earns nothing.
+- A fact stores what a reader did, never what it earned. A changed rule
+  recomputes every reading session.
+- The numbers of a rule are in one place. The skills, the challenges and the
+  themes are lists, and a new one is a new entry.
+
+The entries:
+
+- **Goals.** The skills are vocabulary, comprehension and reading speed. A
+  goal is a skill that a reader chose to improve. After the sign-in a reader
+  without a goal gets the onboarding: it takes them once through each
+  setting of the account screen, with its present value or its default, to
+  keep or to change: the app language, the book languages, the light or dark
+  theme and the goals, at least one skill. The onboarding and the account
+  screen are drawn from one list of settings, so a new setting appears in
+  both. Decide what the onboarding asks a parent. A reading
+  session records the goals in effect at its start. A goal decides the
+  practice that a reading session asks and the statistics that stand in
+  front. Decide whether a parent sets a goal for a reader.
+- **Basic and inferential questions.** Every reading session asks basic
+  questions, which check that the reader followed the story. Understanding
+  comes from them, in every tier the same way. The comprehension goal adds
+  its practice: inferential questions, and the summary in each tier but
+  starter. Without the goal no summary is asked. The tier keeps the wording
+  for an age. Changes QUIZ-003, SCORE-001 and SCREEN-031. An evaluation
+  shows whether a model writes a question of a stated kind. Decide the most
+  questions of one reading session.
+- **Dog-ears.** One unit replaces stars and points in every tier
+  (SCORE-002). The score of a reading session is the dog-ears it earned,
+  shown with its parts: ten for each five minutes of reading time, up to 30
+  minutes a day; a fixed amount for each practice done, about what the same
+  minutes of reading earn, and beyond the limit of the day; a little for
+  right answers; what a challenge earned. The total earned never drops. The
+  balance is the total less the purchases and never shows below zero. A
+  reading session from before this change earns nothing. The name is
+  display text.
+- **Streak.** The consecutive days with a reading session of 15 minutes or
+  more, shown to the reader. A day in a streak earns more than a day alone;
+  decide how much. Later: dog-ears keep a streak over a missed day.
+- **Statistics over time.** A graph for each skill over a year, as the moving
+  average over 30 reading sessions, a number that the reader can change,
+  with a mark where a book starts: the reading speed, drawn with the
+  understanding and counted where the understanding held; the words learned;
+  the share of right inferential answers. Every reader also sees the days
+  read and the reading time of each week. The goals decide which graphs
+  stand in front. The app names a change only when it is larger than the
+  noise.
+- **Unknown words.** The practice of the vocabulary goal. After the photos
+  the reader names the words they did not know: typed, picked from words
+  that the app suggests as hard, or selected already from pencil underlines
+  on the photos. The app explains each word as the passage uses it, and the
+  questions ask about them. A later reading session asks again, and a word
+  that is answered right then counts as learned. The reader browses their
+  words in a collection. An evaluation shows whether a model finds pencil
+  underlines on a photo; the practice works without them.
+- **Challenges.** A challenge asks something extra, now and then and as a
+  surprise. The reader accepts it, postpones it or skips it, and a missed
+  one costs nothing. An entry states what it asks, when it is met, what it
+  earns and the goal it belongs to. The offer and the answer are stored. The
+  first ones: a reading speed a clear step above the reader's speed in the
+  book so far, met only with the basic questions passed; a reading time for
+  the week; a check of earlier words. Later: one that the household takes on
+  together, without a ranking of its readers.
+- **Themes.** The app has a light and a dark theme. A reader buys further
+  themes with dog-ears, and the purchase stores the price paid. Some themes
+  are only earned: by a streak of 30 days, a fifth finished book or a rare
+  challenge. A price is set in days of regular reading, about two weeks for
+  the first theme and four to six for a later one. Nothing for sale changes
+  what is asked or measured. Later: looks of the shelf and of the spines.
+- **Bookshelf.** The books screen shows the other books as spines on a
+  shelf, each drawn from the colour of its cover, its title and its page
+  count as thickness. A book that is made current moves to the place of the
+  current book, so that a reader sees which book the action opens
+  (SCREEN-010). With reduced motion nothing moves (SCREEN-011). Finished
+  books stand on a shelf of their own, each with the statistics of its
+  reading.
+- **A finished book is celebrated.** When a reader finishes a book, the app
+  celebrates it and shows the book progress: the days read, the reading
+  sessions, the pages of a reading session on average, the reading time,
+  the dog-ears earned, the words learned and how the statistics of the
+  goals moved. Decide whether a finished book ends with questions or a
+  report about the whole book.
+
 ## Later
 
 - **Read on in an unfinished reading session.** After "Finish later", "Go on"
