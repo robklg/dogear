@@ -11,6 +11,7 @@ import {
   settled,
 } from "../test/fakes";
 import type { Answer } from "./ports";
+import type { Skill } from "./skills";
 import { createReading, type Owner, type Reading } from "./reading";
 
 /** An answer that every write can get. */
@@ -41,6 +42,7 @@ test("DEVICE-004 an answer that arrives after another account took over leaves i
     onNotSignedIn: () => undefined,
     onDiscarded: () => undefined,
     summaryAsked: signal(true),
+    goals: signal([]),
   });
 
   reading.start(bookId);
@@ -58,6 +60,38 @@ test("DEVICE-004 an answer that arrives after another account took over leaves i
   expect(reading.pendingWrites.value).toEqual([
     { kind: "start", readingSessionId: first, bookId, startedAt: CLOCK_START },
   ]);
+});
+
+test("DEVICE-016 each start takes the goals that the device holds then", () => {
+  const goals = signal<readonly Skill[]>(["vocabulary"]);
+  const send = async (): Promise<AnyAnswer> => new Promise(() => undefined);
+  const reading = createReading({
+    writes: { startReadingSession: send, stopReading: send, submitSummary: send, completeWithoutSummary: send, finishBook: send, discardReadingSession: send, requestAssessment: send, answerQuestion: send, stateReadingTime: send },
+    storage: fakeStorage(),
+    clock: fakeClock(),
+    scheduler: fakeScheduler(),
+    newId: fakeUuidSource(),
+    owner: signal<Owner | null>({ accountId: bookworm, maySend: false }),
+    onNotSignedIn: () => undefined,
+    onDiscarded: () => undefined,
+    summaryAsked: signal(true),
+    goals,
+  });
+  reading.start(bookId);
+
+  goals.value = ["reading_speed"];
+  expect(reading.sessions.value.map((held) => held.goals)).toEqual([["vocabulary"]]);
+  reading.stop();
+  reading.setAside();
+  reading.startInstead([first], bookId);
+
+  expect(reading.pendingWrites.value.at(-1)).toEqual({
+    kind: "start",
+    readingSessionId: second,
+    bookId,
+    startedAt: CLOCK_START,
+    goals: ["reading_speed"],
+  });
 });
 
 test("the answer to a write that another tab has settled is ignored", async () => {
@@ -80,6 +114,7 @@ test("the answer to a write that another tab has settled is ignored", async () =
       onNotSignedIn: () => undefined,
       onDiscarded: () => undefined,
     summaryAsked: signal(true),
+    goals: signal([]),
     });
     return { reading, answers };
   }
@@ -120,6 +155,7 @@ test("a write of one account that is answered 'not signed in' does not end the s
     },
     onDiscarded: () => undefined,
     summaryAsked: signal(true),
+    goals: signal([]),
   });
 
   reading.start(bookId);
@@ -154,6 +190,7 @@ test("a late answer 'not signed in' does not end a new sign-in of the same accou
     },
     onDiscarded: () => undefined,
     summaryAsked: signal(true),
+    goals: signal([]),
   });
   reading.start(bookId);
 
@@ -190,6 +227,7 @@ test("a check that confirms the same sign-in again leaves a write under way as i
     },
     onDiscarded: () => undefined,
     summaryAsked: signal(true),
+    goals: signal([]),
   });
   reading.start(bookId);
 

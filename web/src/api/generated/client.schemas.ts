@@ -80,6 +80,7 @@ export const ProblemCode = {
   question_unknown: 'question_unknown',
   question_answered: 'question_answered',
   reading_time_too_long: 'reading_time_too_long',
+  goals_empty: 'goals_empty',
 } as const;
 
 /**
@@ -173,12 +174,54 @@ export interface Account {
   /** The languages of the books of the account, the first one first. The list is empty until the account sets it. */
   bookLanguages: string[];
   tier: Tier;
+  /** The skills that the account chose to improve, each as Skill lists it. Empty until it chooses. */
+  goals: string[];
+  /** The theme of the account, as Theme lists it. Present once it is set. */
+  theme?: string;
   /** The language of the app for this account, as a code of ISO 639-1. Present once it is set. */
   appLanguage?: string;
   /** The birth date of a reader. Present only for a parent, once it is set. */
   birthDate?: string;
   givenTier?: Tier;
   tierByAge?: Tier;
+}
+
+/**
+ * What a reader can improve.
+ */
+export type Skill = typeof Skill[keyof typeof Skill];
+
+
+export const Skill = {
+  vocabulary: 'vocabulary',
+  comprehension: 'comprehension',
+  reading_speed: 'reading_speed',
+} as const;
+
+/**
+ * The colours in which an account sees the app.
+ */
+export type Theme = typeof Theme[keyof typeof Theme];
+
+
+export const Theme = {
+  light: 'light',
+  dark: 'dark',
+} as const;
+
+/**
+ * The goals of an account.
+ */
+export interface Goals {
+  /** The skills that the account chooses to improve. The core server holds the bound. */
+  goals: Skill[];
+}
+
+/**
+ * The theme of an account. Left out, it is cleared.
+ */
+export interface ThemeChoice {
+  theme?: Theme;
 }
 
 /**
@@ -369,6 +412,8 @@ export interface ReadingStart {
   bookId: string;
   /** The moment the reader started to read. */
   startedAt: string;
+  /** The goals in effect at the start, as the device knew them. Left out: none. The goals of the first request stay. */
+  goals?: Skill[];
 }
 
 /**
@@ -571,6 +616,8 @@ export interface ReadingSession {
   startedAt: string;
   /** The moment the reader stopped reading. Present after the state reading. */
   stoppedAt?: string;
+  /** The goals in effect at the start, each as Skill lists it. Present while there is one. */
+  goals?: string[];
   summary?: Summary;
   assessment?: Assessment;
   /**

@@ -92,6 +92,8 @@ export interface ViewPorts {
   readonly bookmarks: Pick<Bookmarks, "has">;
   /** Whether the account has to write a summary to hand in. */
   readonly summaryAsked: ReadonlySignal<boolean>;
+  /** Whether the onboarding stands in place of the chosen screen. */
+  readonly isOnboarding: ReadonlySignal<boolean>;
 }
 
 // The sentence by the number of pages: none read on the device, one, or more.
@@ -146,7 +148,9 @@ export function createView(ports: ViewPorts): View {
     return ofBook === "book" && books.current.value === null ? "books" : ofBook;
   });
 
-  const screen = computed(() => screenFor(signIn.state.value, session.value, route.value));
+  const screen = computed(() =>
+    screenFor(signIn.state.value, session.value, route.value, ports.isOnboarding.value),
+  );
   const draft = computed(() => draftOf(session.value));
   const room = computed(() => roomFor(draft.value));
 

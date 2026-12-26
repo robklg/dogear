@@ -28,6 +28,8 @@ export const bookworm: Account = {
   role: "reader",
   bookLanguages: [knownLanguage("en"), knownLanguage("fr"), knownLanguage("de")],
   tier: "navigator",
+  // A reader without a goal gets the onboarding and not the books.
+  goals: ["comprehension"],
 };
 export const fox: Book = {
   id: fakeBookId(1),
@@ -55,9 +57,9 @@ export interface Device {
   readonly open: () => Promise<OpenApp>;
 }
 
-/** A device of a household with one account, bookworm, and the given books. */
-export function device(householdBooks: readonly Book[] = [fox]): Device {
-  const server = fakeCoreServer([bookworm], householdBooks);
+/** A device of a household with one account, bookworm unless another is given, and the given books. */
+export function device(householdBooks: readonly Book[] = [fox], account: Account = bookworm): Device {
+  const server = fakeCoreServer([account], householdBooks);
   const storage = fakeStorage();
   const clock = fakeClock();
   const newId = fakeUuidSource();

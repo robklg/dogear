@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  adopt,
   canChangeSummary,
   canStart,
   changeDraft,
@@ -74,6 +75,53 @@ function kindsToSend(record: DeviceRecord): string[] {
 function heldOf(record: DeviceRecord, id = first) {
   return record.sessions.find((session) => session.id === id);
 }
+
+describe("DEVICE-016 the goals of a reading session", () => {
+  const goals = ["vocabulary", "comprehension"] as const;
+  const withGoals = startReading(none, first, bookId, t0, goals);
+  const stored = (record: DeviceRecord): unknown => JSON.parse(JSON.stringify(storedForm({ record, changedAt: t0 })));
+
+  test("DEVICE-016 the goals are stored with the start and sent with it", () => {
+    expect(pendingWritesOf(withGoals)).toEqual([{ ...startWrite, goals }]);
+    expect(parseStoredRecord(stored(withGoals), accountId)?.record).toEqual(withGoals);
+  });
+
+  test("DEVICE-016 without a goal the start has no such property", () => {
+    expect(pendingWritesOf(startReading(none, first, bookId, t0, []))).toStrictEqual([startWrite]);
+  });
+
+  test("DEVICE-016 a start that the core server lost is sent again with its goals", () => {
+    const started = settle(withGoals, { ...startWrite, goals }, confirmed);
+
+    const lost = sendAgain(started, first, "start", "reading_session_unknown");
+
+    expect(pendingWritesOf(lost)).toEqual([{ ...startWrite, goals }]);
+  });
+
+  test("DEVICE-016 a reading session of another device keeps the goals of the core server", () => {
+    const taken = adopt(none, { id: first, bookId, startedAt, goals: ["spelling", "reading_speed"] });
+
+    expect(heldOf(taken)?.goals).toEqual(["reading_speed"]);
+  });
+
+  test.each<[string, unknown, readonly string[] | undefined]>([
+    ["an unknown skill drops that skill alone", ["spelling", "vocabulary"], ["vocabulary"]],
+    ["only unknown skills leave no goals", ["spelling"], undefined],
+    ["a value that is no list leaves no goals", "vocabulary", undefined],
+  ])("DEVICE-016 in a stored record %s", (_case, value, expected) => {
+    const data = stored(withGoals) as { sessions: Record<string, unknown>[] };
+    const changed = { ...data, sessions: data.sessions.map((session) => ({ ...session, goals: value })) };
+
+    const read = parseStoredRecord(changed, accountId)?.record;
+
+    expect(read?.sessions).toHaveLength(1);
+    expect(read?.sessions[0]?.goals).toEqual(expected);
+  });
+
+  test("DEVICE-016 a record of an earlier build is read without goals", () => {
+    expect(parseStoredRecord(stored(reading), accountId)?.record.sessions[0]).not.toHaveProperty("goals");
+  });
+});
 
 describe("the states of a reading session on the device", () => {
   test("a device without a reading session has nothing to send", () => {

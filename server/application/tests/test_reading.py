@@ -10,6 +10,7 @@ from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId
 from dogear_domain.reading import AwaitingSummary, Completed, CompletedWithoutSummary, Reading
 from dogear_domain.rejection import Rejected
+from dogear_domain.skills import Skill
 
 READER = AccountId(UUID(int=101))
 OTHER_READER = AccountId(UUID(int=102))
@@ -87,6 +88,32 @@ async def test_a_start_with_a_used_identifier_and_other_content_is_refused(
     second = await reading.start(reader, SESSION, book, at)
 
     assert second == Rejected("reading_session_conflict")
+
+
+@pytest.mark.requirement("SES-014")
+async def test_a_start_records_the_goals_of_the_device_and_not_those_of_the_account(
+    reading: ReadingUseCases, book: BookId, database: MemoryDatabase
+) -> None:
+    async with database.begin() as work:
+        await work.accounts.set_goals(READER, ("reading_speed",))
+
+    started = await reading.start(READER, SESSION, book, START, goals=["vocabulary"])
+
+    assert isinstance(started, ReadingSessionView)
+    assert started.session.goals == ("vocabulary",)
+
+
+@pytest.mark.requirement("SES-014")
+@pytest.mark.requirement("SES-003")
+@pytest.mark.parametrize("again", [[], ["comprehension"]], ids=["none", "others"])
+async def test_a_repeated_start_with_other_goals_is_confirmed_with_the_recorded_ones(
+    reading: ReadingUseCases, book: BookId, again: list[Skill]
+) -> None:
+    started = await reading.start(READER, SESSION, book, START, goals=["vocabulary"])
+
+    repeated = await reading.start(READER, SESSION, book, START, goals=again)
+
+    assert repeated == started
 
 
 @pytest.mark.requirement("SES-003")

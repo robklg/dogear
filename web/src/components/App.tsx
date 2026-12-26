@@ -10,6 +10,7 @@ import { CheckingScreen } from "./CheckingScreen";
 import { FindBookScreen } from "./FindBookScreen";
 import { HouseholdScreen } from "./HouseholdScreen";
 import { Notices } from "./Notices";
+import { OnboardingScreen } from "./OnboardingScreen";
 import { QuizScreen } from "./QuizScreen";
 import { ReadingScreen } from "./ReadingScreen";
 import { ScanScreen } from "./ScanScreen";
@@ -24,6 +25,7 @@ import { Mark } from "./ui/Mark";
 const screens: Readonly<Record<Screen, (props: { readonly logic: Logic }) => JSX.Element>> = {
   checkingSignIn: CheckingScreen,
   signIn: SignInScreen,
+  onboarding: OnboardingScreen,
   books: BooksScreen,
   book: BookScreen,
   questions: QuizScreen,

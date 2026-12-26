@@ -80,3 +80,27 @@ class ReadingSessionMachine(RuleBasedStateMachine):
 
 
 TestReadingSession = pytest.mark.requirement("SES-001")(ReadingSessionMachine.TestCase)
+
+
+GOALS = ("vocabulary", "comprehension")
+
+
+class ReadingSessionWithGoalsMachine(ReadingSessionMachine):
+    def __init__(self) -> None:
+        super().__init__()
+        self.session: ReadingSession = start_reading(
+            ReadingSessionId(UUID(int=1)),
+            AccountId(UUID(int=2)),
+            BookId(UUID(int=3)),
+            at=START,
+            goals=GOALS,
+        )
+
+    @invariant()
+    def the_goals_of_the_start_stay(self) -> None:
+        assert self.session.goals == GOALS
+
+
+TestReadingSessionWithGoals = pytest.mark.requirement("SES-014")(
+    ReadingSessionWithGoalsMachine.TestCase
+)

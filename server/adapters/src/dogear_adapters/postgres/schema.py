@@ -27,7 +27,9 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    text,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 
 metadata = MetaData(
     naming_convention={
@@ -47,6 +49,12 @@ account_password_hash: Column[str] = Column("password_hash", Text, nullable=Fals
 account_birth_date: Column[date | None] = Column("birth_date", Date, nullable=True)
 account_given_tier: Column[str | None] = Column("given_tier", Text, nullable=True)
 account_app_language: Column[str | None] = Column("app_language", Text, nullable=True)
+# Goals and a theme have no check: the domain holds each list, so a new entry
+# needs no migration.
+account_goals: Column[list[str]] = Column(
+    "goals", ARRAY[str](Text), nullable=False, server_default=text("'{}'")
+)
+account_theme: Column[str | None] = Column("theme", Text, nullable=True)
 accounts = Table(
     "accounts",
     metadata,
@@ -58,6 +66,8 @@ accounts = Table(
     account_birth_date,
     account_given_tier,
     account_app_language,
+    account_goals,
+    account_theme,
     CheckConstraint("role IN ('reader', 'parent')", name="role"),
     CheckConstraint("given_tier IN ('starter', 'explorer', 'navigator')", name="given_tier"),
     CheckConstraint("app_language ~ '^[a-z]{2}$'", name="app_language_format"),
@@ -123,6 +133,9 @@ session_stopped_at: Column[datetime | None] = Column(
 session_completed_at: Column[datetime | None] = Column(
     "completed_without_summary_at", DateTime(timezone=True), nullable=True
 )
+session_goals: Column[list[str]] = Column(
+    "goals", ARRAY[str](Text), nullable=False, server_default=text("'{}'")
+)
 reading_sessions = Table(
     "reading_sessions",
     metadata,
@@ -132,6 +145,7 @@ reading_sessions = Table(
     session_started_at,
     session_stopped_at,
     session_completed_at,
+    session_goals,
     CheckConstraint("stopped_at >= started_at", name="moments_in_order"),
 )
 

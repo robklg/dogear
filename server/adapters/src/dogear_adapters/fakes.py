@@ -58,7 +58,7 @@ from dogear_application.ports import (
     UnitOfWork,
     WrittenNotes,
 )
-from dogear_domain.accounts import Account, AccountName, BirthDate, Tier
+from dogear_domain.accounts import Account, AccountName, BirthDate, Theme, Tier
 from dogear_domain.assessment import Answer, Assessment, Finding, QuestionDraft
 from dogear_domain.books import (
     Book,
@@ -91,6 +91,7 @@ from dogear_domain.reading import (
     UnfinishedReadingSession,
 )
 from dogear_domain.rejection import Rejected
+from dogear_domain.skills import Skill
 
 
 @dataclass(slots=True)
@@ -414,6 +415,18 @@ class MemoryAccounts(Accounts):
     ) -> None:
         credential = self.state.credentials[account]
         changed = replace(credential.account, birth_date=birth_date, given_tier=given_tier)
+        self.state.credentials[account] = replace(credential, account=changed)
+
+    @override
+    async def set_goals(self, account: AccountId, goals: tuple[Skill, ...]) -> None:
+        credential = self.state.credentials[account]
+        changed = replace(credential.account, goals=goals)
+        self.state.credentials[account] = replace(credential, account=changed)
+
+    @override
+    async def set_theme(self, account: AccountId, theme: Theme | None) -> None:
+        credential = self.state.credentials[account]
+        changed = replace(credential.account, theme=theme)
         self.state.credentials[account] = replace(credential, account=changed)
 
     @override

@@ -49,6 +49,7 @@ import {
 import { parseVersion1, withVersion1 } from "./device-record-v1";
 import type { LanguageCode } from "./languages";
 import type { HeldAnswer, HeldReadingTime } from "./quiz-record";
+import type { Skill } from "./skills";
 import type {
   Answer,
   Clock,
@@ -185,6 +186,8 @@ export interface ReadingPorts {
   readonly onNotSignedIn: () => void;
   /** Whether the account has to write a summary to hand in. */
   readonly summaryAsked: ReadonlySignal<boolean>;
+  /** The goals that the device holds of the account. A reading session keeps those of its start. */
+  readonly goals: ReadonlySignal<readonly Skill[]>;
   /** Called before the record drops a reading session that was not handed in, in this tab or in another. */
   readonly onDiscarded: (readingSessionId: string) => void;
 }
@@ -318,6 +321,7 @@ export function createReading(ports: ReadingPorts): Reading {
         return writes.startReadingSession(write.readingSessionId, {
           bookId: write.bookId,
           startedAt: write.startedAt,
+          ...(write.goals === undefined ? {} : { goals: write.goals }),
         });
       case "stop":
         return writes.stopReading(write.readingSessionId, { stoppedAt: write.stoppedAt });
@@ -508,7 +512,9 @@ export function createReading(ports: ReadingPorts): Reading {
     rejections: computed(() => (record.value === null ? [] : rejectionsOf(record.value))),
     start: (bookId) => {
       act((current) =>
-        canStart(readingSessionOf(current)) ? startReading(current, newId(), bookId, now.peek()) : current,
+        canStart(readingSessionOf(current))
+          ? startReading(current, newId(), bookId, now.peek(), ports.goals.peek())
+          : current,
       );
     },
     startInstead: (ids, bookId) => {
@@ -517,7 +523,7 @@ export function createReading(ports: ReadingPorts): Reading {
         if (!canStart(readingSessionOf(current))) {
           return current;
         }
-        return startReading(ids.reduce(discardAny, current), newId(), bookId, now.peek());
+        return startReading(ids.reduce(discardAny, current), newId(), bookId, now.peek(), ports.goals.peek());
       });
     },
     setAside: () => {

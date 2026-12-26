@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { reportFault, takeFaults, type Account, type Fault } from "./logic";
+import { reportFault, takeFaults, type Account, type Fault, type Theme } from "./logic";
 import { locale } from "./messages";
 import { knownLanguage } from "./mock/language";
 import { startApp, type BrowserTimers, type StartedApp } from "./start";
@@ -63,6 +63,8 @@ interface Page {
   readonly timers: FakeTimers;
   /** The root element of the document, which carries its language. */
   readonly page: { lang: string };
+  /** The themes that the app showed the page in, oldest first. Null is that of the device. */
+  readonly themes: (Theme | null)[];
   /** The faults that the app recorded, oldest first. */
   readonly recorded: Fault[];
   readonly reload: () => void;
@@ -95,6 +97,7 @@ function start(
   const recorded: Fault[] = [];
   const reload = vi.fn<() => void>();
   const history = fakeHistory("/");
+  const themes: (Theme | null)[] = [];
   const app = startApp({
     api: server,
     covers: fakeCovers,
@@ -109,6 +112,7 @@ function start(
     languages,
     isVisible: () => visible,
     page,
+    showTheme: (theme) => themes.push(theme),
     root,
     now: () => clock.now(),
     newId: fakeUuidSource(),
@@ -116,7 +120,7 @@ function start(
     reload,
   });
   started = app;
-  return { server, clock, timers, page, recorded, reload, history, app };
+  return { server, clock, timers, page, themes, recorded, reload, history, app };
 }
 
 test("the app speaks the first supported language that the person prefers, and the document says which", async () => {
@@ -221,6 +225,58 @@ test("SCREEN-033 the app takes over the language of the account that another tab
   window.dispatchEvent(new StorageEvent("storage", { key: "dogear.account" }));
 
   expect(await heading("Boeken")).toBeDefined();
+});
+
+const darkBookworm: Account = { ...bookworm, theme: "dark" };
+
+test("SCREEN-054 the last account on the device is shown in its theme from the first render", () => {
+  const { themes } = start(
+    (server) => {
+      server.goDown();
+    },
+    ["en-GB"],
+    [darkBookworm],
+    storageOf(darkBookworm),
+  );
+
+  expect(themes).toEqual(["dark"]);
+});
+
+test("SCREEN-054 a chosen theme shows at once, a sign-out returns to the device and the next account has its own", async () => {
+  const storyteller: Account = { ...bookworm, id: "00000000-0000-4000-8000-00000000000c", name: "Storyteller", theme: "light" };
+  const { app, themes } = start(
+    (server) => {
+      server.holdSignIn(bookworm);
+    },
+    ["en-GB"],
+    [bookworm, storyteller],
+  );
+  await heading("Books");
+  expect(themes.at(-1)).toBeNull();
+
+  await app.logic.settings.theme.choose("dark");
+  expect(themes.at(-1)).toBe("dark");
+
+  await app.logic.signOut.signOut();
+  await heading("Sign in");
+  expect(themes.at(-1)).toBeNull();
+
+  await app.logic.signIn.signIn({ name: "Storyteller", password: PASSWORD });
+  await heading("Books");
+  expect(themes.at(-1)).toBe("light");
+});
+
+test("SCREEN-054 the app takes over the theme of the account that another tab stored", async () => {
+  const storage = fakeStorage();
+  const { server, themes } = start(undefined, ["en-GB"], [darkBookworm], storage);
+  await heading("Sign in");
+  server.holdSignIn(darkBookworm);
+  storage.setItem("dogear.account", JSON.stringify(darkBookworm));
+
+  window.dispatchEvent(new StorageEvent("storage", { key: "dogear.account" }));
+
+  await heading("Books");
+  expect(themes.at(-1)).toBe("dark");
 });
 
 const storytellerParent: Account = {
@@ -520,6 +576,7 @@ test("a document without the element for the app is refused", () => {
       languages: [],
       isVisible: () => visible,
       page: { lang: "" },
+      showTheme: () => undefined,
       root: null,
       now: () => 0,
       newId: fakeUuidSource(),

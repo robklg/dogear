@@ -413,3 +413,58 @@ async def test_a_refused_hand_in_names_the_reason_as_a_code(reader: httpx.AsyncC
         "reading_session_not_awaiting_summary",
     )
     assert (early.status_code, problem(early)) == (422, "reading_session_completed_before_stop")
+
+
+@pytest.mark.requirement("SES-014")
+@pytest.mark.parametrize(
+    ("last", "body"),
+    [("summary", SUMMARY), ("completion", {"completedAt": WRITTEN})],
+    ids=["with a summary", "without one"],
+)
+async def test_every_answer_about_a_reading_session_holds_the_goals_of_its_start(
+    reader: httpx.AsyncClient, last: str, body: dict[str, str]
+) -> None:
+    book = await added_book(reader)
+    start = {"bookId": str(book), "startedAt": START, "goals": ["reading_speed", "vocabulary"]}
+    goals = ["vocabulary", "reading_speed"]
+
+    began = await reader.put(SESSION, json=start)
+    repeated = await reader.put(SESSION, json={**start, "goals": ["comprehension"]})
+    stopped = await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP})
+    listed = await reader.get("/reading-sessions")
+    completed = await reader.put(f"{SESSION}/{last}", json=body)
+    read = await reader.get(SESSION)
+
+    assert [session(each).goals for each in (began, repeated, stopped, completed, read)] == [
+        goals
+    ] * 5
+    unfinished = models.ReadingSessionList.model_validate_json(listed.content)
+    assert [each.goals for each in unfinished.readingSessions] == [goals]
+
+
+@pytest.mark.requirement("SES-014")
+@pytest.mark.parametrize("given", [{}, {"goals": []}], ids=["left out", "empty"])
+async def test_a_start_without_goals_answers_without_the_property(
+    reader: httpx.AsyncClient, given: dict[str, list[str]]
+) -> None:
+    book = await added_book(reader)
+
+    began = await reader.put(SESSION, json={"bookId": str(book), "startedAt": START, **given})
+
+    assert session(began).goals is None
+    assert "goals" not in began.json()
+
+
+@pytest.mark.requirement("SES-014")
+@pytest.mark.requirement("API-001")
+@pytest.mark.parametrize("goals", [["spelling"], None], ids=["unknown skill", "null"])
+async def test_a_start_with_goals_outside_the_contract_is_refused(
+    reader: httpx.AsyncClient, goals: list[str] | None
+) -> None:
+    book = await added_book(reader)
+    body = {"bookId": str(book), "startedAt": START, "goals": goals}
+
+    refused = await reader.put(SESSION, json=body)
+
+    assert (refused.status_code, problem(refused)) == (422, "request_malformed")
+    assert (await reader.get(SESSION)).status_code == httpx.codes.NOT_FOUND

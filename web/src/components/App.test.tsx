@@ -132,6 +132,20 @@ test("a reader goes through the first flow against the mock API", async () => {
   await heading("Sign in");
   signInAsBookworm();
 
+  // A new reader has no goal yet, so the onboarding comes first.
+  await heading("Which language should the app speak?");
+  press("Next");
+  await heading("Which languages do you read in?");
+  press("Next");
+  await heading("Light or dark?");
+  press("Next");
+  await heading("What do you want to get better at?");
+  screen.getByRole("checkbox", { name: "Understanding what I read" }).click();
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: "Done" }).getAttribute("aria-disabled")).not.toBe("true");
+  });
+  press("Done");
+
   await heading("Books");
   await screen.findByRole("heading", { level: 2, name: "Which book are you reading?" });
   press("Add your book");

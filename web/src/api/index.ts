@@ -25,6 +25,8 @@ import {
   type Statistic,
 } from "../logic/ports";
 import { base64Of } from "../logic/base64";
+import type { Skill } from "../logic/skills";
+import type { Theme } from "../logic/themes";
 import { isRecord, isString } from "../logic/shape";
 import * as client from "./generated/client";
 import type {
@@ -264,6 +266,26 @@ export async function setAppLanguage(accountId: string, appLanguage: LanguageCod
   );
 }
 
+/** Replace the goals of the account that is signed in. */
+export async function setGoals(goals: readonly Skill[]): Promise<Answer<Account>> {
+  return answerTo(
+    "setGoals",
+    async () => client.setGoals({ goals: [...goals] }, inTime()),
+    200,
+    shaped(accountSchema),
+  );
+}
+
+/** Replace the theme of the account that is signed in, or clear it with null. */
+export async function setTheme(theme: Theme | null): Promise<Answer<Account>> {
+  return answerTo(
+    "setTheme",
+    async () => client.setTheme(theme === null ? {} : { theme }, inTime()),
+    200,
+    shaped(accountSchema),
+  );
+}
+
 /** Replace the birth date and the given tier of a reader. Only a parent may. */
 export async function setTier(accountId: string, settings: TierSettings): Promise<Answer<Account>> {
   return answerTo(
@@ -363,11 +385,13 @@ export function catalogueCoverUrl(coverId: string): string {
 
 export async function startReadingSession(
   readingSessionId: string,
-  start: ReadingStart,
+  start: Omit<ReadingStart, "goals"> & { readonly goals?: readonly Skill[] },
 ): Promise<Answer<WrittenReadingSession, CodeOf<"startReadingSession">>> {
+  const { goals, ...rest } = start;
+  const body: ReadingStart = { ...rest, ...(goals === undefined ? {} : { goals: [...goals] }) };
   return answerToSession(
     "startReadingSession",
-    async () => client.startReadingSession(readingSessionId, start, inTime()),
+    async () => client.startReadingSession(readingSessionId, body, inTime()),
     200,
     names(readingSessionId),
   );

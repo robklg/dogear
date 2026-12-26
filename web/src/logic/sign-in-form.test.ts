@@ -5,7 +5,7 @@ import type { Account } from "./ports";
 import { createSignIn, type SignIn } from "./sign-in";
 import { createSignInForm, type SignInForm } from "./sign-in-form";
 
-const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [], tier: "navigator" };
+const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [], tier: "navigator", goals: ["comprehension"] };
 
 interface Device {
   readonly server: FakeCoreServer;

@@ -2,6 +2,8 @@ import { screen, waitFor, within } from "@testing-library/preact";
 import { expect, test } from "vitest";
 
 import {
+  bookworm,
+  device,
   deviceOfBookworm,
   fox,
   enter,
@@ -66,6 +68,18 @@ test("SCREEN-008 the reading screen is dark, has no app bar and asks nothing but
 
   expect(screen.getByRole("banner")).toBeDefined();
   expect(screen.getByRole("main").hasAttribute("data-theme")).toBe(false);
+});
+
+test("SCREEN-008 SCREEN-054 the reading screen stays dark for an account with the light theme", async () => {
+  const { server, open } = device([fox], { ...bookworm, theme: "light" });
+  server.holdSignIn({ ...bookworm, theme: "light" });
+  const { logic } = await open();
+  await heading("Books");
+  await startReading();
+
+  expect(logic.theme.value).toBe("light");
+  // The theme of the screen stands over that of the page (app.css).
+  expect(screen.getByRole("main").getAttribute("data-theme")).toBe("dark");
 });
 
 test("a reader who stops reading is asked for a summary", async () => {

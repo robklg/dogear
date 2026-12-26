@@ -10,6 +10,7 @@ import { keepOfflineCopy } from "./offline-copy";
 import { browserPhotoScaler } from "./photo-scaler";
 import { browserPhotoStore } from "./photo-store";
 import { startApp } from "./start";
+import { pageTheme } from "./theme";
 import { followKeyboard } from "./viewport";
 
 async function start(): Promise<void> {
@@ -58,6 +59,7 @@ async function start(): Promise<void> {
     languages: navigator.languages,
     isVisible: () => document.visibilityState === "visible",
     page: document.documentElement,
+    showTheme: pageTheme(document.documentElement, document.querySelectorAll('meta[name="theme-color"]')),
     root,
     now: () => Date.now(),
     // Over plain HTTP on a home network the browser offers no randomUUID.

@@ -167,6 +167,8 @@ function further(held: HeldSession, earlier: HeldSession, isLater: boolean): Hel
     bookId: earlier.bookId ?? held.bookId,
     startedAt: earlier.startedAt ?? held.startedAt,
     stoppedAt: earlier.stoppedAt ?? held.stoppedAt,
+    // Version 1 holds no goals.
+    ...(held.goals === undefined ? {} : { goals: held.goals }),
   };
 }
 

@@ -27,10 +27,10 @@ function unchecked(text: string): LanguageCode {
   return text as LanguageCode;
 }
 
-const bookworm = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [], tier: "navigator" } as const;
-const storyteller = { id: "00000000-0000-4000-8000-00000000000c", name: "storyteller", role: "parent", bookLanguages: [], tier: "navigator" } as const;
+const bookworm = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [], tier: "navigator", goals: [] } as const;
+const storyteller = { id: "00000000-0000-4000-8000-00000000000c", name: "storyteller", role: "parent", bookLanguages: [], tier: "navigator", goals: [] } as const;
 
-const owl = { id: "00000000-0000-4000-8000-00000000000d", name: "owl", role: "reader", bookLanguages: [], tier: "navigator" } as const;
+const owl = { id: "00000000-0000-4000-8000-00000000000d", name: "owl", role: "reader", bookLanguages: [], tier: "navigator", goals: [] } as const;
 
 const first = "00000000-0000-4000-8000-000000000001";
 const second = "00000000-0000-4000-8000-000000000002";
@@ -690,6 +690,85 @@ describe.each(standIns)("$name", ({ open }) => {
   });
 });
 
+describe.each(standIns)("the goals and the theme, as $name answers them", ({ open }) => {
+  /** A household in which this account is signed in. */
+  async function signedIn(name: string = bookworm.name): Promise<Api> {
+    const server = open();
+    await dataOf(server.signIn({ name, password: PASSWORD }));
+    return server;
+  }
+
+  test("ACC-009 the goals are stored, each once and in the order of the skills, and an empty choice is refused", async () => {
+    const server = await signedIn();
+    expect((await dataOf(server.getAccount())).goals).toEqual([]);
+
+    const set = await dataOf(server.setGoals(["reading_speed", "vocabulary", "reading_speed"]));
+
+    expect(set.goals).toEqual(["vocabulary", "reading_speed"]);
+    expect(await server.setGoals([])).toEqual(rejected("goals_empty"));
+    expect((await dataOf(server.getAccount())).goals).toEqual(["vocabulary", "reading_speed"]);
+    await dataOf(server.signOut() as Promise<Answer<unknown>>);
+    expect((await dataOf(server.signIn({ name: bookworm.name, password: PASSWORD }))).goals).toEqual(set.goals);
+  });
+
+  // The fake core server knows storyteller as a parent.
+  test("ACC-010 an account sets its own goals and theme, a parent too, and no other account changes", async () => {
+    const server = await signedIn(storyteller.name);
+
+    await dataOf(server.setGoals(["comprehension"]));
+    await dataOf(server.setTheme("light"));
+
+    expect(await dataOf(server.getAccount())).toMatchObject({ goals: ["comprehension"], theme: "light" });
+    await dataOf(server.signIn({ name: bookworm.name, password: PASSWORD }));
+    const reader = await dataOf(server.getAccount());
+    expect(reader.goals).toEqual([]);
+    expect(reader).not.toHaveProperty("theme");
+  });
+
+  test("ACC-011 a theme is set, replaced and cleared", async () => {
+    const server = await signedIn();
+
+    expect(await dataOf(server.setTheme("dark"))).toMatchObject({ theme: "dark" });
+    expect(await dataOf(server.setTheme("light"))).toMatchObject({ theme: "light" });
+    expect(await dataOf(server.setTheme(null))).not.toHaveProperty("theme");
+  });
+
+  test("ACC-009 a change needs a sign-in", async () => {
+    const server = open();
+
+    expect(await server.setGoals(["vocabulary"])).toEqual(notSignedIn);
+    expect(await server.setTheme("dark")).toEqual(notSignedIn);
+  });
+
+  test("SES-014 a reading session records the goals of its first start, and none where the start gives none", async () => {
+    const server = await signedIn();
+    const book = await dataOf(server.addBook({ title: "The Fox and the Crow", language: knownLanguage("en") }));
+    const start = { bookId: book.id, startedAt };
+
+    await dataOf(server.startReadingSession(first, { ...start, goals: ["vocabulary"] }));
+    await dataOf(server.setGoals(["reading_speed"]));
+    expect(await server.startReadingSession(first, { ...start, goals: ["reading_speed"] })).toMatchObject(confirmed);
+    await dataOf(server.startReadingSession(second, start));
+
+    expect((await dataOf(server.getReadingSession(first))).goals).toEqual(["vocabulary"]);
+    expect(await dataOf(server.getReadingSession(second))).not.toHaveProperty("goals");
+    const unfinished = await dataOf(server.listUnfinishedReadingSessions());
+    expect(unfinished.map((session) => session.goals)).toEqual([["vocabulary"], undefined]);
+  });
+});
+
+test("ACC-009 a change of the tier keeps the goals and the theme", async () => {
+  const server = fakeCoreServer([bookworm, storyteller]);
+  await dataOf(server.signIn({ name: bookworm.name, password: PASSWORD }));
+  await dataOf(server.setGoals(["vocabulary"]));
+  await dataOf(server.setTheme("dark"));
+  await dataOf(server.signIn({ name: storyteller.name, password: PASSWORD }));
+
+  const changed = await dataOf(server.setTier(bookworm.id, { givenTier: "navigator" }));
+
+  expect(changed).toMatchObject({ goals: ["vocabulary"], theme: "dark" });
+});
+
 describe("the book languages and the household, as the core server answers them", () => {
   const nl = "nl";
 
@@ -734,6 +813,7 @@ describe("the book languages and the household, as the core server answers them"
       role: "reader" as const,
       bookLanguages: [],
       tier: "navigator" as const,
+      goals: [],
     }));
     const server = fakeCoreServer([storyteller, ...accounts]);
     await dataOf(server.signIn({ name: storyteller.name, password: PASSWORD }));

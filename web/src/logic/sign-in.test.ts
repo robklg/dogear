@@ -15,13 +15,14 @@ import { takeFaults } from "./faults";
 import { roles, type Account, type AccountApi, type Answer } from "./ports";
 import { createSignIn, type SignIn } from "./sign-in";
 
-const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [], tier: "navigator" };
+const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [], tier: "navigator", goals: [] };
 const storyteller: Account = {
   id: "00000000-0000-4000-8000-00000000000c",
   name: "storyteller",
   role: "parent",
   bookLanguages: [],
   tier: "navigator",
+  goals: [],
 };
 const asBookworm = { name: bookworm.name, password: PASSWORD };
 const asStoryteller = { name: storyteller.name, password: PASSWORD };
@@ -69,6 +70,53 @@ test("the device keeps the tier of an account, and never a birth date", async ()
 
   expect(storage.getItem("dogear.account")).not.toContain("2018");
   expect(restarted().state.value).toEqual({ kind: "unknown", lastAccount: account });
+});
+
+test("the device keeps the goals and the theme of an account", async () => {
+  const { server, signIn, restarted } = device();
+  // The core server of the test holds bookworm without them, so this is an account of its own.
+  const id = "00000000-0000-4000-8000-00000000000e";
+  const account: Account = { ...bookworm, id, goals: ["vocabulary"], theme: "dark" };
+  server.holdSignIn(account);
+
+  await signIn.check();
+
+  expect(restarted().state.value).toEqual({ kind: "unknown", lastAccount: account });
+});
+
+test("an account that an earlier version stored has no goals, and is no fault", () => {
+  const { storage, restarted } = device();
+  const { id, name, role, bookLanguages, tier } = bookworm;
+  storage.setItem("dogear.account", JSON.stringify({ id, name, role, bookLanguages, tier }));
+
+  expect(restarted().state.value).toEqual({ kind: "unknown", lastAccount: bookworm });
+  expect(takeFaults()).toEqual([]);
+});
+
+test("a stored theme and skill that the app does not know leave the account readable", () => {
+  const { storage, restarted } = device();
+  const account = { ...bookworm, goals: ["spelling"], theme: "sepia" };
+  storage.setItem("dogear.account", JSON.stringify(account));
+
+  expect(restarted().state.value).toEqual({ kind: "unknown", lastAccount: account });
+  expect(takeFaults()).toEqual([]);
+});
+
+test("the answer to one change of a setting undoes no other", async () => {
+  const { signIn } = device();
+  await signIn.signIn(asBookworm);
+  const dutch = knownLanguage("nl");
+
+  // Each answer holds the account as the core server read it, before the other changes.
+  signIn.accountChanged({ ...bookworm, goals: ["vocabulary"] }, "goals");
+  signIn.accountChanged({ ...bookworm, theme: "dark" }, "theme");
+  signIn.accountChanged({ ...bookworm, appLanguage: dutch }, "appLanguage");
+  signIn.accountChanged({ ...bookworm, bookLanguages: [dutch] }, "bookLanguages");
+
+  const account = { ...bookworm, goals: ["vocabulary"], theme: "dark", appLanguage: dutch, bookLanguages: [dutch] };
+  expect(signIn.state.value).toEqual({ kind: "signedIn", account });
+  signIn.accountChanged(bookworm, "theme");
+  expect(signIn.state.value).toEqual({ kind: "signedIn", account: { ...account, theme: undefined } });
 });
 
 test("an account that an earlier version stored counts as one of the highest tier", () => {
@@ -275,6 +323,28 @@ test("SCREEN-033 the answer to one change of the account undoes no other change"
   });
 });
 
+test("a check that left before a confirmed change is not applied, and is asked once more", async () => {
+  const { signIn, checks } = deviceWithHeldChecks();
+  await signIn.signIn(asBookworm);
+  const changed: Account = { ...bookworm, goals: ["comprehension"], theme: "dark" };
+
+  const checking = signIn.check();
+  signIn.accountChanged(changed, "goals");
+  signIn.accountChanged(changed, "theme");
+  // The core server read the account before the changes.
+  checks[0]?.({ kind: "confirmed", data: bookworm });
+  await checking;
+
+  expect(signIn.state.value).toEqual({ kind: "signedIn", account: changed });
+  expect(checks).toHaveLength(2);
+
+  const later: Account = { ...changed, tier: "explorer" };
+  checks[1]?.({ kind: "confirmed", data: later });
+  await settled();
+  expect(signIn.state.value).toEqual({ kind: "signedIn", account: later });
+  expect(checks).toHaveLength(2);
+});
+
 test("after a sign-in in another tab no account counts as signed in until the core server answers", async () => {
   const { server, signIn, restarted } = device();
   await signIn.signIn(asBookworm);
@@ -300,6 +370,8 @@ function deviceWithHeldChecks(): Device & { readonly checks: ((answer: Answer<Ac
     setBookLanguages: async (accountId, bookLanguages) => server.setBookLanguages(accountId, bookLanguages),
     setTier: async (accountId, settings) => server.setTier(accountId, settings),
     setAppLanguage: async (accountId, appLanguage) => server.setAppLanguage(accountId, appLanguage),
+    setGoals: async (goals) => server.setGoals(goals),
+    setTheme: async (theme) => server.setTheme(theme),
     getAccount: async () =>
       new Promise((resolve) => {
         checks.push(resolve);

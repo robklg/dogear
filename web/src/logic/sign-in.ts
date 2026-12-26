@@ -34,7 +34,7 @@ export interface SignIn {
    * Take over what one change made of the account that is signed in. The answer
    * of a change can be older than that of another, so only its own value counts.
    */
-  readonly accountChanged: (account: Account, changed: "appLanguage" | "bookLanguages") => void;
+  readonly accountChanged: (account: Account, changed: ChangedValue) => void;
   /** Record that the core server answered a request with "not signed in". */
   readonly expire: () => void;
   /**
@@ -57,8 +57,8 @@ function accountOf(value: unknown): Account | null {
   if (!isRecord(value)) {
     return null;
   }
-  // An account that an earlier version stored has no book languages and no tier.
-  const { id, name, role, bookLanguages = [], tier = "navigator", appLanguage } = value;
+  // An account that an earlier version stored has no book languages, no tier and no goals.
+  const { id, name, role, bookLanguages = [], tier = "navigator", goals = [], theme, appLanguage } = value;
   if (!isString(id) || !isString(name) || !isRole(role) || !Array.isArray(bookLanguages) || !isTier(tier)) {
     return null;
   }
@@ -66,12 +66,48 @@ function accountOf(value: unknown): Account | null {
   if (!codes.every(isLanguageCode) || (appLanguage !== undefined && !isLanguageCode(appLanguage))) {
     return null;
   }
-  return held({ id, name, role, bookLanguages: codes, tier, ...(appLanguage === undefined ? {} : { appLanguage }) });
+  // A skill or a theme that this version does not know stays: what reads them skips it.
+  if (!Array.isArray(goals) || (theme !== undefined && !isString(theme))) {
+    return null;
+  }
+  const chosen: unknown[] = goals;
+  if (!chosen.every(isString)) {
+    return null;
+  }
+  return held({
+    id,
+    name,
+    role,
+    bookLanguages: codes,
+    tier,
+    goals: chosen,
+    ...(theme === undefined ? {} : { theme }),
+    ...(appLanguage === undefined ? {} : { appLanguage }),
+  });
 }
 
 /** The account as the device holds it: never with a birth date or what a parent gave. */
-function held({ id, name, role, bookLanguages, tier, appLanguage }: Account): Account {
-  return { id, name, role, bookLanguages, tier, ...(appLanguage === undefined ? {} : { appLanguage }) };
+function held({ id, name, role, bookLanguages, tier, goals, theme, appLanguage }: Account): Account {
+  return {
+    id,
+    name,
+    role,
+    bookLanguages,
+    tier,
+    goals,
+    ...(theme === undefined ? {} : { theme }),
+    ...(appLanguage === undefined ? {} : { appLanguage }),
+  };
+}
+
+/** A value of an account that one change sets. */
+export type ChangedValue = "appLanguage" | "bookLanguages" | "goals" | "theme";
+
+/** The account with this one value as the changed account has it, also where it has none. */
+function withValue(account: Account, changed: Account, value: ChangedValue): Account {
+  const others = Object.entries(account).filter(([key]) => key !== value);
+  const taken = changed[value] === undefined ? [] : [[value, changed[value]] as const];
+  return Object.fromEntries([...others, ...taken]) as unknown as Account;
 }
 
 export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
@@ -88,6 +124,9 @@ export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
   let underWay = 0;
   let waitingCheck: Promise<void> | null = null;
   let reloads = 0;
+  // The confirmed changes of the signed-in account. A change leaves out of
+  // turn, so a check can have read the account before it.
+  let changes = 0;
 
   async function inTurn<Result>(ask: () => Promise<Result>, apply: (answer: Result) => void): Promise<Result> {
     const request = async (): Promise<Result> => {
@@ -128,13 +167,18 @@ export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
       return waitingCheck;
     }
     const waits = underWay > 0;
+    let changesBefore = changes;
     const asked = inTurn(
       async () => {
         waitingCheck = null;
+        changesBefore = changes;
         return api.getAccount();
       },
       (answer) => {
-        if (answer.kind === "confirmed") {
+        if (answer.kind === "confirmed" && changesBefore !== changes) {
+          // The answer may be older than a change, and would undo it.
+          void check();
+        } else if (answer.kind === "confirmed") {
           signedIn(answer.data);
         } else if (answer.kind === "notSignedIn") {
           signedOut();
@@ -186,11 +230,8 @@ export function createSignIn({ api, storage, scheduler }: SignInPorts): SignIn {
     accountChanged(account, changed) {
       const current = state.value;
       if (current.kind === "signedIn" && current.account.id === account.id) {
-        signedIn(
-          changed === "bookLanguages"
-            ? { ...current.account, bookLanguages: account.bookLanguages }
-            : { ...account, bookLanguages: current.account.bookLanguages },
-        );
+        changes += 1;
+        signedIn(withValue(current.account, account, changed));
       }
     },
     expire() {

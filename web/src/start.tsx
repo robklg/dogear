@@ -15,6 +15,7 @@ import {
   type KeyValueStorage,
   type Logic,
   type LogicPorts,
+  type Theme,
   type UuidSource,
 } from "./logic";
 import { followLocale, locale, localeFor } from "./messages";
@@ -50,6 +51,8 @@ export interface Browser {
   readonly isVisible: () => boolean;
   /** The root element of the document, which carries its language. */
   readonly page: { lang: string };
+  /** Show the page in a theme of the app, or in that of the device with null. */
+  readonly showTheme: (theme: Theme | null) => void;
   /** The element that the app renders in. */
   readonly root: Element | null;
   /** The current moment in milliseconds since the epoch. */
@@ -122,6 +125,9 @@ export function startApp(browser: Browser): StartedApp {
   const stopChoosingLocale = effect(() => {
     locale.value = localeFor([logic.appLanguage.value]);
   });
+  const stopShowingTheme = effect(() => {
+    browser.showTheme(logic.theme.value);
+  });
   // Assistive technology reads the text in the language of the document.
   const stopFollowingLocale = followLocale(browser.page);
   events.addEventListener("online", () => void logic.wake(), { signal });
@@ -165,6 +171,7 @@ export function startApp(browser: Browser): StartedApp {
       timers.clearInterval(ticking);
       stopChoosingLocale();
       stopFollowingLocale();
+      stopShowingTheme();
       render(null, root);
     },
   };

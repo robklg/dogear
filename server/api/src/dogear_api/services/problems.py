@@ -59,6 +59,7 @@ type ProblemCode = Literal[
     "question_unknown",
     "question_answered",
     "reading_time_too_long",
+    "goals_empty",
 ]
 
 UNAUTHORIZED = 401

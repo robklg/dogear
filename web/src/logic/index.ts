@@ -2,8 +2,12 @@
 import { computed, effect, type ReadonlySignal } from "@preact/signals";
 
 import { createQuiz, submissionToRead, submittedShown, type Quiz } from "./quiz";
-import { createAppLanguageEditor, type AppLanguageEditor } from "./app-language";
-import { createBookLanguagesEditor, type BookLanguagesEditor } from "./book-languages";
+import type { AppLanguageEditor } from "./app-language";
+import type { BookLanguagesEditor } from "./book-languages";
+import { createOnboarding, type Onboarding } from "./onboarding";
+import { createSettings, type Settings } from "./settings";
+import { skillsOf } from "./skills";
+import { isTheme, type Theme } from "./themes";
 import { createBookmarks, type Bookmarks } from "./bookmarks";
 import { createBookProgress, type BookProgress } from "./book-progress";
 import { createBooks, type Books } from "./books";
@@ -66,6 +70,12 @@ export { rejectionMessage } from "./message-keys";
 export { appLanguageChoices, type AppLanguageEditor } from "./app-language";
 export type { BookLanguagesEditor } from "./book-languages";
 export type { Household, Member } from "./household";
+export type { GoalsEditor } from "./goals-editor";
+export type { Onboarding } from "./onboarding";
+export { settingIds, settingQuestions, type SettingId, type Settings } from "./settings";
+export { skills, type Skill } from "./skills";
+export { themes, type Theme } from "./themes";
+export type { ThemeEditor } from "./theme-editor";
 export type { TierEditor } from "./tier-editor";
 export type {
   Account,
@@ -148,6 +158,11 @@ export interface Logic {
   readonly bookLanguages: BookLanguagesEditor;
   /** The app language of the signed-in account. */
   readonly appLanguageEditor: AppLanguageEditor;
+  /** The editor of each setting of the signed-in account. */
+  readonly settings: Settings;
+  readonly onboarding: Onboarding;
+  /** The theme of the account that the device shows, or null where the device decides. */
+  readonly theme: ReadonlySignal<Theme | null>;
   /** The accounts of the household, for a parent. */
   readonly household: Household;
   /** The score and the questions of a handed-in reading session. */
@@ -219,6 +234,7 @@ export function createLogic(ports: LogicPorts): Logic {
   });
   const reading = createReading({
     summaryAsked,
+    goals: computed(() => skillsOf(deviceAccount.value?.goals ?? [])),
     writes: api,
     storage,
     clock,
@@ -380,25 +396,15 @@ export function createLogic(ports: LogicPorts): Logic {
     }
   });
 
-  const bookLanguages = createBookLanguagesEditor({
+  const settings = createSettings({
     api,
+    account: deviceAccount,
     accountId: () => signedInAccount.peek()?.id ?? null,
-    held: bookLanguagesOfAccount,
     fallback: appLanguage,
-    onConfirmed: (changed) => {
-      signIn.accountChanged(changed, "bookLanguages");
-    },
+    onConfirmed: signIn.accountChanged,
     onNotSignedIn: signIn.expire,
   });
-  const appLanguageEditor = createAppLanguageEditor({
-    api,
-    accountId: () => signedInAccount.peek()?.id ?? null,
-    held: computed(() => deviceAccount.value?.appLanguage ?? null),
-    onConfirmed: (changed) => {
-      signIn.accountChanged(changed, "appLanguage");
-    },
-    onNotSignedIn: signIn.expire,
-  });
+  const onboarding = createOnboarding({ signIn: signIn.state, settings });
   const household = createHousehold({
     api,
     unanswered: signIn.unanswered,
@@ -457,6 +463,7 @@ export function createLogic(ports: LogicPorts): Logic {
     scanning,
     bookmarks,
     summaryAsked,
+    isOnboarding: onboarding.isOpen,
     recordedTime: computed(() => quiz.recorded.value?.readingTime),
   });
   // Asked for only while a screen shows the book and offers to finish it.
@@ -559,8 +566,14 @@ export function createLogic(ports: LogicPorts): Logic {
     signOut: createSignOut(signIn, navigation),
     reading,
     books,
-    bookLanguages,
-    appLanguageEditor,
+    bookLanguages: settings.bookLanguages,
+    appLanguageEditor: settings.appLanguage,
+    settings,
+    onboarding,
+    theme: computed(() => {
+      const chosen = deviceAccount.value?.theme;
+      return isTheme(chosen) ? chosen : null;
+    }),
     household,
     quiz,
     timeEditor,

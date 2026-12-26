@@ -29,7 +29,9 @@ import {
   setBookLanguages,
   setTier,
   setAppLanguage,
-  completeWithoutSummary,
+  setGoals,
+  setTheme,
+completeWithoutSummary,
   getReadingSession,
   listBooks,
   recognisePhoto,
@@ -64,6 +66,7 @@ const account = {
   role: "reader" as const,
   bookLanguages: ["en"],
   tier: "navigator" as const,
+  goals: ["comprehension"],
 };
 const book = { id: bookId, title: "The Fox and the Crow", language: "en", pageCount: 48, hasCover: false };
 const candidate = {
@@ -101,6 +104,8 @@ const requests = [
     "*/accounts/:id/app-language",
     async () => setAppLanguage(account.id, knownLanguage("nl")),
   ],
+  ["setGoals", "put", "*/account/goals", async () => setGoals(["comprehension"])],
+  ["setTheme", "put", "*/account/theme", async () => setTheme("dark")],
   [
     "completeWithoutSummary",
     "put",
@@ -262,6 +267,40 @@ describe("a confirmed request", () => {
 
     expect(answer).toEqual({ kind: "confirmed", data: { ...account, appLanguage: "nl" } });
     expect(sent).toEqual([{ appLanguage: "nl" }, {}]);
+  });
+
+  test("setGoals sends the goals, and setTheme the theme, or nothing to clear it", async () => {
+    const sent: unknown[] = [];
+    mockApi.use(
+      http.put("*/account/goals", async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(account);
+      }),
+      http.put("*/account/theme", async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ ...account, theme: "dark" });
+      }),
+    );
+
+    expect(await setGoals(["comprehension"])).toEqual({ kind: "confirmed", data: account });
+    expect(await setTheme("dark")).toEqual({ kind: "confirmed", data: { ...account, theme: "dark" } });
+    await setTheme(null);
+
+    expect(sent).toEqual([{ goals: ["comprehension"] }, { theme: "dark" }, {}]);
+  });
+
+  test("an account with a skill and a theme that the app does not know is confirmed", async () => {
+    const later = { ...account, goals: ["spelling"], theme: "sepia" };
+    mockApi.use(getGetAccountMockHandler(later));
+
+    expect(await getAccount()).toEqual({ kind: "confirmed", data: later });
+  });
+
+  test("FAULT-001 an account without goals is a fault", async () => {
+    mockApi.use(http.get("*/account", () => HttpResponse.json({ ...account, goals: undefined })));
+
+    expect(await getAccount()).toEqual({ kind: "failed" });
+    expect(takeFaults()).toEqual([{ kind: "outsideContract", operation: "getAccount", status: 200 }]);
   });
 
   test("API-003 getBookProgress gives each statistic, also one that the app has no name for", async () => {
@@ -492,6 +531,20 @@ describe("a confirmed request", () => {
 
     expect(answer).toEqual({ kind: "confirmed", data: reading });
     expect(sent).toEqual({ id: readingSessionId, body: start });
+  });
+
+  test("DEVICE-016 startReadingSession sends the goals of the start", async () => {
+    let sent: unknown;
+    mockApi.use(
+      getStartReadingSessionMockHandler(async ({ request }) => {
+        sent = await request.json();
+        return reading;
+      }),
+    );
+
+    await startReadingSession(readingSessionId, { ...start, goals: ["vocabulary"] });
+
+    expect(sent).toEqual({ ...start, goals: ["vocabulary"] });
   });
 
   test("stopReading sends the identifier and the stop", async () => {

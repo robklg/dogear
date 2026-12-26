@@ -339,6 +339,8 @@ export interface FakeCoreServer
   rejectNextTier: (code: RejectionCode) => void;
   /** Refuse the next change of an app language with the code. */
   rejectNextAppLanguage: (code: RejectionCode) => void;
+  /** Refuse the next change of goals with the code. */
+  rejectNextGoals: (code: RejectionCode) => void;
   /** Keep back the assessments not given yet, as an assessment worker that has not answered. */
   withholdAssessments: () => void;
   /** Give every summary its assessment, as the assessment worker does when it answers. */
@@ -430,6 +432,7 @@ export function fakeCoreServer(
   let bookLanguagesRejection: RejectionCode | null = null;
   let tierRejection: RejectionCode | null = null;
   let appLanguageRejection: RejectionCode | null = null;
+  let goalsRejection: RejectionCode | null = null;
   let assessing = true;
   let isSummaryComplete = false;
   let reachable = true;
@@ -671,6 +674,20 @@ export function fakeCoreServer(
           (account) => core.setAppLanguage(account, accountId, appLanguage === null ? {} : { appLanguage }),
         ),
       ),
+    setGoals: async (goals) =>
+      answer((sender) =>
+        injected(
+          sender,
+          () => {
+            const code = goalsRejection;
+            goalsRejection = null;
+            return code;
+          },
+          (account) => core.setGoals(account, { goals: [...goals] }),
+        ),
+      ),
+    setTheme: async (theme) =>
+      answer((sender) => core.setTheme(sender, theme === null ? {} : { theme })),
     setTier: async (accountId, settings) =>
       answer((sender) =>
         injected(
@@ -690,7 +707,12 @@ export function fakeCoreServer(
         await write("summary", readingSessionId, completion, core.completeWithoutSummary),
       ),
     startReadingSession: async (readingSessionId, start) =>
-      answerToSession("startReadingSession", await write("start", readingSessionId, start, core.startReadingSession)),
+      answerToSession(
+        "startReadingSession",
+        await write("start", readingSessionId, start, (sender, id, { goals, ...content }) =>
+          core.startReadingSession(sender, id, { ...content, ...(goals === undefined ? {} : { goals: [...goals] }) }),
+        ),
+      ),
     stopReading: async (readingSessionId, stop) =>
       answerToSession("stopReading", await write("stop", readingSessionId, stop, core.stopReading)),
     submitSummary: async (readingSessionId, summary) =>
@@ -704,9 +726,10 @@ export function fakeCoreServer(
     },
     loseStop: (readingSessionId) => {
       const readingSessions = household.readingSessions.map((held) => {
-        const { id, bookId, startedAt } = held.readingSession;
+        const { id, bookId, startedAt, goals } = held.readingSession;
+        const started = { id, bookId, startedAt, ...(goals === undefined ? {} : { goals }) };
         return id === readingSessionId
-          ? { ...held, readingSession: { id, bookId, startedAt, state: "reading" as const } }
+          ? { ...held, readingSession: { ...started, state: "reading" as const } }
           : held;
       });
       household = { ...household, readingSessions };
@@ -752,6 +775,9 @@ export function fakeCoreServer(
     },
     rejectNextAppLanguage: (code) => {
       appLanguageRejection = code;
+    },
+    rejectNextGoals: (code) => {
+      goalsRejection = code;
     },
     withholdAssessments: () => {
       assessing = false;

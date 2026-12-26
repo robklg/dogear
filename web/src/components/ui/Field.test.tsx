@@ -3,7 +3,19 @@ import { createRef } from "preact";
 import { expect, test, vi } from "vitest";
 
 import { choose, enter, valueOf } from "../../test/app";
-import { SelectField, TextArea, TextField } from "./Field";
+import { CheckField, SelectField, TextArea, TextField } from "./Field";
+
+test("a check field is found by its label, tells a tap and shows the value that it was given", () => {
+  const toggle = vi.fn<() => void>();
+  render(<CheckField label="Reading faster" checked={false} onToggle={toggle} />);
+  const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "Reading faster" });
+
+  box.click();
+
+  expect(toggle).toHaveBeenCalledOnce();
+  // The logic did not take the change, so the box does not show it.
+  expect(box.checked).toBe(false);
+});
 
 test("a text field is found by its label, shows its value and passes a change on", () => {
   const change = vi.fn<(value: string) => void>();

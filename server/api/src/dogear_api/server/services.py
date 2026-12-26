@@ -70,6 +70,28 @@ class AccountsService(Protocol[PrincipalT_contra]):
         """
 
     @abstractmethod
+    async def set_goals(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        body: models.Goals,
+    ) -> models.Account | HTTPResult[models.Account | models.Problem | models.Fault] | Response:
+        """
+        Handle PUT /account/goals.
+        """
+
+    @abstractmethod
+    async def set_theme(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        body: models.ThemeChoice,
+    ) -> models.Account | HTTPResult[models.Account | models.Problem | models.Fault] | Response:
+        """
+        Handle PUT /account/theme.
+        """
+
+    @abstractmethod
     async def list_accounts(
         self,
         *,

@@ -26,6 +26,7 @@ const parent: Account = {
   role: "parent",
   bookLanguages: [english],
   tier: "navigator",
+  goals: [],
 };
 const child: Account = {
   id: "00000000-0000-4000-8000-00000000000a",
@@ -33,6 +34,7 @@ const child: Account = {
   role: "reader",
   bookLanguages: [],
   tier: "navigator",
+  goals: ["comprehension"],
 };
 
 interface Device {

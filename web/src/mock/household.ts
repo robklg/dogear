@@ -12,6 +12,8 @@ import type {
   StatedReadingTime,
   Completion,
   TierSettings,
+  Goals,
+  ThemeChoice,
   AppLanguage,
   BookFinished,
   BookPhoto,
@@ -71,13 +73,19 @@ function isHousehold(value: unknown): value is Household {
 function completed(household: Household): Household {
   const stored: readonly (Omit<Book, "hasCover"> & { readonly hasCover?: boolean })[] = household.books;
   const earlier: { readonly accounts?: readonly Account[]; readonly discarded?: readonly string[] } = household;
-  // An account that an earlier session stored has no tier.
-  const accounts: readonly (Omit<Account, "tier"> & { readonly tier?: Account["tier"] })[] =
-    earlier.accounts ?? (household.signedIn === null ? [] : [household.signedIn]);
+  // An account that an earlier session stored has no tier and no goals.
+  type Earlier = Omit<Account, "tier" | "goals"> & Partial<Pick<Account, "tier" | "goals">>;
+  const whole = (account: Earlier): Account => ({
+    ...account,
+    tier: account.tier ?? "navigator",
+    goals: account.goals ?? [],
+  });
+  const accounts: readonly Earlier[] = earlier.accounts ?? (household.signedIn === null ? [] : [household.signedIn]);
   return {
     ...household,
+    signedIn: household.signedIn === null ? null : whole(household.signedIn),
     discarded: earlier.discarded ?? [],
-    accounts: accounts.map((account) => ({ ...account, tier: account.tier ?? "navigator" })),
+    accounts: accounts.map(whole),
     books: stored.map((book) => ({ ...book, hasCover: book.hasCover ?? false })),
   };
 }
@@ -161,6 +169,7 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
         role: name.toLowerCase() === "parent" ? "parent" : "reader",
         bookLanguages: [],
         tier: "navigator",
+        goals: [],
       }),
       // So that a person who tries the app sees a photo to take again.
       isCutOff: (nth) => nth === 2,
@@ -185,6 +194,12 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
     ),
     http.put<AccountPath, AppLanguage>("*/accounts/:accountId/app-language", async ({ params, request }) =>
       respond(server.setAppLanguage(server.signedIn(), params.accountId, await request.json())),
+    ),
+    http.put<PathParams, Goals>("*/account/goals", async ({ request }) =>
+      respond(server.setGoals(server.signedIn(), await request.json())),
+    ),
+    http.put<PathParams, ThemeChoice>("*/account/theme", async ({ request }) =>
+      respond(server.setTheme(server.signedIn(), await request.json())),
     ),
     http.put<AccountPath, TierSettings>("*/accounts/:accountId/tier", async ({ params, request }) =>
       respond(server.setTier(server.signedIn(), params.accountId, await request.json())),

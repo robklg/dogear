@@ -119,6 +119,7 @@ const parent: Account = {
   role: "parent",
   bookLanguages: [knownLanguage("en")],
   tier: "navigator",
+  goals: [],
 };
 
 // A year that stays that of a young child, whenever the test runs.

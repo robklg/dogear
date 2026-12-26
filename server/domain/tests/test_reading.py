@@ -21,6 +21,7 @@ from dogear_domain.reading import (
     stop_reading,
 )
 from dogear_domain.rejection import Rejected
+from dogear_domain.skills import Skill
 
 SESSION = ReadingSessionId(UUID(int=1))
 READER = AccountId(UUID(int=2))
@@ -281,3 +282,31 @@ def test_a_handed_in_session_takes_no_summary_and_no_stop() -> None:
     assert summarised == Rejected("reading_session_not_awaiting_summary")
     assert stopped == Rejected("reading_session_not_reading")
     assert may_discard(HANDED_IN) == Rejected("reading_session_completed")
+
+
+@pytest.mark.requirement("SES-014")
+def test_each_state_of_a_reading_session_holds_the_goals_of_its_start() -> None:
+    goals: tuple[Skill, ...] = ("vocabulary", "reading_speed")
+    session = start_reading(SESSION, READER, BOOK, at=START, goals=goals)
+    stopped = stop_reading(session, at=STOP)
+    assert isinstance(stopped, AwaitingSummary)
+    summarised = complete_with_summary(stopped, SUMMARY, TEXT, at=WRITTEN)
+    handed_in = complete_without_summary(stopped, at=WRITTEN)
+    assert isinstance(summarised, Completed)
+    assert isinstance(handed_in, CompletedWithoutSummary)
+
+    assert [session.goals, stopped.goals, summarised.goals, handed_in.goals] == [goals] * 4
+
+
+@pytest.mark.requirement("SES-014")
+def test_a_reading_session_keeps_each_goal_of_its_start_once() -> None:
+    session = start_reading(
+        SESSION, READER, BOOK, at=START, goals=["reading_speed", "vocabulary", "reading_speed"]
+    )
+
+    assert session.goals == ("vocabulary", "reading_speed")
+
+
+@pytest.mark.requirement("SES-014")
+def test_a_reading_session_that_starts_without_goals_has_none() -> None:
+    assert start_reading(SESSION, READER, BOOK, at=START).goals == ()

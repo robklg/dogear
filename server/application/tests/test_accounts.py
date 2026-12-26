@@ -379,6 +379,59 @@ async def test_a_refused_birth_date_changes_nothing(accounts: AccountUseCases) -
     assert [found.birth_date for found in household] == [None, BORN]
 
 
+async def read_back(accounts: AccountUseCases, parent: Account) -> dict[str, Account]:
+    household = await accounts.household(parent)
+    assert isinstance(household, tuple)
+    return {account.name: account for account in household}
+
+
+@pytest.mark.requirement("ACC-009")
+@pytest.mark.requirement("ACC-010")
+@pytest.mark.requirement("ACC-011")
+async def test_a_reader_and_a_parent_each_set_their_own_goals_and_theme(
+    accounts: AccountUseCases,
+) -> None:
+    parent = await account_of(accounts, "Parent", "parent")
+    reader = await account_of(accounts, "Reader", "reader")
+    other = await account_of(accounts, "Other", "reader")
+
+    chosen = await accounts.set_goals(reader, ["reading_speed", "vocabulary", "vocabulary"])
+    assert isinstance(chosen, Account)
+    themed = await accounts.set_theme(chosen, "dark")
+    of_the_parent = await accounts.set_goals(parent, ["comprehension"])
+    assert isinstance(of_the_parent, Account)
+    themed_parent = await accounts.set_theme(of_the_parent, "light")
+
+    stored = await read_back(accounts, parent)
+    assert (themed.goals, themed.theme) == (("vocabulary", "reading_speed"), "dark")
+    assert stored == {"Reader": themed, "Parent": themed_parent, "Other": other}
+
+
+@pytest.mark.requirement("ACC-009")
+async def test_an_empty_choice_of_goals_changes_nothing(accounts: AccountUseCases) -> None:
+    parent = await account_of(accounts, "Parent", "parent")
+    chosen = await accounts.set_goals(parent, ["vocabulary"])
+    assert isinstance(chosen, Account)
+
+    refused = await accounts.set_goals(chosen, [])
+
+    assert refused == Rejected("goals_empty")
+    assert await read_back(accounts, parent) == {"Parent": chosen}
+
+
+@pytest.mark.requirement("ACC-011")
+async def test_a_theme_that_is_cleared_leaves_the_choice_to_the_device(
+    accounts: AccountUseCases,
+) -> None:
+    parent = await account_of(accounts, "Parent", "parent")
+    dark = await accounts.set_theme(parent, "dark")
+
+    cleared = await accounts.set_theme(dark, None)
+
+    assert cleared.theme is None
+    assert await read_back(accounts, parent) == {"Parent": cleared}
+
+
 @pytest.mark.requirement("TIER-001")
 async def test_the_tier_of_an_account_follows_the_day_of_the_clock(
     accounts: AccountUseCases, clock: FixedClock

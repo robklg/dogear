@@ -3,7 +3,8 @@ import type { Route } from "./navigation";
 import type { SignInState } from "./sign-in";
 
 /** The screens of the browser app. It shows one at a time. */
-export type Screen = "checkingSignIn" | "signIn" | "reading" | "scan" | "summary" | "submitted" | Route;
+export type Screen =
+  "checkingSignIn" | "signIn" | "onboarding" | "reading" | "scan" | "summary" | "submitted" | Route;
 
 function sessionScreen(session: DeviceReadingSession): "reading" | "scan" | "summary" | "submitted" | null {
   switch (session.kind) {
@@ -24,9 +25,15 @@ function sessionScreen(session: DeviceReadingSession): "reading" | "scan" | "sum
  * server has confirmed the sign-in, so an outage hides none of them. The app
  * sends nothing meanwhile. A submitted reading session whose screen the reader
  * left shows no screen. Without a reading session, `route` is the screen that
- * the reader chose.
+ * the reader chose. An open onboarding stands in its place, apart from the
+ * account and the household screen.
  */
-export function screenFor(signIn: SignInState, session: DeviceReadingSession, route: Route): Screen {
+export function screenFor(
+  signIn: SignInState,
+  session: DeviceReadingSession,
+  route: Route,
+  isOnboarding = false,
+): Screen {
   if (signIn.kind === "signedOut") {
     return "signIn";
   }
@@ -36,7 +43,8 @@ export function screenFor(signIn: SignInState, session: DeviceReadingSession, ro
   if (ofSession === "submitted" && route === "questions") {
     return route;
   }
-  return ofSession ?? (isFirstVisit ? "checkingSignIn" : route);
+  const chosen = isOnboarding && route !== "account" && route !== "household" ? "onboarding" : route;
+  return ofSession ?? (isFirstVisit ? "checkingSignIn" : chosen);
 }
 
 /** Whether the device holds a submitted summary whose reading session the core server has not refused for good. */

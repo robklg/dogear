@@ -33,6 +33,10 @@ import {
   getSetBookLanguagesResponseMock,
   getSetTierMockHandler,
   getSetTierResponseMock,
+  getSetGoalsMockHandler,
+  getSetGoalsResponseMock,
+  getSetThemeMockHandler,
+  getSetThemeResponseMock,
   getSignInMockHandler,
   getSignInResponseMock,
   getStartReadingSessionMockHandler,
@@ -46,18 +50,29 @@ import {
 // A random language is no code of ISO 639-1.
 const LANGUAGE = "en";
 const LANGUAGES = { bookLanguages: [LANGUAGE], appLanguage: LANGUAGE };
+// A random goal is no skill, and a reader without a goal sees the onboarding.
+const ACCOUNT = { ...LANGUAGES, goals: ["comprehension"] };
+
+/** A random account without its theme, so that the device decides. */
+function withoutTheme<Data extends { theme?: string }>(account: Data): Data {
+  const plain = { ...account };
+  delete plain.theme;
+  return plain;
+}
 
 export function mockApiHandlers(): RequestHandler[] {
   return [
     // A random tier would change what the app asks of a reader from run to run.
-    getSignInMockHandler(() => getSignInResponseMock({ ...LANGUAGES, tier: "navigator" })),
-    getGetAccountMockHandler(() => getGetAccountResponseMock({ ...LANGUAGES, tier: "navigator" })),
+    getSignInMockHandler(() => withoutTheme(getSignInResponseMock({ ...ACCOUNT, tier: "navigator" }))),
+    getGetAccountMockHandler(() => withoutTheme(getGetAccountResponseMock({ ...ACCOUNT, tier: "navigator" }))),
     getListAccountsMockHandler(() => ({
-      accounts: getListAccountsResponseMock().accounts.map((account) => ({ ...account, ...LANGUAGES })),
+      accounts: getListAccountsResponseMock().accounts.map((account) => withoutTheme({ ...account, ...ACCOUNT })),
     })),
-    getSetBookLanguagesMockHandler(() => getSetBookLanguagesResponseMock(LANGUAGES)),
-    getSetAppLanguageMockHandler(() => getSetAppLanguageResponseMock(LANGUAGES)),
-    getSetTierMockHandler(() => getSetTierResponseMock(LANGUAGES)),
+    getSetBookLanguagesMockHandler(() => withoutTheme(getSetBookLanguagesResponseMock(ACCOUNT))),
+    getSetAppLanguageMockHandler(() => withoutTheme(getSetAppLanguageResponseMock(ACCOUNT))),
+    getSetTierMockHandler(() => withoutTheme(getSetTierResponseMock(ACCOUNT))),
+    getSetGoalsMockHandler(() => withoutTheme(getSetGoalsResponseMock(ACCOUNT))),
+    getSetThemeMockHandler(() => withoutTheme(getSetThemeResponseMock(ACCOUNT))),
     getCompleteWithoutSummaryMockHandler(({ params }) => ({
       ...getCompleteWithoutSummaryResponseMock(),
       id: params.readingSessionId,

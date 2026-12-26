@@ -19,6 +19,8 @@ OperationDependencies = TypedDict(
         "sign_in": Sequence[params.Depends],
         "sign_out": Sequence[params.Depends],
         "get_account": Sequence[params.Depends],
+        "set_goals": Sequence[params.Depends],
+        "set_theme": Sequence[params.Depends],
         "list_accounts": Sequence[params.Depends],
         "set_book_languages": Sequence[params.Depends],
         "set_app_language": Sequence[params.Depends],
@@ -109,6 +111,32 @@ class GetAccount:
         responses={
             "200": Declared(media_type="application/json", model=models.Account),
             "401": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class SetGoals:
+    """Plans of the set_goals operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.Account),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class SetTheme:
+    """Plans of the set_theme operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.Account),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
             "500": Declared(media_type="application/json", model=models.Fault),
         },
     )

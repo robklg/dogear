@@ -1,14 +1,18 @@
 // Every component in every state, for a person who builds a screen. The
 // development app shows it at /gallery, and a build leaves it out.
+import { signal } from "@preact/signals";
 import type { ComponentChildren, JSX } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 
 import { AskFirst } from "../components/AskFirst";
 import { CoverView } from "../components/CoverView";
+import { Goals } from "../components/Goals";
+import { OnboardingStep } from "../components/OnboardingScreen";
+import { Theme } from "../components/Theme";
 import { Button } from "../components/ui/Button";
 import { Cover } from "../components/ui/Cover";
 import { EndActions } from "../components/ui/EndActions";
-import { DateField, SelectField, TextArea, TextField } from "../components/ui/Field";
+import { CheckField, DateField, SelectField, TextArea, TextField } from "../components/ui/Field";
 import { Figure } from "../components/ui/Figure";
 import { Icon } from "../components/ui/Icon";
 import { Link } from "../components/ui/Link";
@@ -25,8 +29,12 @@ import {
   lookOf,
   statisticsOf,
   thicknessOf,
+  type GoalsEditor,
+  type Skill,
   type SpineShown,
+  type ThemeEditor,
 } from "../logic";
+import type { MessageKey } from "../messages";
 import "./gallery.css";
 
 const nothing = (): void => undefined;
@@ -80,6 +88,24 @@ const question = {
   cancelLabel: "Not yet",
   confirm: nothing,
   cancel: nothing,
+};
+
+function goalsEditor(chosen: readonly Skill[], failure: MessageKey | null): GoalsEditor {
+  return {
+    chosen: signal(chosen),
+    pending: signal(false),
+    failure: signal(failure),
+    clearFailure: nothing,
+    toggle: async () => Promise.resolve(),
+  };
+}
+
+const themeEditor: ThemeEditor = {
+  chosen: signal(""),
+  pending: signal(false),
+  failure: signal(null),
+  clearFailure: nothing,
+  choose: async () => Promise.resolve(),
 };
 
 function Samples({ of, children }: { readonly of: string; readonly children: ComponentChildren }): JSX.Element {
@@ -222,6 +248,26 @@ function Components(): JSX.Element {
         <SelectField label="Select field" value="en" options={languages} onChange={nothing} />
         <TextArea label="Text area" value="A fox outwits a crow." onChange={nothing} />
         <TextArea label="Text area near its limit" room="120 characters left" value="A fox outwits a crow." onChange={nothing} />
+      </Samples>
+      <Samples of="Settings">
+        <CheckField label="Chosen" checked onToggle={nothing} />
+        <CheckField label="Not chosen" checked={false} onToggle={nothing} />
+        <Goals editor={goalsEditor([], null)} />
+        <Goals editor={goalsEditor(["vocabulary", "reading_speed"], null)} />
+        <Goals editor={goalsEditor(["comprehension"], "rejectionGoalsEmpty")} />
+        <Theme editor={themeEditor} />
+        <Window>
+          <OnboardingStep
+            question="What do you want to get better at?"
+            number={4}
+            count={4}
+            back={nothing}
+            action={{ label: "Done", act: nothing, unavailable: true }}
+            later={nothing}
+          >
+            <Goals editor={goalsEditor([], "tryAgainLater")} />
+          </OnboardingStep>
+        </Window>
       </Samples>
       <Samples of="Notices">
         <Status message="unsentUnreachable" />

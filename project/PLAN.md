@@ -52,17 +52,6 @@ Three rules hold for all of them:
 
 The entries:
 
-- **Goals.** The skills are vocabulary, comprehension and reading speed. A
-  goal is a skill that a reader chose to improve. After the sign-in a reader
-  without a goal gets the onboarding: it takes them once through each
-  setting of the account screen, with its present value or its default, to
-  keep or to change: the app language, the book languages, the light or dark
-  theme and the goals, at least one skill. The onboarding and the account
-  screen are drawn from one list of settings, so a new setting appears in
-  both. Decide what the onboarding asks a parent. A reading
-  session records the goals in effect at its start. A goal decides the
-  practice that a reading session asks and the statistics that stand in
-  front. Decide whether a parent sets a goal for a reader.
 - **Basic and inferential questions.** Every reading session asks basic
   questions, which check that the reader followed the story. Understanding
   comes from them, in every tier the same way. The comprehension goal adds

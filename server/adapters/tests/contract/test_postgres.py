@@ -176,6 +176,28 @@ async def test_a_stored_judgement_that_does_not_exist_is_a_fault(
             _ = await work.pages.scan(scan.id)
 
 
+@pytest.mark.requirement("ACC-009")
+@pytest.mark.requirement("ACC-011")
+@pytest.mark.parametrize(
+    ("statement", "fault"),
+    [
+        ("UPDATE accounts SET goals = '{spelling}'", "unknown skill"),
+        ("UPDATE accounts SET theme = 'sepia'", "unknown theme"),
+    ],
+)
+async def test_a_stored_choice_that_is_on_no_list_is_a_fault(
+    postgres: PostgresDatabase, statement: str, fault: str
+) -> None:
+    async with postgres.begin() as work:
+        _ = await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+    async with postgres.engine.begin() as connection:
+        _ = await connection.execute(text(statement))
+
+    with pytest.raises(ValueError, match=fault):
+        async with postgres.begin() as work:
+            _ = await work.accounts.account(ACCOUNT.id)
+
+
 async def test_an_error_of_the_database_holds_no_parameter_of_its_statement(
     postgres: PostgresDatabase,
 ) -> None:

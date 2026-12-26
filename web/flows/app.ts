@@ -78,6 +78,30 @@ export async function signIn(page: Page): Promise<void> {
   await field(page, "Name").fill(account.name);
   await field(page, "Password").fill(account.password);
   await button(page, "Sign in").click();
+  // The flows share an account, so only the first sign-in meets the onboarding.
+  const first = heading(page, "Which language should the app speak?");
+  await expect(first.or(heading(page, "Books"))).toBeVisible();
+  // The wait above has settled which of the two it is.
+  if ((await first.count()) > 0) {
+    await completeOnboarding(page);
+  }
+}
+
+/** Keep each setting as it stands, and choose a goal. */
+async function completeOnboarding(page: Page): Promise<void> {
+  await expectScreen(page, "Which language should the app speak?");
+  await button(page, "Next").click();
+  await expectScreen(page, "Which languages do you read in?");
+  await button(page, "Next").click();
+  await expectScreen(page, "Light or dark?");
+  await button(page, "Next").click();
+  await expectScreen(page, "What do you want to get better at?");
+  // A click: the box shows the goal once the app has taken it.
+  const goal = page.getByRole("checkbox", { name: "Understanding what I read", exact: true });
+  await goal.click();
+  await expect(goal).toBeChecked();
+  await button(page, "Done").click();
+  await expectScreen(page, "Books");
 }
 
 /** From the books to the screen of the book. */

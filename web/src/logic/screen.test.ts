@@ -5,7 +5,7 @@ import type { Account } from "./ports";
 import { bookIdOf, draftOf, screenFor, summaryIsSaved, summaryOf } from "./screen";
 import type { SignInState } from "./sign-in";
 
-const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [], tier: "navigator" };
+const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [], tier: "navigator", goals: ["comprehension"] };
 const started = {
   id: "00000000-0000-4000-8000-000000000001",
   bookId: "00000000-0000-4000-8000-00000000000b",
@@ -64,6 +64,32 @@ test.each([
   ["the check of the sign-in", firstVisit, none, "checkingSignIn"],
 ] as const)("the app shows %s whatever screen the reader chose", (_name, signIn, session, screen) => {
   expect(screenFor(signIn, session, "account")).toBe(screen);
+});
+
+test.each(["books", "book", "questions", "findBook", "checkBook"] as const)(
+  "SCREEN-049 the onboarding stands in place of the screen %s",
+  (route) => {
+    expect(screenFor(signedIn, none, route, true)).toBe("onboarding");
+  },
+);
+
+test.each(["account", "household"] as const)("SCREEN-049 the screen %s opens during the onboarding", (route) => {
+  expect(screenFor(signedIn, none, route, true)).toBe(route);
+});
+
+test.each([
+  ["a running reading session", reading, "reading"],
+  ["the photos of the pages", stoppedNow, "scan"],
+  ["a summary that is written", awaitingSummary, "summary"],
+  ["a submitted reading session", submitted, "submitted"],
+  ["no reading session that the reader left", left, "onboarding"],
+] as const)("SCREEN-052 %s comes before the onboarding", (_name, session, screen) => {
+  expect(screenFor(signedIn, session, "books", true)).toBe(screen);
+});
+
+test("SCREEN-049 there is no onboarding when signed out, or before the first sign-in is known", () => {
+  expect(screenFor(signedOut, none, "books", true)).toBe("signIn");
+  expect(screenFor(firstVisit, none, "books", true)).toBe("checkingSignIn");
 });
 
 test("the draft, the summary and the book come from the reading session on the device", () => {

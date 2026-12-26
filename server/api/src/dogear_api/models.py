@@ -73,6 +73,7 @@ class Problem(ContractModel):
             "question_unknown",
             "question_answered",
             "reading_time_too_long",
+            "goals_empty",
         ],
         Field(description="The reason of the refusal.", examples=["book_title_blank"]),
     ]
@@ -119,6 +120,40 @@ class Tier(RootModel[Literal["starter", "explorer", "navigator"]]):
             examples=["explorer"],
         ),
     ]
+
+
+class Skill(RootModel[Literal["vocabulary", "comprehension", "reading_speed"]]):
+    root: Annotated[
+        Literal["vocabulary", "comprehension", "reading_speed"],
+        Field(description="What a reader can improve.", examples=["comprehension"]),
+    ]
+
+
+class Theme(RootModel[Literal["light", "dark"]]):
+    root: Annotated[
+        Literal["light", "dark"],
+        Field(description="The colours in which an account sees the app.", examples=["dark"]),
+    ]
+
+
+class Goals(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    goals: Annotated[
+        list[Skill],
+        Field(
+            description="The skills that the account chooses to improve. The core server holds the bound.",
+            examples=[["comprehension"]],
+        ),
+    ]
+
+
+class ThemeChoice(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    theme: Theme | None = None
 
 
 class TierSettings(ContractModel):
@@ -454,6 +489,13 @@ class ReadingStart(ContractModel):
             description="The moment the reader started to read.", examples=["2026-03-14T16:00:00Z"]
         ),
     ]
+    goals: Annotated[
+        list[Skill] | None,
+        Field(
+            description="The goals in effect at the start, as the device knew them. Left out: none. The goals of the first request stay.",
+            examples=[["comprehension"]],
+        ),
+    ] = None
 
 
 class ReadingStop(ContractModel):
@@ -898,6 +940,20 @@ class Account(ContractModel):
         ),
     ]
     tier: Tier
+    goals: Annotated[
+        list[str],
+        Field(
+            description="The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.",
+            examples=[["comprehension"]],
+        ),
+    ]
+    theme: Annotated[
+        str | None,
+        Field(
+            description="The theme of the account, as Theme lists it. Present once it is set.",
+            examples=["dark"],
+        ),
+    ] = None
     appLanguage: Annotated[
         str | None,
         Field(
@@ -932,6 +988,7 @@ class AccountList(ContractModel):
                         "role": "reader",
                         "bookLanguages": ["nl", "en"],
                         "tier": "navigator",
+                        "goals": ["comprehension"],
                     }
                 ]
             ],
@@ -989,6 +1046,13 @@ class ReadingSession(ContractModel):
         Field(
             description="The moment the reader stopped reading. Present after the state reading.",
             examples=["2026-03-14T16:20:00Z"],
+        ),
+    ] = None
+    goals: Annotated[
+        list[str] | None,
+        Field(
+            description="The goals in effect at the start, each as Skill lists it. Present while there is one.",
+            examples=[["comprehension"]],
         ),
     ] = None
     summary: Summary | None = None

@@ -1,0 +1,75 @@
+import { screen, waitFor, within } from "@testing-library/preact";
+import { expect, test } from "vitest";
+
+import type { Account } from "../logic";
+import { bookworm, device, follow, fox, heading, said } from "../test/app";
+
+const parent: Account = { ...bookworm, id: "00000000-0000-4000-8000-00000000000c", name: "Storyteller", role: "parent", goals: [] };
+
+async function openAccount(account: Account): Promise<void> {
+  const { server, open } = device([fox], account);
+  server.holdSignIn(account);
+  await open();
+  await heading("Books");
+  follow("Your account");
+  await heading("Your account");
+}
+
+function controlsOfSettings(): HTMLElement[] {
+  return [
+    screen.getByRole("combobox", { name: "Language of the app" }),
+    screen.getByRole("region", { name: "Languages of your books" }),
+    screen.getByRole("combobox", { name: "Colours of the app" }),
+    screen.getByRole("group", { name: "Your goals" }),
+  ];
+}
+
+test.each([bookworm, parent])("SCREEN-050 the account screen of $name shows each setting, in order", async (account) => {
+  await openAccount(account);
+
+  const controls = controlsOfSettings();
+
+  for (const [index, control] of controls.slice(1).entries()) {
+    expect(controls[index]?.compareDocumentPosition(control)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+});
+
+test("SCREEN-053 SCREEN-055 each skill is a goal to choose, and each theme a choice", async () => {
+  await openAccount(bookworm);
+  const goals = within(screen.getByRole("group", { name: "Your goals", description: "You can choose more than one." }));
+
+  expect(goals.getAllByRole("checkbox")).toHaveLength(3);
+  expect(goals.getByRole("checkbox", { name: "Understanding what I read", checked: true })).toBeDefined();
+  expect(
+    within(screen.getByRole("combobox", { name: "Colours of the app" }))
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["Light or dark, as this device", "Light", "Dark"]);
+
+  goals.getByRole("checkbox", { name: "Reading faster" }).click();
+
+  await waitFor(() => {
+    expect(goals.getByRole("checkbox", { name: "Reading faster", checked: true })).toBeDefined();
+  });
+});
+
+test("SCREEN-053 the last goal stays chosen, and the screen says why", async () => {
+  await openAccount(bookworm);
+
+  screen.getByRole("checkbox", { name: "Understanding what I read" }).click();
+
+  await waitFor(() => {
+    expect(said().alerts).toEqual(["Choose at least one."]);
+  });
+  expect(screen.getByRole("checkbox", { name: "Understanding what I read", checked: true })).toBeDefined();
+});
+
+test("SCREEN-050 the household screen shows no goals and no theme of another account", async () => {
+  await openAccount(parent);
+
+  follow("Everyone in the household");
+  await heading("The household");
+
+  expect(screen.queryByRole("group", { name: "Your goals" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Colours of the app" })).toBeNull();
+});

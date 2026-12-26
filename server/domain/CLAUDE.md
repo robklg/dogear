@@ -86,6 +86,28 @@ Rationale: the choice holds on every device. Only the browser app knows which
 languages it has text for, so a new translation needs no change in the core
 server.
 
+### ACC-009 Goals of an account
+When an account sets its goals, the core server shall store them as one or more
+distinct skills, and refuse an empty choice with `goals_empty`.
+Rationale: a reader who has chosen always has a goal that the app can follow.
+
+### ACC-010 Who sets goals and a theme
+The core server shall set the goals and the theme of the signed-in account only.
+Rationale: a goal is chosen by the one who wants to improve, and a theme is how
+a person likes to see the app.
+
+### ACC-011 Theme of an account
+The core server shall store the theme of an account as one of its list of
+themes, or none.
+Rationale: the choice holds on every device, and without one each device
+decides.
+
+### SES-014 Goals of a reading session
+When a reading session starts, the core server shall record the goals that the
+device gives with the start, and keep them whatever the reader chooses later.
+Rationale: a later goal changes nothing about what was practised, and only the
+device knows which goals held for a start without a connection.
+
 ### TIER-002 Bounds of a birth date
 If a birth date lies after tomorrow or more than 120 years ago, then the core
 server shall refuse it.

@@ -1,6 +1,8 @@
 // What the logic needs from outside. main.tsx passes in the browser and the
 // API module; tests pass in fakes.
 import type { LanguageCode } from "./languages";
+import type { Skill } from "./skills";
+import type { Theme } from "./themes";
 import type { Tier } from "./tiers";
 
 /** The codes with which the core server refuses a request, as the HTTP contract lists them. */
@@ -55,6 +57,7 @@ export const problemCodes = [
   "question_unknown",
   "question_answered",
   "reading_time_too_long",
+  "goals_empty",
 ] as const;
 
 export type ProblemCode = (typeof problemCodes)[number];
@@ -172,6 +175,10 @@ export interface Account {
   readonly bookLanguages: readonly LanguageCode[];
   /** What the account is asked. */
   readonly tier: Tier;
+  /** The skills that the account chose to improve. A skill can be unknown to the app. Empty until it chooses. */
+  readonly goals: readonly string[];
+  /** The theme of the account. A theme can be unknown to the app. Without one, the device decides. */
+  readonly theme?: string;
   /** The language of the app for this account. Without one, the browser decides. */
   readonly appLanguage?: LanguageCode;
   /** The birth date of a reader, as the core server tells it to a parent only. */
@@ -205,13 +212,17 @@ export interface AccountApi {
   setAppLanguage: (accountId: string, appLanguage: LanguageCode | null) => Promise<Answer<Account>>;
   /** Only a parent may set them, and only for a reader. */
   setTier: (accountId: string, settings: TierSettings) => Promise<Answer<Account>>;
+  /** Replace the goals of the account that is signed in. */
+  setGoals: (goals: readonly Skill[]) => Promise<Answer<Account>>;
+  /** Replace the theme of the account that is signed in, or clear it with null. */
+  setTheme: (theme: Theme | null) => Promise<Answer<Account>>;
 }
 
 /** The idempotent writes of a reading session. A moment is an ISO 8601 date-time. */
 export interface ReadingSessionWrites {
   startReadingSession: (
     readingSessionId: string,
-    start: { readonly bookId: string; readonly startedAt: string },
+    start: { readonly bookId: string; readonly startedAt: string; readonly goals?: readonly Skill[] },
   ) => Promise<Answer<unknown, CodeOf<"startReadingSession">>>;
   stopReading: (
     readingSessionId: string,
@@ -463,6 +474,8 @@ export interface CoverStore {
 /** What the logic reads of a reading session that the core server recorded. */
 export interface RecordedReadingSession {
   readonly state: "reading" | "awaiting_summary" | "completed";
+  /** The goals in effect at its start. A skill can be unknown to the app. Present while there is one. */
+  readonly goals?: readonly string[];
   /** The questions on what was read, in the order to ask them. Present while there is one. */
   readonly questions?: readonly Question[];
   /** Whether questions can still come. Present once the reading session is handed in. */
@@ -517,6 +530,8 @@ export interface UnfinishedReadingSession {
   readonly startedAt: string;
   /** Missing while the reader reads. */
   readonly stoppedAt?: string;
+  /** The goals in effect at its start. A skill can be unknown to the app. Present while there is one. */
+  readonly goals?: readonly string[];
 }
 
 export interface UnfinishedReadingSessionApi {

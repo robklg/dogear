@@ -77,6 +77,7 @@ from dogear_domain.reading import (
     stop_reading,
 )
 from dogear_domain.rejection import Rejected
+from dogear_domain.skills import Skill
 
 # The answers on the page breaks between photos can bring others to check, and those bring none.
 CHECK_ROUNDS = 2
@@ -205,9 +206,15 @@ class ReadingUseCases:
     page_break_checker: PageBreakChecker
 
     async def start(
-        self, reader: AccountId, session_id: ReadingSessionId, book: BookId, at: datetime
+        self,
+        reader: AccountId,
+        session_id: ReadingSessionId,
+        book: BookId,
+        at: datetime,
+        goals: Sequence[Skill] = (),
     ) -> ReadingSessionView | Rejected[StartRejection]:
-        started = start_reading(session_id, reader, book, at)
+        """Record the start. A repeat with other goals keeps the recorded ones."""
+        started = start_reading(session_id, reader, book, at, goals)
         async with self.database.begin() as work:
             # Told first: a device that waits for the book would wait for nothing.
             if await work.reading_sessions.is_discarded(session_id):

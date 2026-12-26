@@ -27,6 +27,7 @@ import type {
   Credentials,
   FaultResponse,
   FinishedBookList,
+  Goals,
   Health,
   NewBook,
   NewSummary,
@@ -47,6 +48,7 @@ import type {
   Scan,
   StatedReadingTime,
   StatisticList,
+  ThemeChoice,
   TierSettings,
   Unavailable
 } from './client.schemas';
@@ -349,6 +351,124 @@ export const getAccount = async ( options?: RequestInit): Promise<getAccountResp
 
   const data: getAccountResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getAccountResponse
+}
+
+
+
+export type setGoalsResponse200 = {
+  data: Account
+  status: 200
+}
+
+export type setGoalsResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type setGoalsResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type setGoalsResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type setGoalsResponseSuccess = (setGoalsResponse200) & {
+  headers: Headers;
+};
+export type setGoalsResponseError = (setGoalsResponse401 | setGoalsResponse422 | setGoalsResponse500) & {
+  headers: Headers;
+};
+
+export type setGoalsResponse = (setGoalsResponseSuccess | setGoalsResponseError)
+
+export const getSetGoalsUrl = () => {
+
+
+
+
+  return `/api/account/goals`
+}
+
+/**
+ * The goals replace the earlier ones and count from the next reading session that starts.
+ * @summary Set the goals of the account that is signed in
+ */
+export const setGoals = async (goals: Goals, options?: RequestInit): Promise<setGoalsResponse> => {
+
+  const res = await fetch(getSetGoalsUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', goals, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setGoalsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as setGoalsResponse
+}
+
+
+
+export type setThemeResponse200 = {
+  data: Account
+  status: 200
+}
+
+export type setThemeResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type setThemeResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type setThemeResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type setThemeResponseSuccess = (setThemeResponse200) & {
+  headers: Headers;
+};
+export type setThemeResponseError = (setThemeResponse401 | setThemeResponse422 | setThemeResponse500) & {
+  headers: Headers;
+};
+
+export type setThemeResponse = (setThemeResponseSuccess | setThemeResponseError)
+
+export const getSetThemeUrl = () => {
+
+
+
+
+  return `/api/account/theme`
+}
+
+/**
+ * The theme replaces the earlier one. It is cleared when left out, and the device then decides.
+ * @summary Set the theme of the account that is signed in
+ */
+export const setTheme = async (themeChoice: ThemeChoice, options?: RequestInit): Promise<setThemeResponse> => {
+
+  const res = await fetch(getSetThemeUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', themeChoice, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setThemeResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as setThemeResponse
 }
 
 

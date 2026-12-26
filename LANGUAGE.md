@@ -20,6 +20,13 @@ _Avoid_: user, login
 
 **App language**: The language in which an account uses the app. While it has none, the browser decides.
 
+**Theme**: The colours in which an account sees the app, such as light or dark. While it has none, the device decides.
+
+**Setting**: A choice on the account screen about how an account uses the app: the app language, the book languages, the theme or the goals.
+
+**Onboarding**: The screens that take a reader without a goal once through each setting.
+_Avoid_: wizard, tutorial
+
 **Birth date**: The day a reader was born. Only a parent sets it and sees it.
 
 **Tier**: A named level that decides what a reader is asked, by their age or as a parent gave it.
@@ -98,6 +105,11 @@ _Avoid_: grade, verdict, marking
 **Score**: The stars or points of one reading session, derived from its reading time and understanding.
 
 ## Progress
+
+**Skill**: What a reader can improve: vocabulary, comprehension or reading speed.
+
+**Goal**: A skill that a reader, or a parent who reads, chose to improve. A reading session holds the goals of its start.
+_Avoid_: objective
 
 **Fact**: A stored record of something that happened: a reading session, a summary, a quiz answer, an assessment.
 

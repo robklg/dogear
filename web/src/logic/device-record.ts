@@ -24,6 +24,7 @@ import {
 } from "./quiz-record";
 import { recoveryOf } from "./recovery";
 import { isRecord, isString } from "./shape";
+import { skillsOf, type Skill } from "./skills";
 import { canHandIn } from "./summary-room";
 
 interface Started {
@@ -57,6 +58,7 @@ export type PendingWrite =
       readonly readingSessionId: string;
       readonly bookId: string;
       readonly startedAt: string;
+      readonly goals?: readonly Skill[];
     }
   | { readonly kind: "stop"; readonly readingSessionId: string; readonly stoppedAt: string }
   | {
@@ -115,6 +117,8 @@ export interface HeldSession {
   readonly startedAt: string | null;
   /** Missing while the reader reads. */
   readonly stoppedAt: string | null;
+  /** The goals in effect at its start. Missing while there are none. */
+  readonly goals?: readonly Skill[];
   readonly draft: string;
   /** Whether the reader is done with photographing the pages. */
   readonly scanned: boolean;
@@ -263,6 +267,7 @@ export function startReading(
   readingSessionId: string,
   bookId: string,
   now: number,
+  goals: readonly Skill[] = [],
 ): DeviceRecord {
   if (!canStart(readingSessionOf(record))) {
     return record;
@@ -272,6 +277,7 @@ export function startReading(
     bookId,
     startedAt: moment(now),
     stoppedAt: null,
+    ...goalsOf(goals),
     draft: "",
     scanned: false,
     summary: null,
@@ -282,6 +288,12 @@ export function startReading(
     refusal: null,
   };
   return { ...record, shownId: readingSessionId, sessions: [...record.sessions, session] };
+}
+
+/** The goals of a reading session as it holds them: the known skills, and no property without one. */
+function goalsOf(values: unknown): { readonly goals?: readonly Skill[] } {
+  const goals = Array.isArray(values) ? skillsOf(values) : [];
+  return goals.length === 0 ? {} : { goals };
 }
 
 /** Whether the reader can go on with the reading session: it has no summary, and no refusal that is final. */
@@ -334,6 +346,7 @@ export function adopt(record: DeviceRecord, recorded: UnfinishedReadingSession):
     bookId,
     startedAt,
     stoppedAt,
+    ...goalsOf(recorded.goals),
     draft: "",
     scanned: false,
     summary: null,
@@ -442,7 +455,7 @@ export function writesOf(session: HeldSession): readonly PendingWrite[] {
   const rank = rankOf(confirmed);
   const writes: PendingWrite[] = [];
   if (rank < rankOf("start") && bookId !== null && startedAt !== null) {
-    writes.push({ kind: "start", readingSessionId: id, bookId, startedAt });
+    writes.push({ kind: "start", readingSessionId: id, bookId, startedAt, ...goalsOf(session.goals) });
   }
   if (rank < rankOf("stop") && stoppedAt !== null) {
     writes.push({ kind: "stop", readingSessionId: id, stoppedAt });
@@ -907,6 +920,8 @@ function sessionOf(value: unknown): HeldSession | null {
     bookId,
     startedAt,
     stoppedAt,
+    // Goals that cannot be read are left out: they never cost a reading session.
+    ...goalsOf(value["goals"]),
     draft,
     scanned,
     summary,

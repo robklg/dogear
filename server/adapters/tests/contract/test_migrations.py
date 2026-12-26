@@ -117,6 +117,41 @@ def test_books_in_their_languages_survive_the_upgrade_of_the_language_checks(
     assert list(rows) == ["nl", "en"]
 
 
+@pytest.mark.requirement("ACC-009")
+@pytest.mark.requirement("SES-014")
+@pytest.mark.requirement("MIG-002")
+def test_an_account_and_a_reading_session_of_before_goals_have_none(
+    alembic_runner: MigrationContext, alembic_engine: Engine
+) -> None:
+    _ = alembic_runner.migrate_up_before("0021")
+    with alembic_engine.begin() as connection:
+        _ = connection.execute(
+            text(
+                "INSERT INTO accounts (id, name, name_key, role, password_hash) "
+                "VALUES (gen_random_uuid(), 'Bookworm', 'bookworm', 'reader', 'a hash')"
+            )
+        )
+        _ = connection.execute(
+            text(
+                "INSERT INTO books (id, title, language, added_at) "
+                "VALUES (gen_random_uuid(), 'Read', 'en', now())"
+            )
+        )
+        _ = connection.execute(
+            text(
+                "INSERT INTO reading_sessions (id, reader_id, book_id, started_at) "
+                "SELECT gen_random_uuid(), accounts.id, books.id, now() FROM accounts, books"
+            )
+        )
+
+    _ = alembic_runner.migrate_up_to("heads")
+
+    with alembic_engine.connect() as connection:
+        account = connection.execute(text("SELECT goals, theme FROM accounts")).one()
+        session = connection.execute(text("SELECT goals FROM reading_sessions")).one()
+    assert (tuple(account), tuple(session)) == (([], None), ([],))
+
+
 @pytest.mark.requirement("BOOK-016")
 def test_a_stored_book_goes_to_who_read_it_and_an_unread_one_to_everyone(
     alembic_runner: MigrationContext, alembic_engine: Engine

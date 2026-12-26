@@ -8,6 +8,7 @@ from typing import Final, Literal, NewType, assert_never
 from dogear_domain.identifiers import AccountId
 from dogear_domain.language import Language
 from dogear_domain.rejection import Rejected
+from dogear_domain.skills import Skill
 
 NAME_MAX_LENGTH = 50
 
@@ -22,6 +23,9 @@ type AccountRejection = Literal["not_a_parent", "account_not_found"]
 type Tier = Literal["starter", "explorer", "navigator"]
 TIERS: Final[tuple[Tier, ...]] = ("starter", "explorer", "navigator")
 OLDEST_AGE = 120
+# The colours in which an account sees the app.
+type Theme = Literal["light", "dark"]
+THEMES: Final[tuple[Theme, ...]] = ("light", "dark")
 
 BirthDate = NewType("BirthDate", date)
 type BirthDateRejection = Literal["birth_date_out_of_range"]
@@ -49,6 +53,10 @@ class Account:
     given_tier: Tier | None = None
     # The language of the app for this account. Without one, the browser decides.
     app_language: Language | None = None
+    # The skills that the account chose to improve. Empty until it chooses.
+    goals: tuple[Skill, ...] = ()
+    # Without one, each device decides.
+    theme: Theme | None = None
 
 
 def may_manage(principal: Account, account: AccountId) -> bool:
@@ -72,6 +80,10 @@ def takes_a_tier(account: Account) -> bool:
 
 def tier_named(name: str) -> Tier | None:
     return next((tier for tier in TIERS if tier == name), None)
+
+
+def theme_named(name: str) -> Theme | None:
+    return next((theme for theme in THEMES if theme == name), None)
 
 
 def parse_birth_date(born: date, today: date) -> BirthDate | Rejected[BirthDateRejection]:

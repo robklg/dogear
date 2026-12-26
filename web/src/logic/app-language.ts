@@ -25,6 +25,7 @@ export interface AppLanguageEditor {
   readonly pending: ReadonlySignal<boolean>;
   /** Why the last change was not made, or null. The choice shows what the core server holds. */
   readonly failure: ReadonlySignal<MessageKey | null>;
+  readonly clearFailure: () => void;
   /** An empty text chooses the language of the device. */
   readonly choose: (value: string) => Promise<void>;
 }
@@ -59,6 +60,9 @@ export function createAppLanguageEditor({
     chosen,
     pending,
     failure,
+    clearFailure: () => {
+      failure.value = null;
+    },
     choose: async (value) => {
       const id = accountId();
       if (pending.peek() || value === chosen.peek()) {

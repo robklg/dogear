@@ -25,6 +25,8 @@ import type {
   Scan,
   ScannedPage,
   TierSettings,
+  Goals,
+  ThemeChoice,
   Bookmark,
   Retelling,
   Answer as AnswerOfQuestion,
@@ -36,6 +38,7 @@ import type {
 import { countedMinutes, isAwaited, isOpen, QUESTIONS, quizOf, readingTimeOf, scoreOf, type Scored } from "./quiz";
 import { languageCodeOf, type LanguageCode } from "../logic/languages";
 import type { Account, Book, CandidatePage, FinishedBook } from "../logic/ports";
+import { skillsOf } from "../logic/skills";
 import { tiers, type Tier } from "../logic/tiers";
 import { candidatesFor, knowsCover } from "./catalogue";
 import { coverBytes } from "./cover";
@@ -252,7 +255,7 @@ function yearsLater(day: string, years: number): string {
 
 /** The account as the core server holds it after a parent set these, or the code of the refusal. */
 function withTier(account: Account, { birthDate, givenTier }: TierSettings): Account | ProblemCode {
-  const { id, name, role, bookLanguages, appLanguage } = account;
+  const { id, name, role, bookLanguages, goals, theme, appLanguage } = account;
   const today = new Date().toISOString().slice(0, 10);
   const tomorrow = new Date(Date.now() + 24 * 3_600_000).toISOString().slice(0, 10);
   if (birthDate !== undefined && (birthDate > tomorrow || birthDate < yearsLater(today, -OLDEST_AGE))) {
@@ -270,6 +273,8 @@ function withTier(account: Account, { birthDate, givenTier }: TierSettings): Acc
     role,
     bookLanguages,
     tier,
+    goals,
+    ...(theme === undefined ? {} : { theme }),
     ...(appLanguage === undefined ? {} : { appLanguage }),
     ...(birthDate === undefined ? {} : { birthDate }),
     ...(givenTier === undefined ? {} : { givenTier }),
@@ -282,8 +287,28 @@ function toldTo(viewer: Account, account: Account): Account {
   if (viewer.role === "parent") {
     return account;
   }
-  const { id, name, role, bookLanguages, tier, appLanguage } = account;
-  return { id, name, role, bookLanguages, tier, ...(appLanguage === undefined ? {} : { appLanguage }) };
+  const { id, name, role, bookLanguages, tier, goals, theme, appLanguage } = account;
+  return {
+    id,
+    name,
+    role,
+    bookLanguages,
+    tier,
+    goals,
+    ...(theme === undefined ? {} : { theme }),
+    ...(appLanguage === undefined ? {} : { appLanguage }),
+  };
+}
+
+/** The account with this theme, or without one. */
+function withTheme(account: Account, theme: string | undefined): Account {
+  const changed: { -readonly [Key in keyof Account]: Account[Key] } = { ...account };
+  if (theme === undefined) {
+    delete changed.theme;
+  } else {
+    changed.theme = theme;
+  }
+  return changed;
 }
 
 /** The account with this app language, or without one. */
@@ -493,6 +518,10 @@ export interface CoreServer {
   /** Only a parent may set them, and only for a reader. A value that is left out is cleared. */
   readonly setTier: (sender: Account | null, accountId: string, settings: TierSettings) => Outcome<Account>;
   readonly setAppLanguage: (sender: Account | null, accountId: string, body: AppLanguage) => Outcome<Account>;
+  /** An account sets its own goals: at least one, each once, in the order of the skills. */
+  readonly setGoals: (sender: Account | null, body: Goals) => Outcome<Account>;
+  /** An account sets its own theme. A theme that is left out is cleared. */
+  readonly setTheme: (sender: Account | null, body: ThemeChoice) => Outcome<Account>;
   /** A reader gets their own books, and a parent every book. */
   readonly listBooks: (sender: Account | null) => Outcome<readonly Book[]>;
   readonly addBook: (sender: Account | null, book: NewBook) => Outcome<Book>;
@@ -735,6 +764,16 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
     return store.read().accounts.find((other) => other.id === account.id) ?? account;
   }
 
+  /** Keep the change that the signed-in account made to itself. */
+  function ownChanged(changed: Account): Outcome<Account> {
+    change((household) => ({
+      ...household,
+      signedIn: household.signedIn?.id === changed.id ? changed : household.signedIn,
+      accounts: household.accounts.map((other) => (other.id === changed.id ? changed : other)),
+    }));
+    return confirmed(toldTo(changed, changed));
+  }
+
   return {
     signedIn: () => store.read().signedIn,
     holdSignIn: (account) => {
@@ -818,6 +857,13 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         }));
         return confirmed(toldTo(account, changed));
       }),
+    setGoals: (sender, { goals }) =>
+      asSignedIn(sender, (account) => {
+        const chosen = skillsOf(goals);
+        return chosen.length === 0 ? refused("goals_empty") : ownChanged({ ...currentOf(account), goals: chosen });
+      }),
+    setTheme: (sender, { theme }) =>
+      asSignedIn(sender, (account) => ownChanged(withTheme(currentOf(account), theme))),
     setTier: (sender, accountId, settings) =>
       asSignedIn(sender, (account) => {
         if (account.role !== "parent") {
@@ -965,7 +1011,15 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
             isSameMoment(start.startedAt, readingSession.startedAt);
           return isRepeat ? confirmed(readingSession) : refused("reading_session_conflict");
         }
-        const readingSession: ReadingSession = { ...start, id: readingSessionId, state: "reading" };
+        // The goals of the first start stay. A start without goals records none.
+        const { goals = [], ...rest } = start;
+        const chosen = skillsOf(goals);
+        const readingSession: ReadingSession = {
+          ...rest,
+          ...(chosen.length === 0 ? {} : { goals: [...chosen] }),
+          id: readingSessionId,
+          state: "reading",
+        };
         record({ accountId: account.id, readingSession });
         return confirmed(readingSession);
       }),

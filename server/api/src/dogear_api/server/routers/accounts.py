@@ -159,6 +159,116 @@ def _add_get_account(
     )
 
 
+def _add_set_goals(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    accounts: AccountsService[PrincipalT] = wiring.services["accounts"]
+    set_goals_handler = checked(
+        accounts.set_goals,
+        "The accounts.set_goals method of PUT /account/goals",
+        ("principal", "body"),
+        asynchronous=True,
+    )
+
+    set_goals_authorize = wiring.authorizer()
+
+    async def set_goals_principal(
+        *,
+        sign_in: Annotated[str | None, Security(sign_in_1)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in},
+            set_goals_authorize,
+            "APIKey",
+        )
+
+    async def set_goals(
+        *,
+        principal: Annotated[PrincipalT, Depends(set_goals_principal)],
+        body: Annotated[models.Goals, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await set_goals_handler(
+                principal=principal,
+                body=body,
+            ),
+            contract.SetGoals.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/account/goals",
+        set_goals,
+        methods=["PUT"],
+        status_code=200,
+        response_model=models.Account,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="setGoals",
+        tags=["accounts"],
+        summary="Set the goals of the account that is signed in",
+        description="The goals replace the earlier ones and count from the next reading session that starts.",
+        response_description="The account with its new goals.",
+        dependencies=wiring.dependencies.get("set_goals"),
+    )
+
+
+def _add_set_theme(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    accounts: AccountsService[PrincipalT] = wiring.services["accounts"]
+    set_theme_handler = checked(
+        accounts.set_theme,
+        "The accounts.set_theme method of PUT /account/theme",
+        ("principal", "body"),
+        asynchronous=True,
+    )
+
+    set_theme_authorize = wiring.authorizer()
+
+    async def set_theme_principal(
+        *,
+        sign_in: Annotated[str | None, Security(sign_in_1)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in},
+            set_theme_authorize,
+            "APIKey",
+        )
+
+    async def set_theme(
+        *,
+        principal: Annotated[PrincipalT, Depends(set_theme_principal)],
+        body: Annotated[models.ThemeChoice, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await set_theme_handler(
+                principal=principal,
+                body=body,
+            ),
+            contract.SetTheme.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/account/theme",
+        set_theme,
+        methods=["PUT"],
+        status_code=200,
+        response_model=models.Account,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="setTheme",
+        tags=["accounts"],
+        summary="Set the theme of the account that is signed in",
+        description="The theme replaces the earlier one. It is cleared when left out, and the device then decides.",
+        response_description="The account with its new theme.",
+        dependencies=wiring.dependencies.get("set_theme"),
+    )
+
+
 def _add_list_accounts(
     router: APIRouter,
     wiring: Wiring[Services[PrincipalT], PrincipalT],
@@ -393,6 +503,8 @@ LITERAL_ROUTES: Final = (
     ("sign_in", _add_sign_in),
     ("sign_out", _add_sign_out),
     ("get_account", _add_get_account),
+    ("set_goals", _add_set_goals),
+    ("set_theme", _add_set_theme),
     ("list_accounts", _add_list_accounts),
 )
 TEMPLATED_ROUTES: Final = (

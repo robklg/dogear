@@ -27,6 +27,7 @@ from dogear_domain.reading import (
     Completed,
     CompletedWithoutSummary,
     Reading,
+    ReadingSession,
     Scan,
 )
 from dogear_domain.rejection import Rejected
@@ -148,7 +149,14 @@ def scan_model(scan: Scan) -> models.Scan:
 
 
 def state_model(view: ReadingSessionView) -> models.ReadingSession:
-    session = view.session
+    """What a reading session holds by its state, and the goals of its start."""
+    model = bare_state_model(view.session)
+    if view.session.goals:
+        model.goals = list(view.session.goals)
+    return model
+
+
+def bare_state_model(session: ReadingSession) -> models.ReadingSession:
     match session:
         case Reading():
             return models.ReadingSession(
@@ -269,12 +277,17 @@ class ReadingSessions(ReadingService[Account]):
     async def start_reading_session(
         self, *, principal: Account, readingSessionId: UUID, body: models.ReadingStart
     ) -> Answer:
+        # The generated model reads a null as a field that is left out, and the
+        # HTTP contract allows none.
+        if "goals" in body.model_fields_set and body.goals is None:
+            return refused("request_malformed")
         return answer(
             await self.use_cases.start(
                 principal.id,
                 ReadingSessionId(readingSessionId),
                 BookId(body.bookId),
                 body.startedAt,
+                [skill.root for skill in body.goals or ()],
             )
         )
 

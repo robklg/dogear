@@ -34,6 +34,8 @@ export const SignInResponse = v.pipe(v.object({
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
   tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
+  theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
   givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
@@ -50,6 +52,46 @@ export const GetAccountResponse = v.pipe(v.object({
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
   tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
+  theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
+  appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
+  birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
+}), v.description('The identity with which a reader or a parent signs in.'))
+
+
+/**
+ * The goals replace the earlier ones and count from the next reading session that starts.
+ * @summary Set the goals of the account that is signed in
+ */
+export const SetGoalsResponse = v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the account.')),
+  name: v.pipe(v.string(), v.description('The name of the account.')),
+  role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
+  bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
+  theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
+  appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
+  birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
+}), v.description('The identity with which a reader or a parent signs in.'))
+
+
+/**
+ * The theme replaces the earlier one. It is cleared when left out, and the device then decides.
+ * @summary Set the theme of the account that is signed in
+ */
+export const SetThemeResponse = v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the account.')),
+  name: v.pipe(v.string(), v.description('The name of the account.')),
+  role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
+  bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
+  theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
   givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
@@ -68,6 +110,8 @@ export const ListAccountsResponse = v.pipe(v.object({
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
   tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
+  theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
   givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
@@ -86,6 +130,8 @@ export const SetBookLanguagesResponse = v.pipe(v.object({
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
   tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
+  theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
   givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
@@ -103,6 +149,8 @@ export const SetAppLanguageResponse = v.pipe(v.object({
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
   tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
+  theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
   givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
@@ -120,6 +168,8 @@ export const SetTierResponse = v.pipe(v.object({
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
   tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
+  theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
   givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
@@ -226,6 +276,7 @@ export const ListUnfinishedReadingSessionsResponse = v.pipe(v.object({
   state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
   startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
   stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
   summary: v.exactOptional(v.pipe(v.object({
   text: v.pipe(v.string(), v.description('The text of the summary.')),
   writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
@@ -283,6 +334,7 @@ export const StartReadingSessionResponse = v.pipe(v.object({
   state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
   startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
   stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
   summary: v.exactOptional(v.pipe(v.object({
   text: v.pipe(v.string(), v.description('The text of the summary.')),
   writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
@@ -338,6 +390,7 @@ export const GetReadingSessionResponse = v.pipe(v.object({
   state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
   startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
   stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
   summary: v.exactOptional(v.pipe(v.object({
   text: v.pipe(v.string(), v.description('The text of the summary.')),
   writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
@@ -394,6 +447,7 @@ export const StopReadingResponse = v.pipe(v.object({
   state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
   startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
   stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
   summary: v.exactOptional(v.pipe(v.object({
   text: v.pipe(v.string(), v.description('The text of the summary.')),
   writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
@@ -462,6 +516,7 @@ export const SubmitSummaryResponse = v.pipe(v.object({
   state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
   startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
   stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
   summary: v.exactOptional(v.pipe(v.object({
   text: v.pipe(v.string(), v.description('The text of the summary.')),
   writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
@@ -518,6 +573,7 @@ export const CompleteWithoutSummaryResponse = v.pipe(v.object({
   state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
   startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
   stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
   summary: v.exactOptional(v.pipe(v.object({
   text: v.pipe(v.string(), v.description('The text of the summary.')),
   writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
@@ -626,6 +682,7 @@ export const AnswerQuestionResponse = v.pipe(v.object({
   state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
   startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
   stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
   summary: v.exactOptional(v.pipe(v.object({
   text: v.pipe(v.string(), v.description('The text of the summary.')),
   writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
@@ -682,6 +739,7 @@ export const StateReadingTimeResponse = v.pipe(v.object({
   state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
   startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
   stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
   summary: v.exactOptional(v.pipe(v.object({
   text: v.pipe(v.string(), v.description('The text of the summary.')),
   writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))

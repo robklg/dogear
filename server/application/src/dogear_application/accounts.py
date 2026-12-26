@@ -22,6 +22,7 @@ from dogear_domain.accounts import (
     AccountRejection,
     BirthDateRejection,
     Role,
+    Theme,
     Tier,
     TierRejection,
     may_manage,
@@ -38,6 +39,7 @@ from dogear_domain.language import (
     parse_language,
 )
 from dogear_domain.rejection import Rejected
+from dogear_domain.skills import GoalsRejection, Skill, parse_goals
 
 SIGN_IN_LIFETIME = timedelta(days=90)
 
@@ -133,6 +135,23 @@ class AccountUseCases:
                     return language
             await work.accounts.set_app_language(account_id, language)
         return replace(account, app_language=language)
+
+    async def set_goals(
+        self, principal: Account, skills: Sequence[Skill]
+    ) -> Account | Rejected[GoalsRejection]:
+        """Replace the goals of the account that is signed in, and of no other."""
+        goals = parse_goals(skills)
+        if isinstance(goals, Rejected):
+            return goals
+        async with self.database.begin() as work:
+            await work.accounts.set_goals(principal.id, goals)
+        return replace(principal, goals=goals)
+
+    async def set_theme(self, principal: Account, theme: Theme | None) -> Account:
+        """Replace the theme of the account that is signed in, and of no other. None clears it."""
+        async with self.database.begin() as work:
+            await work.accounts.set_theme(principal.id, theme)
+        return replace(principal, theme=theme)
 
     async def set_tier(
         self,

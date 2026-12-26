@@ -17,6 +17,7 @@ const reader: Account = {
   role: "reader",
   bookLanguages: [english, german],
   tier: "navigator",
+  goals: [],
 };
 
 interface Device {

@@ -20,7 +20,7 @@ from dogear_application.ports import (
     PendingAssessment,
     TokenDigest,
 )
-from dogear_domain.accounts import ROLES, Account, AccountName, BirthDate, Role, Tier
+from dogear_domain.accounts import ROLES, Account, AccountName, BirthDate, Role, Theme, Tier
 from dogear_domain.assessment import (
     Answer,
     Assessment,
@@ -56,6 +56,7 @@ from dogear_domain.reading import (
     Summary,
     SummaryText,
 )
+from dogear_domain.skills import Skill
 
 NOW = datetime(2026, 3, 14, 16, 0, tzinfo=UTC)
 MINUTE = timedelta(minutes=1)
@@ -165,6 +166,20 @@ async def store_completed_session(database: Database) -> None:
         assert await work.reading_sessions.add(READING)
         await work.reading_sessions.record_stop(AWAITING)
         await work.reading_sessions.record_summary(COMPLETED)
+
+
+async def reads_of_the_account(database: Database) -> list[Account | None]:
+    """The account as each of its four reads gives it. It needs the sign-in of ``DIGEST``."""
+    async with database.begin() as work:
+        credential = await work.accounts.credential_by_name(ACCOUNT.name)
+        assert credential is not None
+        listed = [each for each in await work.accounts.household() if each.id == ACCOUNT.id]
+        return [
+            credential.account,
+            *listed,
+            await work.accounts.account(ACCOUNT.id),
+            await work.accounts.account_by_sign_in(DIGEST, NOW),
+        ]
 
 
 class StorageContract:
@@ -489,6 +504,125 @@ class StorageContract:
                     await work.accounts.account_by_sign_in(DIGEST, NOW),
                 ]
             assert stored == [replace(kept, app_language=language)] * 4
+
+    @pytest.mark.requirement("ACC-009")
+    async def test_the_goals_of_an_account_are_set_and_replaced(self, database: Database) -> None:
+        other = Account(id=AccountId(UUID(int=9)), name=AccountName("Owl"), role="parent")
+        async with database.begin() as work:
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            _ = await work.accounts.add(other, HASH)
+            await work.accounts.record_sign_in(DIGEST, ACCOUNT.id, NOW + MINUTE)
+            await work.accounts.set_goals(other.id, ("vocabulary",))
+
+        choices: list[tuple[Skill, ...]] = [("vocabulary", "reading_speed"), ("comprehension",)]
+        for goals in choices:
+            async with database.begin() as work:
+                await work.accounts.set_goals(ACCOUNT.id, goals)
+
+            assert await reads_of_the_account(database) == [replace(ACCOUNT, goals=goals)] * 4
+        async with database.begin() as work:
+            assert await work.accounts.account(other.id) == replace(other, goals=("vocabulary",))
+
+    @pytest.mark.requirement("ACC-009")
+    async def test_the_goals_survive_a_change_of_each_other_value(self, database: Database) -> None:
+        born = BirthDate(date(2017, 3, 14))
+        async with database.begin() as work:
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            await work.accounts.record_sign_in(DIGEST, ACCOUNT.id, NOW + MINUTE)
+            await work.accounts.set_goals(ACCOUNT.id, ("comprehension",))
+
+        async with database.begin() as work:
+            await work.accounts.set_book_languages(ACCOUNT.id, (Language("nl"),))
+            await work.accounts.set_app_language(ACCOUNT.id, Language("en"))
+            await work.accounts.set_tier(ACCOUNT.id, born, "navigator")
+            await work.accounts.set_theme(ACCOUNT.id, "dark")
+
+        expected = replace(
+            ACCOUNT,
+            book_languages=(Language("nl"),),
+            app_language=Language("en"),
+            birth_date=born,
+            given_tier="navigator",
+            goals=("comprehension",),
+            theme="dark",
+        )
+        assert await reads_of_the_account(database) == [expected] * 4
+
+    @pytest.mark.requirement("ACC-011")
+    async def test_the_theme_of_an_account_is_set_replaced_and_cleared(
+        self, database: Database
+    ) -> None:
+        async with database.begin() as work:
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            await work.accounts.record_sign_in(DIGEST, ACCOUNT.id, NOW + MINUTE)
+            await work.accounts.set_goals(ACCOUNT.id, ("vocabulary",))
+
+        themes: list[Theme | None] = ["dark", "light", None]
+        for theme in themes:
+            async with database.begin() as work:
+                await work.accounts.set_theme(ACCOUNT.id, theme)
+
+            expected = replace(ACCOUNT, goals=("vocabulary",), theme=theme)
+            assert await reads_of_the_account(database) == [expected] * 4
+
+    @pytest.mark.requirement("SES-014")
+    @pytest.mark.parametrize("goals", [(), ("vocabulary", "comprehension")], ids=["none", "two"])
+    async def test_a_reading_session_keeps_the_goals_of_its_start(
+        self, database: Database, goals: tuple[Skill, ...]
+    ) -> None:
+        reading = replace(READING, goals=goals)
+        async with database.begin() as work:
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
+            assert await work.reading_sessions.add(reading)
+
+        async with database.begin() as work:
+            await work.accounts.set_goals(ACCOUNT.id, ("reading_speed",))
+            added_again = await work.reading_sessions.add(
+                replace(reading, goals=("reading_speed",))
+            )
+
+        assert not added_again
+        async with database.begin() as work:
+            assert await work.reading_sessions.get(reading.id) == reading
+            assert await work.reading_sessions.read(reading.id) == reading
+            assert list(await work.reading_sessions.unfinished(ACCOUNT.id)) == [reading]
+
+        stopped = replace(AWAITING, goals=goals)
+        async with database.begin() as work:
+            await work.reading_sessions.record_stop(stopped)
+        async with database.begin() as work:
+            assert await work.reading_sessions.read(reading.id) == stopped
+            assert list(await work.reading_sessions.unfinished(ACCOUNT.id)) == [stopped]
+
+    @pytest.mark.requirement("SES-014")
+    @pytest.mark.parametrize(
+        "session",
+        [
+            replace(COMPLETED, goals=("vocabulary", "reading_speed")),
+            replace(HANDED_IN, goals=("comprehension",)),
+            COMPLETED,
+            HANDED_IN,
+        ],
+        ids=["a summary", "no summary", "a summary, no goals", "no summary, no goals"],
+    )
+    async def test_a_handed_in_reading_session_keeps_its_goals(
+        self, database: Database, session: Completed | CompletedWithoutSummary
+    ) -> None:
+        async with database.begin() as work:
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
+            _ = await work.reading_sessions.add(replace(READING, goals=session.goals))
+            await work.reading_sessions.record_stop(replace(AWAITING, goals=session.goals))
+            if isinstance(session, Completed):
+                await work.reading_sessions.record_summary(session)
+            else:
+                await work.reading_sessions.record_completion(session)
+
+        async with database.begin() as work:
+            assert await work.reading_sessions.get(session.id) == session
+            assert await work.reading_sessions.read(session.id) == session
+            assert list(await work.reading_sessions.handed_in(ACCOUNT.id)) == [session]
 
     @pytest.mark.requirement("SES-007")
     async def test_a_discarded_session_is_gone_and_its_identifier_is_remembered(

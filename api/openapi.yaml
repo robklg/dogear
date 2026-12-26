@@ -108,6 +108,7 @@ paths:
                 role: reader
                 bookLanguages: [nl, en]
                 tier: navigator
+                goals: [comprehension]
         "401":
           description: The name or the password is wrong.
           content:
@@ -157,8 +158,84 @@ paths:
                 role: reader
                 bookLanguages: []
                 tier: navigator
+                goals: []
         "401":
           $ref: "#/components/responses/NotSignedIn"
+        "500":
+          $ref: "#/components/responses/Fault"
+  /account/goals:
+    put:
+      operationId: setGoals
+      summary: Set the goals of the account that is signed in
+      description: >-
+        The goals replace the earlier ones and count from the next reading
+        session that starts.
+      tags: [accounts]
+      requestBody:
+        description: The goals of the account.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Goals"
+            example:
+              goals: [comprehension]
+      responses:
+        "200":
+          description: The account with its new goals.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+              example:
+                id: 018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d
+                name: bookworm
+                role: reader
+                bookLanguages: [nl, en]
+                tier: navigator
+                goals: [comprehension]
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
+  /account/theme:
+    put:
+      operationId: setTheme
+      summary: Set the theme of the account that is signed in
+      description: >-
+        The theme replaces the earlier one. It is cleared when left out, and
+        the device then decides.
+      tags: [accounts]
+      requestBody:
+        description: The theme of the account.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ThemeChoice"
+            example:
+              theme: dark
+      responses:
+        "200":
+          description: The account with its new theme.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+              example:
+                id: 018f4e9a-7b1c-7c3e-9d2a-5e6f7a8b9c0d
+                name: bookworm
+                role: reader
+                bookLanguages: [nl, en]
+                tier: navigator
+                goals: [comprehension]
+                theme: dark
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "422":
+          $ref: "#/components/responses/Refused"
         "500":
           $ref: "#/components/responses/Fault"
   /accounts:
@@ -181,6 +258,7 @@ paths:
                     role: reader
                     bookLanguages: [nl, en]
                     tier: navigator
+                    goals: [comprehension]
         "401":
           $ref: "#/components/responses/NotSignedIn"
         "403":
@@ -220,6 +298,7 @@ paths:
                 role: reader
                 bookLanguages: [nl, en]
                 tier: navigator
+                goals: [comprehension]
         "401":
           $ref: "#/components/responses/NotSignedIn"
         "403":
@@ -264,6 +343,7 @@ paths:
                 role: reader
                 bookLanguages: [nl, en]
                 tier: navigator
+                goals: [comprehension]
                 appLanguage: nl
         "401":
           $ref: "#/components/responses/NotSignedIn"
@@ -310,6 +390,7 @@ paths:
                 role: reader
                 bookLanguages: [nl]
                 tier: navigator
+                goals: [comprehension]
                 birthDate: "2017-03-14"
                 givenTier: navigator
                 tierByAge: explorer
@@ -1473,6 +1554,7 @@ components:
             - question_unknown
             - question_answered
             - reading_time_too_long
+            - goals_empty
           example: book_title_blank
     Unavailable:
       type: object
@@ -1515,7 +1597,7 @@ components:
       type: object
       description: The identity with which a reader or a parent signs in.
       additionalProperties: false
-      required: [id, name, role, bookLanguages, tier]
+      required: [id, name, role, bookLanguages, tier, goals]
       properties:
         id:
           type: string
@@ -1541,6 +1623,18 @@ components:
             example: nl
         tier:
           $ref: "#/components/schemas/Tier"
+        goals:
+          type: array
+          description: The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.
+          example: [comprehension]
+          items:
+            type: string
+            description: A skill. A client skips one that it does not know.
+            example: comprehension
+        theme:
+          type: string
+          description: The theme of the account, as Theme lists it. Present once it is set.
+          example: dark
         appLanguage:
           type: string
           description: The language of the app for this account, as a code of ISO 639-1. Present once it is set.
@@ -1562,6 +1656,35 @@ components:
         parent gave, and as tierByAge the one of the age alone; both present only
         for a parent.
       example: explorer
+    Skill:
+      type: string
+      enum: [vocabulary, comprehension, reading_speed]
+      description: What a reader can improve.
+      example: comprehension
+    Theme:
+      type: string
+      enum: [light, dark]
+      description: The colours in which an account sees the app.
+      example: dark
+    Goals:
+      type: object
+      description: The goals of an account.
+      additionalProperties: false
+      required: [goals]
+      properties:
+        goals:
+          type: array
+          description: The skills that the account chooses to improve. The core server holds the bound.
+          example: [comprehension]
+          items:
+            $ref: "#/components/schemas/Skill"
+    ThemeChoice:
+      type: object
+      description: The theme of an account. Left out, it is cleared.
+      additionalProperties: false
+      properties:
+        theme:
+          $ref: "#/components/schemas/Theme"
     TierSettings:
       type: object
       description: The birth date of a reader and the tier a parent gives. A value that is left out is cleared.
@@ -1609,6 +1732,7 @@ components:
               role: reader
               bookLanguages: [nl, en]
               tier: navigator
+              goals: [comprehension]
           items:
             $ref: "#/components/schemas/Account"
     BookLanguages:
@@ -1867,6 +1991,14 @@ components:
           format: date-time
           description: The moment the reader started to read.
           example: "2026-03-14T16:00:00Z"
+        goals:
+          type: array
+          description: >-
+            The goals in effect at the start, as the device knew them. Left out:
+            none. The goals of the first request stay.
+          example: [comprehension]
+          items:
+            $ref: "#/components/schemas/Skill"
     ReadingStop:
       type: object
       description: The end of the reading, as the device of the reader recorded it.
@@ -1909,6 +2041,14 @@ components:
           format: date-time
           description: The moment the reader stopped reading. Present after the state reading.
           example: "2026-03-14T16:20:00Z"
+        goals:
+          type: array
+          description: The goals in effect at the start, each as Skill lists it. Present while there is one.
+          example: [comprehension]
+          items:
+            type: string
+            description: A skill. A client skips one that it does not know.
+            example: comprehension
         summary:
           $ref: "#/components/schemas/Summary"
         assessment:

@@ -91,6 +91,8 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.deleteBook(first)).toEqual(notSignedIn);
   expect(await api.setTier(first, {})).toEqual(notSignedIn);
   expect(await api.setAppLanguage(first, null)).toEqual(notSignedIn);
+  expect(await api.setGoals(["vocabulary"])).toEqual(notSignedIn);
+  expect(await api.setTheme(null)).toEqual(notSignedIn);
   expect(await api.completeWithoutSummary(first, { completedAt: writtenAt })).toEqual(notSignedIn);
   expect(await api.listBookmarks()).toEqual(notSignedIn);
   expect(await api.listFinishedBooks()).toEqual(notSignedIn);
@@ -424,6 +426,20 @@ test("a search for the outage word is answered with the status 503 that the brow
   await signIn("Bookworm");
 
   expect(await api.searchBooks({ text: "outage", page: 1 })).toEqual(rejected("book_catalogue_unavailable"));
+});
+
+test("a stored household of an earlier session has accounts without goals", async () => {
+  const storage = fakeStorage();
+  const account = { id: "00000000-0000-4000-8000-00000000000a", name: "Bookworm", role: "reader", bookLanguages: [] };
+  storage.setItem(
+    "dogear.mock.household",
+    JSON.stringify({ signedIn: account, accounts: [account], books: [], readingSessions: [] }),
+  );
+  loadPage(storage);
+
+  const answer = await api.getAccount();
+
+  expect(answer).toMatchObject({ kind: "confirmed", data: { goals: [] } });
 });
 
 test("a stored household of an earlier session, whose books have no cover property, still lists them", async () => {

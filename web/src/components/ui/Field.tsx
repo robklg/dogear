@@ -139,6 +139,30 @@ export function TextArea({ label, hint, hintFirst, room, value, onChange }: Text
   );
 }
 
+interface CheckFieldProps {
+  readonly label: string;
+  readonly checked: boolean;
+  /** A tap. The field shows the value that it is given, so it changes when the logic takes the tap. */
+  readonly onToggle: () => void;
+}
+
+/** A choice that is on or off. The whole row, with its label, can be tapped. */
+export function CheckField({ label, checked, onToggle }: CheckFieldProps): JSX.Element {
+  return (
+    <label class="check">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => {
+          event.currentTarget.checked = checked;
+          onToggle();
+        }}
+      />
+      {label}
+    </label>
+  );
+}
+
 interface SelectFieldProps extends FieldProps {
   readonly options: readonly { readonly value: string; readonly label: string }[];
 }

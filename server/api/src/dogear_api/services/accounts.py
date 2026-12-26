@@ -26,9 +26,12 @@ def account_model(account: Account, viewer: Account, use_cases: AccountUseCases)
         role=account.role,
         bookLanguages=list(account.book_languages),
         tier=models.Tier(use_cases.tier_of(account)),
+        goals=list(account.goals),
     )
     if account.app_language is not None:
         model.appLanguage = account.app_language
+    if account.theme is not None:
+        model.theme = account.theme
     if viewer.role == "parent" and account.birth_date is not None:
         model.birthDate = account.birth_date
         by_age = use_cases.tier_by_age(account)
@@ -39,7 +42,7 @@ def account_model(account: Account, viewer: Account, use_cases: AccountUseCases)
     return model
 
 
-def sets_null(body: models.AppLanguage | models.TierSettings) -> bool:
+def sets_null(body: models.AppLanguage | models.ThemeChoice | models.TierSettings) -> bool:
     """A value is cleared by leaving it out: the contract knows no null."""
     return any(getattr(body, name) is None for name in body.model_fields_set)
 
@@ -93,6 +96,25 @@ class Accounts(AccountsService[Account]):
         self, *, principal: Account
     ) -> models.Account | HTTPResult[models.Account | models.Problem] | Response:
         return account_model(principal, principal, self.use_cases)
+
+    @override
+    async def set_goals(
+        self, *, principal: Account, body: models.Goals
+    ) -> models.Account | HTTPResult[models.Account | models.Problem | models.Fault] | Response:
+        changed = await self.use_cases.set_goals(principal, [skill.root for skill in body.goals])
+        if isinstance(changed, Rejected):
+            return refused(changed.code)
+        return account_model(changed, principal, self.use_cases)
+
+    @override
+    async def set_theme(
+        self, *, principal: Account, body: models.ThemeChoice
+    ) -> models.Account | HTTPResult[models.Account | models.Problem | models.Fault] | Response:
+        if sets_null(body):
+            return refused("request_malformed")
+        theme = None if body.theme is None else body.theme.root
+        changed = await self.use_cases.set_theme(principal, theme)
+        return account_model(changed, principal, self.use_cases)
 
     @override
     async def list_accounts(

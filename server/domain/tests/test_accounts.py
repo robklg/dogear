@@ -6,11 +6,13 @@ import pytest
 from dogear_domain.accounts import (
     NAME_MAX_LENGTH,
     ROLES,
+    THEMES,
     TIERS,
     Account,
     AccountName,
     BirthDate,
     Role,
+    Theme,
     Tier,
     listed_role,
     may_manage,
@@ -19,6 +21,7 @@ from dogear_domain.accounts import (
     parse_birth_date,
     role_named,
     takes_a_tier,
+    theme_named,
     tier_named,
 )
 from dogear_domain.identifiers import AccountId
@@ -127,3 +130,14 @@ def test_a_tier_is_found_by_its_name(tier: Tier) -> None:
 
 def test_an_unknown_name_names_no_tier() -> None:
     assert tier_named("expert") is None
+
+
+@pytest.mark.requirement("ACC-011")
+@pytest.mark.parametrize("theme", THEMES)
+def test_a_theme_is_found_by_its_name(theme: Theme) -> None:
+    assert theme_named(theme) == theme
+
+
+@pytest.mark.requirement("ACC-011")
+def test_an_unknown_name_names_no_theme() -> None:
+    assert theme_named("sepia") is None

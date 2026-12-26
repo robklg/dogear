@@ -36,6 +36,7 @@ const bookworm: Account = {
   role: "reader",
   bookLanguages: [],
   tier: "navigator",
+  goals: ["comprehension"],
 };
 const storyteller: Account = {
   id: "00000000-0000-4000-8000-00000000000c",
@@ -43,6 +44,7 @@ const storyteller: Account = {
   role: "parent",
   bookLanguages: [],
   tier: "navigator",
+  goals: [],
 };
 
 interface Device {

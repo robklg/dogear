@@ -13,6 +13,7 @@ export interface BookLanguagesEditor {
   readonly pending: ReadonlySignal<boolean>;
   /** Why the last change was not made, or null. The languages show what the core server holds. */
   readonly failure: ReadonlySignal<MessageKey | null>;
+  readonly clearFailure: () => void;
   /** Add a language last. Nothing happens for a language that the list holds. */
   readonly add: (code: LanguageCode) => Promise<void>;
   /** Remove a language. Nothing happens for the only one. */
@@ -75,6 +76,9 @@ export function createBookLanguagesEditor({
     languages,
     pending,
     failure,
+    clearFailure: () => {
+      failure.value = null;
+    },
     add: async (code) => {
       if (!languages.peek().includes(code)) {
         await change([...languages.peek(), code]);

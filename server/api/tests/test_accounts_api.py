@@ -465,6 +465,92 @@ async def test_a_parent_who_names_an_unknown_account_for_the_app_language_gets_n
     assert (response.status_code, problem(response)) == (404, "account_not_found")
 
 
+def account(response: httpx.Response) -> models.Account:
+    assert response.status_code == httpx.codes.OK
+    return models.Account.model_validate_json(response.content)
+
+
+@pytest.mark.requirement("ACC-009")
+async def test_every_answer_with_an_account_holds_its_goals(
+    wiring: Wiring, client: httpx.AsyncClient
+) -> None:
+    _ = await wiring.accounts.create("Bookworm", "reader", "open sesame")
+    first = await client.post("/sign-in", json=CREDENTIALS)
+
+    changed = await client.put("/account/goals", json={"goals": ["reading_speed", "vocabulary"]})
+    read = await client.get("/account")
+    signed_in = await client.post("/sign-in", json=CREDENTIALS)
+
+    assert account(first).goals == []
+    for answer in (changed, read, signed_in):
+        assert account(answer).goals == ["vocabulary", "reading_speed"]
+
+
+@pytest.mark.requirement("ACC-009")
+@pytest.mark.requirement("API-001")
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        ({"goals": []}, "goals_empty"),
+        ({"goals": ["spelling"]}, "request_malformed"),
+        ({"goals": None}, "request_malformed"),
+        ({}, "request_malformed"),
+    ],
+    ids=["empty", "unknown skill", "null", "missing"],
+)
+async def test_goals_that_cannot_be_set_are_refused_with_a_code(
+    reader: httpx.AsyncClient, body: dict[str, object], code: str
+) -> None:
+    _ = await reader.put("/account/goals", json={"goals": ["comprehension"]})
+
+    response = await reader.put("/account/goals", json=body)
+
+    assert (response.status_code, problem(response)) == (422, code)
+    assert account(await reader.get("/account")).goals == ["comprehension"]
+
+
+@pytest.mark.requirement("ACC-010")
+async def test_goals_and_a_theme_are_those_of_the_signed_in_account_only(
+    reader: httpx.AsyncClient, parent: httpx.AsyncClient
+) -> None:
+    _ = await parent.put("/account/goals", json={"goals": ["vocabulary"]})
+    _ = await parent.put("/account/theme", json={"theme": "light"})
+
+    own = account(await reader.get("/account"))
+
+    assert (own.goals, own.theme) == ([], None)
+
+
+@pytest.mark.requirement("ACC-011")
+async def test_the_theme_is_set_returned_and_cleared(reader: httpx.AsyncClient) -> None:
+    before = await reader.get("/account")
+    response = await reader.put("/account/theme", json={"theme": "dark"})
+    after = await reader.get("/account")
+    cleared = await reader.put("/account/theme", json={})
+
+    assert (account(response).theme, account(after).theme) == ("dark", "dark")
+    assert "theme" not in before.json()
+    assert "theme" not in cleared.json()
+
+
+@pytest.mark.requirement("ACC-011")
+@pytest.mark.requirement("API-001")
+@pytest.mark.parametrize(
+    "body",
+    [{"theme": "sepia"}, {"theme": None}, {"theme": 7}, {"colour": "dark"}],
+    ids=["unknown theme", "null", "a number", "another name"],
+)
+async def test_a_theme_that_cannot_be_set_is_refused_with_a_code(
+    reader: httpx.AsyncClient, body: dict[str, object]
+) -> None:
+    _ = await reader.put("/account/theme", json={"theme": "dark"})
+
+    response = await reader.put("/account/theme", json=body)
+
+    assert (response.status_code, problem(response)) == (422, "request_malformed")
+    assert account(await reader.get("/account")).theme == "dark"
+
+
 @pytest.mark.requirement("ACC-008")
 async def test_every_answer_with_an_account_holds_its_app_language(
     wiring: Wiring, client: httpx.AsyncClient

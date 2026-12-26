@@ -29,6 +29,7 @@ const bookworm: Account = {
   role: "reader",
   bookLanguages: [],
   tier: "navigator",
+  goals: ["comprehension"],
 };
 const storyteller: Account = { ...bookworm, id: "00000000-0000-4000-8000-00000000000c", name: "storyteller" };
 const lighthouse: Book = { id: fakeBookId(1), title: "The Lighthouse Cat", language: knownLanguage("en"), hasCover: false };

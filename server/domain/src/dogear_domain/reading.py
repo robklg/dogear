@@ -14,7 +14,7 @@ photo: the pages that a model read on it, never the photo.
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -24,6 +24,7 @@ from unicodedata import normalize
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId, SummaryId
 from dogear_domain.language import Language
 from dogear_domain.rejection import Rejected
+from dogear_domain.skills import Skill, goals_of
 
 SUMMARY_MAX_LENGTH = 4000
 SCAN_LIMIT = 60
@@ -76,6 +77,8 @@ class Reading:
     reader: AccountId
     book: BookId
     started_at: datetime
+    # The goals in effect at the start, in every state.
+    goals: tuple[Skill, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +88,7 @@ class AwaitingSummary:
     book: BookId
     started_at: datetime
     stopped_at: datetime
+    goals: tuple[Skill, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +99,7 @@ class Completed:
     started_at: datetime
     stopped_at: datetime
     summary: Summary
+    goals: tuple[Skill, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +110,7 @@ class CompletedWithoutSummary:
     started_at: datetime
     stopped_at: datetime
     completed_at: datetime
+    goals: tuple[Skill, ...] = ()
 
 
 type UnfinishedReadingSession = Reading | AwaitingSummary
@@ -460,9 +466,13 @@ def parse_summary_text(text: str) -> SummaryText | Rejected[SummaryTextRejection
 
 
 def start_reading(
-    session_id: ReadingSessionId, reader: AccountId, book: BookId, at: datetime
+    session_id: ReadingSessionId,
+    reader: AccountId,
+    book: BookId,
+    at: datetime,
+    goals: Iterable[Skill] = (),
 ) -> Reading:
-    return Reading(id=session_id, reader=reader, book=book, started_at=at)
+    return Reading(id=session_id, reader=reader, book=book, started_at=at, goals=goals_of(goals))
 
 
 def stop_reading(
@@ -478,6 +488,7 @@ def stop_reading(
                 book=session.book,
                 started_at=session.started_at,
                 stopped_at=at,
+                goals=session.goals,
             )
         case AwaitingSummary():
             if at == session.stopped_at:
@@ -506,6 +517,7 @@ def complete_with_summary(
                 started_at=session.started_at,
                 stopped_at=session.stopped_at,
                 summary=Summary(id=summary_id, text=parsed, written_at=at),
+                goals=session.goals,
             )
         case Completed():
             if text.strip() == session.summary.text and at == session.summary.written_at:
@@ -531,6 +543,7 @@ def complete_without_summary(
                 started_at=session.started_at,
                 stopped_at=session.stopped_at,
                 completed_at=at,
+                goals=session.goals,
             )
         case CompletedWithoutSummary():
             if at == session.completed_at:

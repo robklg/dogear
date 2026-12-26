@@ -27,13 +27,14 @@ import { takeFaults } from "./faults";
 import { createLogic, type Account, type Book, type KeyValueStorage, type Logic } from ".";
 import { knownLanguage } from "../mock/language";
 
-const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [], tier: "navigator" };
+const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [], tier: "navigator", goals: ["comprehension"] };
 const storyteller: Account = {
   id: "00000000-0000-4000-8000-00000000000c",
   name: "storyteller",
   role: "reader",
   bookLanguages: [],
   tier: "navigator",
+  goals: ["comprehension"],
 };
 const asBookworm = { name: bookworm.name, password: PASSWORD };
 const asStoryteller = { name: storyteller.name, password: PASSWORD };
@@ -795,7 +796,7 @@ describe("the outbox", () => {
         account: "bookworm",
         kind: "start",
         readingSessionId: first,
-        content: { bookId, startedAt: CLOCK_START },
+        content: { bookId, startedAt: CLOCK_START, goals: ["comprehension"] },
       },
     ]);
     expect(logic.reading.pendingWrites.value).toEqual([]);
@@ -812,7 +813,7 @@ describe("the outbox", () => {
     await logic.wake();
 
     expect(server.received.map((write) => write.content)).toEqual([
-      { bookId, startedAt: CLOCK_START },
+      { bookId, startedAt: CLOCK_START, goals: ["comprehension"] },
       { stoppedAt: afterTwentyMinutes },
       { text: "A fox outwits a crow.", writtenAt: afterTwentyFiveMinutes },
     ]);
@@ -950,6 +951,57 @@ describe("the outbox", () => {
     await logic.reading.flush();
 
     expect(scheduler.delays()).toEqual([1_000]);
+  });
+});
+
+describe("DEVICE-016 the goals of a reading session", () => {
+  const startsReceived = (server: FakeCoreServer): unknown[] =>
+    server.received.filter((write) => write.kind === "start").map((write) => write.content);
+
+  test("DEVICE-016 a start without a connection keeps its goals when the reader chooses others before it is sent", async () => {
+    const { server, logic } = await deviceOfBookworm();
+    await logic.wake();
+    server.pause();
+    const chosen = logic.settings.goals.toggle("vocabulary");
+    server.goDown();
+    logic.reading.start(bookId);
+    server.resume();
+    await chosen;
+    server.comeUp();
+
+    await logic.wake();
+
+    expect(logic.settings.goals.chosen.value).toEqual(["vocabulary", "comprehension"]);
+    expect(startsReceived(server)).toEqual([{ bookId, startedAt: CLOCK_START, goals: ["comprehension"] }]);
+  });
+
+  test("DEVICE-016 a change during a reading session counts from the next one", async () => {
+    const { server, clock, logic } = await deviceOfBookworm();
+    logic.reading.start(bookId);
+    await logic.settings.goals.toggle("vocabulary");
+    expect(logic.reading.sessions.value[0]?.goals).toEqual(["comprehension"]);
+
+    logic.reading.stop();
+    logic.reading.changeDraft("A fox outwits a crow.");
+    logic.reading.submit();
+    clock.advance(minutes);
+    logic.reading.start(bookId);
+    await logic.reading.flush();
+
+    expect(startsReceived(server)).toMatchObject([
+      { goals: ["comprehension"] },
+      { goals: ["vocabulary", "comprehension"] },
+    ]);
+  });
+
+  test("DEVICE-016 a restart keeps the goals of a start that waits", async () => {
+    const { server, logic, open } = await deviceOfBookworm();
+    server.goDown();
+    logic.reading.start(bookId);
+
+    const restarted = open().logic;
+
+    expect(restarted.reading.pendingWrites.value).toMatchObject([{ goals: ["comprehension"] }]);
   });
 });
 

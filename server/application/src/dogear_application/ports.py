@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from typing import Literal, NewType, Protocol, runtime_checkable
 from uuid import UUID
 
-from dogear_domain.accounts import Account, AccountName, BirthDate, Tier
+from dogear_domain.accounts import Account, AccountName, BirthDate, Theme, Tier
 from dogear_domain.assessment import Answer, Assessment, Finding, QuestionDraft
 from dogear_domain.books import (
     Book,
@@ -49,6 +49,7 @@ from dogear_domain.reading import (
     UnfinishedReadingSession,
 )
 from dogear_domain.rejection import Rejected
+from dogear_domain.skills import Skill
 
 PasswordHash = NewType("PasswordHash", str)
 SignInToken = NewType("SignInToken", str)
@@ -120,6 +121,14 @@ class Accounts(Protocol):
         self, account: AccountId, birth_date: BirthDate | None, given_tier: Tier | None
     ) -> None:
         """Replace the birth date and the given tier of the account. None clears one."""
+        ...
+
+    async def set_goals(self, account: AccountId, goals: tuple[Skill, ...]) -> None:
+        """Replace the goals of the account."""
+        ...
+
+    async def set_theme(self, account: AccountId, theme: Theme | None) -> None:
+        """Replace the theme of the account. None clears it."""
         ...
 
     async def account(self, account: AccountId) -> Account | None: ...

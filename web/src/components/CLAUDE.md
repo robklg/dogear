@@ -104,7 +104,7 @@ read, and a book of another language can still be added.
 ### SCREEN-014 The language of the app is the book language of a new account
 While an account has no book languages, the browser app shall use the language
 of the app as its one book language.
-Rationale: a new account needs no setting before its first book.
+Rationale: the forms offer a language also while an account has set none.
 
 ### SCREEN-033 The app speaks the language of the account
 While an account is signed in, or is the last one on the device and not yet
@@ -306,6 +306,50 @@ each with the statistics of its reading sessions (SES-013).
 Rationale: a reader sees what they have read, and finds the books that they still read
 apart from it.
 
+### SCREEN-049 A reader without a goal gets the onboarding
+When the core server confirms the sign-in of a reader without a goal, the
+browser app shall take them through each setting of the account screen, one at
+a time, with its present value or its default, to keep or to change.
+Rationale: a reader starts with an app that is set up for them, and has chosen
+what they want to improve.
+
+### SCREEN-050 One list of settings
+The account screen and the onboarding shall show each setting of
+`web/src/logic/settings.ts`, in its order.
+Rationale: a new setting reaches both, and the goals stand last, because a
+reader with a goal has seen the others.
+
+### SCREEN-051 The onboarding can be finished later
+If a choice in the onboarding is not saved while the reader has no goal, then
+the browser app shall offer to finish it later, and show the onboarding again
+when the app is next opened.
+Rationale: a lost connection keeps no reader from reading.
+
+### SCREEN-052 A reading session comes before the onboarding
+While a reading session is on the screen, the browser app shall show no
+onboarding.
+Rationale: nothing stands between a reader and the reading session they are
+in.
+
+### SCREEN-053 The goals are a choice
+The account screen shall offer each skill as a goal, in words that say what
+the reader gets better at, and save each choice at once.
+Rationale: a reader can choose again at any moment, and "comprehension" says
+little to a child.
+
+### SCREEN-054 The app shows the theme of the account
+While an account is signed in, or is the last one on the device and not yet
+confirmed, the browser app shall show its screens in the theme of that
+account, and else in that of the device.
+Rationale: a reader sees the app as they chose it, on every device and without
+a connection.
+
+### SCREEN-055 The theme is a choice
+The account screen shall offer the theme of the device and each theme of the
+app.
+Rationale: a device follows one person or the time of day, and several readers
+share it.
+
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, the browser app shall let the
 reader photograph pages and go on to the summary at any moment.
@@ -365,9 +409,10 @@ Rationale: a reader sees that a bad photo does no harm and needs no repair.
   session. A reload, a restart and another tab show the screen that the
   reader chose. Reason: Done means the reader is finished with the reading
   session, and a reload shows the page the reader was on.
-- A chosen screen has a path in `src/logic/navigation.ts`; a sign-out and a
-  reading session that is not left for later override it. Reason: Back and a reload work as on any page,
-  and never leave a reading session.
+- A chosen screen has a path in `src/logic/navigation.ts`; a sign-out, the
+  onboarding and a reading session that is not left for later override it.
+  Reason: Back and a reload work as on any page, and never leave a reading
+  session.
 - Motion marks only a change of screen or of the current book, in 300 ms at
   most, a photo taken and a photo being read. Reason: nothing moves while a
   reader reads or writes (SCREEN-008).

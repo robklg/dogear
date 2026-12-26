@@ -105,6 +105,12 @@ server answered last, for the account that signed in last, until it is signed ou
 and take in at once what the reader finishes or hands in on the device.
 Rationale: a book stands on the same shelf with and without a connection.
 
+### DEVICE-016 A reading session keeps the goals of its start
+When a reader starts a reading session, the browser app shall keep the goals
+that the device holds of the account with it, and send them with its start.
+Rationale: a reading session can start without a connection, and the goals can
+have changed before it is sent.
+
 ### FAULT-001 A fault is recorded and told
 If the browser app meets an error that no code handles, an answer outside
 the HTTP contract, a stored value that it cannot read or a storage that
