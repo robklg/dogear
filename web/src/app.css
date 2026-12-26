@@ -1146,17 +1146,16 @@ button.spine {
 /* The narrow side of a book. Its title runs from top to bottom on two lines at
    most, under the room of the ribbon. */
 .book-spine {
-  display: flex;
+  --ribbon-room: var(--space-5);
+  --spine-foot: var(--space-2);
+
   flex: none;
-  align-items: center;
   width: calc(var(--touch) + var(--thickness) * (var(--spine-thickest) - var(--touch)));
   height: var(--spine-height);
-  padding: var(--space-5) var(--space-1) var(--space-2);
   overflow: hidden;
   border: var(--border) solid var(--line);
   background: var(--spine-colour, var(--soft));
   color: var(--ink);
-  writing-mode: vertical-rl;
 }
 
 .book-spine[data-ink="dark"] {
@@ -1167,16 +1166,22 @@ button.spine {
   color: var(--spine-light-ink);
 }
 
+/* The title is written from left to right and turned a quarter, in the middle of the room
+   between the ribbon and the foot. A writing mode from top to bottom is not used: WebKit lays
+   a text that is cut after two lines out from left to right, whatever its writing mode. */
 .spine-title {
+  position: absolute;
+  top: calc(50% + (var(--ribbon-room) - var(--spine-foot)) / 2);
+  left: 50%;
   display: -webkit-box;
-  max-block-size: 2.4em;
-  margin-inline: auto;
+  width: calc(var(--spine-height) - var(--ribbon-room) - var(--spine-foot) - 2 * var(--border));
   overflow: hidden;
   font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.2;
   overflow-wrap: anywhere;
   text-align: center;
+  transform: translate(-50%, -50%) rotate(90deg);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }

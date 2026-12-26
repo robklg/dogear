@@ -141,3 +141,12 @@ describe("SCREEN-046 the title on a spine reads at 7:1", () => {
     expect(lookOf([240, 230, 180])).toEqual({ background: "rgb(240 230 180)", ink: "dark" });
   });
 });
+
+test("SCREEN-046 the title runs along a spine in every browser", () => {
+  const stylesheet = readFileSync(join(import.meta.dirname, "../app.css"), "utf8");
+
+  // WebKit lays a text that is cut after some lines out from left to right, whatever its writing
+  // mode, so a title is turned and not written from top to bottom.
+  expect(stylesheet).not.toMatch(/writing-mode/);
+  expect(stylesheet).toMatch(/\.spine-title \{[^}]*rotate\(90deg\)/);
+});
