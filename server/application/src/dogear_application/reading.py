@@ -37,6 +37,7 @@ from dogear_derived.reading import (
     photos_to_retake,
     read_count,
 )
+from dogear_domain.accounts import sees_every_book
 from dogear_domain.assessment import AnswerRejection, answer_question
 from dogear_domain.identifiers import (
     AccountId,
@@ -132,6 +133,16 @@ def owned(session: ReadingSession | None, reader: AccountId) -> ReadingSession |
     return session
 
 
+async def sees(work: UnitOfWork, reader: AccountId, book: BookId) -> bool:
+    """Whether the account sees the book (BOOK-016). The book is held, for a write that names it."""
+    account = await work.accounts.account(reader)
+    if account is None:
+        return False
+    # A deletion and this write take turns, so this one sees what that one left.
+    await work.books.hold(book)
+    return await work.books.is_seen(book, reader, every_book=sees_every_book(account))
+
+
 async def view_of(work: UnitOfWork, session: ReadingSession, today: date) -> ReadingSessionView:
     if isinstance(session, Reading):
         return ReadingSessionView(session)
@@ -201,7 +212,7 @@ class ReadingUseCases:
             # Told first: a device that waits for the book would wait for nothing.
             if await work.reading_sessions.is_discarded(session_id):
                 return Rejected("reading_session_discarded")
-            if await work.books.get(book) is None:
+            if not await sees(work, reader, book):
                 return Rejected("book_unknown")
             if await work.reading_sessions.add(started):
                 return ReadingSessionView(started)
@@ -516,7 +527,7 @@ class ReadingUseCases:
     ) -> Rejected[Literal["book_unknown"]] | None:
         """Record that the reader finished the book."""
         async with self.database.begin() as work:
-            if await work.books.get(book) is None:
+            if not await sees(work, reader, book):
                 return Rejected("book_unknown")
             await work.pages.finish(FinishedBook(reader=reader, book=book, finished_at=at))
         return None

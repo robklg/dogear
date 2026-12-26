@@ -13,6 +13,7 @@ export const problemCodes = [
   "book_author_too_long",
   "book_page_count_out_of_range",
   "book_unknown",
+  "book_read_too_much",
   "book_cover_unknown",
   "book_search_blank",
   "book_search_too_long",
@@ -429,7 +430,9 @@ export interface PhotoStore {
 }
 
 export interface BookApi {
-  /** The books of the household, in the order in which they were added. */
+  /** Idempotent: a repeat finds no book, which is `book_unknown`. */
+  deleteBook: (bookId: string) => Promise<Answer<unknown>>;
+  /** The books that the account sees, in the order in which they were added. */
   listBooks: () => Promise<Answer<readonly Book[]>>;
   /** Not idempotent: a repeat adds the book a second time. */
   addBook: (book: NewBook) => Promise<Answer<Book>>;

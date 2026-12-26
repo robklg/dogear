@@ -509,6 +509,10 @@ export function fakeCoreServer(
       const cover = await answer((sender) => core.getBookCover(sender, bookId));
       return cover.kind === "confirmed" ? { kind: "confirmed", data: new Blob([Uint8Array.from(cover.data)]) } : cover;
     },
+    deleteBook: async (bookId) => {
+      const deleted = await answer((sender) => core.deleteBook(sender, bookId));
+      return deleted.kind === "confirmed" ? { kind: "confirmed", data: undefined } : deleted;
+    },
     addBook: async (newBook) =>
       answer((sender) =>
         injected(

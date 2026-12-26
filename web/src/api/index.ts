@@ -283,6 +283,11 @@ export async function listBooks(): Promise<Answer<readonly Book[]>> {
   return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.books } : answer;
 }
 
+/** Delete a book with what the account read in it. The core server refuses where that is much. */
+export async function deleteBook(bookId: string): Promise<Answer<undefined>> {
+  return answerTo("deleteBook", async () => client.deleteBook(bookId, inTime()), 204, isNoContent);
+}
+
 export async function addBook(book: NewBook): Promise<Answer<Book>> {
   return answerTo(
     "addBook",

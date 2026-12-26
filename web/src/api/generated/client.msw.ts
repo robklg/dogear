@@ -210,6 +210,16 @@ export const getAddBookMockHandler = (overrideResponse?: Book | ((info: Paramete
   }, options)
 }
 
+export const getDeleteBookMockHandler = (overrideResponse?: void | ((info: Parameters<HttpResponseResolver<{ bookId: string }>>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.delete<{ bookId: string }>('*/books/:bookId', async (info: Parameters<HttpResponseResolver<{ bookId: string }>>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
+      })
+  }, options)
+}
+
 export const getGetBookCoverMockHandler = (overrideResponse?: CoverResponse | ((info: Parameters<HttpResponseResolver<{ bookId: string }>>[0]) => Promise<CoverResponse> | CoverResponse), options?: RequestHandlerOptions) => {
   return http.get<{ bookId: string }>('*/books/:bookId/cover', async (info: Parameters<HttpResponseResolver<{ bookId: string }>>[0]) => {
 
@@ -455,6 +465,7 @@ export const getDogearMock = () => [
   getSetTierMockHandler(),
   getListBooksMockHandler(),
   getAddBookMockHandler(),
+  getDeleteBookMockHandler(),
   getGetBookCoverMockHandler(),
   getSearchBooksMockHandler(),
   getRecogniseBookPhotoMockHandler(),

@@ -70,9 +70,10 @@ def story_notes(
 
 
 @pytest.fixture
-async def book(books: BookUseCases) -> BookId:
-    added = await books.add("De vos en de raaf", "nl", 148)
+async def book(books: BookUseCases, database: MemoryDatabase) -> BookId:
+    added = await books.add(READER, "De vos en de raaf", "nl", 148)
     assert isinstance(added, Book)
+    database.link(added.id, OTHER_READER)
     return added.id
 
 
@@ -267,7 +268,7 @@ async def test_the_notes_of_earlier_reading_sessions_are_passed_and_no_summary(
     writer: ScriptedStoryNoteWriter,
     clock: FixedClock,
 ) -> None:
-    other = await books.add("Another book", "en", 90)
+    other = await books.add(READER, "Another book", "en", 90)
     assert isinstance(other, Book)
     # Another reader, another book, an unfinished reading session and a later part of the book.
     await reader.stops(1, reader=OTHER_READER)

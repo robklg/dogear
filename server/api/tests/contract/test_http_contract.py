@@ -42,11 +42,12 @@ from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
 from dogear_adapters.system import SecretTokens, SystemClock, TimeOrderedIdentifiers
 from dogear_api.composition import Wiring, build_app
 from dogear_application.accounts import SignedIn
+from dogear_application.books import BookDetails
 from dogear_application.ports import Candidate, ReadPages
 from dogear_application.reading import ReadingSessionView
 from dogear_domain.accounts import Account
 from dogear_domain.books import Author, Book, BookTitle, Recognition, new_cover
-from dogear_domain.identifiers import ReadingSessionId, ScanId
+from dogear_domain.identifiers import BookId, ReadingSessionId, ScanId
 from dogear_domain.language import Language
 from dogear_domain.reading import ReadPage
 from dogear_domain.rejection import Rejected
@@ -165,6 +166,7 @@ BODIES: dict[str, dict[str, str | int]] = {
 ANSWER = "PUT /reading-sessions/{readingSessionId}/answers/{questionId}"
 RETELLING = "PUT /reading-sessions/{readingSessionId}/retellings/{language}"
 FINISHED_BOOK = "PUT /books/{bookId}/finished"
+DELETED_BOOK = "DELETE /books/{bookId}"
 # The cover of the household's book, and the cover of the catalogue, are found by
 # an identifier of the last kind and an odd one.
 COVER_OF_A_BOOK = "GET /books/{bookId}/cover"
@@ -228,10 +230,14 @@ class Household:
         assert view.quiz is not None
         return str(view.quiz.questions[0].question.id)
 
-    async def prepare(self, case: schemathesis.Case) -> None:
-        """Point the request at the book or the reading session that its identifier chose."""
-        if isinstance(case.body, dict) and kind_of(case.body.get("bookId")) != NOTHING:
-            case.body["bookId"] = str(self.book.id)
+    async def unread_book(self) -> BookId:
+        """Add a book of the reader for a deletion, which the household's book outlives."""
+        book = await self.wiring.books.add(self.reader.id, "The Crow", "en", None)
+        assert isinstance(book, Book)
+        return book.id
+
+    async def prepare_book_path(self, case: schemathesis.Case) -> None:
+        """Point the path of an operation on a book at one that it succeeds with."""
         if (
             label_of(case) == COVER_OF_A_BOOK
             and kind_of(case.path_parameters.get("bookId")) == KINDS - 1
@@ -242,6 +248,17 @@ class Household:
             and kind_of(case.path_parameters.get("bookId")) != NOTHING
         ):
             case.path_parameters["bookId"] = str(self.book.id)
+        if (
+            label_of(case) == DELETED_BOOK
+            and kind_of(case.path_parameters.get("bookId")) != NOTHING
+        ):
+            case.path_parameters["bookId"] = str(await self.unread_book())
+
+    async def prepare(self, case: schemathesis.Case) -> None:
+        """Point the request at the book or the reading session that its identifier chose."""
+        if isinstance(case.body, dict) and kind_of(case.body.get("bookId")) != NOTHING:
+            case.body["bookId"] = str(self.book.id)
+        await self.prepare_book_path(case)
         if (
             label_of(case)
             in {
@@ -354,8 +371,9 @@ def household(wiring: Wiring) -> Household:
             *PARENT_CREDENTIALS[:1], "parent", PARENT_CREDENTIALS[1]
         )
         assert isinstance(parent, Account)
-        book = await wiring.books.add("The Fox and the Crow", "en", 48, "Aesop", COVER_ID)
         assert isinstance(reader, Account)
+        details = BookDetails("Aesop", COVER_ID)
+        book = await wiring.books.add(reader.id, "The Fox and the Crow", "en", 48, details)
         assert isinstance(book, Book)
         assert book.has_cover
         return Household(wiring, reader, book)

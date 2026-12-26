@@ -88,6 +88,7 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.finishBook(first, { finishedAt: startedAt })).toEqual(notSignedIn);
   expect(await api.listUnfinishedReadingSessions()).toEqual(notSignedIn);
   expect(await api.discardReadingSession(first)).toEqual(notSignedIn);
+  expect(await api.deleteBook(first)).toEqual(notSignedIn);
   expect(await api.setTier(first, {})).toEqual(notSignedIn);
   expect(await api.setAppLanguage(first, null)).toEqual(notSignedIn);
   expect(await api.completeWithoutSummary(first, { completedAt: writtenAt })).toEqual(notSignedIn);
@@ -174,17 +175,23 @@ test("two names are two accounts, and a name is the same account every time", as
   expect(bookworm).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });
 
-test("the books are those of the household, and a reading session is that of its account", async () => {
+test("BOOK-016 a book and a reading session are those of their account", async () => {
   const { bookId } = await reading();
 
   await signIn("Storyteller");
 
-  expect(await api.listBooks()).toMatchObject({ kind: "confirmed", data: [{ id: bookId }] });
+  expect(await api.listBooks()).toEqual({ kind: "confirmed", data: [] });
   expect(await api.getReadingSession(first)).toEqual(rejected("reading_session_unknown"));
   expect(await api.stopReading(first, { stoppedAt })).toEqual(rejected("reading_session_unknown"));
-  expect(await api.startReadingSession(first, { bookId, startedAt })).toEqual(
-    rejected("reading_session_conflict"),
-  );
+  expect(await api.startReadingSession(first, { bookId, startedAt })).toEqual(rejected("book_unknown"));
+});
+
+test("BOOK-017 the household deletes a book with little read in it", async () => {
+  const { bookId } = await reading();
+
+  expect(await api.deleteBook(bookId)).toEqual({ kind: "confirmed", data: undefined });
+  expect(await api.listBooks()).toEqual({ kind: "confirmed", data: [] });
+  expect(await api.deleteBook(bookId)).toEqual({ kind: "rejected", code: "book_unknown" });
 });
 
 test("a reading session goes from reading over awaiting a summary to completed", async () => {

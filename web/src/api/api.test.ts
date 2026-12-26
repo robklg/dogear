@@ -44,6 +44,7 @@ import {
   scanPages,
   finishBook,
   discardReadingSession,
+  deleteBook,
   listBookmarks,
   tellAgain,
   listUnfinishedReadingSessions,
@@ -183,6 +184,7 @@ const requests = [
     "*/reading-sessions/:id",
     async () => discardReadingSession(readingSessionId),
   ],
+  ["deleteBook", "delete", "*/books/:id", async () => deleteBook(book.id)],
   ["listBookmarks", "get", "*/bookmarks", async () => listBookmarks()],
   [
     "tellAgain",

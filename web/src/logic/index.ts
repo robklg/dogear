@@ -13,6 +13,7 @@ import type { LanguageCode } from "./languages";
 import { isLocale } from "../messages";
 import { createNavigation, type Navigation } from "./navigation";
 import { createProgress, type Progress } from "./progress";
+import { createBookDeletion, type BookDeletion } from "./book-deletion";
 import { createScanning, type Scanning } from "./scanning";
 import { bookIdOf } from "./screen";
 import type {
@@ -144,6 +145,7 @@ export interface Logic {
   readonly scanning: Scanning;
   /** What the reader read, and the finished book. */
   readonly progress: Progress;
+  readonly deletion: BookDeletion;
   /** The reading sessions that the core server has not saved. */
   readonly unsaved: Unsaved;
   /** The reading sessions that the reader can go on with. */
@@ -390,6 +392,30 @@ export function createLogic(ports: LogicPorts): Logic {
     maySend: computed(() => owner.value?.maySend === true),
     onNotSignedIn: signIn.expire,
   });
+  const deletion = createBookDeletion({
+    api,
+    accountId: signedInAccountId,
+    isParent: computed(() => deviceAccount.value?.role === "parent"),
+    holdsUnsent: (bookId) =>
+      reading.sessions
+        .peek()
+        .some((session) => session.bookId === bookId && session.summary !== null && session.confirmed !== "summary"),
+    onDeleted: (bookId) => {
+      books.drop(bookId);
+      // The core server holds them no more, and what the device still holds of them has no book to go to.
+      for (const session of reading.sessions.peek()) {
+        if (session.bookId === bookId) {
+          reading.discard(session.id);
+        }
+      }
+      unfinished.show();
+      bookmarks.show();
+      if (navigation.route.peek() !== "books") {
+        navigation.home();
+      }
+    },
+    onNotSignedIn: signIn.expire,
+  });
   const signInForm = createSignInForm(signIn);
   const timeEditor = createTimeEditor(reading.stateTime);
   const view = createView({
@@ -437,6 +463,9 @@ export function createLogic(ports: LogicPorts): Logic {
     }
     if (screen !== "books" && screen !== "submitted" && screen !== "questions") {
       progress.clear();
+    }
+    if (screen !== "books" && screen !== "book") {
+      deletion.clear();
     }
     if (screen !== "signIn") {
       signInForm.clear();
@@ -494,6 +523,7 @@ export function createLogic(ports: LogicPorts): Logic {
     timeEditor,
     scanning,
     progress,
+    deletion,
     unsaved,
     unfinished,
     bookmarks,

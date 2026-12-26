@@ -45,7 +45,7 @@ class PageBreakContract:
     async def database(self, stored: Database) -> Database:
         async with stored.begin() as work:
             assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
-            await work.books.add(BOOK, NOW)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
             for session in (SESSION, NEXT):
                 assert await work.reading_sessions.add(Reading(session, ACCOUNT.id, BOOK.id, NOW))
         return stored

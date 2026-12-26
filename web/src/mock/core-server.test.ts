@@ -30,6 +30,8 @@ function unchecked(text: string): LanguageCode {
 const bookworm = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [], tier: "navigator" } as const;
 const storyteller = { id: "00000000-0000-4000-8000-00000000000c", name: "storyteller", role: "parent", bookLanguages: [], tier: "navigator" } as const;
 
+const owl = { id: "00000000-0000-4000-8000-00000000000d", name: "owl", role: "reader", bookLanguages: [], tier: "navigator" } as const;
+
 const first = "00000000-0000-4000-8000-000000000001";
 const second = "00000000-0000-4000-8000-000000000002";
 const unknownBook ="00000000-0000-4000-8000-0000000000ff";
@@ -46,7 +48,7 @@ interface StandIn {
 }
 
 const standIns: readonly StandIn[] = [
-  { name: "the fake core server", open: () => fakeCoreServer([bookworm, storyteller]) },
+  { name: "the fake core server", open: () => fakeCoreServer([bookworm, storyteller, owl]) },
   {
     name: "the mock household",
     open: () => {
@@ -150,18 +152,27 @@ describe.each(standIns)("$name", ({ open }) => {
     expect(await server.getReadingSession(first)).toEqual(notSignedIn);
   });
 
-  test("the books are those of the household, and a reading session is that of its account", async () => {
+  test("BOOK-016 a book and a reading session are those of their account", async () => {
     const { server, bookId } = await reading();
 
-    await dataOf(server.signIn({ name: storyteller.name, password: PASSWORD }));
+    await dataOf(server.signIn({ name: owl.name, password: PASSWORD }));
 
-    expect(await server.listBooks()).toMatchObject({ kind: "confirmed", data: [{ id: bookId }] });
+    expect(await server.listBooks()).toEqual({ kind: "confirmed", data: [] });
     expect(await server.getReadingSession(first)).toEqual(rejected("reading_session_unknown"));
     expect(await server.stopReading(first, { stoppedAt })).toEqual(rejected("reading_session_unknown"));
     expect(await server.submitSummary(first, summary)).toEqual(rejected("reading_session_unknown"));
-    expect(await server.startReadingSession(first, { bookId, startedAt })).toEqual(
-      rejected("reading_session_conflict"),
-    );
+    expect(await server.startReadingSession(first, { bookId, startedAt })).toEqual(rejected("book_unknown"));
+    expect(await server.deleteBook(bookId)).toEqual(rejected("book_unknown"));
+  });
+
+  test("BOOK-017 a deleted book is gone, and its identifier is not used again", async () => {
+    const { server, bookId } = await signedInWithBook();
+
+    expect(await server.deleteBook(bookId)).toMatchObject(confirmed);
+    const next = await dataOf(server.addBook({ title: "x", language: knownLanguage("en") }));
+
+    expect(next.id).not.toBe(bookId);
+    expect(await server.listBooks()).toEqual({ kind: "confirmed", data: [next] });
   });
 
   test("a book with a blank title is rejected", async () => {

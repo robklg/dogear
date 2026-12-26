@@ -3,6 +3,7 @@ import type { JSX } from "preact";
 import type { Logic, ShownBookmark } from "../logic";
 import { fill, messages } from "../messages";
 import { changeScreen } from "../motion";
+import { DeleteBook } from "./DeleteBook";
 import { ReadingTime } from "./ReadingTime";
 import { CurrentBook } from "./SessionBook";
 import { Button } from "./ui/Button";
@@ -76,6 +77,7 @@ export function BookScreen({ logic }: { readonly logic: Logic }): JSX.Element {
       <CurrentBook logic={logic} />
       <Place logic={logic} shown={bookmarks.shown.value} />
       <OpenQuestions logic={logic} />
+      {books.current.value === null ? null : <DeleteBook logic={logic} bookId={books.current.value.id} />}
     </ScreenFrame>
   );
 }

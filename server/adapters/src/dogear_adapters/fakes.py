@@ -316,6 +316,7 @@ class State:
     sign_ins: dict[TokenDigest, tuple[AccountId, datetime]] = field(default_factory=dict)
     books: dict[BookId, Book] = field(default_factory=dict)
     covers: dict[BookId, Cover] = field(default_factory=dict)
+    owners: set[tuple[BookId, AccountId]] = field(default_factory=set)
     sessions: dict[ReadingSessionId, ReadingSession] = field(default_factory=dict)
     discarded: set[ReadingSessionId] = field(default_factory=set)
     reading_times: dict[ReadingSessionId, StatedReadingTime] = field(default_factory=dict)
@@ -337,6 +338,7 @@ class State:
             sign_ins=dict(self.sign_ins),
             books=dict(self.books),
             covers=dict(self.covers),
+            owners=set(self.owners),
             sessions=dict(self.sessions),
             discarded=set(self.discarded),
             reading_times=dict(self.reading_times),
@@ -430,8 +432,11 @@ class MemoryBooks(Books):
     state: State
 
     @override
-    async def add(self, book: Book, at: datetime, cover: Cover | None = None) -> None:
+    async def add(
+        self, book: Book, at: datetime, owner: AccountId, cover: Cover | None = None
+    ) -> None:
         self.state.books[book.id] = replace(book, has_cover=cover is not None)
+        self.state.owners.add((book.id, owner))
         if cover is not None:
             self.state.covers[book.id] = cover
 
@@ -444,8 +449,38 @@ class MemoryBooks(Books):
         return list(self.state.books.values())
 
     @override
+    async def list_of(self, account: AccountId) -> Sequence[Book]:
+        return [
+            book for book in self.state.books.values() if (book.id, account) in self.state.owners
+        ]
+
+    @override
+    async def is_seen(self, book_id: BookId, account: AccountId, *, every_book: bool) -> bool:
+        return book_id in self.state.books and (
+            every_book or (book_id, account) in self.state.owners
+        )
+
+    @override
     async def cover(self, book_id: BookId) -> Cover | None:
         return self.state.covers.get(book_id)
+
+    @override
+    async def hold(self, book_id: BookId) -> None:
+        """One unit of work runs at a time in a test, so there is nothing to hold."""
+
+    @override
+    async def unlink(self, book_id: BookId, account: AccountId) -> None:
+        self.state.owners.discard((book_id, account))
+
+    @override
+    async def has_owner(self, book_id: BookId) -> bool:
+        return any(book == book_id for book, _ in self.state.owners)
+
+    @override
+    async def remove(self, book_id: BookId) -> None:
+        self.state.owners = {each for each in self.state.owners if each[0] != book_id}
+        _ = self.state.covers.pop(book_id, None)
+        _ = self.state.books.pop(book_id, None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -499,9 +534,24 @@ class MemoryReadingSessions(ReadingSessions):
         ]
 
     @override
+    async def hold_of_book(self, book: BookId) -> Sequence[tuple[ReadingSessionId, AccountId]]:
+        found = [
+            (session.id, session.reader)
+            for session in self.state.sessions.values()
+            if session.book == book
+        ]
+        self.state.held.extend(each for each, _ in found if each not in self.state.held)
+        return found
+
+    @override
     async def discard(self, session_id: ReadingSessionId) -> None:
         self.state.discarded.add(session_id)
         _ = self.state.sessions.pop(session_id, None)
+        _ = self.state.reading_times.pop(session_id, None)
+        _ = self.state.pending.pop(session_id, None)
+        assessment = self.state.assessments.pop(session_id, None)
+        for question in () if assessment is None else assessment.questions:
+            _ = self.state.answers.pop(question.id, None)
         for scan in [scan for scan in self.state.scans.values() if scan.session == session_id]:
             del self.state.scans[scan.id]
         _ = self.state.page_breaks.pop(session_id, None)
@@ -654,6 +704,14 @@ class MemoryPages(Pages):
     @override
     async def finish(self, finished: FinishedBook) -> None:
         self.state.finished.add(finished)
+
+    @override
+    async def remove_finishes(self, book: BookId, reader: AccountId | None) -> None:
+        self.state.finished = {
+            each
+            for each in self.state.finished
+            if each.book != book or (reader is not None and each.reader != reader)
+        }
 
     @override
     async def all_finishes(self, reader: AccountId) -> Sequence[FinishedBook]:
@@ -854,6 +912,10 @@ class MemoryDatabase(Database):
 
     def pending_assessments(self) -> list[ReadingSessionId]:
         return list(self.state.pending)
+
+    def link(self, book: BookId, account: AccountId) -> None:
+        """Give a book to one more account, as the books from before they had owners are."""
+        self.state.owners.add((book, account))
 
     def held_sessions(self) -> list[ReadingSessionId]:
         """Return the reading sessions that the last unit of work held."""

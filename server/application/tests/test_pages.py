@@ -46,7 +46,7 @@ TWO_PAGES = ReadPages(
 
 @pytest.fixture
 async def book(books: BookUseCases) -> BookId:
-    added = await books.add("De vos en de raaf", "nl", 48)
+    added = await books.add(READER, "De vos en de raaf", "nl", 48)
     assert isinstance(added, Book)
     return added.id
 

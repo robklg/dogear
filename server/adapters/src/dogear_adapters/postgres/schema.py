@@ -108,6 +108,11 @@ cover_book: Column[UUID] = Column("book_id", ForeignKey(book_id), primary_key=Tr
 cover_image: Column[bytes] = Column("image", LargeBinary, nullable=False)
 book_covers = Table("book_covers", metadata, cover_book, cover_image)
 
+# The accounts that a book belongs to. One that was added before books had owners has several.
+owner_account: Column[UUID] = Column("account_id", ForeignKey(account_id), primary_key=True)
+owner_book: Column[UUID] = Column("book_id", ForeignKey(book_id), primary_key=True)
+account_books = Table("account_books", metadata, owner_account, owner_book)
+
 session_id: Column[UUID] = Column("id", Uuid, primary_key=True)
 session_reader: Column[UUID] = Column("reader_id", ForeignKey(account_id), nullable=False)
 session_book: Column[UUID] = Column("book_id", ForeignKey(book_id), nullable=False)

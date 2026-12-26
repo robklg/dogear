@@ -115,6 +115,7 @@ const STATUS: Partial<Readonly<Record<ProblemCode, number>>> = {
   account_not_found: 404,
   credentials_rejected: 401,
   book_cover_unknown: 404,
+  book_read_too_much: 409,
   book_catalogue_unavailable: 503,
   book_recognition_unavailable: 503,
   reading_session_unknown: 404,
@@ -210,6 +211,14 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
     http.post<PathParams, RecognitionText>("*/text-recognitions", async ({ request }) =>
       respond(server.recogniseText(server.signedIn(), await request.json())),
     ),
+    http.delete<BookPath>("*/books/:bookId", ({ params }) => {
+      const deleted = server.deleteBook(server.signedIn(), params.bookId);
+      if (deleted.kind === "confirmed") {
+        return new HttpResponse(null, { status: 204 });
+      }
+      // The book is what the URL names here, so an unknown one is not found.
+      return deleted.code === "book_unknown" ? HttpResponse.json({ code: deleted.code }, { status: 404 }) : respond(deleted);
+    }),
     http.get<BookPath>("*/books/:bookId/cover", ({ params }) =>
       respondWithCover(server.getBookCover(server.signedIn(), params.bookId)),
     ),

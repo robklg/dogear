@@ -200,6 +200,20 @@ not give the cover, then the core server shall add the book without a cover.
 Rationale: a stored cover does not depend on the catalogue, and a missing
 picture stops nobody from adding a book.
 
+### BOOK-016 Whose books an account sees
+The core server shall show a book, list it, give its cover, and accept a
+reading session or a finish of it, only to the account that added it and to a
+parent.
+Rationale: what a reader reads is theirs, and a parent follows every reader.
+
+### BOOK-017 A book can be deleted while little is read in it
+When an account deletes a book that it sees, the core server shall delete what
+it holds of the book for that account, and for a parent for every account. If
+the reading sessions to delete hold more than 10 handed-in ones, or more than
+30 minutes of reading time, then it shall refuse with `book_read_too_much`.
+Rationale: a wrong or accidental entry can be removed, and a reading history
+of some size is not lost by a tap.
+
 ### SYS-001 No request for a core server without its database
 While the database gives no answer, the core server shall answer a request
 for its readiness with status 503 and the code `database_unreachable`.

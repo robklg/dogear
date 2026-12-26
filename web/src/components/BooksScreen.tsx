@@ -4,6 +4,7 @@ import { useLayoutEffect } from "preact/hooks";
 import type { Book, Logic } from "../logic";
 import { fill, messages } from "../messages";
 import { changeScreen } from "../motion";
+import { DeleteBook } from "./DeleteBook";
 import { FinishBook } from "./FinishBook";
 import { Button } from "./ui/Button";
 import { Cover } from "./ui/Cover";
@@ -107,6 +108,16 @@ function Placeholder(): JSX.Element {
   );
 }
 
+/** The covers to choose from, and below them the way to delete the current book. */
+function Shelf({ logic, book }: { readonly logic: Logic; readonly book: Book | null }): JSX.Element {
+  return (
+    <>
+      <OtherBooks logic={logic} />
+      {book === null ? null : <DeleteBook key={book.id} logic={logic} bookId={book.id} />}
+    </>
+  );
+}
+
 function Books({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
   const book = logic.books.current.value;
@@ -121,7 +132,7 @@ function Books({ logic }: { readonly logic: Logic }): JSX.Element {
       <UnsavedSessions logic={logic} />
       {book === null ? <Placeholder /> : <CurrentBook logic={logic} book={book} />}
       {book === null ? null : <FinishBook key={book.id} logic={logic} bookId={book.id} />}
-      <OtherBooks logic={logic} />
+      <Shelf logic={logic} book={book} />
     </ScreenFrame>
   );
 }

@@ -56,6 +56,11 @@ def may_manage(principal: Account, account: AccountId) -> bool:
     return principal.id == account or principal.role == "parent"
 
 
+def sees_every_book(account: Account) -> bool:
+    """A parent follows every reader. A reader sees the books that are theirs."""
+    return account.role == "parent"
+
+
 def may_set_tier(principal: Account) -> bool:
     """A reader does not decide what they are asked, also not for themselves."""
     return principal.role == "parent"

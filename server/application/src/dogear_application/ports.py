@@ -189,21 +189,45 @@ class Recogniser(Protocol):
 
 @runtime_checkable
 class Books(Protocol):
-    async def add(self, book: Book, at: datetime, cover: Cover | None = None) -> None:
-        """Store the book and its cover, if any, in the unit of work."""
+    async def add(
+        self, book: Book, at: datetime, owner: AccountId, cover: Cover | None = None
+    ) -> None:
+        """Store the book of this account and its cover, if any, in the unit of work."""
         ...
 
     async def get(self, book_id: BookId) -> Book | None: ...
 
     async def list_all(self) -> Sequence[Book]:
-        """Return the books in the order in which they were added.
+        """Return every book in the order in which they were added.
 
         The answer holds no cover: a book says only whether it has one.
         """
         ...
 
+    async def list_of(self, account: AccountId) -> Sequence[Book]:
+        """Return the books of the account, as `list_all` does."""
+        ...
+
+    async def is_seen(self, book_id: BookId, account: AccountId, *, every_book: bool) -> bool:
+        """Whether the book is stored and is one of the account, or the account sees every book."""
+        ...
+
     async def cover(self, book_id: BookId) -> Cover | None:
         """Return the cover of the book, or None when it has none or is unknown."""
+        ...
+
+    async def hold(self, book_id: BookId) -> None:
+        """Hold the book until the unit of work ends: none starts to read or finishes it."""
+        ...
+
+    async def unlink(self, book_id: BookId, account: AccountId) -> None:
+        """Take the book from the account. The book stays stored."""
+        ...
+
+    async def has_owner(self, book_id: BookId) -> bool: ...
+
+    async def remove(self, book_id: BookId) -> None:
+        """Delete the book, which no reading session or finish names, with its cover."""
         ...
 
 
@@ -241,8 +265,12 @@ class ReadingSessions(Protocol):
         """Return every handed-in session of the reader, in any order."""
         ...
 
+    async def hold_of_book(self, book: BookId) -> Sequence[tuple[ReadingSessionId, AccountId]]:
+        """Return each session of the book with its reader, and hold them as `get` does."""
+        ...
+
     async def discard(self, session_id: ReadingSessionId) -> None:
-        """Delete the session, which is not handed in, with its scans and pages, if it is stored.
+        """Delete the session with everything that is stored about it, if it is stored.
 
         The identifier is remembered. A repeat changes nothing.
         """
@@ -380,6 +408,10 @@ class Pages(Protocol):
 
     async def finish(self, finished: FinishedBook) -> None:
         """Record that the reader finished the book. A repeat changes nothing."""
+        ...
+
+    async def remove_finishes(self, book: BookId, reader: AccountId | None) -> None:
+        """Delete the finishes of the book by this reader, or by every reader for None."""
         ...
 
 

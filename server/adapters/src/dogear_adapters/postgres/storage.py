@@ -39,6 +39,7 @@ from dogear_adapters.postgres.schema import (
     account_app_language,
     account_birth_date,
     account_book_languages,
+    account_books,
     account_given_tier,
     account_id,
     account_language,
@@ -52,6 +53,8 @@ from dogear_adapters.postgres.schema import (
     answer_question,
     answers,
     assessment_findings,
+    assessment_summary,
+    assessments,
     book_added_at,
     book_author,
     book_covers,
@@ -106,6 +109,8 @@ from dogear_adapters.postgres.schema import (
     notes_due_attempts,
     notes_due_change,
     notes_due_session,
+    owner_account,
+    owner_book,
     page_breaks,
     page_digest,
     page_framing,
@@ -116,8 +121,10 @@ from dogear_adapters.postgres.schema import (
     page_text,
     page_words,
     pages,
+    pending_assessments,
     pending_reading_session_assessments,
     pending_story_notes,
+    pending_summary,
     question_assessment,
     question_first,
     question_page,
@@ -505,7 +512,9 @@ class PostgresBooks(Books):
     connection: AsyncConnection
 
     @override
-    async def add(self, book: Book, at: datetime, cover: Cover | None = None) -> None:
+    async def add(
+        self, book: Book, at: datetime, owner: AccountId, cover: Cover | None = None
+    ) -> None:
         statement = insert(books).values(
             {
                 book_key: book.id,
@@ -517,6 +526,9 @@ class PostgresBooks(Books):
             }
         )
         _ = await self.connection.execute(statement)
+        _ = await self.connection.execute(
+            insert(account_books).values({owner_account: owner, owner_book: book.id})
+        )
         if cover is not None:
             _ = await self.connection.execute(
                 insert(book_covers).values({cover_book: book.id, cover_image: cover})
@@ -535,9 +547,26 @@ class PostgresBooks(Books):
 
     @override
     async def list_all(self) -> Sequence[Book]:
-        statement = select(
-            book_key, book_title, book_language, book_page_count, book_author, cover_exists
-        ).order_by(book_added_at, book_key)
+        return await self._listed()
+
+    @override
+    async def list_of(self, account: AccountId) -> Sequence[Book]:
+        return await self._listed(exists().where(owner_book == book_key, owner_account == account))
+
+    @override
+    async def is_seen(self, book_id: BookId, account: AccountId, *, every_book: bool) -> bool:
+        statement = select(book_key).where(book_key == book_id)
+        if not every_book:
+            owned = exists().where(owner_book == book_key, owner_account == account)
+            statement = statement.where(owned)
+        return (await self.connection.execute(statement)).one_or_none() is not None
+
+    async def _listed(self, *wanted: ColumnElement[bool]) -> Sequence[Book]:
+        statement = (
+            select(book_key, book_title, book_language, book_page_count, book_author, cover_exists)
+            .where(*wanted)
+            .order_by(book_added_at, book_key)
+        )
         rows = (await self.connection.execute(statement)).all()
         return [
             book_of(BookId(identifier), (title, language, page_count, author, has_cover))
@@ -549,6 +578,31 @@ class PostgresBooks(Books):
         statement = select(cover_image).where(cover_book == book_id)
         stored = (await self.connection.execute(statement)).scalar_one_or_none()
         return None if stored is None else Cover(stored)
+
+    @override
+    async def hold(self, book_id: BookId) -> None:
+        # A new row that names the book waits for this lock.
+        statement = select(book_key).where(book_key == book_id).with_for_update()
+        _ = await self.connection.execute(statement)
+
+    @override
+    async def unlink(self, book_id: BookId, account: AccountId) -> None:
+        statement = delete(account_books).where(owner_book == book_id, owner_account == account)
+        _ = await self.connection.execute(statement)
+
+    @override
+    async def has_owner(self, book_id: BookId) -> bool:
+        statement = select(owner_book).where(owner_book == book_id).limit(1)
+        return (await self.connection.execute(statement)).one_or_none() is not None
+
+    @override
+    async def remove(self, book_id: BookId) -> None:
+        for gone in (
+            delete(account_books).where(owner_book == book_id),
+            delete(book_covers).where(cover_book == book_id),
+            delete(books).where(book_key == book_id),
+        ):
+            _ = await self.connection.execute(gone)
 
 
 def utc_if_any(moment: datetime | None) -> datetime | None:
@@ -741,7 +795,37 @@ class PostgresReadingSessions(ReadingSessions):
         return found
 
     @override
+    async def hold_of_book(self, book: BookId) -> Sequence[tuple[ReadingSessionId, AccountId]]:
+        statement = (
+            select(session_key, session_reader)
+            .where(session_book == book)
+            .order_by(session_key)
+            .with_for_update()
+        )
+        rows = await self.connection.execute(statement)
+        return [(ReadingSessionId(session), AccountId(reader)) for session, reader in rows]
+
+    async def _delete_hand_in(self, session_id: ReadingSessionId) -> None:
+        """Delete what only a handed-in reading session has: its summary and what followed."""
+        checked = select(checked_id).where(checked_session == session_id)
+        asked = select(question_key).where(question_assessment.in_(checked))
+        written = select(summary_id).where(summary_session == session_id)
+        for gone in (
+            delete(answers).where(answer_question.in_(asked)),
+            delete(questions).where(question_assessment.in_(checked)),
+            delete(assessment_findings).where(finding_assessment.in_(checked)),
+            delete(reading_session_assessments).where(checked_session == session_id),
+            delete(pending_reading_session_assessments).where(due_session == session_id),
+            delete(pending_assessments).where(pending_summary.in_(written)),
+            delete(assessments).where(assessment_summary.in_(written)),
+            delete(summaries).where(summary_session == session_id),
+            delete(stated_reading_times).where(stated_session == session_id),
+        ):
+            _ = await self.connection.execute(gone)
+
+    @override
     async def discard(self, session_id: ReadingSessionId) -> None:
+        await self._delete_hand_in(session_id)
         remembered = insert(discarded_reading_sessions).values({discarded_session: session_id})
         _ = await self.connection.execute(remembered.on_conflict_do_nothing())
         notes = PostgresStoryNotes(self.connection)
@@ -1113,6 +1197,13 @@ class PostgresPages(Pages):
             .order_by(finished_at)
         )
         return [utc(moment) for moment in (await self.connection.execute(statement)).scalars()]
+
+    @override
+    async def remove_finishes(self, book: BookId, reader: AccountId | None) -> None:
+        statement = delete(finished_books).where(finished_book == book)
+        if reader is not None:
+            statement = statement.where(finished_reader == reader)
+        _ = await self.connection.execute(statement)
 
     @override
     async def all_finishes(self, reader: AccountId) -> Sequence[FinishedBook]:

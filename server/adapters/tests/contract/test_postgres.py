@@ -60,7 +60,7 @@ async def test_a_held_assessment_is_given_to_no_other_unit_of_work(
     sessions = [completed(1), completed(2)]
     async with postgres.begin() as work:
         _ = await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
-        await work.books.add(BOOK, NOW)
+        await work.books.add(BOOK, NOW, ACCOUNT.id)
         for session in sessions:
             reading = Reading(
                 id=session.id, reader=session.reader, book=session.book, started_at=NOW
@@ -108,7 +108,7 @@ async def test_a_scan_without_its_moment_was_handed_in_at_the_stop_of_its_sessio
     )
     async with postgres.begin() as work:
         _ = await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
-        await work.books.add(BOOK, NOW)
+        await work.books.add(BOOK, NOW, ACCOUNT.id)
         _ = await work.reading_sessions.add(
             Reading(id=session.id, reader=session.reader, book=session.book, started_at=NOW)
         )
@@ -154,7 +154,7 @@ async def test_a_stored_judgement_that_does_not_exist_is_a_fault(
     )
     async with postgres.begin() as work:
         _ = await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
-        await work.books.add(BOOK, NOW)
+        await work.books.add(BOOK, NOW, ACCOUNT.id)
         _ = await work.reading_sessions.add(
             Reading(id=session.id, reader=session.reader, book=session.book, started_at=NOW)
         )
@@ -180,11 +180,12 @@ async def test_an_error_of_the_database_holds_no_parameter_of_its_statement(
     postgres: PostgresDatabase,
 ) -> None:
     async with postgres.begin() as work:
-        await work.books.add(BOOK, NOW)
+        _ = await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+        await work.books.add(BOOK, NOW, ACCOUNT.id)
 
     with pytest.raises(IntegrityError) as raised:
         async with postgres.begin() as work:
-            await work.books.add(BOOK, NOW)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
 
     assert BOOK.title not in str(raised.value)
 

@@ -66,9 +66,10 @@ def marks(
 
 
 @pytest.fixture
-async def book(books: BookUseCases) -> BookId:
-    added = await books.add("De vos en de raaf", "nl", 148)
+async def book(books: BookUseCases, database: MemoryDatabase) -> BookId:
+    added = await books.add(READER, "De vos en de raaf", "nl", 148)
     assert isinstance(added, Book)
+    database.link(added.id, OTHER_READER)
     return added.id
 
 

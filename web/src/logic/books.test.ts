@@ -89,6 +89,7 @@ function slowApi(): BookApi & {
     searchBooks: async () => Promise.resolve({ kind: "confirmed", data: { candidates: [], more: false } }),
     recognisePhoto: async () => Promise.resolve({ kind: "unreachable" }),
     recogniseText: async () => Promise.resolve({ kind: "unreachable" }),
+    deleteBook: async () => Promise.resolve({ kind: "unreachable" }),
   };
 }
 
@@ -410,6 +411,7 @@ test("after a book that the core server did not answer, the list is asked for ag
     searchBooks: async (search) => core.searchBooks(search),
     recognisePhoto: async (photo) => core.recognisePhoto(photo),
     recogniseText: async (text) => core.recogniseText(text),
+    deleteBook: async (bookId) => core.deleteBook(bookId),
     addBook: async (book) => {
       await core.addBook(book);
       core.goDown();

@@ -161,7 +161,7 @@ SCANNED = Scan(
 async def store_completed_session(database: Database) -> None:
     async with database.begin() as work:
         assert await work.accounts.add(ACCOUNT, HASH)
-        await work.books.add(BOOK, NOW)
+        await work.books.add(BOOK, NOW, ACCOUNT.id)
         assert await work.reading_sessions.add(READING)
         await work.reading_sessions.record_stop(AWAITING)
         await work.reading_sessions.record_summary(COMPLETED)
@@ -311,8 +311,9 @@ class StorageContract:
         self, database: Database
     ) -> None:
         async with database.begin() as work:
-            await work.books.add(BOOK, NOW)
-            await work.books.add(OTHER_BOOK, NOW + MINUTE)
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
+            await work.books.add(OTHER_BOOK, NOW + MINUTE, ACCOUNT.id)
 
         async with database.begin() as work:
             listed = await work.books.list_all()
@@ -327,7 +328,7 @@ class StorageContract:
     ) -> None:
         async with database.begin() as work:
             _ = await work.accounts.add(ACCOUNT, HASH)
-            await work.books.add(BOOK, NOW)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
             added = await work.reading_sessions.add(READING)
             reading = await work.reading_sessions.get(READING.id)
             await work.reading_sessions.record_stop(AWAITING)
@@ -353,7 +354,7 @@ class StorageContract:
 
         async with database.begin() as work:
             _ = await work.accounts.add(ACCOUNT, HASH)
-            await work.books.add(BOOK, NOW)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
             _ = await work.reading_sessions.add(READING)
         reading = await read_while_held()
         async with database.begin() as work:
@@ -374,7 +375,7 @@ class StorageContract:
         other = Reading(id=READING.id, reader=ACCOUNT.id, book=BOOK.id, started_at=NOW + MINUTE)
         async with database.begin() as work:
             _ = await work.accounts.add(ACCOUNT, HASH)
-            await work.books.add(BOOK, NOW)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
             _ = await work.reading_sessions.add(READING)
 
         async with database.begin() as work:
@@ -413,7 +414,7 @@ class StorageContract:
     ) -> None:
         async with database.begin() as work:
             _ = await work.accounts.add(ACCOUNT, HASH)
-            await work.books.add(BOOK, NOW)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
             _ = await work.reading_sessions.add(READING)
             await work.reading_sessions.record_stop(AWAITING)
             await work.reading_sessions.record_completion(HANDED_IN)
@@ -495,7 +496,7 @@ class StorageContract:
     ) -> None:
         async with database.begin() as work:
             _ = await work.accounts.add(ACCOUNT, HASH)
-            await work.books.add(BOOK, NOW)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
             _ = await work.reading_sessions.add(READING)
             before = await work.reading_sessions.is_discarded(READING.id)
 
@@ -673,7 +674,8 @@ class StorageContract:
     async def test_a_unit_of_work_that_fails_stores_nothing(self, database: Database) -> None:
         async def fail_after_a_write() -> None:
             async with database.begin() as work:
-                await work.books.add(BOOK, NOW)
+                _ = await work.accounts.add(ACCOUNT, HASH)
+                await work.books.add(BOOK, NOW, ACCOUNT.id)
                 raise RuntimeError("the unit of work fails")
 
         with pytest.raises(RuntimeError, match="the unit of work fails"):
@@ -685,8 +687,9 @@ class StorageContract:
     @pytest.mark.requirement("BOOK-005")
     async def test_a_book_keeps_its_author_and_its_cover(self, database: Database) -> None:
         async with database.begin() as work:
-            await work.books.add(BOOK, NOW)
-            await work.books.add(AUTHORED, NOW + MINUTE, COVER)
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
+            await work.books.add(AUTHORED, NOW + MINUTE, ACCOUNT.id, COVER)
 
         async with database.begin() as work:
             listed = await work.books.list_all()
@@ -706,7 +709,8 @@ class StorageContract:
     ) -> None:
         async def fail_after_a_write() -> None:
             async with database.begin() as work:
-                await work.books.add(AUTHORED, NOW, COVER)
+                _ = await work.accounts.add(ACCOUNT, HASH)
+                await work.books.add(AUTHORED, NOW, ACCOUNT.id, COVER)
                 raise RuntimeError("the unit of work fails")
 
         with pytest.raises(RuntimeError, match="the unit of work fails"):

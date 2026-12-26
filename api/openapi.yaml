@@ -326,11 +326,12 @@ paths:
   /books:
     get:
       operationId: listBooks
-      summary: List the books of the household
+      summary: List the books that the account sees
+      description: A reader sees their own books, and a parent every book of the household.
       tags: [books]
       responses:
         "200":
-          description: The books of the household.
+          description: The books that the account sees.
           content:
             application/json:
               schema:
@@ -348,7 +349,7 @@ paths:
           $ref: "#/components/responses/Fault"
     post:
       operationId: addBook
-      summary: Add a book to the household
+      summary: Add a book of the account that is signed in
       tags: [books]
       requestBody:
         description: The properties of the book.
@@ -380,12 +381,49 @@ paths:
           $ref: "#/components/responses/Refused"
         "500":
           $ref: "#/components/responses/Fault"
+  /books/{bookId}:
+    parameters:
+      - $ref: "#/components/parameters/BookId"
+    delete:
+      operationId: deleteBook
+      summary: Delete a book in which little is read
+      description: >-
+        For a reader, the core server deletes the book from their books, with
+        their reading sessions of it. For a parent, it deletes it for every
+        account. It refuses where those reading sessions hold more than 10
+        handed-in ones or more than 30 minutes of reading time.
+      tags: [books]
+      responses:
+        "204":
+          description: The book is deleted.
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          description: The account sees no book with this identifier.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: book_unknown
+        "409":
+          description: Too much is read in the book, so it stays.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: book_read_too_much
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
   /books/{bookId}/cover:
     parameters:
       - $ref: "#/components/parameters/BookId"
     get:
       operationId: getBookCover
-      summary: Return the cover of a book of the household
+      summary: Return the cover of a book that the account sees
       description: The cover of a book never changes, so a browser may keep it.
       tags: [books]
       responses:
@@ -1332,6 +1370,7 @@ components:
             - book_author_too_long
             - book_page_count_out_of_range
             - book_unknown
+            - book_read_too_much
             - book_cover_unknown
             - book_search_blank
             - book_search_too_long

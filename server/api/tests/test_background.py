@@ -110,7 +110,7 @@ async def summarize(
     wiring: Wiring, reader: AccountId, session: ReadingSessionId, text: str
 ) -> None:
     """Hand in a reading session with a photographed page, its assessment due at once."""
-    book = await wiring.books.add("The Fox and the Crow", "en", None)
+    book = await wiring.books.add(reader, "The Fox and the Crow", "en", None)
     assert isinstance(book, Book)
     _ = await wiring.reading.start(reader, session, book.id, START)
     _ = await wiring.reading.stop(reader, session, START + timedelta(minutes=20))

@@ -25,6 +25,7 @@ OperationDependencies = TypedDict(
         "set_tier": Sequence[params.Depends],
         "list_books": Sequence[params.Depends],
         "add_book": Sequence[params.Depends],
+        "delete_book": Sequence[params.Depends],
         "get_book_cover": Sequence[params.Depends],
         "search_books": Sequence[params.Depends],
         "recognise_book_photo": Sequence[params.Depends],
@@ -191,6 +192,22 @@ class AddBook:
             "422": Declared(media_type="application/json", model=models.Problem),
             "500": Declared(media_type="application/json", model=models.Fault),
         },
+    )
+
+
+class DeleteBook:
+    """Plans of the delete_book operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "204": Declared(),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "409": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+        primary=204,
     )
 
 

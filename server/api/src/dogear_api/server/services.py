@@ -145,6 +145,17 @@ class BooksService(Protocol[PrincipalT_contra]):
         """
 
     @abstractmethod
+    async def delete_book(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        bookId: UUID,
+    ) -> None | HTTPResult[models.Problem | models.Fault] | Response:
+        """
+        Handle DELETE /books/{bookId}.
+        """
+
+    @abstractmethod
     async def get_book_cover(
         self,
         *,

@@ -26,7 +26,7 @@ _Avoid_: user, login
 
 ## Reading
 
-**Book**: A work a reader is reading or has read, with its properties such as page count and word count.
+**Book**: A work a reader is reading or has read, with its properties such as page count and word count. It belongs to the account that added it.
 
 **Current book**: The book the books screen offers to start: the one a reader last chose, added or started on the device, else the book added last.
 

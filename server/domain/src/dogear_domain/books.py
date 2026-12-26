@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Literal, NewType, assert_never
 
 from dogear_domain.identifiers import BookId
@@ -67,6 +68,18 @@ type SearchRejection = (
 type CoverFormatRejection = Literal["cover_unusable"]
 type PhotoRejection = Literal["book_photo_too_large", "book_photo_malformed"]
 type RecognitionRejection = Literal["book_not_recognised"]
+type DeletionRejection = Literal["book_unknown", "book_read_too_much"]
+
+# What a deletion may take with it: handed-in reading sessions, and the reading time in them.
+MOST_SESSIONS_DELETED = 10
+MOST_TIME_DELETED = timedelta(minutes=30)
+
+
+def deletion_refusal(sessions: int, read: timedelta) -> Rejected[DeletionRejection] | None:
+    """Why a book with this much read in it stays."""
+    if sessions > MOST_SESSIONS_DELETED or read > MOST_TIME_DELETED:
+        return Rejected("book_read_too_much")
+    return None
 
 
 @dataclass(frozen=True, slots=True)

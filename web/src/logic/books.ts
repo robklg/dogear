@@ -75,6 +75,8 @@ export interface Books {
   readonly others: ReadonlySignal<readonly Book[]>;
   /** Make a book of the list the current book. The device keeps the choice. */
   readonly choose: (bookId: string) => void;
+  /** Take a book that the core server deleted off the list and off the device. */
+  readonly drop: (bookId: string) => void;
   readonly form: BookForm;
   readonly search: BookSearch;
   /** That the last book was added, or null. The books screen tells it, until the reader leaves the books. */
@@ -436,6 +438,9 @@ export function createBooks({
     current: currentBook.current,
     others: currentBook.others,
     choose: currentBook.choose,
+    drop: (bookId) => {
+      read.update((books) => (books ?? []).filter((book) => book.id !== bookId));
+    },
     form: {
       title,
       language,

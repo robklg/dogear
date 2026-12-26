@@ -29,6 +29,10 @@ nothing about people.
   its question. Write a hint per tier of the account.
   `view.summaryHint` in `web/src/logic/view.ts` is the one place that chooses
   the hint.
+- **Discard from the reading screen.** A reading session that was started by
+  mistake can only be discarded after "Finish later", from the books screen,
+  and nobody finds that. Offer "Discard", after a warning, where a reading
+  session runs or awaits its summary. Decide how SCREEN-008 allows it.
 - **The screens of a parent.** Decide what a parent sees of a reader's
   progress. A parent gets the screens of a reader and the household screen.
 

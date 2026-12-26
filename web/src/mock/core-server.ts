@@ -72,6 +72,10 @@ export interface Household {
   readonly readingSessions: readonly RecordedReadingSession[];
   /** The identifiers of the reading sessions that a reader discarded. */
   readonly discarded: readonly string[];
+  /** Whose book each book is. A book without an entry, as an earlier session stored it, is everyone's. */
+  readonly bookOwners?: readonly { readonly bookId: string; readonly accountId: string }[];
+  /** How many books were ever added, so that the identifier of a deleted book is not used again. */
+  readonly booksAdded?: number;
   /** The books that a reader read to the end. Missing in a household that was stored without any. */
   readonly finishes?: readonly { readonly accountId: string; readonly bookId: string; readonly finishedAt: string }[];
 }
@@ -97,6 +101,8 @@ export const SUMMARY_MAX_LENGTH = 4000;
 export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
 export const SCAN_LIMIT = 60;
 export const OLDEST_AGE = 120;
+export const MOST_SESSIONS_DELETED = 10;
+export const MOST_MINUTES_DELETED = 30;
 
 /** The page that every photo of pages shows. */
 const SCANNED: readonly ScannedPage[] = [{ number: 12, words: 11 }];
@@ -416,8 +422,11 @@ export interface CoreServer {
   /** Only a parent may set them, and only for a reader. A value that is left out is cleared. */
   readonly setTier: (sender: Account | null, accountId: string, settings: TierSettings) => Outcome<Account>;
   readonly setAppLanguage: (sender: Account | null, accountId: string, body: AppLanguage) => Outcome<Account>;
+  /** A reader gets their own books, and a parent every book. */
   readonly listBooks: (sender: Account | null) => Outcome<readonly Book[]>;
   readonly addBook: (sender: Account | null, book: NewBook) => Outcome<Book>;
+  /** Refused where more is read in the book than a deletion may take with it. */
+  readonly deleteBook: (sender: Account | null, bookId: string) => Outcome<null>;
   readonly searchBooks: (sender: Account | null, search: BookSearch) => Outcome<CandidatePage>;
   /** The title, the author and the language that an LLM reads on a photo of a cover. */
   readonly recognisePhoto: (sender: Account | null, photo: BookPhoto) => Outcome<Recognition>;
@@ -594,6 +603,58 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
     return confirmed({ ...outcome.data, ...progressOf(found), ...quiz });
   }
 
+  function ownersOf(bookId: string): readonly string[] {
+    const { bookOwners = [], accounts } = store.read();
+    const own = bookOwners.filter((entry) => entry.bookId === bookId).map((entry) => entry.accountId);
+    return own.length > 0 ? own : accounts.map((account) => account.id);
+  }
+
+  /** Whether the book exists and the account sees it: its own, or any for a parent. */
+  function sees(account: Account, bookId: string): boolean {
+    return (
+      store.read().books.some((book) => book.id === bookId) &&
+      (currentOf(account).role === "parent" || ownersOf(bookId).includes(account.id))
+    );
+  }
+
+  function deleteBook(account: Account, bookId: string): Outcome<null> {
+    if (!sees(account, bookId)) {
+      return refused("book_unknown");
+    }
+    const everyone = account.role === "parent";
+    const isMine = (accountId: string): boolean => everyone || accountId === account.id;
+    const { readingSessions } = store.read();
+    const doomed = readingSessions.filter(
+      (found) => found.readingSession.bookId === bookId && isMine(found.accountId),
+    );
+    const handedIn = doomed.filter((found) => found.readingSession.state === "completed");
+    const minutes = handedIn.reduce(
+      (total, found) => total + (readingTimeOf({ ...scoredOf(found, account), isUntold: false })?.minutes ?? 0),
+      0,
+    );
+    if (handedIn.length > MOST_SESSIONS_DELETED || minutes > MOST_MINUTES_DELETED) {
+      return refused("book_read_too_much");
+    }
+    const kept = readingSessions.filter((found) => !doomed.includes(found));
+    const owners = everyone ? [] : ownersOf(bookId).filter((accountId) => accountId !== account.id);
+    const isGone = owners.length === 0 && !kept.some((found) => found.readingSession.bookId === bookId);
+    change((household) => ({
+      ...household,
+      books: household.books.filter((book) => !(isGone && book.id === bookId)),
+      // A book without owners that stays for a parent gets the parent, so that it is not everyone's.
+      bookOwners: [
+        ...(household.bookOwners ?? []).filter((entry) => entry.bookId !== bookId),
+        ...(isGone ? [] : owners.length > 0 ? owners : [""]).map((accountId) => ({ bookId, accountId })),
+      ],
+      readingSessions: kept,
+      discarded: [...household.discarded, ...doomed.map((found) => found.readingSession.id)],
+      finishes: (household.finishes ?? []).filter(
+        (finish) => finish.bookId !== bookId || !(isGone || isMine(finish.accountId)),
+      ),
+    }));
+    return confirmed(null);
+  }
+
   /** The account with the book languages that it holds now. */
   function currentOf(account: Account): Account {
     return store.read().accounts.find((other) => other.id === account.id) ?? account;
@@ -704,9 +765,11 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         }));
         return confirmed(changed);
       }),
-    listBooks:(sender) => asSignedIn(sender, () => confirmed(store.read().books)),
+    listBooks: (sender) =>
+      asSignedIn(sender, (account) => confirmed(store.read().books.filter((book) => sees(account, book.id)))),
+    deleteBook: (sender, bookId) => asSignedIn(sender, (account) => deleteBook(currentOf(account), bookId)),
     addBook: (sender, newBook) =>
-      asSignedIn(sender, () => {
+      asSignedIn(sender, (account) => {
         const title = newBook.title.trim();
         if (title === "") {
           return refused("book_title_blank");
@@ -726,18 +789,23 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         if (pageCount !== undefined && !(pageCount >= 1 && pageCount <= BOOK_PAGE_COUNT_MAX)) {
           return refused("book_page_count_out_of_range");
         }
-        const { books } = store.read();
+        const { books, booksAdded = books.length, bookOwners = [] } = store.read();
         // A cover that the catalogue does not give leaves the book without one.
         const hasCover = newBook.coverId !== undefined && knowsCover(newBook.coverId);
         const book: Book = {
-          id: bookIdOf(books.length + 1),
+          id: bookIdOf(booksAdded + 1),
           title,
           language,
           ...(author === "" ? {} : { author }),
           ...(pageCount === undefined ? {} : { pageCount }),
           hasCover,
         };
-        change((household) => ({ ...household, books: [...household.books, book] }));
+        change((household) => ({
+          ...household,
+          books: [...household.books, book],
+          booksAdded: booksAdded + 1,
+          bookOwners: [...bookOwners, { bookId: book.id, accountId: account.id }],
+        }));
         return confirmed(book);
       }),
     // The order of the refusals is that of new_search in server/domain.
@@ -797,8 +865,8 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
           : recognitionOfText(search);
       }),
     getBookCover: (sender, bookId) =>
-      asSignedIn(sender, () =>
-        store.read().books.some((book) => book.id === bookId && book.hasCover)
+      asSignedIn(sender, (account) =>
+        sees(account, bookId) && store.read().books.some((book) => book.id === bookId && book.hasCover)
           ? confirmed(coverBytes())
           : refused("book_cover_unknown"),
       ),
@@ -809,7 +877,7 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         if (store.read().discarded.includes(readingSessionId)) {
           return refused("reading_session_discarded");
         }
-        if (!store.read().books.some((book) => book.id === start.bookId)) {
+        if (!sees(account, start.bookId)) {
           return refused("book_unknown");
         }
         const found = recorded(readingSessionId);
@@ -965,7 +1033,7 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       }),
     finishBook: (sender, bookId, { finishedAt }) =>
       asSignedIn(sender, (account) => {
-        if (!store.read().books.some((book) => book.id === bookId)) {
+        if (!sees(account, bookId)) {
           return refused("book_unknown");
         }
         change((household) => ({

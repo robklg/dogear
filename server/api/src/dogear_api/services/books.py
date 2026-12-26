@@ -10,8 +10,8 @@ from dogear_api import models
 from dogear_api.server import HTTPResult
 from dogear_api.server.services import BooksService
 from dogear_api.services.photos import decoded
-from dogear_api.services.problems import refused
-from dogear_application.books import BookUseCases
+from dogear_api.services.problems import NOT_FOUND, refused
+from dogear_application.books import BookDetails, BookUseCases
 from dogear_application.ports import Candidate
 from dogear_domain.accounts import Account
 from dogear_domain.books import Book, Cover, Recognition
@@ -90,7 +90,7 @@ class Books(BooksService[Account]):
     async def list_books(
         self, *, principal: Account
     ) -> models.BookList | HTTPResult[models.BookList | models.Problem] | Response:
-        books = await self.use_cases.list_all()
+        books = await self.use_cases.list_all(principal)
         return models.BookList(books=[book_model(book) for book in books])
 
     @override
@@ -102,18 +102,31 @@ class Books(BooksService[Account]):
         nulls = {name for name in body.model_fields_set if getattr(body, name) is None}
         if nulls:
             return refused("request_malformed")
+        details = BookDetails(body.author, body.coverId)
         book = await self.use_cases.add(
-            body.title, body.language, body.pageCount, body.author, body.coverId
+            principal.id, body.title, body.language, body.pageCount, details
         )
         if isinstance(book, Rejected):
             return refused(book.code)
         return HTTPResult(201, book_model(book))
 
     @override
+    async def delete_book(
+        self, *, principal: Account, bookId: UUID
+    ) -> HTTPResult[models.Problem | models.Fault] | Response | None:
+        refusal = await self.use_cases.delete(principal, BookId(bookId))
+        if refusal is None:
+            return None
+        if refusal.code == "book_unknown":
+            # The book is what the URL names. For a start of a reading session it is content.
+            return HTTPResult(NOT_FOUND, models.Problem(code=refusal.code))
+        return refused(refusal.code)
+
+    @override
     async def get_book_cover(
         self, *, principal: Account, bookId: UUID
     ) -> bytes | HTTPResult[bytes | models.Problem | models.Fault] | Response:
-        cover = await self.use_cases.stored_cover(BookId(bookId))
+        cover = await self.use_cases.stored_cover(principal, BookId(bookId))
         if isinstance(cover, Rejected):
             return refused(cover.code)
         return cover_response(cover)

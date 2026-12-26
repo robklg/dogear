@@ -35,6 +35,7 @@ class Problem(ContractModel):
             "book_author_too_long",
             "book_page_count_out_of_range",
             "book_unknown",
+            "book_read_too_much",
             "book_cover_unknown",
             "book_search_blank",
             "book_search_too_long",

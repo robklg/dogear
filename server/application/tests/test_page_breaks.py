@@ -42,7 +42,7 @@ def answered(answer: BreakAnswer) -> CheckedBreak:
 
 @pytest.fixture(autouse=True)
 async def stopped(reading: ReadingUseCases, books: BookUseCases) -> None:
-    book = await books.add("De vos en de raaf", "nl", 48)
+    book = await books.add(READER, "De vos en de raaf", "nl", 48)
     assert isinstance(book, Book)
     _ = await reading.start(READER, SESSION, book.id, STOP - timedelta(minutes=20))
     _ = await reading.stop(READER, SESSION, STOP)

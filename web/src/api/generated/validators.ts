@@ -128,7 +128,8 @@ export const SetTierResponse = v.pipe(v.object({
 
 
 /**
- * @summary List the books of the household
+ * A reader sees their own books, and a parent every book of the household.
+ * @summary List the books that the account sees
  */
 export const ListBooksResponse = v.pipe(v.object({
   books: v.pipe(v.array(v.pipe(v.object({
@@ -143,7 +144,7 @@ export const ListBooksResponse = v.pipe(v.object({
 
 
 /**
- * @summary Add a book to the household
+ * @summary Add a book of the account that is signed in
  */
 export const AddBookResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),

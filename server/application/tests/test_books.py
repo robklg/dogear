@@ -5,7 +5,7 @@ from uuid import UUID
 import pytest
 
 from dogear_adapters.fakes import MemoryDatabase, ScriptedCatalogue, ScriptedRecogniser
-from dogear_application.books import BookUseCases
+from dogear_application.books import BookDetails, BookUseCases
 from dogear_application.ports import (
     Candidate,
     CandidatePage,
@@ -13,6 +13,7 @@ from dogear_application.ports import (
     CatalogueRejection,
     CoverRejection,
 )
+from dogear_domain.accounts import Account, AccountName
 from dogear_domain.books import (
     Author,
     Book,
@@ -22,7 +23,7 @@ from dogear_domain.books import (
     Search,
     SearchText,
 )
-from dogear_domain.identifiers import BookId
+from dogear_domain.identifiers import AccountId, BookId
 from dogear_domain.language import Language
 from dogear_domain.photo import Photo
 from dogear_domain.rejection import Rejected
@@ -36,42 +37,48 @@ FOX = Candidate(
     cover_id="8461797",
 )
 PICTURE = Cover(b"\xff\xd8\xff\xe0 a picture of a fox")
+# A parent sees every book, so an empty list says that none is stored.
+PARENT = Account(id=AccountId(UUID(int=1)), name=AccountName("A parent"), role="parent")
 
 
 async def test_an_added_book_is_listed(books: BookUseCases) -> None:
-    book = await books.add("The Fox and the Crow", "en", 48)
+    book = await books.add(PARENT.id, "The Fox and the Crow", "en", 48)
 
     assert isinstance(book, Book)
-    assert await books.list_all() == [book]
+    assert await books.list_all(PARENT) == [book]
 
 
 async def test_books_are_listed_in_the_order_in_which_they_were_added(books: BookUseCases) -> None:
-    first = await books.add("The Fox and the Crow", "en", 48)
-    second = await books.add("De vos en de raaf", "nl", None)
+    first = await books.add(PARENT.id, "The Fox and the Crow", "en", 48)
+    second = await books.add(PARENT.id, "De vos en de raaf", "nl", None)
 
-    assert await books.list_all() == [first, second]
+    assert await books.list_all(PARENT) == [first, second]
 
 
 async def test_a_refused_book_is_not_stored(books: BookUseCases) -> None:
-    book = await books.add("  ", "en", 48)
+    book = await books.add(PARENT.id, "  ", "en", 48)
 
     assert book == Rejected("book_title_blank")
-    assert await books.list_all() == []
+    assert await books.list_all(PARENT) == []
 
 
 async def test_a_book_keeps_its_author(books: BookUseCases) -> None:
-    book = await books.add("The Fox and the Crow", "en", 48, author=" Aesop ")
+    book = await books.add(
+        PARENT.id, "The Fox and the Crow", "en", 48, BookDetails(author=" Aesop ")
+    )
 
     assert isinstance(book, Book)
     assert book.author == "Aesop"
-    assert await books.list_all() == [book]
+    assert await books.list_all(PARENT) == [book]
 
 
 async def test_an_author_that_is_too_long_refuses_the_book(books: BookUseCases) -> None:
-    book = await books.add("The Fox and the Crow", "en", 48, author="a" * 201)
+    book = await books.add(
+        PARENT.id, "The Fox and the Crow", "en", 48, BookDetails(author="a" * 201)
+    )
 
     assert book == Rejected("book_author_too_long")
-    assert await books.list_all() == []
+    assert await books.list_all(PARENT) == []
 
 
 @pytest.mark.requirement("BOOK-003")
@@ -201,12 +208,14 @@ async def test_a_book_added_with_a_cover_stores_the_cover(
 ) -> None:
     catalogue.covers["8461797"] = PICTURE
 
-    book = await books.add("The Fox and the Crow", "en", 48, cover_id="8461797")
+    book = await books.add(
+        PARENT.id, "The Fox and the Crow", "en", 48, BookDetails(cover_id="8461797")
+    )
 
     assert isinstance(book, Book)
     assert book.has_cover
-    assert await books.list_all() == [book]
-    assert await books.stored_cover(book.id) == PICTURE
+    assert await books.list_all(PARENT) == [book]
+    assert await books.stored_cover(PARENT, book.id) == PICTURE
 
 
 @pytest.mark.requirement("BOOK-005")
@@ -221,29 +230,31 @@ async def test_a_book_is_added_without_a_cover_that_the_catalogue_does_not_give(
 ) -> None:
     catalogue.covers["8461797"] = answer
 
-    book = await books.add("The Fox and the Crow", "en", 48, cover_id="8461797")
+    book = await books.add(
+        PARENT.id, "The Fox and the Crow", "en", 48, BookDetails(cover_id="8461797")
+    )
 
     assert isinstance(book, Book)
     assert not book.has_cover
-    assert await books.stored_cover(book.id) == Rejected("book_cover_unknown")
+    assert await books.stored_cover(PARENT, book.id) == Rejected("book_cover_unknown")
 
 
 @pytest.mark.requirement("BOOK-005")
 async def test_a_refused_book_does_not_ask_the_catalogue(
     books: BookUseCases, catalogue: ScriptedCatalogue
 ) -> None:
-    book = await books.add("  ", "en", 48, cover_id="8461797")
+    book = await books.add(PARENT.id, "  ", "en", 48, BookDetails(cover_id="8461797"))
 
     assert book == Rejected("book_title_blank")
     assert catalogue.asked_covers == []
 
 
 async def test_a_book_without_a_cover_has_none_to_show(books: BookUseCases) -> None:
-    book = await books.add("The Fox and the Crow", "en", 48)
+    book = await books.add(PARENT.id, "The Fox and the Crow", "en", 48)
 
     assert isinstance(book, Book)
-    assert await books.stored_cover(book.id) == Rejected("book_cover_unknown")
-    assert await books.stored_cover(BookId(UUID(int=99))) == Rejected("book_cover_unknown")
+    assert await books.stored_cover(PARENT, book.id) == Rejected("book_cover_unknown")
+    assert await books.stored_cover(PARENT, BookId(UUID(int=99))) == Rejected("book_cover_unknown")
 
 
 @dataclass(slots=True)
@@ -276,7 +287,9 @@ async def test_no_unit_of_work_is_open_while_the_catalogue_is_asked(
         recogniser=books.recogniser,
     )
 
-    _ = await asking.add("The Fox and the Crow", "en", 48, cover_id="8461797")
+    _ = await asking.add(
+        PARENT.id, "The Fox and the Crow", "en", 48, BookDetails(cover_id="8461797")
+    )
 
     assert watching.open_when_asked == [0]
 

@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from datetime import timedelta
 
 from dogear_application.ports import (
     CandidatePage,
@@ -13,25 +14,60 @@ from dogear_application.ports import (
     Identifiers,
     Recogniser,
     RecogniserRejection,
+    UnitOfWork,
 )
+from dogear_application.quiz import history_of, time_of
+from dogear_domain.accounts import Account, sees_every_book
 from dogear_domain.books import (
     SEARCH_PAGES,
     Book,
     BookRejection,
     Cover,
+    DeletionRejection,
     PhotoRejection,
     Recognition,
     RecognitionRejection,
     SearchRejection,
+    deletion_refusal,
     new_book,
     new_photo,
     new_search,
     new_search_text,
 )
-from dogear_domain.identifiers import BookId
+from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId
 from dogear_domain.rejection import Rejected
 
 MOST_CANDIDATES = 5
+
+
+async def time_read(
+    work: UnitOfWork, book_id: BookId, readers: set[AccountId]
+) -> tuple[int, timedelta]:
+    """The handed-in reading sessions of these readers in the book, and their reading time."""
+    count, total = 0, timedelta(0)
+    for reader in readers:
+        account = await work.accounts.account(reader)
+        if account is None:
+            raise LookupError(f"account {reader} is not stored")
+        history = await history_of(work, account)
+        own = [session for session in history.sessions if session.book == book_id]
+        scans = await work.pages.of_sessions([session.id for session in own])
+        for session in own:
+            of_session = [scan for scan in scans if scan.session == session.id]
+            time = await time_of(work, history, session, of_session, untold=False)
+            count, total = count + 1, total + time.counted
+    return count, total
+
+
+@dataclass(frozen=True, slots=True)
+class BookDetails:
+    """What a book can have and many lack."""
+
+    author: str | None = None
+    cover_id: str | None = None
+
+
+NO_DETAILS = BookDetails()
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,30 +116,34 @@ class BookUseCases:
     async def catalogue_cover(self, cover_id: str) -> Cover | Rejected[CoverRejection]:
         return await self.catalogue.cover(cover_id)
 
-    async def stored_cover(self, book_id: BookId) -> Cover | Rejected[CoverRejection]:
+    async def stored_cover(
+        self, principal: Account, book_id: BookId
+    ) -> Cover | Rejected[CoverRejection]:
         async with self.database.begin() as work:
-            cover = await work.books.cover(book_id)
+            every = sees_every_book(principal)
+            seen = await work.books.is_seen(book_id, principal.id, every_book=every)
+            cover = await work.books.cover(book_id) if seen else None
         if cover is None:
             return Rejected("book_cover_unknown")
         return cover
 
     async def add(
         self,
+        adder: AccountId,
         title: str,
         language: str,
         page_count: int | None,
-        author: str | None = None,
-        cover_id: str | None = None,
+        details: BookDetails = NO_DETAILS,
     ) -> Book | Rejected[BookRejection]:
-        book = new_book(BookId(self.identifiers.new()), title, language, page_count, author)
+        book = new_book(BookId(self.identifiers.new()), title, language, page_count, details.author)
         if isinstance(book, Rejected):
             return book
         # No unit of work is open while the catalogue answers: it may take 10 seconds.
-        cover = await self.fetch_cover(cover_id)
+        cover = await self.fetch_cover(details.cover_id)
         if cover is not None:
             book = replace(book, has_cover=True)
         async with self.database.begin() as work:
-            await work.books.add(book, self.clock.now(), cover)
+            await work.books.add(book, self.clock.now(), adder, cover)
         return book
 
     async def fetch_cover(self, cover_id: str | None) -> Cover | None:
@@ -113,6 +153,39 @@ class BookUseCases:
         answer = await self.catalogue.cover(cover_id)
         return None if isinstance(answer, Rejected) else answer
 
-    async def list_all(self) -> Sequence[Book]:
+    async def list_all(self, principal: Account) -> Sequence[Book]:
+        """The books that this account sees."""
         async with self.database.begin() as work:
-            return await work.books.list_all()
+            if sees_every_book(principal):
+                return await work.books.list_all()
+            return await work.books.list_of(principal.id)
+
+    async def delete(
+        self, principal: Account, book_id: BookId
+    ) -> Rejected[DeletionRejection] | None:
+        """Delete what is stored of the book for this account, and for a parent for every one."""
+        async with self.database.begin() as work:
+            everyone = sees_every_book(principal)
+            if not await work.books.is_seen(book_id, principal.id, every_book=everyone):
+                return Rejected("book_unknown")
+            await work.books.hold(book_id)
+            stored = await work.reading_sessions.hold_of_book(book_id)
+            doomed: list[ReadingSessionId] = []
+            readers: set[AccountId] = set()
+            for session, reader in stored:
+                if everyone or reader == principal.id:
+                    doomed.append(session)
+                    readers.add(reader)
+            refusal = deletion_refusal(*await time_read(work, book_id, readers))
+            if refusal is not None:
+                return refusal
+            for session in doomed:
+                await work.reading_sessions.discard(session)
+            await work.pages.remove_finishes(book_id, None if everyone else principal.id)
+            if not everyone:
+                await work.books.unlink(book_id, principal.id)
+                if await work.books.has_owner(book_id) or len(doomed) < len(stored):
+                    return None
+                await work.pages.remove_finishes(book_id, None)
+            await work.books.remove(book_id)
+        return None

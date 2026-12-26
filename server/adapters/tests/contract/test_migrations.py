@@ -115,3 +115,59 @@ def test_books_in_their_languages_survive_the_upgrade_of_the_language_checks(
     with alembic_engine.connect() as connection:
         rows = connection.execute(text("SELECT language FROM books ORDER BY title")).scalars().all()
     assert list(rows) == ["nl", "en"]
+
+
+@pytest.mark.requirement("BOOK-016")
+def test_a_stored_book_goes_to_who_read_it_and_an_unread_one_to_everyone(
+    alembic_runner: MigrationContext, alembic_engine: Engine
+) -> None:
+    _ = alembic_runner.migrate_up_before("0020")
+    with alembic_engine.begin() as connection:
+        for name, role in (("Bookworm", "reader"), ("Owl", "reader"), ("Parent", "parent")):
+            _ = connection.execute(
+                text(
+                    "INSERT INTO accounts (id, name, name_key, role, password_hash) "
+                    "VALUES (gen_random_uuid(), :name, :key, :role, 'a hash')"
+                ),
+                {"name": name, "key": name.lower(), "role": role},
+            )
+        for title in ("Read", "Finished", "Unread"):
+            _ = connection.execute(
+                text(
+                    "INSERT INTO books (id, title, language, added_at) "
+                    "VALUES (gen_random_uuid(), :title, 'en', now())"
+                ),
+                {"title": title},
+            )
+        _ = connection.execute(
+            text(
+                "INSERT INTO reading_sessions (id, reader_id, book_id, started_at) "
+                "SELECT gen_random_uuid(), accounts.id, books.id, now() FROM accounts, books "
+                "WHERE accounts.name = 'Bookworm' AND books.title = 'Read'"
+            )
+        )
+        _ = connection.execute(
+            text(
+                "INSERT INTO finished_books (reader_id, book_id, finished_at) "
+                "SELECT accounts.id, books.id, now() FROM accounts, books "
+                "WHERE accounts.name = 'Owl' AND books.title = 'Finished'"
+            )
+        )
+
+    _ = alembic_runner.migrate_up_to("heads")
+
+    with alembic_engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "SELECT books.title, accounts.name FROM account_books "
+                "JOIN books ON books.id = book_id JOIN accounts ON accounts.id = account_id "
+                "ORDER BY books.title, accounts.name"
+            )
+        ).all()
+    assert [tuple(row) for row in rows] == [
+        ("Finished", "Owl"),
+        ("Read", "Bookworm"),
+        ("Unread", "Bookworm"),
+        ("Unread", "Owl"),
+        ("Unread", "Parent"),
+    ]

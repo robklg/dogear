@@ -261,6 +261,13 @@ without an answer.
 Rationale: only the reader knows whether they read that long, and reading
 never waits for an answer.
 
+### SCREEN-042 A book is deleted after a warning
+The books screen and the book screen shall offer to delete the current book,
+delete it only after a warning that names what is lost, and say why when the
+core server refuses.
+Rationale: a deletion cannot be undone, and a book added by mistake has no book
+screen.
+
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, the browser app shall let the
 reader photograph pages and go on to the summary at any moment.

@@ -86,7 +86,7 @@ async def store(database: Database) -> None:
     async with database.begin() as work:
         for account in (ACCOUNT, OTHER):
             assert await work.accounts.add(account, PasswordHash("a hash"))
-        await work.books.add(BOOK, NOW)
+        await work.books.add(BOOK, NOW, ACCOUNT.id)
         owners = {SESSION: ACCOUNT, UNFINISHED: ACCOUNT, OF_OTHER: OTHER}
         for session, owner in owners.items():
             assert await work.reading_sessions.add(Reading(session, owner.id, BOOK.id, NOW))

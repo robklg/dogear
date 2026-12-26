@@ -239,6 +239,14 @@ export const en = {
   finishBookQuestion: "Did you read this book to the very end?",
   finishBookConfirm: "Yes, I finished it",
   finishBookCancel: "Not yet",
+  deleteBookAction: "Delete this book",
+  deleteBookQuestion:
+    "Delete this book? What you read in it goes too: your stars, summaries and answers. This cannot be undone.",
+  deleteBookQuestionParent:
+    "Delete this book? It goes for everyone, with what they read in it: stars, summaries and answers. This cannot be undone.",
+  deleteBookConfirm: "Yes, delete it",
+  deleteBookCancel: "Keep it",
+  deleteBookUnsent: "What you read in this book is not saved yet. Try again when it is.",
   bookFinished: "Great, you finished the book!",
 
   noticesLabel: "Messages",
@@ -270,6 +278,7 @@ export const en = {
   rejectionBookRecognitionUnavailable: "The app cannot read photos right now. Type the title yourself.",
   rejectionBookPageCount: "That number of pages cannot be right. Check it.",
   rejectionBookUnknown: "The server does not know this book.",
+  rejectionBookReadTooMuch: "Too much is read in this book to delete it.",
   rejectionLanguage: "Choose the language of the book.",
   rejectionBookLanguagesEmpty: "Keep at least one language.",
   rejectionBookLanguagesTooMany: "That is too many languages. Take one away first.",

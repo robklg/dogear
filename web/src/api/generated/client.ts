@@ -655,7 +655,8 @@ export const getListBooksUrl = () => {
 }
 
 /**
- * @summary List the books of the household
+ * A reader sees their own books, and a parent every book of the household.
+ * @summary List the books that the account sees
  */
 export const listBooks = async ( options?: RequestInit): Promise<listBooksResponse> => {
 
@@ -715,7 +716,7 @@ export const getAddBookUrl = () => {
 }
 
 /**
- * @summary Add a book to the household
+ * @summary Add a book of the account that is signed in
  */
 export const addBook = async (newBook: NewBook, options?: RequestInit): Promise<addBookResponse> => {
 
@@ -731,6 +732,77 @@ export const addBook = async (newBook: NewBook, options?: RequestInit): Promise<
 
   const data: addBookResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as addBookResponse
+}
+
+
+
+export type deleteBookResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteBookResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type deleteBookResponse404 = {
+  data: Problem
+  status: 404
+}
+
+export type deleteBookResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type deleteBookResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type deleteBookResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type deleteBookResponseSuccess = (deleteBookResponse204) & {
+  headers: Headers;
+};
+export type deleteBookResponseError = (deleteBookResponse401 | deleteBookResponse404 | deleteBookResponse409 | deleteBookResponse422 | deleteBookResponse500) & {
+  headers: Headers;
+};
+
+export type deleteBookResponse = (deleteBookResponseSuccess | deleteBookResponseError)
+
+export const getDeleteBookUrl = (bookId: string,) => {
+
+
+
+
+  return `/api/books/${bookId}`
+}
+
+/**
+ * For a reader, the core server deletes the book from their books, with their reading sessions of it. For a parent, it deletes it for every account. It refuses where those reading sessions hold more than 10 handed-in ones or more than 30 minutes of reading time.
+ * @summary Delete a book in which little is read
+ */
+export const deleteBook = async (bookId: string, options?: RequestInit): Promise<deleteBookResponse> => {
+
+  const res = await fetch(getDeleteBookUrl(bookId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: deleteBookResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as deleteBookResponse
 }
 
 
@@ -779,7 +851,7 @@ export const getGetBookCoverUrl = (bookId: string,) => {
 
 /**
  * The cover of a book never changes, so a browser may keep it.
- * @summary Return the cover of a book of the household
+ * @summary Return the cover of a book that the account sees
  */
 export const getBookCover = async (bookId: string, options?: RequestInit): Promise<getBookCoverResponse> => {
 

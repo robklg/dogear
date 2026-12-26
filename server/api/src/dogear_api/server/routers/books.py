@@ -71,8 +71,9 @@ def _add_list_books(
         response_model_exclude_unset=True,
         operation_id="listBooks",
         tags=["books"],
-        summary="List the books of the household",
-        response_description="The books of the household.",
+        summary="List the books that the account sees",
+        description="A reader sees their own books, and a parent every book of the household.",
+        response_description="The books that the account sees.",
         dependencies=wiring.dependencies.get("list_books"),
     )
 
@@ -125,9 +126,63 @@ def _add_add_book(
         response_model_exclude_unset=True,
         operation_id="addBook",
         tags=["books"],
-        summary="Add a book to the household",
+        summary="Add a book of the account that is signed in",
         response_description="The book is added.",
         dependencies=wiring.dependencies.get("add_book"),
+    )
+
+
+def _add_delete_book(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    books: BooksService[PrincipalT] = wiring.services["books"]
+    delete_book_handler = checked(
+        books.delete_book,
+        "The books.delete_book method of DELETE /books/{bookId}",
+        ("principal", "bookId"),
+        asynchronous=True,
+    )
+
+    delete_book_authorize = wiring.authorizer()
+
+    async def delete_book_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            delete_book_authorize,
+            "APIKey",
+        )
+
+    async def delete_book(
+        *,
+        principal: Annotated[PrincipalT, Depends(delete_book_principal)],
+        bookId: Annotated[UUID, Path(alias="bookId", description="The identifier of a book.")],
+    ) -> object:
+        return dispatch(
+            await delete_book_handler(
+                principal=principal,
+                bookId=bookId,
+            ),
+            contract.DeleteBook.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/books/{bookId}",
+        delete_book,
+        methods=["DELETE"],
+        status_code=204,
+        response_model=None,
+        response_class=Response,
+        operation_id="deleteBook",
+        tags=["books"],
+        summary="Delete a book in which little is read",
+        description="For a reader, the core server deletes the book from their books, with their reading sessions of it. For a parent, it deletes it for every account. It refuses where those reading sessions hold more than 10 handed-in ones or more than 30 minutes of reading time.",
+        response_description="The book is deleted.",
+        dependencies=wiring.dependencies.get("delete_book"),
     )
 
 
@@ -178,7 +233,7 @@ def _add_get_book_cover(
         response_class=Response,
         operation_id="getBookCover",
         tags=["books"],
-        summary="Return the cover of a book of the household",
+        summary="Return the cover of a book that the account sees",
         description="The cover of a book never changes, so a browser may keep it.",
         response_description="The cover.",
         dependencies=wiring.dependencies.get("get_book_cover"),
@@ -419,6 +474,7 @@ LITERAL_ROUTES: Final = (
     ("recognise_text", _add_recognise_text),
 )
 TEMPLATED_ROUTES: Final = (
+    ("delete_book", _add_delete_book),
     ("get_book_cover", _add_get_book_cover),
     ("get_catalogue_cover", _add_get_catalogue_cover),
 )

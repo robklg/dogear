@@ -42,7 +42,7 @@ async def reader_of_eight(with_readers: MemoryDatabase) -> None:
 
 
 async def add_book(books: BookUseCases, language: str = "en") -> BookId:
-    book = await books.add("The Fox and the Crow", language, 48)
+    book = await books.add(READER, "The Fox and the Crow", language, 48)
     assert isinstance(book, Book)
     return book.id
 

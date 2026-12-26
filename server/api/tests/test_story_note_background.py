@@ -100,7 +100,7 @@ async def photographed(
     """A reading session with one page, whose notes are due."""
     account = await wiring.accounts.create("Bookworm", "reader", "open sesame")
     assert isinstance(account, Account)
-    book = await wiring.books.add("The Fox and the Crow", "en", None)
+    book = await wiring.books.add(account.id, "The Fox and the Crow", "en", None)
     assert isinstance(book, Book)
     _ = await wiring.reading.start(account.id, SESSION, book.id, START)
     _ = await wiring.reading.stop(account.id, SESSION, START + timedelta(minutes=20))

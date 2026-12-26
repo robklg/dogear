@@ -238,6 +238,14 @@ export const nl: Messages = {
   finishBookQuestion: "Heb je dit boek helemaal uitgelezen?",
   finishBookConfirm: "Ja, ik heb het uit",
   finishBookCancel: "Nog niet",
+  deleteBookAction: "Dit boek verwijderen",
+  deleteBookQuestion:
+    "Dit boek verwijderen? Wat je erin las verdwijnt ook: je sterren, samenvattingen en antwoorden. Dit kun je niet terugdraaien.",
+  deleteBookQuestionParent:
+    "Dit boek verwijderen? Het verdwijnt voor iedereen, met wat zij erin lazen: sterren, samenvattingen en antwoorden. Dit kun je niet terugdraaien.",
+  deleteBookConfirm: "Ja, verwijder het",
+  deleteBookCancel: "Houden",
+  deleteBookUnsent: "Wat je in dit boek las is nog niet opgeslagen. Probeer het opnieuw als dat wel zo is.",
   bookFinished: "Knap, je hebt het boek uit!",
 
   noticesLabel: "Berichten",
@@ -270,6 +278,7 @@ export const nl: Messages = {
   rejectionBookRecognitionUnavailable: "De app kan nu geen foto's lezen. Typ zelf de titel.",
   rejectionBookPageCount: "Dat aantal bladzijden kan niet kloppen. Kijk het na.",
   rejectionBookUnknown: "De server kent dit boek niet.",
+  rejectionBookReadTooMuch: "In dit boek is te veel gelezen om het te verwijderen.",
   rejectionLanguage: "Kies de taal van het boek.",
   rejectionBookLanguagesEmpty: "Hou minstens één taal over.",
   rejectionBookLanguagesTooMany: "Dat zijn te veel talen. Haal eerst een taal weg.",

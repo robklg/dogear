@@ -21,9 +21,10 @@ TEXT = "A fox outwits a crow."
 
 
 @pytest.fixture
-async def book(books: BookUseCases) -> BookId:
-    added = await books.add("The Fox and the Crow", "en", 48)
+async def book(books: BookUseCases, database: MemoryDatabase) -> BookId:
+    added = await books.add(READER, "The Fox and the Crow", "en", 48)
     assert isinstance(added, Book)
+    database.link(added.id, OTHER_READER)
     return added.id
 
 

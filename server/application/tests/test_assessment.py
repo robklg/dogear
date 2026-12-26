@@ -130,7 +130,7 @@ class WatchingAssessor(Assessor):
 
 
 async def add_book(app: App) -> Book:
-    book = await app.books.add("The Fox and the Crow", "en", 48)
+    book = await app.books.add(READER, "The Fox and the Crow", "en", 48)
     assert isinstance(book, Book)
     return book
 

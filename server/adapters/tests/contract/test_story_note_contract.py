@@ -47,7 +47,7 @@ NO_NOTES = StoryNoteSet(session=SESSION, model="another", instructions="story-no
 async def store_sessions(database: Database, *sessions: ReadingSessionId) -> None:
     async with database.begin() as work:
         assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
-        await work.books.add(BOOK, NOW)
+        await work.books.add(BOOK, NOW, ACCOUNT.id)
         for session in sessions:
             assert await work.reading_sessions.add(Reading(session, ACCOUNT.id, BOOK.id, NOW))
 
