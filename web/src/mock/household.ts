@@ -263,6 +263,17 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
       const listed = server.listBookmarks(server.signedIn());
       return respond(listed.kind === "confirmed" ? { ...listed, data: { bookmarks: [...listed.data] } } : listed);
     }),
+    http.get("*/finished-books", () => {
+      const listed = server.listFinishedBooks(server.signedIn());
+      return respond(
+        listed.kind === "confirmed"
+          ? {
+              ...listed,
+              data: { finishedBooks: listed.data.map((book) => ({ ...book, statistics: [...book.statistics] })) },
+            }
+          : listed,
+      );
+    }),
     http.get<BookPath>("*/books/:bookId/progress", ({ params }) => {
       const progress = server.getBookProgress(server.signedIn(), params.bookId);
       if (progress.kind === "confirmed") {

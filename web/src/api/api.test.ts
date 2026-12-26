@@ -47,6 +47,7 @@ import {
   deleteBook,
   getBookProgress,
   listBookmarks,
+  listFinishedBooks,
   tellAgain,
   listUnfinishedReadingSessions,
   requestAssessment,
@@ -187,6 +188,7 @@ const requests = [
   ],
   ["deleteBook", "delete", "*/books/:id", async () => deleteBook(book.id)],
   ["listBookmarks", "get", "*/bookmarks", async () => listBookmarks()],
+  ["listFinishedBooks", "get", "*/finished-books", async () => listFinishedBooks()],
   ["getBookProgress", "get", "*/books/:id/progress", async () => getBookProgress(book.id)],
   [
     "tellAgain",
@@ -271,6 +273,25 @@ describe("a confirmed request", () => {
 
     expect(await getBookProgress(book.id)).toEqual({ kind: "confirmed", data: statistics });
     expect(takeFaults()).toEqual([]);
+  });
+
+  test("API-003 listFinishedBooks gives each finished book, with a statistic that the app has no name for", async () => {
+    const finished = {
+      bookId: book.id,
+      finishedAt: "2026-03-14T16:30:00.000Z",
+      statistics: [{ key: "a_later_one", value: 7 }],
+    };
+    mockApi.use(http.get("*/finished-books", () => HttpResponse.json({ finishedBooks: [finished] })));
+
+    expect(await listFinishedBooks()).toEqual({ kind: "confirmed", data: [finished] });
+    expect(takeFaults()).toEqual([]);
+  });
+
+  test("FAULT-001 a finished book outside the contract is a fault", async () => {
+    mockApi.use(http.get("*/finished-books", () => HttpResponse.json({ finishedBooks: [{ bookId: book.id }] })));
+
+    expect(await listFinishedBooks()).toEqual({ kind: "failed" });
+    expect(takeFaults()).toMatchObject([{ kind: "outsideContract", operation: "listFinishedBooks" }]);
   });
 
   test("listBookmarks gives the bookmarks, and tellAgain the retelling", async () => {

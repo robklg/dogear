@@ -16,7 +16,7 @@ from dogear_api.services.problems import NOT_FOUND, ProblemCode, refused
 from dogear_application.bookmarks import BookmarkUseCases, BookmarkView
 from dogear_application.quiz import QuestionState, QuizView
 from dogear_application.reading import ReadingSessionView, ReadingUseCases, Retake
-from dogear_application.statistics import StatisticsUseCases
+from dogear_application.statistics import FinishedBookView, StatisticsUseCases
 from dogear_derived.score import Score
 from dogear_derived.speed import ReadingTime
 from dogear_derived.statistics import Statistic
@@ -121,9 +121,19 @@ def bookmark_model(view: BookmarkView) -> models.Bookmark:
     return model
 
 
+def statistic_models(statistics: Sequence[Statistic]) -> list[models.Statistic]:
+    return [models.Statistic(key=each.key, value=each.value) for each in statistics]
+
+
 def statistics_model(statistics: Sequence[Statistic]) -> models.StatisticList:
-    return models.StatisticList(
-        statistics=[models.Statistic(key=each.key, value=each.value) for each in statistics]
+    return models.StatisticList(statistics=statistic_models(statistics))
+
+
+def finished_book_model(view: FinishedBookView) -> models.FinishedBook:
+    return models.FinishedBook(
+        bookId=view.book,
+        finishedAt=view.finished_at,
+        statistics=statistic_models(view.statistics),
     )
 
 
@@ -202,6 +212,11 @@ class ReadingSessions(ReadingService[Account]):
     async def list_bookmarks(self, *, principal: Account) -> models.BookmarkList:
         found = await self.bookmarks.of_reader(principal.id)
         return models.BookmarkList(bookmarks=[bookmark_model(each) for each in found])
+
+    @override
+    async def list_finished_books(self, *, principal: Account) -> models.FinishedBookList:
+        found = await self.statistics.finished_books(principal)
+        return models.FinishedBookList(finishedBooks=[finished_book_model(each) for each in found])
 
     @override
     async def tell_again(

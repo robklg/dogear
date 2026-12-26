@@ -4,6 +4,7 @@
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
 
 import { locale, type MessageKey } from "../messages";
+import { onAnswered } from "./answered-writes";
 import type { Books } from "./books";
 import type { HeldSession, PendingWrite } from "./device-record";
 import { momentInWords, readForOf, type ReadFor } from "./format";
@@ -54,6 +55,8 @@ export interface Bookmarks {
   readonly settled: ReadonlySignal<boolean>;
   /** Ask once more: when the network returns. */
   readonly wake: () => Promise<void>;
+  /** When the reading session of each bookmark stopped, by book, with what the device handed in. */
+  readonly stops: ReadonlySignal<ReadonlyMap<string, string>>;
 }
 
 export interface BookmarkPorts {
@@ -122,13 +125,6 @@ function handedInBy(writes: readonly PendingWrite[], sessions: readonly HeldSess
 
 function finishedBy(writes: readonly PendingWrite[]): readonly Finish[] {
   return writes.filter((write) => write.kind === "finish");
-}
-
-function nameOf(write: PendingWrite): string {
-  if (write.kind === "answer") {
-    return `${write.kind} ${write.readingSessionId} ${write.questionId}`;
-  }
-  return `${write.kind} ${write.kind === "finish" ? write.bookId : write.readingSessionId}`;
 }
 
 /** Whether an answered write changed what the core server says of a bookmark. */
@@ -239,16 +235,7 @@ export function createBookmarks(ports: BookmarkPorts): Bookmarks {
 
   // The device forgets a write that the core server answered, and in time the reading session
   // with it. What the write changed is kept, and the core server is asked what it knows more.
-  let account = reading.accountId.peek();
-  let before = reading.pendingWrites.peek();
-  reading.pendingWrites.subscribe((writes) => {
-    const names = new Set(writes.map(nameOf));
-    const answered = account === reading.accountId.peek() ? before.filter((write) => !names.has(nameOf(write))) : [];
-    account = reading.accountId.peek();
-    before = writes;
-    if (answered.length === 0) {
-      return;
-    }
+  onAnswered(reading, (answered) => {
     const sessions = reading.sessions.peek();
     const confirmed = sessions.filter((session) => session.confirmed === "summary");
     const handedIn = handedInBy(answered, confirmed);
@@ -294,6 +281,7 @@ export function createBookmarks(ports: BookmarkPorts): Bookmarks {
   });
 
   return {
+    stops: computed(() => new Map(known.value.map(({ bookId, stoppedAt }) => [bookId, stoppedAt]))),
     has: computed(() => current.value !== null),
     shown: computed(() => {
       const bookmark = current.value;

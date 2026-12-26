@@ -1111,6 +1111,31 @@ class ReadingSessionList(ContractModel):
     ]
 
 
+class FinishedBook(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    bookId: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the book.",
+            examples=["018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"],
+        ),
+    ]
+    finishedAt: Annotated[
+        AwareDatetime,
+        Field(description="The moment of the last finish.", examples=["2026-03-20T17:00:00Z"]),
+    ]
+    statistics: Annotated[
+        list[Statistic],
+        Field(
+            description="The statistics, each key once. Empty without a reading session.",
+            examples=[[{"key": "reading_sessions", "value": 3}]],
+            max_length=50,
+        ),
+    ]
+
+
 class Bookmark(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -1225,6 +1250,30 @@ class BookmarkList(ContractModel):
                         "hasStory": True,
                         "score": {"unit": "points", "amount": 40},
                         "openQuestions": True,
+                    }
+                ]
+            ],
+        ),
+    ]
+
+
+class FinishedBookList(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    finishedBooks: Annotated[
+        list[FinishedBook],
+        Field(
+            description="Each book once, the one finished last first.",
+            examples=[
+                [
+                    {
+                        "bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+                        "finishedAt": "2026-03-20T17:00:00Z",
+                        "statistics": [
+                            {"key": "reading_minutes", "value": 55},
+                            {"key": "reading_sessions", "value": 3},
+                        ],
                     }
                 ]
             ],

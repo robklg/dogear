@@ -397,6 +397,20 @@ class ReadingService(Protocol[PrincipalT_contra]):
         """
 
     @abstractmethod
+    async def list_finished_books(
+        self,
+        *,
+        principal: PrincipalT_contra,
+    ) -> (
+        models.FinishedBookList
+        | HTTPResult[models.FinishedBookList | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle GET /finished-books.
+        """
+
+    @abstractmethod
     async def tell_again(
         self,
         *,

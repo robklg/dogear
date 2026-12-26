@@ -7,7 +7,7 @@ import { locale } from "../messages";
 import { knownLanguage } from "../mock/language";
 import { mockHouseholdHandlers } from "../mock/household";
 import { device, enter, follow, heading, press, said, signInAsBookworm, startReading, stopReading } from "../test/app";
-import { fakeClock, fakeCoverStore, fakeHistory, fakeScheduler, fakePhotoScaler, fakePhotoStore, fakeStorage, fakeUuidSource } from "../test/fakes";
+import { fakeClock, fakeCoverPixels, fakeCoverStore,fakeHistory, fakeScheduler, fakePhotoScaler, fakePhotoStore, fakeStorage, fakeUuidSource } from "../test/fakes";
 import { mockApi } from "../test/setup";
 import { App } from "./App";
 
@@ -116,6 +116,7 @@ test("a reader goes through the first flow against the mock API", async () => {
     photos: fakePhotoScaler(),
     photoStore: fakePhotoStore(),
     coverStore: fakeCoverStore(),
+    coverPixels: fakeCoverPixels(),
     storage: fakeStorage(),
     history,
     clock,

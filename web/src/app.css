@@ -32,6 +32,10 @@
   --alert: light-dark(#8f1d1d, #ffb4a8);
   --focus: light-dark(#b3470a, #ffb86b);
   --flash: light-dark(#ffffff, #ffffff);
+  /* The inks of the title on a spine. A spine has the colour of its book in both themes, and so has
+     its ink. src/logic/spine.ts picks one and keeps a contrast of 7:1. */
+  --spine-dark-ink: light-dark(#1c1b1a, #1c1b1a);
+  --spine-light-ink: light-dark(#fdfcf8, #fdfcf8);
 }
 
 :root {
@@ -53,9 +57,13 @@
   --border: 0.125rem;
   --motion-enter: 200ms;
   --motion-cover: 300ms;
-  /* The least height of what a finger presses, and that of a field and the primary action. */
+  /* The least size of what a finger presses, and that of a field and the primary action. */
   --touch: 3rem;
   --touch-large: 3.5rem;
+  --cover-large-height: 14.25rem;
+  /* A spine is from --touch to --spine-thickest wide, by the page count of its book. */
+  --spine-height: 11rem;
+  --spine-thickest: 4.5rem;
 }
 
 [data-theme="light"] {
@@ -991,18 +999,12 @@ html:has(.actions > .notice > button ~ button) {
   --fold: var(--space-5);
 
   width: 9.5rem;
-  height: 14.25rem;
+  height: var(--cover-large-height);
   padding: var(--space-3);
 }
 
 .cover[data-size="large"] .cover-title {
   font-size: var(--text-small);
-}
-
-.cover[data-size="tile"] {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 2 / 3;
 }
 
 /* The cover of a candidate is large enough to recognise a copy by. It is a
@@ -1057,7 +1059,7 @@ html:has(.actions > .notice > button ~ button) {
 
 /* --- The books ----------------------------------------------------------- */
 
-/* The book that the screen offers, then the other books as covers. */
+/* The book that the screen offers, then the other books as spines on their shelves. */
 .current-book {
   display: flex;
   flex-direction: column;
@@ -1066,8 +1068,10 @@ html:has(.actions > .notice > button ~ button) {
   text-align: center;
 }
 
+/* The title takes the focus when its book is chosen, and the cover above it comes into view with it. */
 .current-book h2 {
   padding-top: 0;
+  scroll-margin-top: calc(var(--cover-large-height) + var(--space-5));
 }
 
 .shelf {
@@ -1089,10 +1093,92 @@ h2.invitation {
   line-height: 1.3;
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-3);
+/* A shelf wraps into rows of one height, and a plank lies under each over the full width. */
+.spines {
+  --plank: var(--space-1);
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: calc(var(--plank) + var(--space-4)) var(--space-1);
+  padding-bottom: var(--plank);
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 var(--spine-height),
+    var(--line) var(--spine-height) calc(var(--spine-height) + var(--plank)),
+    transparent calc(var(--spine-height) + var(--plank)) calc(var(--spine-height) + var(--plank) + var(--space-4))
+  );
+}
+
+.spines > li {
+  display: flex;
+}
+
+/* A finished book stands on its own plank, with its statistics beside it. */
+.finished-books {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.finished-books > li {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-4);
+  border-bottom: var(--space-1) solid var(--line);
+}
+
+.finished-books .statistics {
+  flex: 1;
+  align-self: center;
+}
+
+button.spine {
+  display: flex;
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+/* The narrow side of a book. Its title runs from top to bottom on two lines at
+   most, under the room of the ribbon. */
+.book-spine {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: calc(var(--touch) + var(--thickness) * (var(--spine-thickest) - var(--touch)));
+  height: var(--spine-height);
+  padding: var(--space-5) var(--space-1) var(--space-2);
+  overflow: hidden;
+  border: var(--border) solid var(--line);
+  background: var(--spine-colour, var(--soft));
+  color: var(--ink);
+  writing-mode: vertical-rl;
+}
+
+.book-spine[data-ink="dark"] {
+  color: var(--spine-dark-ink);
+}
+
+.book-spine[data-ink="light"] {
+  color: var(--spine-light-ink);
+}
+
+.spine-title {
+  display: -webkit-box;
+  max-block-size: 2.4em;
+  margin-inline: auto;
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-align: center;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 button.tile {
@@ -1110,8 +1196,9 @@ button.tile {
   width: auto;
 }
 
-/* A ribbon on the cover of a book with an unfinished reading session. */
-button.tile:has(> .unfinished-mark) {
+/* A ribbon on the cover or spine of a book with an unfinished reading session. It is inside
+   what has the name for motion, so it moves with its book. */
+.book-spine {
   position: relative;
 }
 
@@ -1125,12 +1212,17 @@ button.tile:has(> .unfinished-mark) {
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
 }
 
-/* The last place of the grid adds a book. */
+.book-spine > .unfinished-mark {
+  left: calc(50% - var(--space-2));
+}
+
+/* The last place of the shelf adds a book. */
 a.tile {
   display: flex;
   align-items: center;
   justify-content: center;
-  aspect-ratio: 2 / 3;
+  width: var(--touch);
+  height: var(--spine-height);
   border: var(--border) dashed var(--line);
   border-radius: var(--radius);
   color: inherit;
@@ -1139,8 +1231,8 @@ a.tile {
 
 /* --- Motion --------------------------------------------------------------- */
 
-/* Motion marks a change of screen, a photo that is taken and a photo that is read, and nothing else.
-   A device that asks for reduced motion gets none. */
+/* Motion marks a change of screen or of the current book, a photo that is taken and a photo that is
+   read, and nothing else. A device that asks for reduced motion gets none. */
 @media (prefers-reduced-motion: no-preference) {
   /* A screen rises when it appears. Its text keeps its colour at every moment, so a check of
      contrast that runs while it enters reads the colours of the finished screen. */
@@ -1152,7 +1244,7 @@ a.tile {
     }
   }
 
-  /* The cover moves from the books to the reading screen, and the screen does not also rise:
+  /* A book moves from one place to another, and the screen does not also rise:
      a transition that is off when the screen appears does not start when the view one ends. */
   :root:active-view-transition main {
     transition: none;
@@ -1199,17 +1291,49 @@ a.tile {
     }
   }
 
-  .current-book .cover,
-  .session-book .cover {
-    view-transition-name: book-cover;
+  /* Each book has one name, on its cover or on its spine, so the browser moves it between them. */
+  .cover,
+  .book-spine {
+    view-transition-name: var(--moves-as, none);
   }
 
-  /* One element at a time can carry the name: the cover of the current book. */
-  .unsaved-session .cover {
-    view-transition-name: none;
+  /* What has a name is painted above the rest of the page. The action has one too, so
+     that no spine behind it is painted over it. */
+  main .actions {
+    view-transition-name: actions;
+  }
+
+  /* The chosen book moves above the earlier one, and both above the books that stay. */
+  .cover {
+    view-transition-class: cover;
+  }
+
+  .book-spine[data-left="true"] {
+    view-transition-class: left;
   }
 
   ::view-transition-group(*) {
     animation-duration: var(--motion-cover);
+  }
+
+  ::view-transition-group(*.left) {
+    z-index: 1;
+  }
+
+  ::view-transition-group(*.cover) {
+    z-index: 2;
+  }
+
+  ::view-transition-group(actions) {
+    z-index: 3;
+  }
+
+  /* A spine and a cover have different proportions: each picture fills the box on its way. */
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    width: 100%;
+    height: 100%;
+    overflow: clip;
+    object-fit: cover;
   }
 }

@@ -9,7 +9,7 @@ export function SessionBook({ logic }: { readonly logic: Logic }): JSX.Element {
   const title = logic.view.bookTitle.value;
   return (
     <div class="session-book">
-      <Cover url={logic.view.bookCover.value} title={title} />
+      <Cover url={logic.view.bookCover.value} title={title} bookId={logic.view.bookId.value} />
       <p class="about">{title}</p>
     </div>
   );

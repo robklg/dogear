@@ -26,6 +26,7 @@ import type {
   CoverUnknownResponse,
   Credentials,
   FaultResponse,
+  FinishedBookList,
   Health,
   NewBook,
   NewSummary,
@@ -1929,6 +1930,62 @@ export const listBookmarks = async ( options?: RequestInit): Promise<listBookmar
 
   const data: listBookmarksResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as listBookmarksResponse
+}
+
+
+
+export type listFinishedBooksResponse200 = {
+  data: FinishedBookList
+  status: 200
+}
+
+export type listFinishedBooksResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type listFinishedBooksResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type listFinishedBooksResponseSuccess = (listFinishedBooksResponse200) & {
+  headers: Headers;
+};
+export type listFinishedBooksResponseError = (listFinishedBooksResponse401 | listFinishedBooksResponse500) & {
+  headers: Headers;
+};
+
+export type listFinishedBooksResponse = (listFinishedBooksResponseSuccess | listFinishedBooksResponseError)
+
+export const getListFinishedBooksUrl = () => {
+
+
+
+
+  return `/api/finished-books`
+}
+
+/**
+ * A book is left out once the account hands in a reading session that stopped at or after its last finish.
+ * @summary List the finished books of the account that is signed in
+ */
+export const listFinishedBooks = async ( options?: RequestInit): Promise<listFinishedBooksResponse> => {
+
+  const res = await fetch(getListFinishedBooksUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listFinishedBooksResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listFinishedBooksResponse
 }
 
 

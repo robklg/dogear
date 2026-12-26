@@ -26,6 +26,7 @@ export const en = {
   booksNone: "There are no books yet. Add the book you are reading.",
   booksEmptyQuestion: "Which book are you reading?",
   addFirstBookAction: "Add your book",
+  finishedBooksTitle: "Finished books",
   otherBooksTitle: "Other books",
   chooseBook: "Choose {title}",
   startReading: "Start reading",

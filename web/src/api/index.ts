@@ -14,6 +14,7 @@ import {
   type Retelling,
   type CandidatePage,
   type CodeOf,
+  type FinishedBook,
   type Operation,
   type Photo,
   type Recognition,
@@ -520,6 +521,17 @@ export async function listBookmarks(): Promise<Answer<readonly Bookmark[]>> {
     shaped(contract.ListBookmarksResponse),
   );
   return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.bookmarks } : answer;
+}
+
+/** The books that the signed-in account finished, the one finished last first. */
+export async function listFinishedBooks(): Promise<Answer<readonly FinishedBook[]>> {
+  const answer = await answerTo(
+    "listFinishedBooks",
+    async () => client.listFinishedBooks(inTime()),
+    200,
+    shaped(contract.ListFinishedBooksResponse),
+  );
+  return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.finishedBooks } : answer;
 }
 
 /** The statistics of the account in a book. A key that the app has no name for is no fault. */

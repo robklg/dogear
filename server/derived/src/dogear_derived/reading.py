@@ -6,7 +6,7 @@ The values of pages take every scan that one reader made of one book.
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, timedelta
+from datetime import UTC, datetime, timedelta
 from functools import cache
 from itertools import pairwise
 from typing import Literal
@@ -86,6 +86,44 @@ def since_last_finish(
         for session in sessions
         if session.book == book and not finished_after(session, finished)
     ]
+
+
+@dataclass(frozen=True, slots=True)
+class FinishedBookSessions:
+    """A finished book of one reader, with the reading sessions of the last time they read it."""
+
+    book: BookId
+    finished_at: datetime
+    sessions: Sequence[HandedInReadingSession]
+
+
+def finished_book_sessions(
+    sessions: Sequence[HandedInReadingSession], finished: Sequence[FinishedBook]
+) -> Sequence[FinishedBookSessions]:
+    """Return the finished books of one reader, the one finished last first.
+
+    The reading sessions of a book are those of its last time: a finish with no
+    reading session since the one before it does not start a new one.
+    """
+    finishes: dict[BookId, list[datetime]] = {}
+    for each in finished:
+        finishes.setdefault(each.book, []).append(each.finished_at)
+    found: list[FinishedBookSessions] = []
+    for book, moments in finishes.items():
+        own = [session for session in sessions if session.book == book]
+        if not all(finished_after(session, finished) for session in own):
+            continue
+        last_stop = max((session.stopped_at for session in own), default=None)
+        since = (
+            None
+            if last_stop is None
+            else max((moment for moment in moments if moment <= last_stop), default=None)
+        )
+        counted = [session for session in own if since is None or session.stopped_at >= since]
+        in_order = sorted(counted, key=lambda session: (session.stopped_at, session.id))
+        found.append(FinishedBookSessions(book, max(moments), in_order))
+    by_book = sorted(found, key=lambda each: each.book)
+    return sorted(by_book, key=lambda each: each.finished_at, reverse=True)
 
 
 @dataclass(frozen=True, slots=True)

@@ -671,6 +671,46 @@ export interface BookmarkList {
 }
 
 /**
+ * A derived value that the app shows as a number with its name.
+ */
+export interface Statistic {
+  /**
+     * What the value counts. The key alone tells how the value reads.
+     * @pattern ^[a-z][a-z_]{0,39}$
+     */
+  key: string;
+  /**
+     * The number.
+     * @minimum 0
+     * @maximum 100000000
+     */
+  value: number;
+}
+
+/**
+ * A book that the reader read to the end, with the statistics of that reading.
+ */
+export interface FinishedBook {
+  /** The identifier of the book. */
+  bookId: string;
+  /** The moment of the last finish. */
+  finishedAt: string;
+  /**
+     * The statistics, each key once. Empty without a reading session.
+     * @maxItems 50
+     */
+  statistics: Statistic[];
+}
+
+/**
+ * The finished books of a reader.
+ */
+export interface FinishedBookList {
+  /** Each book once, the one finished last first. */
+  finishedBooks: FinishedBook[];
+}
+
+/**
  * How long the reader says they read.
  */
 export interface StatedReadingTime {
@@ -755,23 +795,6 @@ export interface NewSummary {
   text: string;
   /** The moment the reader finished the summary. */
   writtenAt: string;
-}
-
-/**
- * A derived value that the app shows as a number with its name.
- */
-export interface Statistic {
-  /**
-     * What the value counts. The key alone tells how the value reads.
-     * @pattern ^[a-z][a-z_]{0,39}$
-     */
-  key: string;
-  /**
-     * The number.
-     * @minimum 0
-     * @maximum 100000000
-     */
-  value: number;
 }
 
 /**

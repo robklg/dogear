@@ -1581,6 +1581,52 @@
     }
    }
   },
+  "/finished-books": {
+   "get": {
+    "operationId": "listFinishedBooks",
+    "summary": "List the finished books of the account that is signed in",
+    "description": "A book is left out once the account hands in a reading session that stopped at or after its last finish.",
+    "tags": [
+     "reading"
+    ],
+    "responses": {
+     "200": {
+      "description": "The finished books, the one finished last first.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FinishedBookList"
+        },
+        "example": {
+         "finishedBooks": [
+          {
+           "bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+           "finishedAt": "2026-03-20T17:00:00Z",
+           "statistics": [
+            {
+             "key": "reading_minutes",
+             "value": 55
+            },
+            {
+             "key": "reading_sessions",
+             "value": 3
+            }
+           ]
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/NotSignedIn"
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
+     }
+    }
+   }
+  },
   "/reading-sessions/{readingSessionId}/retellings/{language}": {
    "parameters": [
     {
@@ -3110,6 +3156,77 @@
       ],
       "items": {
        "$ref": "#/components/schemas/Bookmark"
+      }
+     }
+    }
+   },
+   "FinishedBookList": {
+    "type": "object",
+    "description": "The finished books of a reader.",
+    "additionalProperties": false,
+    "required": [
+     "finishedBooks"
+    ],
+    "properties": {
+     "finishedBooks": {
+      "type": "array",
+      "description": "Each book once, the one finished last first.",
+      "example": [
+       {
+        "bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+        "finishedAt": "2026-03-20T17:00:00Z",
+        "statistics": [
+         {
+          "key": "reading_minutes",
+          "value": 55
+         },
+         {
+          "key": "reading_sessions",
+          "value": 3
+         }
+        ]
+       }
+      ],
+      "items": {
+       "$ref": "#/components/schemas/FinishedBook"
+      }
+     }
+    }
+   },
+   "FinishedBook": {
+    "type": "object",
+    "description": "A book that the reader read to the end, with the statistics of that reading.",
+    "additionalProperties": false,
+    "required": [
+     "bookId",
+     "finishedAt",
+     "statistics"
+    ],
+    "properties": {
+     "bookId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The identifier of the book.",
+      "example": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"
+     },
+     "finishedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "The moment of the last finish.",
+      "example": "2026-03-20T17:00:00Z"
+     },
+     "statistics": {
+      "type": "array",
+      "maxItems": 50,
+      "description": "The statistics, each key once. Empty without a reading session.",
+      "example": [
+       {
+        "key": "reading_sessions",
+        "value": 3
+       }
+      ],
+      "items": {
+       "$ref": "#/components/schemas/Statistic"
       }
      }
     }

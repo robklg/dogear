@@ -47,9 +47,9 @@ for the rest, and let every value be changed.
 Rationale: only the reader can see how an edition differs from their book.
 
 ### SCREEN-007 A book shows its cover
-Where a book of the household is shown, the browser app shall show its cover,
-or a plain cover with its title where it has none or the picture does not
-load.
+Where a book of the household is shown other than as a spine, the browser app
+shall show its cover, or a plain cover with its title where it has none or the
+picture does not load.
 Rationale: a child recognises a book by its cover sooner than by its title.
 
 ### SCREEN-008 The reading screen asks nothing
@@ -64,12 +64,12 @@ values typed on it.
 Rationale: a reader who goes back to check something does not type it again.
 
 ### SCREEN-010 The books screen offers the current book
-While the household has books, the books screen shall show the current book
-large, with one action on the cover and the primary action that opens its book
-screen, and the other books as covers that each make their book current and
-tell whether it has an unfinished reading session.
-Rationale: a reader gets to the book they read last with one tap, and no tap on
-the books screen starts a timer.
+While the household has books, the books screen shall show the current book large,
+with one action on the cover and the primary action that opens its book screen,
+and every other book as a spine on a shelf that makes its book current and tells
+whether it has an unfinished reading session.
+Rationale: a reader gets to the book they read last with one tap, and no tap on the
+books screen starts a timer.
 
 ### SCREEN-035 A book opens on its book screen
 When a reader opens a book, the browser app shall show its book screen, with
@@ -84,10 +84,10 @@ reading.
 Rationale: reading never waits for a model.
 
 ### SCREEN-011 Reduced motion moves nothing
-While the device asks for reduced motion, the browser app shall show each
-change of screen without motion.
-Rationale: motion can make a person unwell, and the setting of the device is
-how they say so.
+While the device asks for reduced motion, the browser app shall show each change of
+screen and of the current book without motion.
+Rationale: motion can make a person unwell, and the setting of the device is how
+they say so.
 
 ### SCREEN-012 The account screen sets the book languages
 The account screen shall show the book languages of the account by name, and
@@ -286,6 +286,26 @@ name both numbers in the question and take either answer.
 Rationale: a reader may have read without photos, and only they know. The
 numbers show a tap on the wrong book.
 
+### SCREEN-046 A spine tells its book
+The browser app shall draw a spine in the main colour of the cover, or in a colour
+derived from the title where the book has no cover or its picture does not load, as
+thick as the page count tells, with the title along it at a contrast of 7:1 or more.
+Rationale: a reader finds a book on the shelf by its colour, its size and its title.
+
+### SCREEN-047 The chosen book moves to the place of the current book
+When a reader chooses a spine, the books screen shall move its book from the shelf to
+the place of the current book, bring that place into view and move the earlier current
+book to its shelf.
+Rationale: a reader sees which book the primary action opens.
+
+### SCREEN-048 Finished books have a shelf of their own
+While the browser app knows finished books of the reader other than the current book,
+the books screen shall show them on a shelf of their own, the one finished last first,
+each with the statistics of its reading sessions (SES-013).
+`web/src/logic/statistics.ts` lists which.
+Rationale: a reader sees what they have read, and finds the books that they still read
+apart from it.
+
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, the browser app shall let the
 reader photograph pages and go on to the summary at any moment.
@@ -348,6 +368,6 @@ Rationale: a reader sees that a bad photo does no harm and needs no repair.
 - A chosen screen has a path in `src/logic/navigation.ts`; a sign-out and a
   reading session that is not left for later override it. Reason: Back and a reload work as on any page,
   and never leave a reading session.
-- Motion marks only a change of screen, in 300 ms at most, a photo taken and
-  a photo being read. Reason: nothing moves while a reader reads or writes
-  (SCREEN-008).
+- Motion marks only a change of screen or of the current book, in 300 ms at
+  most, a photo taken and a photo being read. Reason: nothing moves while a
+  reader reads or writes (SCREEN-008).

@@ -16,8 +16,17 @@ import { Mark } from "../components/ui/Mark";
 import { Alert, AlertToDismiss, Status } from "../components/ui/Notice";
 import { Score } from "../components/ui/Score";
 import { ScreenFrame } from "../components/ui/ScreenFrame";
+import { Spine } from "../components/ui/Spine";
 import { Statistics } from "../components/ui/Statistics";
-import { bookStatistics, statisticsOf } from "../logic";
+import {
+  bookStatistics,
+  colourOfTitle,
+  finishedBookStatistics,
+  lookOf,
+  statisticsOf,
+  thicknessOf,
+  type SpineShown,
+} from "../logic";
 import "./gallery.css";
 
 const nothing = (): void => undefined;
@@ -42,6 +51,29 @@ const statistics = statisticsOf(
   bookStatistics,
   "en",
 );
+const finishedStatistics = statisticsOf(
+  [
+    { key: "reading_minutes", value: 265 },
+    { key: "reading_sessions", value: 12 },
+  ],
+  finishedBookStatistics,
+  "en",
+);
+
+/** A spine in the colour of a cover, as thick as the page count tells. */
+function spineOf(colour: readonly [number, number, number], pageCount: number): SpineShown {
+  return { thickness: thicknessOf(pageCount), ...lookOf(colour) };
+}
+
+// Covers that are dark, mid grey and light, a title in place of one, one that is awaited, and a long title.
+const spines: readonly { readonly title: string; readonly look: SpineShown }[] = [
+  { title: "The Fox and the Crow", look: spineOf([20, 30, 60], 30) },
+  { title: "The Tortoise and the Hare", look: spineOf([128, 128, 128], 200) },
+  { title: "The Lion and the Mouse", look: spineOf([240, 230, 180], 900) },
+  { title: "The Ant and the Grasshopper", look: spineOf(colourOfTitle("The Ant and the Grasshopper"), 320) },
+  { title: "The Owl and the Pussycat", look: { thickness: thicknessOf(120), background: null, ink: "dark" } },
+  { title: "The Town Mouse and the Country Mouse, and Other Tales of Aesop", look: spineOf([47, 93, 98], 600) },
+];
 const question = {
   warning: "Did you read this book to the very end?",
   confirmLabel: "Yes, I finished it",
@@ -241,38 +273,44 @@ function Components(): JSX.Element {
           <Cover url={null} title="The Fox and the Crow" size="large" />
           <Cover url={brokenPicture} title="The Fox and the Crow" size="large" />
         </div>
-        <ul class="grid">
-          <li>
-            <Button variant="tile" name="Choose The Fox and the Crow" press={nothing}>
-              <Cover url={null} title="The Fox and the Crow" size="tile" />
-            </Button>
-          </li>
-          <li>
-            <Button variant="tile" name="Choose The Lighthouse Cat" press={nothing}>
-              <Cover url={picture} title="The Lighthouse Cat" size="tile" />
-            </Button>
-          </li>
-          <li>
-            <Button variant="tile" name="Choose The Owl and the Pussycat" press={nothing}>
-              <Cover url={brokenPicture} title="The Owl and the Pussycat" size="tile" />
-            </Button>
-          </li>
-          <li>
-            <Button
-              variant="tile"
-              name="Choose The Lighthouse Cat, with an unfinished reading session"
-              press={nothing}
-            >
-              <Cover url={picture} title="The Lighthouse Cat" size="tile" />
-              <span class="unfinished-mark" />
-            </Button>
-          </li>
-          <li>
-            <Link variant="tile" name="Add a book" href="/books/find" open={nothing}>
-              <Icon name="add" />
-            </Link>
-          </li>
-        </ul>
+      </Samples>
+      <Samples of="Bookshelf">
+        <section class="shelf">
+          <ul class="spines">
+            {spines.map(({ title, look }) => (
+              <li key={title}>
+                <Button variant="spine" name={`Choose ${title}`} press={nothing}>
+                  <Spine title={title} look={look} />
+                </Button>
+              </li>
+            ))}
+            <li>
+              <Button variant="spine" name="Choose Aesop, with an unfinished reading session" press={nothing}>
+                <Spine title="Aesop" look={spineOf([47, 93, 98], 200)} marked />
+              </Button>
+            </li>
+            <li>
+              <Link variant="tile" name="Add a book" href="/books/find" open={nothing}>
+                <Icon name="add" />
+              </Link>
+            </li>
+          </ul>
+        </section>
+        <section class="shelf">
+          <ul class="finished-books">
+            <li>
+              <Button variant="spine" name="Choose The Fox and the Crow" press={nothing}>
+                <Spine title="The Fox and the Crow" look={spineOf([143, 29, 29], 120)} />
+              </Button>
+              <Statistics statistics={finishedStatistics} />
+            </li>
+            <li>
+              <Button variant="spine" name="Choose The Lighthouse Cat" press={nothing}>
+                <Spine title="The Lighthouse Cat" look={spineOf([231, 227, 218], 48)} />
+              </Button>
+            </li>
+          </ul>
+        </section>
       </Samples>
       <Samples of="The last reading session of a book">
         <p>You are at page 41 of 120.</p>

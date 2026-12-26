@@ -82,6 +82,20 @@ Rationale: reading a book again starts at zero, as the bookmark does (SES-009).
 A page photographed again after a stop halfway down counts once against the
 pages of the book (SCREEN-045).
 
+### SES-012 A finished book
+The core server shall take a book as finished for a reader who finished it and
+handed in no reading session of it that stopped at or after its last finish.
+Rationale: a reader who reads a book again is reading it, as its bookmark says
+(SES-009).
+
+### SES-013 Statistics of a finished book
+The core server shall derive the statistics of a finished book from the reading
+sessions that the reader handed in and that stopped between its last two finishes,
+or before its only one, counting once a page that several of them hold. A finish
+with no such reading session since the finish before it does not count here.
+Rationale: they tell the last time that the reader read the book, and a finish that
+is recorded twice does not empty them.
+
 ### SCAN-002 Every page of a passage counts
 The core server shall count for a reading session the words of each page of its
 passage, also of a page that another reading session holds.

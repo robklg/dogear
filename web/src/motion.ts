@@ -13,9 +13,9 @@ function canMove(): boolean {
 }
 
 /**
- * Change the screen. Where the browser can move the cover of a book from one
- * screen to the next, the change happens inside a view transition. Where the
- * device asks for reduced motion, nothing moves.
+ * Change the screen, or which book is current. Where the browser can move a
+ * book from its place before to its place after, the change happens inside a
+ * view transition. Where the device asks for reduced motion, nothing moves.
  */
 export function changeScreen(update: () => void): void {
   if (!canMove()) {

@@ -751,6 +751,59 @@ def _add_list_bookmarks(
     )
 
 
+def _add_list_finished_books(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    list_finished_books_handler = checked(
+        reading.list_finished_books,
+        "The reading.list_finished_books method of GET /finished-books",
+        ("principal",),
+        asynchronous=True,
+    )
+
+    list_finished_books_authorize = wiring.authorizer()
+
+    async def list_finished_books_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            list_finished_books_authorize,
+            "APIKey",
+        )
+
+    async def list_finished_books(
+        *,
+        principal: Annotated[PrincipalT, Depends(list_finished_books_principal)],
+    ) -> object:
+        return dispatch(
+            await list_finished_books_handler(
+                principal=principal,
+            ),
+            contract.ListFinishedBooks.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/finished-books",
+        list_finished_books,
+        methods=["GET"],
+        status_code=200,
+        response_model=models.FinishedBookList,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="listFinishedBooks",
+        tags=["reading"],
+        summary="List the finished books of the account that is signed in",
+        description="A book is left out once the account hands in a reading session that stopped at or after its last finish.",
+        response_description="The finished books, the one finished last first.",
+        dependencies=wiring.dependencies.get("list_finished_books"),
+    )
+
+
 def _add_tell_again(
     router: APIRouter,
     wiring: Wiring[Services[PrincipalT], PrincipalT],
@@ -1015,6 +1068,7 @@ def _add_state_reading_time(
 LITERAL_ROUTES: Final = (
     ("list_unfinished_reading_sessions", _add_list_unfinished_reading_sessions),
     ("list_bookmarks", _add_list_bookmarks),
+    ("list_finished_books", _add_list_finished_books),
 )
 TEMPLATED_ROUTES: Final = (
     ("get_book_progress", _add_get_book_progress),

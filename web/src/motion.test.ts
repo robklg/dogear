@@ -101,6 +101,26 @@ test("SCREEN-011 the stylesheet moves nothing outside the media query for no pre
   expect(MOTION.exec(outsideNoPreference(stylesheet))).toBeNull();
 });
 
+/** How high the stylesheet puts what moves under this name or class, above what has no height. */
+function heightOf(stylesheet: string, group: string): number {
+  const rule = `::view-transition-group(${group}) {`;
+  const start = stylesheet.indexOf(rule);
+  const body = start === -1 ? "" : stylesheet.slice(start, stylesheet.indexOf("}", start));
+  return Number(/z-index:\s*(\d+)/.exec(body)?.[1] ?? 0);
+}
+
+test("SCREEN-047 the chosen book moves above the earlier one, both above the shelf and below the action", () => {
+  const stylesheet = readFileSync(join(import.meta.dirname, "app.css"), "utf8");
+
+  expect(stylesheet).toMatch(/\.cover \{\s*view-transition-class: cover;/);
+  expect(stylesheet).toMatch(/\.book-spine\[data-left="true"\] \{\s*view-transition-class: left;/);
+  // Without a name, the action is painted under every book that moves.
+  expect(stylesheet).toMatch(/main \.actions \{\s*view-transition-name: actions;/);
+  expect(heightOf(stylesheet, "*.left")).toBeGreaterThan(0);
+  expect(heightOf(stylesheet, "*.cover")).toBeGreaterThan(heightOf(stylesheet, "*.left"));
+  expect(heightOf(stylesheet, "actions")).toBeGreaterThan(heightOf(stylesheet, "*.cover"));
+});
+
 test("SCREEN-011 a declaration of motion outside the media query is found", () => {
   const sample = `main { animation: enter 200ms; }\n@media ${NO_PREFERENCE} { main { animation: enter 200ms; } }`;
 

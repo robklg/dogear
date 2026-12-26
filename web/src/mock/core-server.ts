@@ -35,7 +35,7 @@ import type {
 } from "../api/generated/client.schemas";
 import { countedMinutes, isAwaited, isOpen, QUESTIONS, quizOf, readingTimeOf, scoreOf, type Scored } from "./quiz";
 import { languageCodeOf, type LanguageCode } from "../logic/languages";
-import type { Account, Book, CandidatePage } from "../logic/ports";
+import type { Account, Book, CandidatePage, FinishedBook } from "../logic/ports";
 import { tiers, type Tier } from "../logic/tiers";
 import { candidatesFor, knowsCover } from "./catalogue";
 import { coverBytes } from "./cover";
@@ -398,7 +398,51 @@ function sumOf(numbers: readonly number[]): number {
 
 /** The book progress, with a score only where there is a reading session. */
 function bookProgressOf(household: Household, account: Account, bookId: string): Statistic[] {
-  const counted = handedInSinceFinish(household, account.id).filter((found) => found.readingSession.bookId === bookId);
+  return totalsOf(
+    handedInSinceFinish(household, account.id).filter((found) => found.readingSession.bookId === bookId),
+    account,
+  );
+}
+
+/** When a handed-in reading session stopped. */
+function stopOf({ readingSession }: RecordedReadingSession): string {
+  return readingSession.stoppedAt ?? readingSession.startedAt;
+}
+
+/**
+ * The books that the account finished and handed in nothing of since, each with
+ * the statistics of the reading before its last finish (SES-012, SES-013).
+ */
+function finishedBooksOf(household: Household, account: Account): readonly FinishedBook[] {
+  const mine = (household.finishes ?? []).filter((finish) => finish.accountId === account.id);
+  const handedIn = household.readingSessions.filter(
+    (found) => found.accountId === account.id && found.readingSession.state === "completed",
+  );
+  const bookIds = [...new Set(mine.map((finish) => finish.bookId))];
+  return bookIds
+    .flatMap((bookId) => {
+      const finishes = mine
+        .filter((finish) => finish.bookId === bookId)
+        .map((finish) => finish.finishedAt)
+        .sort((one, other) => Date.parse(one) - Date.parse(other));
+      const finishedAt = finishes.at(-1) ?? "";
+      const sessions = handedIn.filter((found) => found.readingSession.bookId === bookId);
+      if (sessions.some((found) => !isBefore(stopOf(found), finishedAt))) {
+        return [];
+      }
+      const last = sessions.map(stopOf).reduce((latest, stop) => (isBefore(latest, stop) ? stop : latest), "");
+      // The finish that began the last reading of the book.
+      const from = finishes.filter((finish) => last !== "" && !isBefore(last, finish)).at(-1);
+      const counted = sessions.filter((found) => from === undefined || !isBefore(stopOf(found), from));
+      return [{ bookId, finishedAt, statistics: counted.length === 0 ? [] : totalsOf(counted, account) }];
+    })
+    .sort(
+      (one, other) =>
+        Date.parse(other.finishedAt) - Date.parse(one.finishedAt) || one.bookId.localeCompare(other.bookId),
+    );
+}
+
+function totalsOf(counted: readonly RecordedReadingSession[], account: Account): Statistic[] {
   const scored = counted.map((found) => scoredOf(found, account));
   const scores = scored.map(scoreOf);
   const unit = scores[0]?.unit;
@@ -496,6 +540,8 @@ export interface CoreServer {
   readonly listBookmarks: (sender: Account | null) => Outcome<readonly Bookmark[]>;
   /** The statistics of the sender in a book since they last finished it. */
   readonly getBookProgress: (sender: Account | null, bookId: string) => Outcome<Statistic[]>;
+  /** The books that the sender finished, the one finished last first. */
+  readonly listFinishedBooks: (sender: Account | null) => Outcome<readonly FinishedBook[]>;
   /** What happened in a handed-in reading session with photographed pages. */
   readonly tellAgain: (sender: Account | null, readingSessionId: string, language: string) => Outcome<Retelling>;
   /** The reading session is gone, and its identifier starts no other. */
@@ -1073,6 +1119,8 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       }),
     listBookmarks: (sender) =>
       asSignedIn(sender, (account) => confirmed(bookmarksOf(store.read(), currentOf(account)))),
+    listFinishedBooks: (sender) =>
+      asSignedIn(sender, (account) => confirmed(finishedBooksOf(store.read(), currentOf(account)))),
     getBookProgress: (sender, bookId) =>
       asSignedIn(sender, (account) =>
         sees(account, bookId)

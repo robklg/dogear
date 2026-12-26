@@ -11,7 +11,9 @@ import type {
   BrowserHistory,
   Clock,
   CoverApi,
+  CoverPixels,
   CoverStore,
+  FinishedBooksApi,
   HistoryEntry,
   Covers,
   KeyValueStorage,
@@ -113,6 +115,44 @@ export function fakeCoverStore(): FakeCoverStore {
     remove: async (bookId) => {
       covers.delete(bookId);
       return Promise.resolve();
+    },
+  };
+}
+
+export interface FakeCoverPixels extends CoverPixels {
+  /** The addresses that were asked for, in order. */
+  readonly asked: readonly string[];
+  /** The picture at the address has these pixels, or does not load with null. */
+  readonly show: (url: string, pixels: Uint8ClampedArray | null) => void;
+  /** Keep every picture back until `resume`, as a slow network does. */
+  readonly pause: () => void;
+  readonly resume: () => void;
+}
+
+/** The pictures of a device. One that no test gave does not load. */
+export function fakeCoverPixels(): FakeCoverPixels {
+  const pictures = new Map<string, Uint8ClampedArray | null>();
+  const asked: string[] = [];
+  let paused: Promise<void> = Promise.resolve();
+  let resume = (): void => undefined;
+  return {
+    asked,
+    show: (url, pixels) => {
+      pictures.set(url, pixels);
+    },
+    pause: () => {
+      paused = new Promise((resolve) => {
+        resume = resolve;
+      });
+    },
+    resume: () => {
+      resume();
+      paused = Promise.resolve();
+    },
+    of: async (url) => {
+      asked.push(url);
+      await paused;
+      return pictures.get(url) ?? null;
     },
   };
 }
@@ -244,6 +284,7 @@ export interface FakeCoreServer
     UnfinishedReadingSessionApi,
     BookmarkApi,
     BookProgressApi,
+    FinishedBooksApi,
     ScanApi {
   /** The retellings that were asked for, as "reading session language". */
   readonly retellingsAsked: readonly string[];
@@ -582,6 +623,7 @@ export function fakeCoreServer(
     },
     listUnfinishedReadingSessions: async () => answer(core.listUnfinishedReadingSessions),
     listBookmarks: async () => answer(core.listBookmarks),
+    listFinishedBooks: async () => answer(core.listFinishedBooks),
     getBookProgress: async (bookId) => answer((sender) => core.getBookProgress(sender, bookId)),
     retellingsAsked,
     setRetellings: (next) => {

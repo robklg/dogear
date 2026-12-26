@@ -1,5 +1,5 @@
 import { createRef, type JSX } from "preact";
-import { useLayoutEffect } from "preact/hooks";
+import { useId, useLayoutEffect } from "preact/hooks";
 
 import type { Book, Logic } from "../logic";
 import { fill, messages } from "../messages";
@@ -10,12 +10,14 @@ import { Icon } from "./ui/Icon";
 import { Link } from "./ui/Link";
 import { Status } from "./ui/Notice";
 import { ScreenFrame } from "./ui/ScreenFrame";
+import { Spine } from "./ui/Spine";
+import { Statistics } from "./ui/Statistics";
 import { UnsavedSessions } from "./UnsavedSessions";
 
-// The book that the screen offers. A reader who chooses another cover hears which book it is,
+// The book that the screen offers. A reader who chooses a spine hears which book it is,
 // so the focus moves to its title once the title shows the book.
 const offered = createRef<HTMLHeadingElement>();
-const chosen: { id: string | null } = { id: null };
+const chosen: { id: string | null; left: string | null } = { id: null, left: null };
 
 interface BookProps {
   readonly logic: Logic;
@@ -27,11 +29,6 @@ function opening(logic: Logic): () => void {
   return () => {
     changeScreen(logic.unfinished.open);
   };
-}
-
-/** The ribbon on the cover of a book with an unfinished reading session. The name of its button says the same. */
-function UnfinishedMark({ logic, book }: BookProps): JSX.Element | null {
-  return logic.unfinished.bookIds.value.has(book.id) ? <span class="unfinished-mark" /> : null;
 }
 
 function CurrentBook({ logic, book }: BookProps): JSX.Element {
@@ -46,8 +43,14 @@ function CurrentBook({ logic, book }: BookProps): JSX.Element {
   return (
     <section class="current-book">
       <Button variant="tile" name={fill(messages.value[name], { title: book.title })} press={opening(logic)}>
-        <Cover url={logic.books.coverOf(book.id)} title={book.title} size="large" />
-        <UnfinishedMark logic={logic} book={book} />
+        <Cover
+          url={logic.books.coverOf(book.id)}
+          title={book.title}
+          size="large"
+          bookId={book.id}
+          // The button's name says the same as the ribbon.
+          marked={logic.unfinished.bookIds.value.has(book.id)}
+        />
       </Button>
       <h2 ref={offered} tabIndex={-1}>
         {book.title}
@@ -57,35 +60,43 @@ function CurrentBook({ logic, book }: BookProps): JSX.Element {
   );
 }
 
-function Tile({ logic, book }: BookProps): JSX.Element {
+/**
+ * The spine of a book, as the button that makes it current. The shelf says whether
+ * the book was current until now: a spine alone does not render again when that changes.
+ */
+function SpineButton({ logic, book, left }: BookProps & { readonly left: boolean }): JSX.Element {
   const text = messages.value;
   const isMarked = logic.unfinished.bookIds.value.has(book.id);
   return (
-    <li>
-      <Button
-        variant="tile"
-        name={fill(isMarked ? text.chooseUnfinishedBook : text.chooseBook, { title: book.title })}
-        press={() => {
+    <Button
+      variant="spine"
+      name={fill(isMarked ? text.chooseUnfinishedBook : text.chooseBook, { title: book.title })}
+      press={() => {
+        changeScreen(() => {
           chosen.id = book.id;
+          chosen.left = logic.books.current.peek()?.id ?? null;
           logic.books.choose(book.id);
-        }}
-      >
-        <Cover url={logic.books.coverOf(book.id)} title={book.title} size="tile" />
-        <UnfinishedMark logic={logic} book={book} />
-      </Button>
-    </li>
+        });
+      }}
+    >
+      <Spine title={book.title} look={logic.spines.of(book)} bookId={book.id} left={left} marked={isMarked} />
+    </Button>
   );
 }
 
+/** The books that are not finished, and as the last place of their shelf the way to add one. */
 function OtherBooks({ logic }: { readonly logic: Logic }): JSX.Element {
-  const { navigation, books } = logic;
-  const others = books.others.value;
+  const { navigation, finishedBooks } = logic;
+  const id = useId();
+  const others = finishedBooks.others.value;
   return (
-    <section class="shelf">
-      {others.length === 0 ? null : <h2>{messages.value.otherBooksTitle}</h2>}
-      <ul class="grid">
+    <section class="shelf" aria-labelledby={others.length === 0 ? undefined : id}>
+      {others.length === 0 ? null : <h2 id={id}>{messages.value.otherBooksTitle}</h2>}
+      <ul class="spines">
         {others.map((book) => (
-          <Tile key={book.id} logic={logic} book={book} />
+          <li key={book.id}>
+            <SpineButton logic={logic} book={book} left={chosen.left === book.id} />
+          </li>
         ))}
         <li>
           <Link
@@ -99,6 +110,24 @@ function OtherBooks({ logic }: { readonly logic: Logic }): JSX.Element {
             <Icon name="add" />
           </Link>
         </li>
+      </ul>
+    </section>
+  );
+}
+
+function FinishedShelf({ logic }: { readonly logic: Logic }): JSX.Element | null {
+  const id = useId();
+  const finished = logic.finishedBooks.finished.value;
+  return finished.length === 0 ? null : (
+    <section class="shelf" aria-labelledby={id}>
+      <h2 id={id}>{messages.value.finishedBooksTitle}</h2>
+      <ul class="finished-books">
+        {finished.map(({ book, statistics }) => (
+          <li key={book.id}>
+            <SpineButton logic={logic} book={book} left={chosen.left === book.id} />
+            {statistics.length === 0 ? null : <Statistics statistics={statistics} />}
+          </li>
+        ))}
       </ul>
     </section>
   );
@@ -125,6 +154,7 @@ function Books({ logic }: { readonly logic: Logic }): JSX.Element {
       <UnsavedSessions logic={logic} />
       {book === null ? <Placeholder /> : <CurrentBook logic={logic} book={book} />}
       <OtherBooks logic={logic} />
+      <FinishedShelf logic={logic} />
     </ScreenFrame>
   );
 }

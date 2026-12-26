@@ -93,6 +93,7 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.setAppLanguage(first, null)).toEqual(notSignedIn);
   expect(await api.completeWithoutSummary(first, { completedAt: writtenAt })).toEqual(notSignedIn);
   expect(await api.listBookmarks()).toEqual(notSignedIn);
+  expect(await api.listFinishedBooks()).toEqual(notSignedIn);
   expect(await api.getBookProgress(first)).toEqual(notSignedIn);
   expect(await api.tellAgain(first, knownLanguage("en"))).toEqual(notSignedIn);
   expect(await api.requestAssessment(first, { language: "en" })).toEqual(notSignedIn);
@@ -328,6 +329,20 @@ test("a handed-in reading session is the bookmark of its book until the book is 
 
   await api.finishBook(bookId, { finishedAt: later });
   expect(await api.listBookmarks()).toEqual({ kind: "confirmed", data: [] });
+});
+
+test("SES-012 SES-013 a finished book is listed with the statistics of its reading", async () => {
+  const { bookId } = await reading();
+  await api.stopReading(first, { stoppedAt });
+  await api.submitSummary(first, summary);
+  expect(await api.listFinishedBooks()).toEqual({ kind: "confirmed", data: [] });
+
+  await api.finishBook(bookId, { finishedAt: later });
+
+  expect(await api.listFinishedBooks()).toMatchObject({
+    kind: "confirmed",
+    data: [{ bookId, finishedAt: later, statistics: [{ key: "reading_sessions", value: 1 }, {}, {}, {}] }],
+  });
 });
 
 test("a completed reading session is neither listed nor discarded", async () => {

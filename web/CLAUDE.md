@@ -99,6 +99,12 @@ answered.
 Rationale: a reader answers without a connection, and the questions are made
 without the message only a day later.
 
+### DEVICE-015 The finished books are kept on the device
+The browser app shall keep the finished books and their statistics that the core
+server answered last, for the account that signed in last, until it is signed out,
+and take in at once what the reader finishes or hands in on the device.
+Rationale: a book stands on the same shelf with and without a connection.
+
 ### FAULT-001 A fault is recorded and told
 If the browser app meets an error that no code handles, an answer outside
 the HTTP contract, a stored value that it cannot read or a storage that

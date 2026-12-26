@@ -29,6 +29,7 @@ import {
   getListAccountsResponseMock,
   getListBookmarksResponseMock,
   getListBooksResponseMock,
+  getListFinishedBooksResponseMock,
   getListUnfinishedReadingSessionsResponseMock,
   getRecogniseBookPhotoResponseMock,
   getRecogniseTextResponseMock,
@@ -62,6 +63,7 @@ import type {
   Completion,
   CoverResponse,
   Credentials,
+  FinishedBookList,
   Health,
   NewBook,
   NewSummary,
@@ -79,7 +81,7 @@ import type {
   TierSettings
 } from './client.schemas';
 
-export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getSetAppLanguageResponseMock, getSetTierResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookProgressResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getListUnfinishedReadingSessionsResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getScanPagesResponseMock, getSubmitSummaryResponseMock, getCompleteWithoutSummaryResponseMock, getListBookmarksResponseMock, getTellAgainResponseMock, getAnswerQuestionResponseMock, getStateReadingTimeResponseMock } from './client.faker';
+export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getSetAppLanguageResponseMock, getSetTierResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookProgressResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getListUnfinishedReadingSessionsResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getScanPagesResponseMock, getSubmitSummaryResponseMock, getCompleteWithoutSummaryResponseMock, getListBookmarksResponseMock, getListFinishedBooksResponseMock, getTellAgainResponseMock, getAnswerQuestionResponseMock, getStateReadingTimeResponseMock } from './client.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -422,6 +424,18 @@ export const getListBookmarksMockHandler = (overrideResponse?: BookmarkList | ((
   }, options)
 }
 
+export const getListFinishedBooksMockHandler = (overrideResponse?: FinishedBookList | ((info: Parameters<HttpResponseResolver>[0]) => Promise<FinishedBookList> | FinishedBookList), options?: RequestHandlerOptions) => {
+  return http.get('*/finished-books', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListFinishedBooksResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getTellAgainMockHandler = (overrideResponse?: Retelling | ((info: Parameters<HttpResponseResolver<{ readingSessionId: string; language: string }>>[0]) => Promise<Retelling> | Retelling), options?: RequestHandlerOptions) => {
   return http.put<{ readingSessionId: string; language: string }>('*/reading-sessions/:readingSessionId/retellings/:language', async (info: Parameters<HttpResponseResolver<{ readingSessionId: string; language: string }>>[0]) => {
 
@@ -497,6 +511,7 @@ export const getDogearMock = () => [
   getSubmitSummaryMockHandler(),
   getCompleteWithoutSummaryMockHandler(),
   getListBookmarksMockHandler(),
+  getListFinishedBooksMockHandler(),
   getTellAgainMockHandler(),
   getRequestAssessmentMockHandler(),
   getAnswerQuestionMockHandler(),

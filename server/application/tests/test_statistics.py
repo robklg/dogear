@@ -214,6 +214,94 @@ async def test_a_reader_gets_no_book_progress_of_a_book_of_another(
     assert found == Rejected("book_unknown")
 
 
+async def finished_books(
+    statistics: StatisticsUseCases, principal: Account
+) -> list[tuple[BookId, dict[str, int]]]:
+    return [
+        (found.book, {each.key: each.value for each in found.statistics})
+        for found in await statistics.finished_books(principal)
+    ]
+
+
+@pytest.mark.requirement("SES-013")
+async def test_a_finished_book_has_the_sums_of_its_reading_sessions(
+    reading: ReadingUseCases, statistics: StatisticsUseCases, book: BookId
+) -> None:
+    await read(reading, book, 1, (11, 12))
+    await read(reading, book, 2, (12, 13))
+    before = await progress(statistics, account(READER), book)
+    finished_at = START + timedelta(days=3)
+    assert await reading.finish_book(READER, book, finished_at) is None
+
+    (found,) = await statistics.finished_books(account(READER))
+
+    assert (found.book, found.finished_at) == (book, finished_at)
+    values = {each.key: each.value for each in found.statistics}
+    assert values == before
+    assert (values["reading_sessions"], values["pages"]) == (2, 3)
+
+
+@pytest.mark.requirement("SES-013")
+async def test_a_stated_reading_time_counts_for_a_finished_book(
+    reading: ReadingUseCases, statistics: StatisticsUseCases, book: BookId
+) -> None:
+    await read(reading, book, 1)
+    _ = await reading.state_reading_time(READER, session_id(1), 7)
+    assert await reading.finish_book(READER, book, START + timedelta(days=2)) is None
+
+    ((_, values),) = await finished_books(statistics, account(READER))
+
+    assert values["reading_minutes"] == 7
+
+
+@pytest.mark.requirement("SES-013")
+async def test_a_finished_book_without_a_reading_session_has_no_statistics(
+    reading: ReadingUseCases, statistics: StatisticsUseCases, book: BookId
+) -> None:
+    assert await reading.finish_book(READER, book, START) is None
+
+    assert await finished_books(statistics, account(READER)) == [(book, {})]
+
+
+@pytest.mark.requirement("SES-012")
+async def test_a_book_that_is_handed_in_again_after_its_finish_is_not_listed(
+    reading: ReadingUseCases, statistics: StatisticsUseCases, book: BookId
+) -> None:
+    await read(reading, book, 1)
+    assert await reading.finish_book(READER, book, START + timedelta(days=2)) is None
+    await read(reading, book, 3)
+
+    assert await finished_books(statistics, account(READER)) == []
+
+
+@pytest.mark.requirement("SES-012", "SES-013")
+@pytest.mark.parametrize("role", ["reader", "parent"])
+async def test_the_finishes_and_reading_sessions_of_another_reader_do_not_count(
+    reading: ReadingUseCases, statistics: StatisticsUseCases, book: BookId, role: Role
+) -> None:
+    await read(reading, book, 1, reader=OTHER_READER)
+    assert await reading.finish_book(OTHER_READER, book, START + timedelta(days=2)) is None
+
+    assert await finished_books(statistics, account(READER, role=role)) == []
+
+    assert await reading.finish_book(READER, book, START + timedelta(days=2)) is None
+    assert await finished_books(statistics, account(READER, role=role)) == [(book, {})]
+
+
+@pytest.mark.requirement("SES-012")
+async def test_a_deleted_book_is_not_listed(
+    reading: ReadingUseCases,
+    statistics: StatisticsUseCases,
+    books: BookUseCases,
+    book: BookId,
+) -> None:
+    await read(reading, book, 1)
+    assert await reading.finish_book(READER, book, START + timedelta(days=2)) is None
+    assert await books.delete(account(READER), book) is None
+
+    assert await finished_books(statistics, account(READER)) == []
+
+
 @pytest.mark.requirement("BOOK-016", "SES-011")
 async def test_a_parent_gets_their_own_book_progress_of_any_book(
     reading: ReadingUseCases, statistics: StatisticsUseCases, books: BookUseCases

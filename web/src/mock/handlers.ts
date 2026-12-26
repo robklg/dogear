@@ -20,6 +20,7 @@ import {
   getListAccountsResponseMock,
   getListBooksMockHandler,
   getListBooksResponseMock,
+  getListFinishedBooksMockHandler,
   getRecogniseBookPhotoMockHandler,
   getRecogniseBookPhotoResponseMock,
   getRecogniseTextMockHandler,
@@ -69,6 +70,8 @@ export function mockApiHandlers(): RequestHandler[] {
     getAddBookMockHandler(() => getAddBookResponseMock({ language: LANGUAGE, pageCount: 48 })),
     // A random text does not match the pattern of a key.
     getGetBookProgressMockHandler({ statistics: [{ key: "reading_sessions", value: 1 }] }),
+    // No random book is finished: it would stand on a shelf of no book.
+    getListFinishedBooksMockHandler({ finishedBooks: [] }),
     getSearchBooksMockHandler(() => ({
       more: false,
       candidates: getSearchBooksResponseMock().candidates.map((candidate) => ({

@@ -42,6 +42,9 @@ export const bookStatistics: readonly StatisticKey[] = [
   "points",
 ];
 
+/** What the shelf of finished books shows beside each spine, in this order. */
+export const finishedBookStatistics: readonly StatisticKey[] = ["reading_minutes", "reading_sessions"];
+
 /** The value of a statistic in an answer, or null where the answer lacks it. */
 export function valueIn(answer: readonly Statistic[], key: StatisticKey): number | null {
   return answer.find((statistic) => statistic.key === key)?.value ?? null;

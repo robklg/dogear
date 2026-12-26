@@ -568,6 +568,26 @@ export interface BookProgressApi {
   getBookProgress: (bookId: string) => Promise<Answer<readonly Statistic[]>>;
 }
 
+/** A book that the reader read to the end, with the statistics of that reading. */
+export interface FinishedBook {
+  readonly bookId: string;
+  /** The moment of the last finish. */
+  readonly finishedAt: string;
+  /** Empty without a reading session. A key can be unknown to the app. */
+  readonly statistics: readonly Statistic[];
+}
+
+export interface FinishedBooksApi {
+  /** Those of the signed-in account, each book once, the one finished last first. */
+  listFinishedBooks: () => Promise<Answer<readonly FinishedBook[]>>;
+}
+
+/** The pixels of a small copy of a picture. */
+export interface CoverPixels {
+  /** Red, green, blue and alpha of each pixel, or null where the picture does not load. It never rejects. */
+  readonly of: (url: string) => Promise<Uint8ClampedArray | null>;
+}
+
 /** Every operation of the core server that the logic uses. */
 export type Api = AccountApi &
   ReadingSessionWrites &
@@ -577,6 +597,7 @@ export type Api = AccountApi &
   UnfinishedReadingSessionApi &
   BookmarkApi &
   BookProgressApi &
+  FinishedBooksApi &
   ScanApi;
 
 export type Operation = keyof Api;

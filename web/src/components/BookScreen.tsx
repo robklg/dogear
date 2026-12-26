@@ -45,7 +45,7 @@ interface BookProps {
 function AboutBook({ logic, book }: BookProps): JSX.Element {
   return (
     <div class="session-book">
-      <Cover url={logic.books.coverOf(book.id)} title={book.title} />
+      <Cover url={logic.books.coverOf(book.id)} title={book.title} bookId={book.id} />
       <div class="about">
         {book.author === undefined ? null : <p class="author">{book.author}</p>}
         <Place page={logic.bookmarks.shown.value?.page} />

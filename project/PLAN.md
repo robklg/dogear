@@ -40,8 +40,8 @@ nothing about people.
 
 A reader chooses what they want to improve, does the practice of it, sees it
 grow and earns from the effort. The entries are in the order to build them;
-the bookshelf and the finished book need none of the others. Each number is
-a first value. Three rules hold for all of them:
+the finished book needs none of the others. Each number is a first value.
+Three rules hold for all of them:
 
 - Dog-ears are earned for effort. A challenge is the one place where a
   result earns. A statistic is shown and earns nothing.
@@ -113,13 +113,6 @@ The entries:
   challenge. A price is set in days of regular reading, about two weeks for
   the first theme and four to six for a later one. Nothing for sale changes
   what is asked or measured. Later: looks of the shelf and of the spines.
-- **Bookshelf.** The books screen shows the other books as spines on a
-  shelf, each drawn from the colour of its cover, its title and its page
-  count as thickness. A book that is made current moves to the place of the
-  current book, so that a reader sees which book the action opens
-  (SCREEN-010). With reduced motion nothing moves (SCREEN-011). Finished
-  books stand on a shelf of their own, each with the statistics of its
-  reading.
 - **A finished book is celebrated.** When a reader finishes a book, the app
   celebrates it and shows the book progress: the days read, the reading
   sessions, the pages of a reading session on average, the reading time,
@@ -179,5 +172,11 @@ The entries:
 - **Two tabs that write within the delay of the browser's storage.** A tab
   can read a stored record that lags behind another tab and write over a
   later change. Closing it needs a merge of both records.
+- **The cost of the finished books.** `GET /finished-books` derives the
+  statistics of every reading session of every finished book, and the
+  browser app asks again after each hand-in, stated reading time and message
+  that the pages are complete, also of a book that is not finished. Ask
+  again after these only for a finished book, or derive the statistics of
+  several reading sessions in fewer queries.
 - **A code for each refusal of the assessment worker.** A refusal by the web
   framework other than 404 and 405 gets the code `request_malformed`.

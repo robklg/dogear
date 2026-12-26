@@ -196,6 +196,59 @@ describe.each(standIns)("$name", ({ open }) => {
     expect(await server.getBookProgress(bookId)).toEqual({ kind: "confirmed", data: nothing });
   });
 
+  test("SES-012 SES-013 a finished book has the statistics of the reading before its finish, until the next hand-in", async () => {
+    const { server, bookId } = await signedInWithBook();
+    expect(await server.listFinishedBooks()).toEqual({ kind: "confirmed", data: [] });
+
+    // Without a reading session there is nothing to count.
+    await dataOf(server.finishBook(bookId, { finishedAt: startedAt }));
+    expect(await server.listFinishedBooks()).toEqual({
+      kind: "confirmed",
+      data: [{ bookId, finishedAt: startedAt, statistics: [] }],
+    });
+
+    await dataOf(server.startReadingSession(first, { bookId, startedAt }));
+    await dataOf(server.stopReading(first, { stoppedAt }));
+    await dataOf(server.scanPages(first, second, photoOf(100), stoppedAt));
+    await dataOf(server.submitSummary(first, summary));
+    // It stopped after the finish, so the book is read again.
+    expect(await server.listFinishedBooks()).toEqual({ kind: "confirmed", data: [] });
+
+    const statistics = [
+      { key: "reading_sessions", value: 1 },
+      { key: "reading_minutes", value: 20 },
+      { key: "pages", value: 1 },
+      { key: "points", value: 40 },
+    ];
+    await dataOf(server.finishBook(bookId, { finishedAt: later }));
+    expect(await server.listFinishedBooks()).toEqual({
+      kind: "confirmed",
+      data: [{ bookId, finishedAt: later, statistics }],
+    });
+
+    // A finish that is recorded twice does not empty them.
+    await dataOf(server.finishBook(bookId, { finishedAt: "2026-03-15T09:00:00.000Z" }));
+    expect(await server.listFinishedBooks()).toEqual({
+      kind: "confirmed",
+      data: [{ bookId, finishedAt: "2026-03-15T09:00:00.000Z", statistics }],
+    });
+  });
+
+  test("SES-012 SES-013 the finished books come the one finished last first, for the account that finished them", async () => {
+    const { server, bookId } = await signedInWithBook();
+    const other = await dataOf(server.addBook({ title: "The Owl", language: knownLanguage("en") }));
+    await dataOf(server.finishBook(bookId, { finishedAt: stoppedAt }));
+    await dataOf(server.finishBook(other.id, { finishedAt: later }));
+
+    const finished = await dataOf(server.listFinishedBooks());
+    expect(finished.map((book) => book.bookId)).toEqual([other.id, bookId]);
+
+    await dataOf(server.signIn({ name: owl.name, password: PASSWORD }));
+    expect(await server.listFinishedBooks()).toEqual({ kind: "confirmed", data: [] });
+    await server.signOut();
+    expect(await server.listFinishedBooks()).toEqual(notSignedIn);
+  });
+
   test("SES-011 a page that two reading sessions share counts once", async () => {
     const { server, bookId } = await signedInWithBook();
     for (const [session, scan] of [

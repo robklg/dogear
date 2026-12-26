@@ -4,7 +4,7 @@ import { knownLanguage } from "../mock/language";
 import {
   fakeClock,
   fakeCoreServer,
-  fakeCovers, fakeCoverStore, fakePhotoScaler, fakePhotoStore,
+  fakeCoverPixels, fakeCovers, fakeCoverStore, fakePhotoScaler, fakePhotoStore,
   fakeHistory,
   fakeScheduler,
   fakeStorage,
@@ -50,6 +50,7 @@ function open(server: FakeCoreServer, path: string, storage = fakeStorage()): De
         photos: fakePhotoScaler(),
     photoStore: fakePhotoStore(),
     coverStore: fakeCoverStore(),
+    coverPixels: fakeCoverPixels(),
     storage,
     history,
     clock: fakeClock(),

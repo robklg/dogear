@@ -591,6 +591,22 @@ export const ListBookmarksResponse = v.pipe(v.object({
 
 
 /**
+ * A book is left out once the account hands in a reading session that stopped at or after its last finish.
+ * @summary List the finished books of the account that is signed in
+ */
+export const ListFinishedBooksResponse = v.pipe(v.object({
+  finishedBooks: v.pipe(v.array(v.pipe(v.object({
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
+  finishedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment of the last finish.')),
+  statistics: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('What the value counts. The key alone tells how the value reads.')),
+  value: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The number.'))
+}), v.description('A derived value that the app shows as a number with its name.'))), v.maxLength(50), v.description('The statistics, each key once. Empty without a reading session.'))
+}), v.description('A book that the reader read to the end, with the statistics of that reading.'))), v.description('Each book once, the one finished last first.'))
+}), v.description('The finished books of a reader.'))
+
+
+/**
  * A repeat returns the stored retelling.
  * @summary Return the retelling of a handed-in reading session in one language, and have it written where it is missing
  */

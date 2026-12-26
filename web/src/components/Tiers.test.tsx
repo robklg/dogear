@@ -7,6 +7,7 @@ import { bookworm, choose, device, enter, heading, press, said, startReading, st
 import {
   fakeClock,
   fakeCoreServer,
+  fakeCoverPixels,
   fakeCoverStore,
   fakeCovers,
   fakeHistory,
@@ -132,6 +133,7 @@ async function household(): Promise<FakeCoreServer> {
     photos: fakePhotoScaler(),
     photoStore: fakePhotoStore(),
     coverStore: fakeCoverStore(),
+    coverPixels: fakeCoverPixels(),
     storage: fakeStorage(),
     history: fakeHistory("/household"),
     clock: fakeClock(),

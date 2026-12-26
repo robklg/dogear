@@ -25,6 +25,7 @@ export const nl: Messages = {
   booksNone: "Er zijn nog geen boeken. Voeg het boek toe dat je leest.",
   booksEmptyQuestion: "Welk boek lees je?",
   addFirstBookAction: "Voeg je boek toe",
+  finishedBooksTitle: "Uitgelezen boeken",
   otherBooksTitle: "Andere boeken",
   chooseBook: "Kies {title}",
   startReading: "Begin met lezen",

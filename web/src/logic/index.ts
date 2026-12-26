@@ -8,6 +8,8 @@ import { createBookmarks, type Bookmarks } from "./bookmarks";
 import { createBookProgress, type BookProgress } from "./book-progress";
 import { createBooks, type Books } from "./books";
 import { createFaultNotices, type FaultNotices } from "./faults";
+import { createFinishedBooks, type FinishedBooks } from "./finished-books";
+import { createSpines, type Spines } from "./spines";
 import { createHousehold, type Household } from "./household";
 import { createKeptCovers } from "./kept-covers";
 import type { LanguageCode } from "./languages";
@@ -21,6 +23,7 @@ import type {
   Api,
   BrowserHistory,
   Clock,
+  CoverPixels,
   CoverStore,
   Covers,
   KeyValueStorage,
@@ -45,7 +48,10 @@ export type { Line } from "./progress";
 export type { TimePanel, TimeShown } from "./reading-time";
 export type { Bookmarks, ShownBookmark } from "./bookmarks";
 export type { BookProgress } from "./book-progress";
-export { bookStatistics, statisticsOf } from "./statistics";
+export { bookStatistics, finishedBookStatistics, statisticsOf } from "./statistics";
+export { colourOfTitle, lookOf, thicknessOf } from "./spine";
+export type { FinishedBooks, ShownFinishedBook } from "./finished-books";
+export type { SpineShown, Spines } from "./spines";
 export type { ShownStatistic } from "./statistics";
 export type { BookForm, Books } from "./books";
 export type { AuthorChip, BookSearch, CandidateChoice } from "./book-search";
@@ -72,6 +78,7 @@ export type {
   Candidate,
   CandidatePage,
   Clock,
+  CoverPixels,
   CoverStore,
   Covers,
   Credentials,
@@ -115,6 +122,8 @@ export interface LogicPorts {
   readonly photoStore: PhotoStore;
   /** Keeps the covers of the books for use without the core server. */
   readonly coverStore: CoverStore;
+  /** Reads the pixels of a cover, for the colour of its spine. */
+  readonly coverPixels: CoverPixels;
   readonly storage: KeyValueStorage;
   /** The history of the browser, where the screens that a person chose have their paths. */
   readonly history: BrowserHistory;
@@ -158,6 +167,10 @@ export interface Logic {
   readonly bookmarks: Bookmarks;
   /** What the reader put into the book that the screen shows. */
   readonly bookProgress: BookProgress;
+  /** The two shelves of the books screen. */
+  readonly finishedBooks: FinishedBooks;
+  /** How the spine of each book looks. */
+  readonly spines: Spines;
   /** What to tell the person about the faults of this page. */
   readonly faults: FaultNotices;
   readonly view: View;
@@ -320,6 +333,18 @@ export function createLogic(ports: LogicPorts): Logic {
     signedOut: computed(() => signIn.state.value.kind === "signedOut"),
     onNotSignedIn: signIn.expire,
   });
+  const finishedBooks = createFinishedBooks({
+    api,
+    storage,
+    scheduler,
+    reading,
+    books,
+    stops: bookmarks.stops,
+    maySend: computed(() => owner.value?.maySend === true),
+    signedOut: computed(() => signIn.state.value.kind === "signedOut"),
+    onNotSignedIn: signIn.expire,
+  });
+  const spines = createSpines({ pixels: ports.coverPixels, books });
   // Opened from the books, the questions screen is of the reading session of the current book.
   // Everything else is of the submitted one.
   const quizSessionId = computed(() => {
@@ -413,6 +438,8 @@ export function createLogic(ports: LogicPorts): Logic {
       }
       unfinished.show();
       bookmarks.show();
+      // The reading speed comes from reading sessions of any book, so the statistics of others may change.
+      void finishedBooks.refresh();
       // Where it was the last book, the screen has none and leaves by itself.
       if (isShown && !books.empty.peek()) {
         navigation.home();
@@ -521,7 +548,8 @@ export function createLogic(ports: LogicPorts): Logic {
   async function wake(): Promise<void> {
     await signIn.check();
     scanning.wake();
-    await Promise.all([reading.wake(), books.wake(), quiz.wake(), unfinished.wake(), bookmarks.wake(), bookProgress.wake()]);
+    spines.wake();
+    await Promise.all([reading.wake(), books.wake(), quiz.wake(), unfinished.wake(), bookmarks.wake(), bookProgress.wake(), finishedBooks.wake()]);
   }
 
   return {
@@ -543,6 +571,8 @@ export function createLogic(ports: LogicPorts): Logic {
     unfinished,
     bookmarks,
     bookProgress,
+    finishedBooks,
+    spines,
     faults:createFaultNotices(ports.reload),
     view,
     navigation,
