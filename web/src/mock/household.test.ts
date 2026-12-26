@@ -89,6 +89,7 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.listUnfinishedReadingSessions()).toEqual(notSignedIn);
   expect(await api.discardReadingSession(first)).toEqual(notSignedIn);
   expect(await api.deleteBook(first)).toEqual(notSignedIn);
+  expect(await api.getBalance()).toEqual(notSignedIn);
   expect(await api.setTier(first, {})).toEqual(notSignedIn);
   expect(await api.setAppLanguage(first, null)).toEqual(notSignedIn);
   expect(await api.setGoals(["vocabulary"])).toEqual(notSignedIn);
@@ -205,7 +206,14 @@ test("a reading session goes from reading over awaiting a summary to completed",
   expect(await recorded()).toEqual({ id: first, bookId, state: "awaiting_summary", startedAt, stoppedAt });
   expect(await api.submitSummary(first, summary)).toMatchObject({ kind: "confirmed", data: { id: first } });
   // Until the device tells that the pages are complete, a photo can still come: the time counts.
-  const handedIn = { questionsAwaited: true, score: { unit: "points", amount: 40 } };
+  const earned = {
+    points: 55,
+    parts: [
+      { key: "reading", points: 40 },
+      { key: "summary", points: 15 },
+    ],
+  };
+  const handedIn = { questionsAwaited: true, score: { unit: "points", amount: 55 }, earned };
   expect(await recorded()).toEqual({ id: first, bookId, state: "completed", startedAt, stoppedAt, summary, ...handedIn });
 });
 

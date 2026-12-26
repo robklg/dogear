@@ -3,15 +3,23 @@
 The reading time depends on how fast the reader read before, so it takes their history.
 """
 
-from collections.abc import Mapping, Sequence
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import timedelta
 from itertools import batched
 
-from dogear_application.ports import UnitOfWork
+from dogear_application.ports import PendingAssessment, UnitOfWork
 from dogear_derived.missing import missing_between_photos, missing_pages
 from dogear_derived.reading import read_count
-from dogear_derived.score import Score, score, understanding
+from dogear_derived.score import (
+    MINUTE,
+    MOST_READING_TIME_A_DAY,
+    Done,
+    Score,
+    score,
+    understanding,
+)
 from dogear_derived.speed import (
     MOST_READS,
     EarlierRead,
@@ -23,12 +31,11 @@ from dogear_derived.speed import (
     reading_time,
     speed_of,
 )
-from dogear_derived.tiers import tier_of
 from dogear_domain.accounts import Account
-from dogear_domain.assessment import Finding, Question, findings_told
+from dogear_domain.assessment import Answer, Assessment, Finding, Question, findings_told
 from dogear_domain.identifiers import BookId, ReadingSessionId
 from dogear_domain.language import Language
-from dogear_domain.reading import HandedInReadingSession, PageBreak, Scan
+from dogear_domain.reading import Completed, HandedInReadingSession, PageBreak, Scan
 
 
 def missing_count(
@@ -37,6 +44,22 @@ def missing_count(
     """How many pages of a passage are named as missing."""
     between = sum(gap.count for gap in missing_pages(scans, session, breaks))
     return between + len(missing_between_photos(scans, session, breaks))
+
+
+@dataclass(frozen=True, slots=True)
+class SessionFacts:
+    """What is stored of one handed-in reading session, as far as its quiz needs it."""
+
+    scans: Sequence[Scan]
+    breaks: Sequence[PageBreak]
+    assessment: Assessment | None
+    answers: Sequence[Answer]
+    pending: PendingAssessment | None
+
+    @property
+    def untold(self) -> bool:
+        """Until the device tells that the pages are complete, a photo can still come."""
+        return self.pending is not None and self.pending.language is None
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +72,60 @@ class ReaderHistory:
     stated: Mapping[ReadingSessionId, int]
     # The reading sessions whose pages were loaded.
     loaded: dict[ReadingSessionId, EarlierRead] = field(default_factory=dict)
+    facts: dict[ReadingSessionId, SessionFacts] = field(default_factory=dict)
+    # The reading times that were judged.
+    times: dict[ReadingSessionId, ReadingTime] = field(default_factory=dict)
+
+    async def gather(self, work: UnitOfWork, sessions: Iterable[HandedInReadingSession]) -> None:
+        """Load the facts of those that are not held, all together."""
+        wanted = [each.id for each in sessions if each.id not in self.facts]
+        if not wanted:
+            return
+        scans: defaultdict[ReadingSessionId, list[Scan]] = defaultdict(list)
+        for scan in await work.pages.of_sessions(wanted):
+            scans[scan.session].append(scan)
+        breaks = await work.page_breaks.of_sessions(wanted)
+        assessments = await work.assessments.of_sessions(wanted)
+        answers = await work.assessments.answers_of_sessions(wanted)
+        pending = await work.assessments.pending_of_sessions(wanted)
+        for session in wanted:
+            self.facts[session] = SessionFacts(
+                scans=scans[session],
+                breaks=breaks.get(session, ()),
+                assessment=assessments.get(session),
+                answers=answers.get(session, ()),
+                pending=pending.get(session),
+            )
+
+    async def time_for(self, work: UnitOfWork, session: HandedInReadingSession) -> ReadingTime:
+        """The reading time of a reading session whose facts were gathered."""
+        if session.id not in self.times:
+            facts = self.facts[session.id]
+            self.times[session.id] = await time_of(work, self, session, facts, untold=facts.untold)
+        return self.times[session.id]
+
+    def earlier_that_day(self, session: HandedInReadingSession) -> Sequence[HandedInReadingSession]:
+        """Those of the same day that started first, so they use the limit of the day first."""
+        if session.day is None:
+            return ()
+        start = (session.started_at, session.id)
+        return sorted(
+            (
+                each
+                for each in self.sessions
+                if each.day == session.day and (each.started_at, each.id) < start
+            ),
+            key=lambda each: (each.started_at, each.id),
+        )
+
+    async def minutes_before(self, work: UnitOfWork, session: HandedInReadingSession) -> int:
+        """The full minutes read earlier that day, counted no further than the limit."""
+        minutes = 0
+        for each in self.earlier_that_day(session):
+            if minutes >= MOST_READING_TIME_A_DAY // MINUTE:
+                break
+            minutes += (await self.time_for(work, each)).counted // MINUTE
+        return minutes
 
     async def speed_for(self, work: UnitOfWork, session: HandedInReadingSession) -> Speed:
         """The speed to judge this reading session by.
@@ -82,13 +159,22 @@ class ReaderHistory:
         wanted = [each for each in sessions if each.id not in self.loaded]
         if not wanted:
             return
-        ids = [each.id for each in wanted]
-        scans = await work.pages.of_sessions(ids)
-        breaks = await work.page_breaks.of_sessions(ids)
+        pages: dict[ReadingSessionId, tuple[Sequence[Scan], Sequence[PageBreak]]] = {
+            each.id: (self.facts[each.id].scans, self.facts[each.id].breaks)
+            for each in wanted
+            if each.id in self.facts
+        }
+        rest = [each.id for each in wanted if each.id not in pages]
+        if rest:
+            scans = await work.pages.of_sessions(rest)
+            breaks = await work.page_breaks.of_sessions(rest)
+            for each in rest:
+                own = [scan for scan in scans if scan.session == each]
+                pages[each] = (own, breaks.get(each, ()))
         for session in wanted:
-            own = [scan for scan in scans if scan.session == session.id]
+            own, checked = pages[session.id]
             count = read_count(own, session.id)
-            missing = missing_count(own, session.id, breaks.get(session.id, ()))
+            missing = missing_count(own, session.id, checked)
             self.loaded[session.id] = EarlierRead(
                 session,
                 words=round(passage_words(count.words, count.pages, missing)),
@@ -124,7 +210,9 @@ class QuizView:
     findings: Sequence[Finding]
     # Whether questions can still come.
     awaited: bool
-    score: Score
+    # None for a reading session without a day.
+    score: Score | None
+    understanding: int | None
     # None while photos can still come and no time is stated, so it can still grow.
     reading_time: ReadingTime | None
     # The time that the score counts, also while it is not told.
@@ -140,59 +228,61 @@ async def time_of(
     work: UnitOfWork,
     history: ReaderHistory,
     session: HandedInReadingSession,
-    scans: Sequence[Scan],
+    facts: SessionFacts,
     *,
     untold: bool,
 ) -> ReadingTime:
     """The reading time that counts, from the words on the pages that are read so far.
 
     While photos can still come, a page between two others may be one of them, so none counts as
-    missing: the likely time then only grows, and the stars never go down.
+    missing: the likely time then only grows, and so does the time that counts.
     """
     speed = await history.speed_for(work, session)
     likely = None
-    if any(scan.session == session.id and scan.pages for scan in scans):
-        breaks = () if untold else await work.page_breaks.of_session(session.id)
-        count = read_count(scans, session.id)
-        missing = 0 if untold else missing_count(scans, session.id, breaks)
+    if any(scan.pages for scan in facts.scans):
+        count = read_count(facts.scans, session.id)
+        missing = 0 if untold else missing_count(facts.scans, session.id, facts.breaks)
         likely = likely_time(count.words, count.pages, missing, speed)
     if likely is None and untold:
-        # The words of the photos to come are not in yet, so the stars can only go up.
+        # The words of the photos to come are not in yet, so the time can only grow.
         likely = timedelta(0)
     return reading_time(session, likely, speed, history.stated.get(session.id))
 
 
 async def quiz_of(
-    work: UnitOfWork,
-    history: ReaderHistory,
-    session: HandedInReadingSession,
-    scans: Sequence[Scan],
-    today: date,
+    work: UnitOfWork, history: ReaderHistory, session: HandedInReadingSession
 ) -> QuizView:
-    """The quiz of a reading session, with `scans` holding every scan of it."""
-    assessment = await work.assessments.of_session(session.id)
-    answers = await work.assessments.answers(session.id)
-    scanned = any(scan.session == session.id and scan.pages for scan in scans)
-    pending = await work.assessments.pending_of(session.id)
-    # Until the device tells that the pages are complete, a photo can still come.
-    untold = pending is not None and pending.language is None
-    chosen = {answer.question: answer.option for answer in answers}
+    """The quiz of a reading session of this history."""
+    await history.gather(work, [session, *history.earlier_that_day(session)])
+    facts = history.facts[session.id]
+    assessment = facts.assessment
+    scanned = any(scan.pages for scan in facts.scans)
+    chosen = {answer.question: answer.option for answer in facts.answers}
     questions = () if assessment is None else assessment.questions
-    time = await time_of(work, history, session, scans, untold=untold)
+    time = await history.time_for(work, session)
+    # A stated time depends on no photo, so it is told at once.
+    told = None if facts.untold and session.id not in history.stated else time
     findings: Sequence[Finding] = ()
     if assessment is not None and all(each.id in chosen for each in questions):
         findings = findings_told(assessment)
+    earned = None
+    if session.day is not None:
+        earned = score(
+            Done(
+                reading_time=time.counted,
+                told=told is not None,
+                minutes_before=await history.minutes_before(work, session),
+                summary=isinstance(session, Completed),
+                questions=questions,
+                answers=facts.answers,
+            )
+        )
     return QuizView(
         questions=[QuestionState(each, chosen.get(each.id)) for each in questions],
         findings=findings,
-        awaited=(scanned or untold) and pending is not None,
-        score=score(
-            time.counted,
-            tier_of(history.account, today),
-            understanding(assessment, answers),
-            photographed=scanned,
-        ),
-        # A stated time depends on no photo, so it is told at once.
-        reading_time=None if untold and session.id not in history.stated else time,
+        awaited=(scanned or facts.untold) and facts.pending is not None,
+        score=earned,
+        understanding=understanding(assessment, facts.answers),
+        reading_time=told,
         counted_time=time.counted,
     )

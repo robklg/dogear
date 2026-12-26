@@ -4,7 +4,7 @@ from uuid import UUID
 import pytest
 
 from dogear_derived.reading import since_last_finish
-from dogear_derived.score import Score
+from dogear_derived.score import Part, Score
 from dogear_derived.statistics import Statistic, as_statistics, of_session, total
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId
 from dogear_domain.reading import CompletedWithoutSummary, FinishedBook
@@ -69,8 +69,8 @@ def test_no_reading_session_gives_zeros_and_no_score() -> None:
 @pytest.mark.requirement("SES-011")
 def test_the_statistics_of_reading_sessions_are_summed() -> None:
     half = timedelta(seconds=30)
-    one = of_session(10 * MINUTE + half, 3, Score("stars", 2, None))
-    two = of_session(5 * MINUTE + half, 4, Score("stars", 3, 100))
+    one = of_session(10 * MINUTE + half, 3, Score((Part("reading", 20),)))
+    two = of_session(5 * MINUTE + half, 4, Score((Part("reading", 10), Part("summary", 15))))
 
     # The times are summed before they are cut to whole minutes.
     # The pages are those read together: the two share one.
@@ -78,13 +78,13 @@ def test_the_statistics_of_reading_sessions_are_summed() -> None:
         Statistic("reading_sessions", 2),
         Statistic("reading_minutes", 16),
         Statistic("pages", 6),
-        Statistic("stars", 5),
+        Statistic("points", 45),
     ]
 
 
-@pytest.mark.requirement("SES-011")
-def test_points_are_a_statistic_of_their_own() -> None:
-    one = of_session(MINUTE, 0, Score("points", 10, None))
+@pytest.mark.requirement("SCORE-006")
+@pytest.mark.parametrize("score", [None, Score(())], ids=["no score", "nothing earned"])
+def test_without_points_there_is_no_statistic_of_them(score: Score | None) -> None:
+    one = of_session(MINUTE, 0, score)
 
-    assert as_statistics(one)[-1] == Statistic("points", 10)
-    assert "stars" not in {each.key for each in as_statistics(one)}
+    assert "points" not in {each.key for each in as_statistics(one)}

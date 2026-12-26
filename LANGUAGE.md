@@ -50,6 +50,8 @@ _Avoid_: wizard, tutorial
 **Reading session**: A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or, where none is asked, without.
 _Avoid_: sitting, reading block
 
+**Day of a reading session**: The date on which it started, where the reader was. One recorded before days were has none.
+
 **Unfinished reading session**: A reading session that is not handed in. It plays no part in a derived value of another one. A reader goes on with it or discards it.
 _Avoid_: open reading session, abandon
 
@@ -110,7 +112,9 @@ _Avoid_: grade, verdict, marking
 
 **Understanding**: How well a reader understood a passage, from 0 to 100, derived from their answers to the basic questions.
 
-**Score**: The stars or points of one reading session, derived from its reading time and understanding.
+**Score**: What one reading session earned, in points, with its parts: the reading time, each practice that was done and the right answers.
+
+**Point**: The unit in which a score and a balance count. The texts of the app call it a dog-ear.
 
 ## Progress
 
@@ -131,6 +135,8 @@ _Avoid_: chain
 _Avoid_: metric, KPI
 
 **Book progress**: The statistics of a reader in a book, over the reading sessions that they handed in since they last finished it.
+
+**Balance**: The points that an account has: what all its reading sessions earned, less what it spent.
 
 **Reward**: Something a reader earns from derived values, such as points or a badge.
 _Avoid_: prize, achievement, trophy

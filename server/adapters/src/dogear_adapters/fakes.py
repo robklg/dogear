@@ -648,8 +648,25 @@ class MemoryAssessments(Assessments):
         return PendingAssessment(session=session, language=entry.language, attempts=entry.attempts)
 
     @override
+    async def pending_of_sessions(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Mapping[ReadingSessionId, PendingAssessment]:
+        found = {session: await self.pending_of(session) for session in sessions}
+        return {session: pending for session, pending in found.items() if pending is not None}
+
+    @override
     async def of_session(self, session: ReadingSessionId) -> Assessment | None:
         return self.state.assessments.get(session)
+
+    @override
+    async def of_sessions(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Mapping[ReadingSessionId, Assessment]:
+        return {
+            session: self.state.assessments[session]
+            for session in sessions
+            if session in self.state.assessments
+        }
 
     @override
     async def add_answer(self, answer: Answer) -> None:
@@ -664,6 +681,13 @@ class MemoryAssessments(Assessments):
             for question in questions
             if question.id in self.state.answers
         ]
+
+    @override
+    async def answers_of_sessions(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Mapping[ReadingSessionId, Sequence[Answer]]:
+        found = {session: await self.answers(session) for session in sessions}
+        return {session: answers for session, answers in found.items() if answers}
 
 
 @dataclass(frozen=True, slots=True)

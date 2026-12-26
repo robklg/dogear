@@ -136,6 +136,8 @@ session_completed_at: Column[datetime | None] = Column(
 session_goals: Column[list[str]] = Column(
     "goals", ARRAY[str](Text), nullable=False, server_default=text("'{}'")
 )
+# No default: a reading session from before days were kept has none.
+session_day: Column[date | None] = Column("day", Date, nullable=True)
 reading_sessions = Table(
     "reading_sessions",
     metadata,
@@ -146,6 +148,7 @@ reading_sessions = Table(
     session_stopped_at,
     session_completed_at,
     session_goals,
+    session_day,
     CheckConstraint("stopped_at >= started_at", name="moments_in_order"),
 )
 

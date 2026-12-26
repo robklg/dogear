@@ -52,15 +52,6 @@ Three rules hold for all of them:
 
 The entries:
 
-- **Dog-ears.** One unit replaces stars and points in every tier
-  (SCORE-002). The score of a reading session is the dog-ears it earned,
-  shown with its parts: ten for each five minutes of reading time, up to 30
-  minutes a day; a fixed amount for each practice done, about what the same
-  minutes of reading earn, and beyond the limit of the day; a little for
-  right answers; what a challenge earned. The total earned never drops. The
-  balance is the total less the purchases and never shows below zero. A
-  reading session from before this change earns nothing. The name is
-  display text.
 - **Streak.** The consecutive days with a reading session of 15 minutes or
   more, shown to the reader. A day in a streak earns more than a day alone;
   decide how much. Later: dog-ears keep a streak over a missed day.
@@ -153,11 +144,12 @@ The entries:
 - **Two tabs that write within the delay of the browser's storage.** A tab
   can read a stored record that lags behind another tab and write over a
   later change. Closing it needs a merge of both records.
-- **The cost of the finished books.** `GET /finished-books` derives the
-  statistics of every reading session of every finished book, and the
-  browser app asks again after each hand-in, stated reading time and message
-  that the pages are complete, also of a book that is not finished. Ask
-  again after these only for a finished book, or derive the statistics of
-  several reading sessions in fewer queries.
+- **The cost of the finished books and of the balance.**
+  `GET /finished-books` derives the statistics of every reading session of
+  every finished book, and the browser app asks again after each hand-in,
+  stated reading time and message that the pages are complete, also of a book
+  that is not finished. Ask again after these only for a finished book.
+  `GET /balance` derives the score of every reading session of the account. A
+  stored sum would have to follow every corrected fact.
 - **A code for each refusal of the assessment worker.** A refusal by the web
   framework other than 404 and 405 gets the code `request_malformed`.

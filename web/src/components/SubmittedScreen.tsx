@@ -62,7 +62,7 @@ export function SubmittedScreen({ logic }: { readonly logic: Logic }): JSX.Eleme
   const bookId = logic.view.bookId.value;
   return (
     <ScreenFrame title={text.submittedTitle} primary={{ label: text.doneAction, act: logic.view.showBooks }}>
-      <Score line={logic.quiz.score.value} />
+      <Score score={logic.quiz.score.value} />
       <Questions logic={logic} />
       <div>
         <SessionBook logic={logic} />

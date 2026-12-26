@@ -44,6 +44,7 @@ import type {
   TierSettings,
 } from "./generated/client.schemas";
 import * as contract from "./generated/validators";
+import { withOffset } from "./moment";
 
 export type { Account, Answer, Book, Candidate, ProblemCode, RejectionCode } from "../logic/ports";
 export type {
@@ -387,8 +388,13 @@ export async function startReadingSession(
   readingSessionId: string,
   start: Omit<ReadingStart, "goals"> & { readonly goals?: readonly Skill[] },
 ): Promise<Answer<WrittenReadingSession, CodeOf<"startReadingSession">>> {
-  const { goals, ...rest } = start;
-  const body: ReadingStart = { ...rest, ...(goals === undefined ? {} : { goals: [...goals] }) };
+  const { goals, startedAt, ...rest } = start;
+  // The offset at that moment tells the core server the day of the reading session (SES-015).
+  const body: ReadingStart = {
+    ...rest,
+    startedAt: withOffset(startedAt, -new Date(startedAt).getTimezoneOffset()),
+    ...(goals === undefined ? {} : { goals: [...goals] }),
+  };
   return answerToSession(
     "startReadingSession",
     async () => client.startReadingSession(readingSessionId, body, inTime()),
@@ -545,6 +551,17 @@ export async function listBookmarks(): Promise<Answer<readonly Bookmark[]>> {
     shaped(contract.ListBookmarksResponse),
   );
   return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.bookmarks } : answer;
+}
+
+/** The points that the signed-in account has. */
+export async function getBalance(): Promise<Answer<number>> {
+  const answer = await answerTo(
+    "getBalance",
+    async () => client.getBalance(inTime()),
+    200,
+    shaped(contract.GetBalanceResponse),
+  );
+  return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.points } : answer;
 }
 
 /** The books that the signed-in account finished, the one finished last first. */

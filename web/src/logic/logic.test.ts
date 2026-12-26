@@ -46,8 +46,8 @@ const earlierKey = `dogear.reading.${bookworm.id}`;
 const first = fakeUuid(1);
 const second = fakeUuid(2);
 const minutes = 60_000;
-// The score of a reading session without a photo, in the highest tier.
-const withoutPhotos = { message: "scorePoints", values: { count: "10" } };
+// The score of a reading session without a photo: twenty minutes and a summary.
+const withoutPhotos = { message: "scoreMany", values: { count: "55" } };
 const afterTwentyMinutes = "2026-03-14T16:20:00.000Z";
 const afterTwentyFiveMinutes = "2026-03-14T16:25:00.000Z";
 
@@ -2171,7 +2171,7 @@ describe("what the browser app reads from the core server", () => {
     await logic.wake();
     await settled();
 
-    expect(logic.quiz.score.value).toEqual(withoutPhotos);
+    expect(logic.quiz.score.value?.line).toEqual(withoutPhotos);
   });
 
   test("questions that the assessment worker has not made are asked for again when the app wakes", async () => {
@@ -2199,7 +2199,7 @@ describe("what the browser app reads from the core server", () => {
     await restarted.wake();
     await settled();
 
-    expect(restarted.quiz.score.value).toEqual(withoutPhotos);
+    expect(restarted.quiz.score.value?.line).toEqual(withoutPhotos);
   });
 
   test("a request for the questions that is answered 'not signed in' ends the sign-in", async () => {

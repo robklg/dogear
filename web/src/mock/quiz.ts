@@ -1,7 +1,15 @@
 // The questions and the score of a handed-in reading session, as the stand-ins
 // for the core server give them: the questions of the fixed LLM provider of a
 // local assessment worker, and the score of server/derived.
-import type { Question, ReadingSession, ReadingTime, Score, SummaryFinding } from "../api/generated/client.schemas";
+import type {
+  EarnedScore,
+  Question,
+  ReadingSession,
+  ReadingTime,
+  Score,
+  ScorePart,
+  SummaryFinding,
+} from "../api/generated/client.schemas";
 
 export const QUESTIONS: readonly Question[] = [
   {
@@ -66,8 +74,13 @@ const FINDINGS: readonly SummaryFinding[] = [
   },
 ];
 
-const MINUTES_PER_STAR = 5;
-const POINTS_PER_STAR = 10;
+// The numbers of server/derived/src/dogear_derived/score.py.
+const READING_POINTS = 10;
+const MINUTES_FOR_THEM = 5;
+const MOST_MINUTES_A_DAY = 30;
+const SUMMARY_POINTS = 15;
+const INFERENTIAL_POINTS = 5;
+const POINTS_OF_A_RIGHT_ANSWER = 1;
 
 export interface Scored {
   readonly readingSession: ReadingSession;
@@ -75,8 +88,8 @@ export interface Scored {
   readonly hasPages: boolean;
   /** Whether the device has not told that the pages are complete, so a photo can still come. */
   readonly isUntold: boolean;
-  /** Whether the score counts in points, as for the highest tier. */
-  readonly inPoints: boolean;
+  /** The full minutes of the earlier reading sessions of its day, or undefined where it has no day. */
+  readonly minutesBefore?: number | undefined;
   /** The basic questions. Missing until the assessment worker answered. */
   readonly questions?: readonly Question[] | undefined;
   readonly inferentialQuestions?: readonly Question[] | undefined;
@@ -97,13 +110,6 @@ function understandingOf(questions: readonly Question[] = []): number | undefine
   }
   const wrong = questions.filter((question) => question.chosenOption !== question.rightOption).length;
   return Math.round(100 - (wrong * 100) / QUESTIONS.length);
-}
-
-function extraStars(understanding = 0): number {
-  if (understanding >= 80) {
-    return 2;
-  }
-  return understanding >= 60 ? 1 : 0;
 }
 
 /** Whether questions can still come. */
@@ -127,7 +133,7 @@ function countedTime({ readingSession, isUntold, words, stated }: Scored): Readi
   }
   const timer = Math.floor(timerMinutes(readingSession));
   const likely = Math.ceil(words / WORDS_PER_MINUTE);
-  // While the words of a long timer are still to come, they count as none, so the stars only go up.
+  // While the words of a long timer are still to come, they count as none, so the points only go up.
   const isJudged = words > 0 || isUntold;
   const ranFarLonger = isJudged && timer > LONG_TIMER_MINUTES && timer > 3 * likely;
   return { minutes: ranFarLonger ? likely : timer, asked: ranFarLonger };
@@ -143,17 +149,55 @@ export function readingTimeOf(scored: Scored): ReadingTime | undefined {
   return scored.isUntold && scored.stated === undefined ? undefined : countedTime(scored);
 }
 
+/** The points of the reading minutes of a day so far, rounded down. */
+function pointsOfDay(minutes: number): number {
+  return Math.floor((Math.min(minutes, MOST_MINUTES_A_DAY) * READING_POINTS) / MINUTES_FOR_THEM);
+}
+
+/** The part of the reading time, or none while the time is not told and earns nothing yet. */
+function readingPart(scored: Scored, before: number): readonly ScorePart[] {
+  const own = countedMinutes(scored);
+  const points = pointsOfDay(before + own) - pointsOfDay(before);
+  if (points === 0 && readingTimeOf(scored) === undefined) {
+    return [];
+  }
+  const limited = own > 0 && before + own > MOST_MINUTES_A_DAY;
+  return [{ key: "reading", points, ...(limited ? { limited } : {}) }];
+}
+
+/** What a handed-in reading session earned, or undefined where it has no day. */
+export function earnedOf(scored: Scored): EarnedScore | undefined {
+  const { minutesBefore, readingSession, questions = [], inferentialQuestions = [] } = scored;
+  if (minutesBefore === undefined) {
+    return undefined;
+  }
+  const isThoughtThrough = inferentialQuestions.length > 0 && !isOpen(inferentialQuestions);
+  const right = [...questions, ...inferentialQuestions].filter(
+    (question) => question.chosenOption === question.rightOption,
+  ).length;
+  const others: readonly ScorePart[] = [
+    { key: "summary", points: readingSession.summary === undefined ? 0 : SUMMARY_POINTS },
+    { key: "inferential_questions", points: isThoughtThrough ? INFERENTIAL_POINTS : 0 },
+    { key: "right_answers", points: right * POINTS_OF_A_RIGHT_ANSWER },
+  ];
+  const parts = [...readingPart(scored, minutesBefore), ...others.filter((part) => part.points > 0)];
+  return { points: parts.reduce((sum, part) => sum + part.points, 0), parts };
+}
+
+/** The score that an earlier version of the app reads, which needs one of at least 1. */
 export function scoreOf(scored: Scored): Score {
-  const { hasPages, isUntold, inPoints, questions } = scored;
-  const { minutes } = countedTime(scored);
-  const understanding = understandingOf(questions);
-  const forTime = Math.max(1, Math.floor(minutes / MINUTES_PER_STAR));
-  const stars = hasPages || isUntold ? forTime + extraStars(understanding) : 1;
+  const understanding = understandingOf(scored.questions);
   return {
-    unit: inPoints ? "points" : "stars",
-    amount: inPoints ? stars * POINTS_PER_STAR : stars,
+    unit: "points",
+    amount: Math.max(1, earnedOf(scored)?.points ?? 0),
     ...(understanding === undefined ? {} : { understanding }),
   };
+}
+
+/** The property `earned`, which is left out where there is nothing to tell. */
+export function earnedField(scored: Scored): Pick<ReadingSession, "earned"> {
+  const earned = earnedOf(scored);
+  return earned === undefined ? {} : { earned };
 }
 
 /** What a handed-in reading session tells of its questions and its score. */
@@ -172,5 +216,6 @@ export function quizOf(scored: Scored): Partial<ReadingSession> {
     ...(isTold ? { summaryFindings: [...FINDINGS] } : {}),
     questionsAwaited: isAwaited(scored),
     score: scoreOf(scored),
+    ...earnedField(scored),
   };
 }

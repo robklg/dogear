@@ -53,6 +53,6 @@ test("FLOW-001 a reader signs in, adds a book, reads, photographs a page, hands 
     await button(page, answer).click();
     await button(page, "Next").click();
   }
-  // One star for the time and two for three right basic answers, as points.
-  await expectScore(page, 30);
+  // 15 for the summary, 5 for the inferential questions and 5 for the right answers.
+  await expectScore(page, 25);
 });

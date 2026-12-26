@@ -25,7 +25,6 @@ const table = {
   reading_sessions: { format: numberAsFigure, one: "statisticReadingSession", many: "statisticReadingSessions" },
   reading_minutes: { format: minutesAsFigure, one: "statisticReadingTime", many: "statisticReadingTime" },
   pages: { format: numberAsFigure, one: "statisticPage", many: "statisticPages" },
-  stars: { format: numberAsFigure, one: "statisticStar", many: "statisticStars" },
   points: { format: numberAsFigure, one: "statisticPoint", many: "statisticPoints" },
 } as const satisfies Readonly<Record<string, Entry>>;
 
@@ -33,14 +32,8 @@ export type StatisticKey = keyof typeof table;
 
 export const statisticKeys = Object.keys(table) as readonly StatisticKey[];
 
-/** What the book screen shows, in this order. A reader has stars or points, by their tier. */
-export const bookStatistics: readonly StatisticKey[] = [
-  "reading_sessions",
-  "reading_minutes",
-  "pages",
-  "stars",
-  "points",
-];
+/** What the book screen shows, in this order. The texts call a point a dog-ear. */
+export const bookStatistics: readonly StatisticKey[] = ["reading_sessions", "reading_minutes", "pages", "points"];
 
 /** What the shelf of finished books shows beside each spine, in this order. */
 export const finishedBookStatistics: readonly StatisticKey[] = ["reading_minutes", "reading_sessions"];

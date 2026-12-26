@@ -156,6 +156,7 @@ from dogear_adapters.postgres.schema import (
     scans,
     session_book,
     session_completed_at,
+    session_day,
     session_goals,
     session_reader,
     session_started_at,
@@ -632,18 +633,19 @@ def scan_id_if_any(identifier: UUID | None) -> ScanId | None:
     return None if identifier is None else ScanId(identifier)
 
 
-type StoredSession = tuple[UUID, UUID, UUID, datetime, datetime | None, list[str]]
+type StoredSession = tuple[UUID, UUID, UUID, datetime, datetime | None, list[str], date | None]
 
 
 def without_summary(stored: StoredSession) -> UnfinishedReadingSession:
     """The session of a row, as it is without a summary."""
-    identifier, reader, book, started_at, stopped_at, goals = stored
+    identifier, reader, book, started_at, stopped_at, goals, day = stored
     reading = Reading(
         id=ReadingSessionId(identifier),
         reader=AccountId(reader),
         book=BookId(book),
         started_at=utc(started_at),
         goals=goals_stored(goals),
+        day=day,
     )
     if stopped_at is None:
         return reading
@@ -654,6 +656,7 @@ def without_summary(stored: StoredSession) -> UnfinishedReadingSession:
         started_at=reading.started_at,
         stopped_at=utc(stopped_at),
         goals=reading.goals,
+        day=reading.day,
     )
 
 
@@ -672,6 +675,7 @@ class PostgresReadingSessions(ReadingSessions):
                     session_book: session.book,
                     session_started_at: session.started_at,
                     session_goals: list(session.goals),
+                    session_day: session.day,
                 }
             )
             .on_conflict_do_nothing(index_elements=[session_key])
@@ -696,14 +700,15 @@ class PostgresReadingSessions(ReadingSessions):
             session_stopped_at,
             session_completed_at,
             session_goals,
+            session_day,
         ).where(session_key == session_id)
         if held:
             started = started.with_for_update()
         row = (await self.connection.execute(started)).one_or_none()
         if row is None:
             return None
-        reader, book, started_at, stopped_at, completed_at, goals = row
-        awaiting = without_summary((session_id, reader, book, started_at, stopped_at, goals))
+        reader, book, started_at, stopped_at, completed_at, goals, day = row
+        awaiting = without_summary((session_id, reader, book, started_at, stopped_at, goals, day))
         if isinstance(awaiting, Reading):
             return awaiting
         if completed_at is not None:
@@ -715,6 +720,7 @@ class PostgresReadingSessions(ReadingSessions):
                 stopped_at=awaiting.stopped_at,
                 completed_at=utc(completed_at),
                 goals=awaiting.goals,
+                day=awaiting.day,
             )
         written = select(summary_id, summary_text, summary_written_at).where(
             summary_session == session_id
@@ -733,6 +739,7 @@ class PostgresReadingSessions(ReadingSessions):
                 id=SummaryId(identifier), text=SummaryText(text), written_at=utc(written_at)
             ),
             goals=awaiting.goals,
+            day=awaiting.day,
         )
 
     @override
@@ -775,6 +782,7 @@ class PostgresReadingSessions(ReadingSessions):
                 session_started_at,
                 session_stopped_at,
                 session_goals,
+                session_day,
             )
             .where(
                 session_reader == reader,
@@ -799,6 +807,7 @@ class PostgresReadingSessions(ReadingSessions):
                 summary_text,
                 summary_written_at,
                 session_goals,
+                session_day,
             )
             .join_from(reading_sessions, summaries, summary_session == session_key, isouter=True)
             .where(
@@ -810,6 +819,7 @@ class PostgresReadingSessions(ReadingSessions):
         for row in (await self.connection.execute(statement)).all():
             session, book, started_at, stopped_at, completed_at, summary, text, written_at = row[:8]
             goals = goals_stored(row[8])
+            day = row[9]
             if stopped_at is None:
                 raise LookupError(f"reading session {session} is handed in and still runs")
             values = (
@@ -821,11 +831,13 @@ class PostgresReadingSessions(ReadingSessions):
             )
             if completed_at is not None:
                 found.append(
-                    CompletedWithoutSummary(*values, completed_at=utc(completed_at), goals=goals)
+                    CompletedWithoutSummary(
+                        *values, completed_at=utc(completed_at), goals=goals, day=day
+                    )
                 )
             else:
                 written = Summary(SummaryId(summary), SummaryText(text), utc(written_at))
-                found.append(Completed(*values, summary=written, goals=goals))
+                found.append(Completed(*values, summary=written, goals=goals, day=day))
         return found
 
     @override
@@ -1018,38 +1030,54 @@ class PostgresAssessments(Assessments):
 
     @override
     async def pending_of(self, session: ReadingSessionId) -> PendingAssessment | None:
-        statement = select(due_language, due_attempts).where(due_session == session)
-        row = (await self.connection.execute(statement)).one_or_none()
-        if row is None:
-            return None
-        language, attempts = row
-        return PendingAssessment(
-            session=session,
-            language=None if language is None else stored_language(language),
-            attempts=attempts,
-        )
+        return (await self.pending_of_sessions([session])).get(session)
+
+    @override
+    async def pending_of_sessions(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Mapping[ReadingSessionId, PendingAssessment]:
+        statement = select(due_session, due_language, due_attempts).where(due_session.in_(sessions))
+        rows = await self.connection.execute(statement)
+        return {
+            ReadingSessionId(session): PendingAssessment(
+                session=ReadingSessionId(session),
+                language=None if language is None else stored_language(language),
+                attempts=attempts,
+            )
+            for session, language, attempts in rows
+        }
 
     @override
     async def of_session(self, session: ReadingSessionId) -> Assessment | None:
-        statement = select(checked_id, checked_model, checked_rubric, checked_at).where(
-            checked_session == session
-        )
-        row = (await self.connection.execute(statement)).one_or_none()
-        if row is None:
-            return None
-        identifier, model, rubric, assessed_at = row
-        return Assessment(
-            id=AssessmentId(identifier),
-            session=session,
-            findings=await self._findings(identifier),
-            questions=await self._questions(identifier),
-            origin=Origin(model=ModelId(model), rubric=RubricVersion(rubric)),
-            assessed_at=utc(assessed_at),
-        )
+        return (await self.of_sessions([session])).get(session)
 
-    async def _findings(self, assessment: UUID) -> tuple[Finding, ...]:
+    @override
+    async def of_sessions(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Mapping[ReadingSessionId, Assessment]:
+        statement = select(
+            checked_id, checked_session, checked_model, checked_rubric, checked_at
+        ).where(checked_session.in_(sessions))
+        rows = (await self.connection.execute(statement)).all()
+        identifiers = [identifier for identifier, *_ in rows]
+        findings = await self._findings(identifiers)
+        questions_of = await self._questions(identifiers)
+        return {
+            ReadingSessionId(session): Assessment(
+                id=AssessmentId(identifier),
+                session=ReadingSessionId(session),
+                findings=tuple(findings[identifier]),
+                questions=tuple(questions_of[identifier]),
+                origin=Origin(model=ModelId(model), rubric=RubricVersion(rubric)),
+                assessed_at=utc(assessed_at),
+            )
+            for identifier, session, model, rubric, assessed_at in rows
+        }
+
+    async def _findings(self, assessments_of: Sequence[UUID]) -> Mapping[UUID, list[Finding]]:
         statement = (
             select(
+                finding_assessment,
                 finding_kind,
                 finding_text,
                 finding_summary_quote,
@@ -1057,18 +1085,21 @@ class PostgresAssessments(Assessments):
                 finding_quoted,
                 finding_page,
             )
-            .where(finding_assessment == assessment)
-            .order_by(finding_position)
+            .where(finding_assessment.in_(assessments_of))
+            .order_by(finding_assessment, finding_position)
         )
         rows = await self.connection.execute(statement)
-        return tuple(
-            Finding(finding_kind_of(kind), text, summary_quote, passage_quote, quoted, page)
-            for kind, text, summary_quote, passage_quote, quoted, page in rows
-        )
+        found: defaultdict[UUID, list[Finding]] = defaultdict(list)
+        for assessment, kind, text, summary_quote, passage_quote, quoted, page in rows:
+            found[assessment].append(
+                Finding(finding_kind_of(kind), text, summary_quote, passage_quote, quoted, page)
+            )
+        return found
 
-    async def _questions(self, assessment: UUID) -> tuple[Question, ...]:
+    async def _questions(self, assessments_of: Sequence[UUID]) -> Mapping[UUID, list[Question]]:
         statement = (
             select(
+                question_assessment,
                 question_key,
                 question_text,
                 question_first,
@@ -1079,22 +1110,24 @@ class PostgresAssessments(Assessments):
                 question_page,
                 question_kind,
             )
-            .where(question_assessment == assessment)
-            .order_by(question_position)
+            .where(question_assessment.in_(assessments_of))
+            .order_by(question_assessment, question_position)
         )
         rows = await self.connection.execute(statement)
-        return tuple(
-            Question(
-                QuestionId(identifier),
-                text,
-                (first, second, third),
-                right,
-                quote,
-                page,
-                question_kind_of(kind),
+        found: defaultdict[UUID, list[Question]] = defaultdict(list)
+        for assessment, identifier, text, first, second, third, right, quote, page, kind in rows:
+            found[assessment].append(
+                Question(
+                    QuestionId(identifier),
+                    text,
+                    (first, second, third),
+                    right,
+                    quote,
+                    page,
+                    question_kind_of(kind),
+                )
             )
-            for identifier, text, first, second, third, right, quote, page, kind in rows
-        )
+        return found
 
     @override
     async def add_answer(self, answer: Answer) -> None:
@@ -1113,18 +1146,26 @@ class PostgresAssessments(Assessments):
 
     @override
     async def answers(self, session: ReadingSessionId) -> Sequence[Answer]:
+        return (await self.answers_of_sessions([session])).get(session, ())
+
+    @override
+    async def answers_of_sessions(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Mapping[ReadingSessionId, Sequence[Answer]]:
         statement = (
-            select(answer_question, answer_option, answer_answered_at)
+            select(checked_session, answer_question, answer_option, answer_answered_at)
             .join_from(answers, questions, answer_question == question_key)
             .join(reading_session_assessments, question_assessment == checked_id)
-            .where(checked_session == session)
-            .order_by(question_position)
+            .where(checked_session.in_(sessions))
+            .order_by(checked_session, question_position)
         )
         rows = await self.connection.execute(statement)
-        return [
-            Answer(QuestionId(question), option, utc(answered_at))
-            for question, option, answered_at in rows
-        ]
+        found: defaultdict[ReadingSessionId, list[Answer]] = defaultdict(list)
+        for session, question, option, answered_at in rows:
+            found[ReadingSessionId(session)].append(
+                Answer(QuestionId(question), option, utc(answered_at))
+            )
+        return dict(found)
 
 
 type StoredPage = tuple[int | None, int | None, str | None, str | None, str | None, str | None]

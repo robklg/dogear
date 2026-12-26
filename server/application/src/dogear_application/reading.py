@@ -8,7 +8,7 @@ state, and stores a fact once.
 import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import datetime
 from typing import Literal, assert_never
 
 from dogear_application.ports import (
@@ -69,6 +69,7 @@ from dogear_domain.reading import (
     SummaryRejection,
     complete_with_summary,
     complete_without_summary,
+    dated,
     may_discard,
     may_scan,
     new_scan,
@@ -144,7 +145,7 @@ async def sees(work: UnitOfWork, reader: AccountId, book: BookId) -> bool:
     return await work.books.is_seen(book, reader, every_book=sees_every_book(account))
 
 
-async def view_of(work: UnitOfWork, session: ReadingSession, today: date) -> ReadingSessionView:
+async def view_of(work: UnitOfWork, session: ReadingSession) -> ReadingSessionView:
     if isinstance(session, Reading):
         return ReadingSessionView(session)
     scans = await work.pages.history(session.reader, session.book)
@@ -153,7 +154,7 @@ async def view_of(work: UnitOfWork, session: ReadingSession, today: date) -> Rea
         account = await work.accounts.account(session.reader)
         if account is None:
             raise LookupError(f"reading session {session.id} names no stored account")
-        quiz = await quiz_of(work, await history_of(work, account), session, scans, today)
+        quiz = await quiz_of(work, await history_of(work, account), session)
     if not any(scan.session == session.id and scan.pages for scan in scans):
         return ReadingSessionView(session, quiz)
     breaks = await work.page_breaks.of_session(session.id)
@@ -213,8 +214,8 @@ class ReadingUseCases:
         at: datetime,
         goals: Sequence[Skill] = (),
     ) -> ReadingSessionView | Rejected[StartRejection]:
-        """Record the start. A repeat with other goals keeps the recorded ones."""
-        started = start_reading(session_id, reader, book, at, goals)
+        """Record the start. A repeat keeps the recorded goals and day, also with other ones."""
+        started = dated(start_reading(session_id, reader, book, at, goals))
         async with self.database.begin() as work:
             # Told first: a device that waits for the book would wait for nothing.
             if await work.reading_sessions.is_discarded(session_id):
@@ -230,7 +231,7 @@ class ReadingUseCases:
                 at,
             ):
                 return Rejected("reading_session_conflict")
-            return await view_of(work, recorded, self.clock.now().date())
+            return await view_of(work, recorded)
 
     async def get(
         self, reader: AccountId, session_id: ReadingSessionId
@@ -239,7 +240,7 @@ class ReadingUseCases:
             session = owned(await work.reading_sessions.read(session_id), reader)
             if isinstance(session, Rejected):
                 return session
-            return await view_of(work, session, self.clock.now().date())
+            return await view_of(work, session)
 
     async def unfinished(self, reader: AccountId) -> Sequence[ReadingSessionView]:
         """The reading sessions of the reader not handed in, without what was read in them."""
@@ -294,7 +295,7 @@ class ReadingUseCases:
                 await work.reading_sessions.record_summary(completed)
                 await work.pages.hand_in(session_id, now)
                 await work.assessments.enqueue(session_id, now + WAIT_FOR_PAGES)
-            return await view_of(work, completed, self.clock.now().date())
+            return await view_of(work, completed)
 
     async def complete_without_summary(
         self, reader: AccountId, session_id: ReadingSessionId, at: datetime
@@ -312,7 +313,7 @@ class ReadingUseCases:
                 await work.reading_sessions.record_completion(completed)
                 await work.pages.hand_in(session_id, now)
                 await work.assessments.enqueue(session_id, now + WAIT_FOR_PAGES)
-            return await view_of(work, completed, self.clock.now().date())
+            return await view_of(work, completed)
 
     async def pages_complete(
         self, reader: AccountId, session_id: ReadingSessionId, code: str
@@ -350,7 +351,7 @@ class ReadingUseCases:
                 return answered
             if answered != recorded:
                 await work.assessments.add_answer(answered)
-            return await view_of(work, session, self.clock.now().date())
+            return await view_of(work, session)
 
     async def state_reading_time(
         self, reader: AccountId, session_id: ReadingSessionId, minutes: int
@@ -364,7 +365,7 @@ class ReadingUseCases:
             if isinstance(stated, Rejected):
                 return stated
             await work.reading_sessions.record_reading_time(stated)
-            return await view_of(work, session, self.clock.now().date())
+            return await view_of(work, session)
 
     async def scan(
         self,

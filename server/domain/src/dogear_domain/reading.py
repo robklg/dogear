@@ -15,8 +15,8 @@ photo: the pages that a model read on it, never the photo.
 
 import re
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from typing import Literal, NewType, assert_never
 from unicodedata import normalize
@@ -79,6 +79,8 @@ class Reading:
     started_at: datetime
     # The goals in effect at the start, in every state.
     goals: tuple[Skill, ...] = ()
+    # The date of the start where the reader was, in every state. None from before days were kept.
+    day: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +91,7 @@ class AwaitingSummary:
     started_at: datetime
     stopped_at: datetime
     goals: tuple[Skill, ...] = ()
+    day: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +103,7 @@ class Completed:
     stopped_at: datetime
     summary: Summary
     goals: tuple[Skill, ...] = ()
+    day: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +115,7 @@ class CompletedWithoutSummary:
     stopped_at: datetime
     completed_at: datetime
     goals: tuple[Skill, ...] = ()
+    day: date | None = None
 
 
 type UnfinishedReadingSession = Reading | AwaitingSummary
@@ -465,6 +470,11 @@ def parse_summary_text(text: str) -> SummaryText | Rejected[SummaryTextRejection
     return SummaryText(stripped)
 
 
+def day_of(at: datetime) -> date:
+    """The date of a moment in its own time zone: the day where the reader is."""
+    return at.date()
+
+
 def start_reading(
     session_id: ReadingSessionId,
     reader: AccountId,
@@ -473,6 +483,11 @@ def start_reading(
     goals: Iterable[Skill] = (),
 ) -> Reading:
     return Reading(id=session_id, reader=reader, book=book, started_at=at, goals=goals_of(goals))
+
+
+def dated(session: Reading) -> Reading:
+    """The reading session with its day. `started_at` holds the time zone of the device."""
+    return replace(session, day=day_of(session.started_at))
 
 
 def stop_reading(
@@ -489,6 +504,7 @@ def stop_reading(
                 started_at=session.started_at,
                 stopped_at=at,
                 goals=session.goals,
+                day=session.day,
             )
         case AwaitingSummary():
             if at == session.stopped_at:
@@ -518,6 +534,7 @@ def complete_with_summary(
                 stopped_at=session.stopped_at,
                 summary=Summary(id=summary_id, text=parsed, written_at=at),
                 goals=session.goals,
+                day=session.day,
             )
         case Completed():
             if text.strip() == session.summary.text and at == session.summary.written_at:
@@ -544,6 +561,7 @@ def complete_without_summary(
                 stopped_at=session.stopped_at,
                 completed_at=at,
                 goals=session.goals,
+                day=session.day,
             )
         case CompletedWithoutSummary():
             if at == session.completed_at:

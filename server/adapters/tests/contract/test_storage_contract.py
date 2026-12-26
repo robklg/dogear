@@ -825,6 +825,116 @@ class StorageContract:
 
         assert (list(none), list(stored)) == ([], [given[1], given[0]])
 
+    @pytest.mark.requirement("SES-015")
+    @pytest.mark.parametrize("day", [None, date(2026, 3, 15)], ids=["no day", "a day"])
+    async def test_a_reading_session_keeps_its_day_in_each_state_and_list(
+        self, database: Database, day: date | None
+    ) -> None:
+        reading = replace(READING, day=day)
+        awaiting = replace(AWAITING, day=day)
+        completed = replace(COMPLETED, day=day)
+        async with database.begin() as work:
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
+            _ = await work.reading_sessions.add(reading)
+            assert await work.reading_sessions.get(reading.id) == reading
+            assert await work.reading_sessions.read(reading.id) == reading
+            assert list(await work.reading_sessions.unfinished(ACCOUNT.id)) == [reading]
+            await work.reading_sessions.record_stop(awaiting)
+            assert await work.reading_sessions.get(reading.id) == awaiting
+            assert await work.reading_sessions.read(reading.id) == awaiting
+            assert list(await work.reading_sessions.unfinished(ACCOUNT.id)) == [awaiting]
+            await work.reading_sessions.record_summary(completed)
+
+        async with database.begin() as work:
+            assert await work.reading_sessions.get(reading.id) == completed
+            assert await work.reading_sessions.read(reading.id) == completed
+            assert list(await work.reading_sessions.handed_in(ACCOUNT.id)) == [completed]
+
+    @pytest.mark.requirement("SES-015")
+    async def test_a_reading_session_without_a_summary_keeps_its_day(
+        self, database: Database
+    ) -> None:
+        handed_in = replace(HANDED_IN, day=date(2026, 3, 15))
+        async with database.begin() as work:
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
+            _ = await work.reading_sessions.add(replace(READING, day=handed_in.day))
+            await work.reading_sessions.record_stop(replace(AWAITING, day=handed_in.day))
+            await work.reading_sessions.record_completion(handed_in)
+
+        async with database.begin() as work:
+            assert await work.reading_sessions.get(handed_in.id) == handed_in
+            assert await work.reading_sessions.read(handed_in.id) == handed_in
+            assert list(await work.reading_sessions.handed_in(ACCOUNT.id)) == [handed_in]
+
+    async def test_what_is_stored_of_several_reading_sessions_is_read_together(
+        self, database: Database
+    ) -> None:
+        """Each bulk read gives what the read of one reading session gives, or no entry."""
+        assessed, bare, pending, nothing = [
+            ReadingSessionId(UUID(int=number)) for number in (3, 61, 62, 63)
+        ]
+        other = replace(
+            ASSESSMENT,
+            id=AssessmentId(UUID(int=71)),
+            session=bare,
+            findings=(),
+            questions=(),
+        )
+        asked = replace(
+            ASSESSMENT,
+            id=AssessmentId(UUID(int=72)),
+            session=pending,
+            findings=ASSESSMENT.findings[1:],
+            questions=(replace(ASSESSMENT.questions[0], id=QuestionId(UUID(int=73))),),
+        )
+        await store_completed_session(database)
+        first, second = ASSESSMENT.questions
+        async with database.begin() as work:
+            for session in (bare, pending, nothing):
+                _ = await work.reading_sessions.add(replace(READING, id=session))
+                await work.reading_sessions.record_stop(replace(AWAITING, id=session))
+                await work.reading_sessions.record_completion(replace(HANDED_IN, id=session))
+            await work.assessments.record(ASSESSMENT)
+            await work.assessments.record(other)
+            await work.assessments.record(asked)
+            # Recording ends what is pending, so this is queued after it.
+            await work.assessments.enqueue(pending, NOW)
+            await work.assessments.enqueue(nothing, NOW)
+            await work.assessments.release(nothing, Language("nl"), NOW)
+            for answer in (
+                Answer(second.id, 1, NOW),
+                Answer(first.id, 2, NOW + MINUTE),
+                Answer(asked.questions[0].id, 0, NOW),
+            ):
+                await work.assessments.add_answer(answer)
+
+        wanted = [nothing, pending, bare, assessed, ReadingSessionId(UUID(int=99))]
+        async with database.begin() as work:
+            assessments = work.assessments
+            found = await assessments.of_sessions(wanted)
+            answered = await assessments.answers_of_sessions(wanted)
+            due = await assessments.pending_of_sessions(wanted)
+            none = (
+                await assessments.of_sessions([]),
+                await assessments.answers_of_sessions([]),
+                await assessments.pending_of_sessions([]),
+            )
+            singles = {each: await assessments.of_session(each) for each in wanted}
+            single_answers = {each: list(await assessments.answers(each)) for each in wanted}
+            single_due = {each: await assessments.pending_of(each) for each in wanted}
+
+        assert dict(found) == {key: value for key, value in singles.items() if value is not None}
+        assert set(found) == {assessed, bare, pending}
+        assert {key: list(value) for key, value in answered.items()} == {
+            key: value for key, value in single_answers.items() if value
+        }
+        assert [each.question for each in answered[assessed]] == [first.id, second.id]
+        assert dict(due) == {key: value for key, value in single_due.items() if value is not None}
+        assert set(due) == {pending, nothing}
+        assert [dict(each) for each in none] == [{}, {}, {}]
+
     @pytest.mark.requirement("DUR-001")
     async def test_a_unit_of_work_that_fails_stores_nothing(self, database: Database) -> None:
         async def fail_after_a_write() -> None:

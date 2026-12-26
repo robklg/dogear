@@ -486,7 +486,8 @@ class ReadingStart(ContractModel):
     startedAt: Annotated[
         AwareDatetime,
         Field(
-            description="The moment the reader started to read.", examples=["2026-03-14T16:00:00Z"]
+            description="The moment the reader started to read, with the UTC offset of the device. Its date in that offset is the day of the reading session.",
+            examples=["2026-03-14T17:00:00+01:00"],
         ),
     ]
     goals: Annotated[
@@ -865,10 +866,9 @@ class Score(ContractModel):
         extra="forbid",
     )
     unit: Annotated[
-        Literal["stars", "points"],
-        Field(description="What the tier of the reader earns.", examples=["stars"]),
+        Literal["stars", "points"], Field(description="Always points.", examples=["points"])
     ]
-    amount: Annotated[int, Field(description="How many.", examples=[5], ge=1, le=100000000)]
+    amount: Annotated[int, Field(description="How many.", examples=[62], ge=1, le=100000000)]
     understanding: Annotated[
         int | None,
         Field(
@@ -878,6 +878,45 @@ class Score(ContractModel):
             le=100,
         ),
     ] = None
+
+
+class ScorePart(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    key: Annotated[
+        str,
+        Field(
+            description="reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.",
+            examples=["reading"],
+            pattern="^[a-z][a-z_]{0,39}$",
+        ),
+    ]
+    points: Annotated[
+        int, Field(description="The points of this part.", examples=[40], ge=0, le=100000000)
+    ]
+    limited: Annotated[
+        bool | None,
+        Field(
+            description="Present, and true, where the limit of the day left out part of it.",
+            examples=[True],
+        ),
+    ] = None
+
+
+class Balance(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    points: Annotated[
+        int,
+        Field(
+            description="What all reading sessions of the account earned, less what it spent.",
+            examples=[240],
+            ge=0,
+            le=100000000,
+        ),
+    ]
 
 
 class Statistic(ContractModel):
@@ -1059,6 +1098,82 @@ class CandidateList(ContractModel):
     ]
 
 
+class FinishedBook(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    bookId: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the book.",
+            examples=["018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"],
+        ),
+    ]
+    finishedAt: Annotated[
+        AwareDatetime,
+        Field(description="The moment of the last finish.", examples=["2026-03-20T17:00:00Z"]),
+    ]
+    statistics: Annotated[
+        list[Statistic],
+        Field(
+            description="The statistics, each key once. Empty without a reading session.",
+            examples=[[{"key": "reading_sessions", "value": 3}]],
+            max_length=50,
+        ),
+    ]
+
+
+class Scan(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    pages: Annotated[
+        list[ScannedPage],
+        Field(
+            description="The pages, the left one first.",
+            examples=[[{"number": 12, "words": 214}]],
+            max_length=2,
+        ),
+    ]
+
+
+class EarnedScore(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    points: Annotated[
+        int,
+        Field(
+            description="The points that the reading session earned.",
+            examples=[55],
+            ge=0,
+            le=100000000,
+        ),
+    ]
+    parts: Annotated[
+        list[ScorePart],
+        Field(
+            description="What earned them, each key once. The points of the parts add up to points.",
+            examples=[[{"key": "reading", "points": 40}, {"key": "summary", "points": 15}]],
+            max_length=50,
+        ),
+    ]
+
+
+class StatisticList(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    statistics: Annotated[
+        list[Statistic],
+        Field(
+            description="The statistics, each key once.",
+            examples=[[{"key": "reading_sessions", "value": 3}]],
+            max_length=50,
+        ),
+    ]
+
+
 class ReadingSession(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -1167,6 +1282,7 @@ class ReadingSession(ContractModel):
         ),
     ] = None
     score: Score | None = None
+    earned: EarnedScore | None = None
     readingTime: ReadingTime | None = None
     wordsRead: Annotated[
         int | None,
@@ -1258,27 +1374,26 @@ class ReadingSessionList(ContractModel):
     ]
 
 
-class FinishedBook(ContractModel):
+class FinishedBookList(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    bookId: Annotated[
-        UUID,
+    finishedBooks: Annotated[
+        list[FinishedBook],
         Field(
-            description="The identifier of the book.",
-            examples=["018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"],
-        ),
-    ]
-    finishedAt: Annotated[
-        AwareDatetime,
-        Field(description="The moment of the last finish.", examples=["2026-03-20T17:00:00Z"]),
-    ]
-    statistics: Annotated[
-        list[Statistic],
-        Field(
-            description="The statistics, each key once. Empty without a reading session.",
-            examples=[[{"key": "reading_sessions", "value": 3}]],
-            max_length=50,
+            description="Each book once, the one finished last first.",
+            examples=[
+                [
+                    {
+                        "bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+                        "finishedAt": "2026-03-20T17:00:00Z",
+                        "statistics": [
+                            {"key": "reading_minutes", "value": 55},
+                            {"key": "reading_sessions", "value": 3},
+                        ],
+                    }
+                ]
+            ],
         ),
     ]
 
@@ -1339,6 +1454,7 @@ class Bookmark(ContractModel):
         ),
     ]
     score: Score
+    earned: EarnedScore | None = None
     openQuestions: Annotated[
         bool,
         Field(
@@ -1347,34 +1463,6 @@ class Bookmark(ContractModel):
         ),
     ]
     readingTime: ReadingTime | None = None
-
-
-class Scan(ContractModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    pages: Annotated[
-        list[ScannedPage],
-        Field(
-            description="The pages, the left one first.",
-            examples=[[{"number": 12, "words": 214}]],
-            max_length=2,
-        ),
-    ]
-
-
-class StatisticList(ContractModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    statistics: Annotated[
-        list[Statistic],
-        Field(
-            description="The statistics, each key once.",
-            examples=[[{"key": "reading_sessions", "value": 3}]],
-            max_length=50,
-        ),
-    ]
 
 
 class BookmarkList(ContractModel):
@@ -1396,31 +1484,8 @@ class BookmarkList(ContractModel):
                         "wordsRead": 412,
                         "hasStory": True,
                         "score": {"unit": "points", "amount": 40},
+                        "earned": {"points": 40, "parts": [{"key": "reading", "points": 40}]},
                         "openQuestions": True,
-                    }
-                ]
-            ],
-        ),
-    ]
-
-
-class FinishedBookList(ContractModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    finishedBooks: Annotated[
-        list[FinishedBook],
-        Field(
-            description="Each book once, the one finished last first.",
-            examples=[
-                [
-                    {
-                        "bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
-                        "finishedAt": "2026-03-20T17:00:00Z",
-                        "statistics": [
-                            {"key": "reading_minutes", "value": 55},
-                            {"key": "reading_sessions", "value": 3},
-                        ],
                     }
                 ]
             ],

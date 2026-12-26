@@ -311,10 +311,18 @@ export const ListUnfinishedReadingSessionsResponse = v.pipe(v.object({
 }), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
   questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
   score: v.exactOptional(v.pipe(v.object({
-  unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('Always points.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
   understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
-}), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
+}), v.description('The score for an earlier version of the app, which needs one of at least 1. An app reads `earned`.'))),
+  earned: v.exactOptional(v.pipe(v.object({
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
+  parts: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
+  limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
+}), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
+}), v.description('What the reading session earned. Present once it is handed in and where it has a day.'))),
   readingTime: v.exactOptional(v.pipe(v.object({
   minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
   asked: v.pipe(v.boolean(), v.description('Whether the likely time counts because the timer ran far longer, so the reader is asked how long they read.'))
@@ -385,10 +393,18 @@ export const StartReadingSessionResponse = v.pipe(v.object({
 }), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
   questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
   score: v.exactOptional(v.pipe(v.object({
-  unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('Always points.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
   understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
-}), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
+}), v.description('The score for an earlier version of the app, which needs one of at least 1. An app reads `earned`.'))),
+  earned: v.exactOptional(v.pipe(v.object({
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
+  parts: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
+  limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
+}), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
+}), v.description('What the reading session earned. Present once it is handed in and where it has a day.'))),
   readingTime: v.exactOptional(v.pipe(v.object({
   minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
   asked: v.pipe(v.boolean(), v.description('Whether the likely time counts because the timer ran far longer, so the reader is asked how long they read.'))
@@ -457,10 +473,18 @@ export const GetReadingSessionResponse = v.pipe(v.object({
 }), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
   questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
   score: v.exactOptional(v.pipe(v.object({
-  unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('Always points.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
   understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
-}), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
+}), v.description('The score for an earlier version of the app, which needs one of at least 1. An app reads `earned`.'))),
+  earned: v.exactOptional(v.pipe(v.object({
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
+  parts: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
+  limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
+}), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
+}), v.description('What the reading session earned. Present once it is handed in and where it has a day.'))),
   readingTime: v.exactOptional(v.pipe(v.object({
   minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
   asked: v.pipe(v.boolean(), v.description('Whether the likely time counts because the timer ran far longer, so the reader is asked how long they read.'))
@@ -530,10 +554,18 @@ export const StopReadingResponse = v.pipe(v.object({
 }), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
   questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
   score: v.exactOptional(v.pipe(v.object({
-  unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('Always points.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
   understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
-}), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
+}), v.description('The score for an earlier version of the app, which needs one of at least 1. An app reads `earned`.'))),
+  earned: v.exactOptional(v.pipe(v.object({
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
+  parts: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
+  limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
+}), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
+}), v.description('What the reading session earned. Present once it is handed in and where it has a day.'))),
   readingTime: v.exactOptional(v.pipe(v.object({
   minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
   asked: v.pipe(v.boolean(), v.description('Whether the likely time counts because the timer ran far longer, so the reader is asked how long they read.'))
@@ -615,10 +647,18 @@ export const SubmitSummaryResponse = v.pipe(v.object({
 }), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
   questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
   score: v.exactOptional(v.pipe(v.object({
-  unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('Always points.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
   understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
-}), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
+}), v.description('The score for an earlier version of the app, which needs one of at least 1. An app reads `earned`.'))),
+  earned: v.exactOptional(v.pipe(v.object({
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
+  parts: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
+  limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
+}), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
+}), v.description('What the reading session earned. Present once it is handed in and where it has a day.'))),
   readingTime: v.exactOptional(v.pipe(v.object({
   minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
   asked: v.pipe(v.boolean(), v.description('Whether the likely time counts because the timer ran far longer, so the reader is asked how long they read.'))
@@ -688,10 +728,18 @@ export const CompleteWithoutSummaryResponse = v.pipe(v.object({
 }), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
   questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
   score: v.exactOptional(v.pipe(v.object({
-  unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('Always points.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
   understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
-}), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
+}), v.description('The score for an earlier version of the app, which needs one of at least 1. An app reads `earned`.'))),
+  earned: v.exactOptional(v.pipe(v.object({
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
+  parts: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
+  limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
+}), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
+}), v.description('What the reading session earned. Present once it is handed in and where it has a day.'))),
   readingTime: v.exactOptional(v.pipe(v.object({
   minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
   asked: v.pipe(v.boolean(), v.description('Whether the likely time counts because the timer ran far longer, so the reader is asked how long they read.'))
@@ -729,10 +777,18 @@ export const ListBookmarksResponse = v.pipe(v.object({
   wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words of the pages of the reading session. Present once a page is read.'))),
   hasStory: v.pipe(v.boolean(), v.description('Whether there is something to retell, or story notes are pending, so a retelling can be asked for.')),
   score: v.pipe(v.object({
-  unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('Always points.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
   understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
-}), v.description('The stars or points of one reading session, derived from its reading time and understanding.')),
+}), v.description('The score for an earlier version of the app, which needs one of at least 1. An app reads `earned`.')),
+  earned: v.exactOptional(v.pipe(v.object({
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
+  parts: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
+  limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
+}), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
+}), v.description('What the reading session earned. Present once it is handed in and where it has a day.'))),
   openQuestions: v.pipe(v.boolean(), v.description('Whether a question on the reading session is being made or waits for its answer.')),
   readingTime: v.exactOptional(v.pipe(v.object({
   minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
@@ -740,6 +796,15 @@ export const ListBookmarksResponse = v.pipe(v.object({
 }), v.description('How long the reader read, which the score counts. Absent while photos of the pages can still come and the reader has stated no time.')))
 }), v.description('Where a reader is in a book: the reading session handed in that stopped last since the book was last finished.'))), v.description('At most one bookmark for each book.'))
 }), v.description('The bookmarks of a reader.'))
+
+
+/**
+ * What all its reading sessions earned, less what it spent, and at least zero.
+ * @summary Return the balance of the account that is signed in
+ */
+export const GetBalanceResponse = v.pipe(v.object({
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('What all reading sessions of the account earned, less what it spent.'))
+}), v.description('The points that an account has.'))
 
 
 /**
@@ -813,10 +878,18 @@ export const AnswerQuestionResponse = v.pipe(v.object({
 }), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
   questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
   score: v.exactOptional(v.pipe(v.object({
-  unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('Always points.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
   understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
-}), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
+}), v.description('The score for an earlier version of the app, which needs one of at least 1. An app reads `earned`.'))),
+  earned: v.exactOptional(v.pipe(v.object({
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
+  parts: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
+  limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
+}), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
+}), v.description('What the reading session earned. Present once it is handed in and where it has a day.'))),
   readingTime: v.exactOptional(v.pipe(v.object({
   minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
   asked: v.pipe(v.boolean(), v.description('Whether the likely time counts because the timer ran far longer, so the reader is asked how long they read.'))
@@ -886,10 +959,18 @@ export const StateReadingTimeResponse = v.pipe(v.object({
 }), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
   questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
   score: v.exactOptional(v.pipe(v.object({
-  unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('Always points.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
   understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
-}), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
+}), v.description('The score for an earlier version of the app, which needs one of at least 1. An app reads `earned`.'))),
+  earned: v.exactOptional(v.pipe(v.object({
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
+  parts: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
+  limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
+}), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
+}), v.description('What the reading session earned. Present once it is handed in and where it has a day.'))),
   readingTime: v.exactOptional(v.pipe(v.object({
   minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
   asked: v.pipe(v.boolean(), v.description('Whether the likely time counts because the timer ran far longer, so the reader is asked how long they read.'))

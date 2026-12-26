@@ -19,11 +19,9 @@ import {
 const minutes = 60_000;
 const summaryLabel = "Say in your own words what happened.";
 const unsent = "The app cannot reach its server. Your reading is safe on this device, and the app keeps trying.";
-// Twenty minutes without a photo, in the highest tier.
-const points = "You earned 10 points.";
+// Twenty minutes and a summary, with a photo or without.
+const points = "You earned 55 dog-ears.";
 const made30 = "Your questions are being made…";
-// The same with a photo.
-const pagePoints = "You earned 40 points.";
 
 /** Read for twenty minutes and hand in a summary. */
 async function readAndSummarize(clock: Device["clock"]): Promise<void> {
@@ -74,9 +72,9 @@ test("SCREEN-038 while the questions are made, the screen says so beside the sco
   const main = screen.getByRole("main");
 
   await waitFor(() => {
-    expect(said().statuses).toEqual([pagePoints, made30]);
+    expect(said().statuses).toEqual([points, made30]);
   });
-  expect(within(main).getAllByRole("status").map((region) => region.textContent)).toEqual([pagePoints, made30]);
+  expect(within(main).getAllByRole("status").map((region) => region.textContent)).toEqual([points, made30]);
   press("Done");
 
   expect(await heading("Books")).toBeDefined();
@@ -87,13 +85,13 @@ test("SCREEN-038 questions that take long are told of, with a button to look aga
   const { server, scheduler } = await deviceAfterPage();
   const slow = "This takes longer than usual. Your questions will wait at your book.";
   await waitFor(() => {
-    expect(said().statuses).toEqual([pagePoints, made30]);
+    expect(said().statuses).toEqual([points, made30]);
   });
 
   // The retries of the read run until the wait of 30 seconds is over.
   await waitFor(() => {
     scheduler.runNext();
-    expect(said().statuses).toEqual([pagePoints, slow]);
+    expect(said().statuses).toEqual([points, slow]);
   });
   server.assess();
   press("Look again");

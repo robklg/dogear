@@ -133,6 +133,12 @@ function FinishedShelf({ logic }: { readonly logic: Logic }): JSX.Element | null
   );
 }
 
+/** What the account has, as one quiet line, while there is something. */
+function BalanceLine({ logic }: { readonly logic: Logic }): JSX.Element | null {
+  const line = logic.balance.line.value;
+  return line === null ? null : <p class="hint">{fill(messages.value[line.message], line.values)}</p>;
+}
+
 /** The place of the large book until the books are there: an empty cover, which says nothing. */
 function Placeholder(): JSX.Element {
   return (
@@ -150,6 +156,7 @@ function Books({ logic }: { readonly logic: Logic }): JSX.Element {
     book === null ? undefined : { label: text[logic.unfinished.action.value.label], act: opening(logic) };
   return (
     <ScreenFrame title={text.booksTitle} primary={primary}>
+      <BalanceLine logic={logic} />
       <Status message={logic.view.booksNotice.value} />
       <UnsavedSessions logic={logic} />
       {book === null ? <Placeholder /> : <CurrentBook logic={logic} book={book} />}

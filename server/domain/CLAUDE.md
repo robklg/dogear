@@ -108,6 +108,13 @@ device gives with the start, and keep them whatever the reader chooses later.
 Rationale: a later goal changes nothing about what was practised, and only the
 device knows which goals held for a start without a connection.
 
+### SES-015 Day of a reading session
+When a reading session starts, the core server shall record as its day the date
+of that moment in the time zone that the device gives with it, and keep it
+whatever is sent later.
+Rationale: a day ends at midnight where the reader is, and a moment in UTC does
+not tell when that is.
+
 ### TIER-002 Bounds of a birth date
 If a birth date lies after tomorrow or more than 120 years ago, then the core
 server shall refuse it.
@@ -132,7 +139,7 @@ The core server shall record for a handed-in reading session the reading time
 that its reader states, in whole minutes, from one to those of the timer, and
 replace an earlier one.
 Rationale: a timer can run on after the reader has stopped, and a reader knows
-when they did. More than the timer would earn stars that nothing shows.
+when they did. More than the timer would earn points that nothing shows.
 
 ### ASM-001 Origin of an assessment
 The core server shall record with every assessment the model and the rubric

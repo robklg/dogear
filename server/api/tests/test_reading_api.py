@@ -1,11 +1,12 @@
 import base64
-from datetime import datetime
+from dataclasses import replace
+from datetime import date, datetime
 from uuid import UUID
 
 import httpx
 import pytest
 
-from dogear_adapters.fakes import ScriptedPageReader
+from dogear_adapters.fakes import MemoryDatabase, ScriptedPageReader
 from dogear_api import models
 from dogear_api.composition import Wiring
 from dogear_application.ports import ReadPages
@@ -21,6 +22,12 @@ START = "2026-03-14T16:00:00Z"
 STOP = "2026-03-14T16:20:00Z"
 WRITTEN = "2026-03-14T16:25:00Z"
 SUMMARY = {"text": "A fox outwits a crow.", "writtenAt": WRITTEN}
+
+
+def earned(**points: int) -> models.EarnedScore:
+    """What a reading session earned, as the points of each part."""
+    parts = [models.ScorePart(key=key, points=each) for key, each in points.items()]
+    return models.EarnedScore(points=sum(points.values()), parts=parts)
 
 
 def problem(response: httpx.Response) -> str:
@@ -116,10 +123,107 @@ async def test_a_reader_records_a_reading_session_from_start_to_score(
         answered = session(await reader.put(f"{SESSION}/answers/{question.id}", json=body))
 
     assert (assessed.state, assessed.questionsAwaited) == ("completed", False)
-    assert assessed.score == models.Score(unit="points", amount=40)
+    assert assessed.score == models.Score(unit="points", amount=55)
+    assert assessed.earned == earned(reading=40, summary=15)
     assert [question.chosenOption for question in assessed.questions] == [None, None, None]
     assert [question.page for question in assessed.questions] == [12, 12, 12]
-    assert answered.score == models.Score(unit="points", amount=60, understanding=100)
+    assert answered.score == models.Score(unit="points", amount=58, understanding=100)
+    assert answered.earned == earned(reading=40, summary=15, right_answers=3)
+
+
+@pytest.mark.requirement("SCORE-002")
+async def test_each_right_answer_is_earned_as_it_is_given(
+    wiring: Wiring, reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    assessed = await assessed_session(wiring, reader, page_reader)
+    assert assessed.questions is not None
+
+    found: list[models.EarnedScore | None] = []
+    for question in assessed.questions:
+        body = {"option": question.rightOption}
+        answered = session(await reader.put(f"{SESSION}/answers/{question.id}", json=body))
+        found.append(answered.earned)
+
+    assert found == [earned(reading=40, summary=15, right_answers=right) for right in (1, 2, 3)]
+
+
+@pytest.mark.requirement("SCORE-002")
+async def test_the_reading_is_told_once_the_pages_are_complete(
+    reader: httpx.AsyncClient,
+) -> None:
+    _ = await started(reader)
+    _ = await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP})
+
+    handed_in = session(await reader.put(f"{SESSION}/summary", json=SUMMARY))
+    requested = await reader.put(f"{SESSION}/assessment-request", json={"language": "en"})
+
+    # While photos can still come, the reading is not told yet.
+    assert handed_in.earned == earned(summary=15)
+    assert requested.status_code == httpx.codes.NO_CONTENT
+    assert session(await reader.get(SESSION)).earned == earned(reading=40, summary=15)
+
+
+@pytest.mark.requirement("SCORE-005")
+async def test_a_reader_asks_for_their_balance(
+    wiring: Wiring, reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    before = await reader.get("/balance")
+
+    _ = await assessed_session(wiring, reader, page_reader)
+    after = await reader.get("/balance")
+
+    assert (before.status_code, before.json()) == (200, {"points": 0})
+    assert (after.status_code, after.json()) == (200, {"points": 55})
+
+
+@pytest.mark.requirement("SCORE-005")
+async def test_a_parent_asks_for_the_balance_of_their_own_reading(
+    wiring: Wiring, reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    _ = await assessed_session(wiring, reader, page_reader)
+    _ = await wiring.accounts.create("Owl", "parent", "open sesame")
+    _ = await reader.post("/sign-in", json={"name": "Owl", "password": "open sesame"})
+
+    response = await reader.get("/balance")
+
+    assert (response.status_code, response.json()) == (200, {"points": 0})
+
+
+@pytest.mark.requirement("SES-015")
+async def test_the_start_is_stored_as_the_same_moment_and_gives_the_day(
+    wiring: Wiring, reader: httpx.AsyncClient
+) -> None:
+    book = await added_book(reader)
+    body = {"bookId": str(book), "startedAt": "2026-03-15T01:00:00+09:00"}
+
+    answered = session(await reader.put(SESSION, json=body))
+
+    database = wiring.database
+    assert isinstance(database, MemoryDatabase)
+    (stored,) = database.state.sessions.values()
+    assert answered.startedAt == datetime.fromisoformat(START)
+    assert stored.day == date(2026, 3, 15)
+
+
+@pytest.mark.requirement("SCORE-006")
+async def test_a_reading_session_without_a_day_earns_nothing_and_has_the_earlier_score(
+    wiring: Wiring, reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    _ = await assessed_session(wiring, reader, page_reader)
+    database = wiring.database
+    assert isinstance(database, MemoryDatabase)
+    ((identifier, stored),) = database.state.sessions.items()
+    database.state.sessions[identifier] = replace(stored, day=None)
+
+    found = session(await reader.get(SESSION))
+    listed = models.BookmarkList.model_validate_json((await reader.get("/bookmarks")).content)
+    balance = await reader.get("/balance")
+
+    (bookmark,) = listed.bookmarks
+    assert "earned" not in found.model_fields_set
+    assert "earned" not in bookmark.model_fields_set
+    assert found.score == bookmark.score == models.Score(unit="points", amount=1)
+    assert balance.json() == {"points": 0}
 
 
 async def assessed_with_goals(
@@ -188,7 +292,8 @@ async def test_a_score_is_listed_with_the_bookmark(
     listed = models.BookmarkList.model_validate_json((await reader.get("/bookmarks")).content)
 
     (bookmark,) = listed.bookmarks
-    assert bookmark.score == models.Score(unit="points", amount=40)
+    assert bookmark.score == models.Score(unit="points", amount=55)
+    assert bookmark.earned == earned(reading=40, summary=15)
     assert bookmark.openQuestions
 
 
@@ -203,7 +308,8 @@ async def test_a_reader_states_how_long_they_read(
 
     assert assessed.readingTime == models.ReadingTime(minutes=20, asked=False)
     assert stated.readingTime == models.ReadingTime(minutes=10, asked=False)
-    assert stated.score == models.Score(unit="points", amount=20)
+    assert stated.score == models.Score(unit="points", amount=35)
+    assert stated.earned == earned(reading=20, summary=15)
     assert listed.bookmarks[0].readingTime == stated.readingTime
 
 

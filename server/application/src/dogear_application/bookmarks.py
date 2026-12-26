@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, assert_never
 
-from dogear_application.ports import Clock, Database, Reteller, RetellerRejection, UnitOfWork
+from dogear_application.ports import Database, Reteller, RetellerRejection, UnitOfWork
 from dogear_application.quiz import QuizView, history_of, quiz_of
 from dogear_derived.reading import bookmarks, last_page, read_count
 from dogear_domain.identifiers import AccountId, ReadingSessionId
@@ -87,7 +87,6 @@ async def has_question_to_come(work: UnitOfWork, session: ReadingSessionId) -> b
 class BookmarkUseCases:
     database: Database
     reteller: Reteller
-    clock: Clock
 
     async def of_reader(self, reader: AccountId) -> Sequence[BookmarkView]:
         """The bookmarks of the reader, one for each book that has one."""
@@ -96,17 +95,15 @@ class BookmarkUseCases:
                 await work.reading_sessions.handed_in(reader),
                 await work.pages.all_finishes(reader),
             )
-            ids = [session.id for session in found.values()]
-            scans = await work.pages.of_sessions(ids)
-            retellable = await work.story_notes.retellable(ids)
-            today = self.clock.now().date()
+            retellable = await work.story_notes.retellable([each.id for each in found.values()])
             account = await work.accounts.account(reader)
             if account is None:
                 raise LookupError(f"account {reader} is not stored")
             history = await history_of(work, account)
+            await history.gather(work, found.values())
             views: list[BookmarkView] = []
             for session in found.values():
-                own = [scan for scan in scans if scan.session == session.id]
+                own = history.facts[session.id].scans
                 read = read_count(own, session.id) if any(scan.pages for scan in own) else None
                 views.append(
                     BookmarkView(
@@ -114,7 +111,7 @@ class BookmarkUseCases:
                         last_page=last_page(own, session.id),
                         words_read=None if read is None else read.words,
                         has_story=session.id in retellable,
-                        quiz=await quiz_of(work, history, session, own, today),
+                        quiz=await quiz_of(work, history, session),
                     )
                 )
         return views

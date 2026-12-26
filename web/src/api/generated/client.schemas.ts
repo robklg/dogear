@@ -410,7 +410,7 @@ export interface BookList {
 export interface ReadingStart {
   /** The identifier of the book that the reader reads. */
   bookId: string;
-  /** The moment the reader started to read. */
+  /** The moment the reader started to read, with the UTC offset of the device. Its date in that offset is the day of the reading session. */
   startedAt: string;
   /** The goals in effect at the start, as the device knew them. Left out: none. The goals of the first request stay. */
   goals?: Skill[];
@@ -532,7 +532,7 @@ export interface SummaryFinding {
 }
 
 /**
- * What the tier of the reader earns.
+ * Always points.
  */
 export type ScoreUnit = typeof ScoreUnit[keyof typeof ScoreUnit];
 
@@ -543,10 +543,10 @@ export const ScoreUnit = {
 } as const;
 
 /**
- * The stars or points of one reading session, derived from its reading time and understanding.
+ * The score for an earlier version of the app, which needs one of at least 1. An app reads `earned`.
  */
 export interface Score {
-  /** What the tier of the reader earns. */
+  /** Always points. */
   unit: ScoreUnit;
   /**
      * How many.
@@ -560,6 +560,42 @@ export interface Score {
      * @maximum 100
      */
   understanding?: number;
+}
+
+/**
+ * The points of one thing that a reader did.
+ */
+export interface ScorePart {
+  /**
+     * reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.
+     * @pattern ^[a-z][a-z_]{0,39}$
+     */
+  key: string;
+  /**
+     * The points of this part.
+     * @minimum 0
+     * @maximum 100000000
+     */
+  points: number;
+  /** Present, and true, where the limit of the day left out part of it. */
+  limited?: boolean;
+}
+
+/**
+ * What the reading session earned. Present once it is handed in and where it has a day.
+ */
+export interface EarnedScore {
+  /**
+     * The points that the reading session earned.
+     * @minimum 0
+     * @maximum 100000000
+     */
+  points: number;
+  /**
+     * What earned them, each key once. The points of the parts add up to points.
+     * @maxItems 50
+     */
+  parts: ScorePart[];
 }
 
 /**
@@ -667,6 +703,7 @@ export interface ReadingSession {
   /** Whether questions can still come. Present once the reading session is handed in. */
   questionsAwaited?: boolean;
   score?: Score;
+  earned?: EarnedScore;
   readingTime?: ReadingTime;
   /**
      * The words of the pages of this reading session. A page on several photos counts once. Present once a page is read.
@@ -743,6 +780,7 @@ export interface Bookmark {
   /** Whether there is something to retell, or story notes are pending, so a retelling can be asked for. */
   hasStory: boolean;
   score: Score;
+  earned?: EarnedScore;
   /** Whether a question on the reading session is being made or waits for its answer. */
   openQuestions: boolean;
   readingTime?: ReadingTime;
@@ -881,6 +919,18 @@ export interface NewSummary {
   text: string;
   /** The moment the reader finished the summary. */
   writtenAt: string;
+}
+
+/**
+ * The points that an account has.
+ */
+export interface Balance {
+  /**
+     * What all reading sessions of the account earned, less what it spent.
+     * @minimum 0
+     * @maximum 100000000
+     */
+  points: number;
 }
 
 /**

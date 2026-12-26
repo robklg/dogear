@@ -13,7 +13,8 @@ import type { LanguageCode } from "./languages";
 import type { Navigation } from "./navigation";
 import type { Answer, Bookmark, BookmarkApi, KeyValueStorage, Retelling, Scheduler } from "./ports";
 import type { Line } from "./progress";
-import { isHandedIn, scoreLine } from "./quiz";
+import { isHandedIn } from "./quiz";
+import { scoreOf } from "./score";
 import { createRead } from "./read";
 import type { Reading } from "./reading";
 import { forgetBookmarks, keepBookmarks, keepRetelling, storedBookmarks, storedRetelling } from "./stored-bookmarks";
@@ -31,7 +32,7 @@ export interface ShownBookmark {
   readonly retelling: string | null;
   /** What to say in place of a retelling that is being written, or null. */
   readonly notice: MessageKey | null;
-  /** The stars or points of that reading session, or null while the core server has not told them. */
+  /** What that reading session earned, in one sentence, or null where the core server tells nothing. */
   readonly score: Line | null;
   /** Whether a question on it waits for its answer. */
   readonly hasOpenQuestions: boolean;
@@ -301,7 +302,7 @@ export function createBookmarks(ports: BookmarkPorts): Bookmarks {
         time,
         retelling: text,
         notice: isAwaited ? "retellingAwaited" : null,
-        score: bookmark.score === undefined ? null : scoreLine(bookmark.score),
+        score: scoreOf(bookmark.earned, locale.value)?.line ?? null,
         hasOpenQuestions: bookmark.openQuestions === true,
       };
     }),

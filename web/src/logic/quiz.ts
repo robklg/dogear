@@ -1,12 +1,13 @@
 // The questions on one handed-in reading session, and its score.
 import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
 
-import type { MessageKey } from "../messages";
+import { locale, type MessageKey } from "../messages";
 import type { DeviceReadingSession, PendingWrite } from "./device-record";
 import type { Line } from "./progress";
-import type { Question, ReadingSessionReads, RecordedReadingSession, Scheduler, Score, SummaryFinding } from "./ports";
+import type { Question, ReadingSessionReads, RecordedReadingSession, Scheduler, SummaryFinding } from "./ports";
 import type { HeldAnswer, HeldReadingTime } from "./quiz-record";
 import { createRead, type ReadState } from "./read";
+import { scoreOf, type ShownScore } from "./score";
 
 /** How far the questions of the reading session have come. */
 export type QuizState =
@@ -53,8 +54,8 @@ export interface Quiz {
   readonly state: ReadonlySignal<QuizState>;
   /** What to say of questions that are awaited or ready to answer, or null. */
   readonly notice: ReadonlySignal<MessageKey | null>;
-  /** The stars or points, or null while the core server has not told them. */
-  readonly score: ReadonlySignal<Line | null>;
+  /** What the reading session earned, or null where the core server tells nothing. */
+  readonly score: ReadonlySignal<ShownScore | null>;
   /** The question to show: the one just answered, else the first without an answer. */
   readonly question: ReadonlySignal<ShownQuestion | null>;
   /** What the summary got wrong or left out, as the core server last told it. */
@@ -133,14 +134,6 @@ function stateOf(
   }
   const isOver = recorded !== null && (recorded.state !== "completed" || recorded.questionsAwaited !== true);
   return isOver ? "none" : "awaited";
-}
-
-export function scoreLine({ unit, amount }: Score): Line {
-  const values = { count: String(amount) };
-  if (unit === "points") {
-    return { message: "scorePoints", values };
-  }
-  return { message: amount === 1 ? "scoreOneStar" : "scoreStars", values };
 }
 
 function resultOf({ options, rightOption }: Question, chosen: number | undefined): Line | null {
@@ -275,10 +268,7 @@ export function createQuiz(ports: QuizPorts): Quiz {
       }
       return isSlow.value ? "questionsSlow" : "questionsAwaited";
     }),
-    score: computed(() => {
-      const score = read.value.value?.score;
-      return score === undefined ? null : scoreLine(score);
-    }),
+    score: computed(() => scoreOf(read.value.value?.earned, locale.value)),
     question: computed(() => {
       const question = current.value;
       return question === null ? null : shownOf(read.value.value, question, chosen.value(question));

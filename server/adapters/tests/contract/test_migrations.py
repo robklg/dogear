@@ -152,6 +152,40 @@ def test_an_account_and_a_reading_session_of_before_goals_have_none(
     assert (tuple(account), tuple(session)) == (([], None), ([],))
 
 
+@pytest.mark.requirement("SES-015")
+@pytest.mark.requirement("SCORE-006")
+@pytest.mark.requirement("MIG-002")
+def test_a_reading_session_of_before_days_has_none(
+    alembic_runner: MigrationContext, alembic_engine: Engine
+) -> None:
+    _ = alembic_runner.migrate_up_before("0023")
+    with alembic_engine.begin() as connection:
+        _ = connection.execute(
+            text(
+                "INSERT INTO accounts (id, name, name_key, role, password_hash) "
+                "VALUES (gen_random_uuid(), 'Bookworm', 'bookworm', 'reader', 'a hash')"
+            )
+        )
+        _ = connection.execute(
+            text(
+                "INSERT INTO books (id, title, language, added_at) "
+                "VALUES (gen_random_uuid(), 'Read', 'en', now())"
+            )
+        )
+        _ = connection.execute(
+            text(
+                "INSERT INTO reading_sessions (id, reader_id, book_id, started_at) "
+                "SELECT gen_random_uuid(), accounts.id, books.id, now() FROM accounts, books"
+            )
+        )
+
+    _ = alembic_runner.migrate_up_to("heads")
+
+    with alembic_engine.connect() as connection:
+        session = connection.execute(text("SELECT day FROM reading_sessions")).one()
+    assert tuple(session) == (None,)
+
+
 @pytest.mark.requirement("QUIZ-007")
 @pytest.mark.requirement("QUIZ-006")
 @pytest.mark.requirement("MIG-002")

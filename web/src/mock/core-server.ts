@@ -31,12 +31,15 @@ import type {
   Retelling,
   Answer as AnswerOfQuestion,
   AssessmentRequest,
+  Balance,
   Question,
   StatedReadingTime,
   Statistic,
 } from "../api/generated/client.schemas";
 import {
   countedMinutes,
+  earnedField,
+  earnedOf,
   INFERENTIAL_QUESTIONS,
   isAwaited,
   isOpen,
@@ -56,6 +59,8 @@ import { coverBytes } from "./cover";
 export interface RecordedReadingSession {
   /** The account that started the reading session. */
   readonly accountId: string;
+  /** The date of its start where the reader was. Missing on one that was stored before days were. */
+  readonly day?: string;
   readonly readingSession: ReadingSession;
   /** When the reader handed it in without a summary. */
   readonly completedAt?: string;
@@ -379,15 +384,14 @@ function assessed(found: RecordedReadingSession): RecordedReadingSession {
   };
 }
 
-function scoredOf(found: RecordedReadingSession, account: Account): Scored {
+/** What a reading session tells by itself, without the other ones of its day. */
+function factsOf(found: RecordedReadingSession): Scored {
   const { readingSession, questions, inferentialQuestions } = found;
-  const inPoints = account.tier === "navigator";
   const { wordsRead: words = 0 } = progressOf(found);
   return {
     readingSession,
     hasPages: hasPages(found),
     isUntold: found.pagesComplete !== true,
-    inPoints,
     questions,
     inferentialQuestions,
     words,
@@ -395,14 +399,45 @@ function scoredOf(found: RecordedReadingSession, account: Account): Scored {
   };
 }
 
+/** Whether the first started before the second, and at the same moment has the lower identifier. */
+function isEarlier(one: ReadingSession, other: ReadingSession): boolean {
+  const apart = Date.parse(one.startedAt) - Date.parse(other.startedAt);
+  return apart < 0 || (apart === 0 && one.id < other.id);
+}
+
+/** As `factsOf`, with the minutes of the day that the earlier reading sessions of its reader took. */
+function scoredOf(household: Household, found: RecordedReadingSession): Scored {
+  if (found.day === undefined) {
+    return factsOf(found);
+  }
+  const earlier = household.readingSessions.filter(
+    (other) =>
+      other.accountId === found.accountId &&
+      other.day === found.day &&
+      other.readingSession.state === "completed" &&
+      isEarlier(other.readingSession, found.readingSession),
+  );
+  return { ...factsOf(found), minutesBefore: sumOf(earlier.map((other) => countedMinutes(factsOf(other)))) };
+}
+
+/** What all handed-in reading sessions of the account earned. Nothing can be bought yet. */
+function balanceOf(household: Household, accountId: string): number {
+  return sumOf(
+    household.readingSessions
+      .filter((found) => found.accountId === accountId && found.readingSession.state === "completed")
+      .map((found) => earnedOf(scoredOf(household, found))?.points ?? 0),
+  );
+}
+
 function readingTimeField(scored: Scored): Pick<Bookmark, "readingTime"> {
   const readingTime = readingTimeOf(scored);
   return readingTime === undefined ? {} : { readingTime };
 }
 
-function bookmarkOf(found: RecordedReadingSession, account: Account): Bookmark {
+function bookmarkOf(household: Household, found: RecordedReadingSession): Bookmark {
   const { id, bookId, startedAt, stoppedAt = startedAt } = found.readingSession;
   const { lastPage, wordsRead } = progressOf(found);
+  const scored = scoredOf(household, found);
   return {
     bookId,
     readingSessionId: id,
@@ -411,9 +446,10 @@ function bookmarkOf(found: RecordedReadingSession, account: Account): Bookmark {
     ...(lastPage === undefined ? {} : { lastPage }),
     ...(wordsRead === undefined ? {} : { wordsRead }),
     hasStory: hasPages(found),
-    score: scoreOf(scoredOf(found, account)),
-    ...readingTimeField(scoredOf(found, account)),
-    openQuestions: isOpen(askedOf(found)) || isAwaited(scoredOf(found, account)),
+    score: scoreOf(scored),
+    ...earnedField(scored),
+    ...readingTimeField(scored),
+    openQuestions: isOpen(askedOf(found)) || isAwaited(scored),
   };
 }
 
@@ -435,7 +471,7 @@ function handedInSinceFinish(
 function bookmarksOf(household: Household, account: Account): readonly Bookmark[] {
   const last = new Map<string, Bookmark>();
   for (const found of handedInSinceFinish(household, account.id)) {
-    const bookmark = bookmarkOf(found, account);
+    const bookmark = bookmarkOf(household, found);
     const other = last.get(bookmark.bookId);
     if (other === undefined || isBefore(other.stoppedAt, bookmark.stoppedAt)) {
       last.set(bookmark.bookId, bookmark);
@@ -451,8 +487,8 @@ function sumOf(numbers: readonly number[]): number {
 /** The book progress, with a score only where there is a reading session. */
 function bookProgressOf(household: Household, account: Account, bookId: string): Statistic[] {
   return totalsOf(
+    household,
     handedInSinceFinish(household, account.id).filter((found) => found.readingSession.bookId === bookId),
-    account,
   );
 }
 
@@ -486,7 +522,7 @@ function finishedBooksOf(household: Household, account: Account): readonly Finis
       // The finish that began the last reading of the book.
       const from = finishes.filter((finish) => last !== "" && !isBefore(last, finish)).at(-1);
       const counted = sessions.filter((found) => from === undefined || !isBefore(stopOf(found), from));
-      return [{ bookId, finishedAt, statistics: counted.length === 0 ? [] : totalsOf(counted, account) }];
+      return [{ bookId, finishedAt, statistics: counted.length === 0 ? [] : totalsOf(household, counted) }];
     })
     .sort(
       (one, other) =>
@@ -494,15 +530,14 @@ function finishedBooksOf(household: Household, account: Account): readonly Finis
     );
 }
 
-function totalsOf(counted: readonly RecordedReadingSession[], account: Account): Statistic[] {
-  const scored = counted.map((found) => scoredOf(found, account));
-  const scores = scored.map(scoreOf);
-  const unit = scores[0]?.unit;
+function totalsOf(household: Household, counted: readonly RecordedReadingSession[]): Statistic[] {
+  const scored = counted.map((found) => scoredOf(household, found));
+  const points = sumOf(scored.map((each) => earnedOf(each)?.points ?? 0));
   return [
     { key: "reading_sessions", value: counted.length },
     { key: "reading_minutes", value: sumOf(scored.map(countedMinutes)) },
     { key: "pages", value: eachPageOnce(counted.flatMap((found) => Object.values(found.scans ?? {}).flat())).size },
-    ...(unit === undefined ? [] : [{ key: unit, value: sumOf(scores.map(({ amount }) => amount)) }]),
+    ...(points === 0 ? [] : [{ key: "points", value: points }]),
   ];
 }
 
@@ -597,6 +632,7 @@ export interface CoreServer {
   /** The statistics of the sender in a book since they last finished it. */
   readonly getBookProgress: (sender: Account | null, bookId: string) => Outcome<Statistic[]>;
   /** The books that the sender finished, the one finished last first. */
+  readonly getBalance: (sender: Account | null) => Outcome<Balance>;
   readonly listFinishedBooks: (sender: Account | null) => Outcome<readonly FinishedBook[]>;
   /** What happened in a handed-in reading session with photographed pages. */
   readonly tellAgain: (sender: Account | null, readingSessionId: string, language: string) => Outcome<Retelling>;
@@ -730,7 +766,7 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       return outcome;
     }
     const isHandedIn = found.readingSession.state === "completed";
-    const quiz = isHandedIn ? quizOf(scoredOf(found, currentOf(sender))) : {};
+    const quiz = isHandedIn ? quizOf(scoredOf(store.read(), found)) : {};
     return confirmed({ ...outcome.data, ...progressOf(found), ...quiz });
   }
 
@@ -760,7 +796,7 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
     );
     const handedIn = doomed.filter((found) => found.readingSession.state === "completed");
     const minutes = handedIn.reduce(
-      (total, found) => total + (readingTimeOf({ ...scoredOf(found, account), isUntold: false })?.minutes ?? 0),
+      (total, found) => total + (readingTimeOf({ ...factsOf(found), isUntold: false })?.minutes ?? 0),
       0,
     );
     if (handedIn.length > MOST_SESSIONS_DELETED || minutes > MOST_MINUTES_DELETED) {
@@ -1041,13 +1077,16 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         // The goals of the first start stay. A start without goals records none.
         const { goals = [], ...rest } = start;
         const chosen = skillsOf(goals);
+        const { startedAt } = start;
         const readingSession: ReadingSession = {
           ...rest,
+          // The moment is kept in UTC, and the day is the date where the reader is (SES-015).
+          startedAt: startedAt.endsWith("Z") ? startedAt : new Date(startedAt).toISOString(),
           ...(chosen.length === 0 ? {} : { goals: [...chosen] }),
           id: readingSessionId,
           state: "reading",
         };
-        record({ accountId: account.id, readingSession });
+        record({ accountId: account.id, day: startedAt.slice(0, 10), readingSession });
         return confirmed(readingSession);
       }),
     stopReading: (sender, readingSessionId, { stoppedAt }) => step(sender, readingSessionId, stopAt(stoppedAt)),
@@ -1208,6 +1247,8 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       }),
     listBookmarks: (sender) =>
       asSignedIn(sender, (account) => confirmed(bookmarksOf(store.read(), currentOf(account)))),
+    getBalance: (sender) =>
+      asSignedIn(sender, (account) => confirmed({ points: balanceOf(store.read(), account.id) })),
     listFinishedBooks: (sender) =>
       asSignedIn(sender, (account) => confirmed(finishedBooksOf(store.read(), currentOf(account)))),
     getBookProgress: (sender, bookId) =>

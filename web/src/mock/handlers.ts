@@ -15,7 +15,14 @@ import {
   getDogearMock,
   getGetAccountMockHandler,
   getGetAccountResponseMock,
+  getGetBalanceMockHandler,
   getGetBookProgressMockHandler,
+  getGetReadingSessionMockHandler,
+  getGetReadingSessionResponseMock,
+  getListBookmarksMockHandler,
+  getListBookmarksResponseMock,
+  getListUnfinishedReadingSessionsMockHandler,
+  getListUnfinishedReadingSessionsResponseMock,
   getListAccountsMockHandler,
   getListAccountsResponseMock,
   getListBooksMockHandler,
@@ -53,6 +60,14 @@ const LANGUAGES = { bookLanguages: [LANGUAGE], appLanguage: LANGUAGE };
 // A random goal is no skill, and a reader without a goal sees the onboarding.
 const ACCOUNT = { ...LANGUAGES, goals: ["comprehension"] };
 
+// A random key of a part does not match its pattern.
+const EARNED = { points: 40, parts: [{ key: "reading", points: 40 }] };
+
+/** A random reading session or bookmark, with what it earned where it tells that. */
+function withEarned<Data extends { earned?: unknown }>(data: Data): Data {
+  return data.earned === undefined ? data : { ...data, earned: EARNED };
+}
+
 /** A random account without its theme, so that the device decides. */
 function withoutTheme<Data extends { theme?: string }>(account: Data): Data {
   const plain = { ...account };
@@ -85,6 +100,13 @@ export function mockApiHandlers(): RequestHandler[] {
     getAddBookMockHandler(() => getAddBookResponseMock({ language: LANGUAGE, pageCount: 48 })),
     // A random text does not match the pattern of a key.
     getGetBookProgressMockHandler({ statistics: [{ key: "reading_sessions", value: 1 }] }),
+    getListBookmarksMockHandler(() => ({ bookmarks: getListBookmarksResponseMock().bookmarks.map(withEarned) })),
+    getListUnfinishedReadingSessionsMockHandler(() => ({
+      readingSessions: getListUnfinishedReadingSessionsResponseMock().readingSessions.map(withEarned),
+    })),
+    getGetReadingSessionMockHandler(() => withEarned(getGetReadingSessionResponseMock())),
+    // A random balance is in the hundred millions.
+    getGetBalanceMockHandler({ points: 240 }),
     // No random book is finished: it would stand on a shelf of no book.
     getListFinishedBooksMockHandler({ finishedBooks: [] }),
     getSearchBooksMockHandler(() => ({

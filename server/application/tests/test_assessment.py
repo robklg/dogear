@@ -38,7 +38,7 @@ from dogear_application.ports import (
 from dogear_application.quiz import QuizView
 from dogear_application.reading import ReadingSessionView, ReadingUseCases
 from dogear_application.retries import retry_delay
-from dogear_derived.score import Score
+from dogear_derived.score import Part, Score
 from dogear_domain.accounts import BirthDate
 from dogear_domain.assessment import Finding, QuestionDraft, QuestionKind
 from dogear_domain.books import Book
@@ -621,17 +621,45 @@ async def test_the_score_grows_once_every_question_is_answered(app: App) -> None
     await answer_all(app, "right", "wrong", "right")
     done = await quiz(app)
 
-    assert (handed_in.score, handed_in.awaited) == (Score("points", 40, None), True)
+    read_and_written = (Part("reading", 40), Part("summary", 15))
+    assert (handed_in.score, handed_in.awaited) == (Score(read_and_written), True)
     assert (halfway.score, halfway.awaited, halfway.is_open) == (
-        Score("points", 40, None),
+        Score((*read_and_written, Part("right_answers", 1))),
         False,
         True,
     )
-    assert (done.score, done.is_open) == (Score("points", 50, 67), False)
+    # The wrong answer takes nothing away.
+    assert (done.score, done.is_open) == (
+        Score((*read_and_written, Part("right_answers", 2))),
+        False,
+    )
+    assert (halfway.understanding, done.understanding) == (None, 67)
 
 
 @pytest.mark.requirement("SCORE-002")
-async def test_a_reading_session_without_photos_scores_one_and_awaits_no_question(
+@pytest.mark.requirement("SCORE-004")
+async def test_twenty_minutes_a_summary_and_four_right_answers_earn_64_points(app: App) -> None:
+    await read_session(app, text=LONG_PAGE, minutes=20, goals=("comprehension",))
+    await complete_pages(app)
+    _ = await app.assessment.assess_next()
+
+    await answer_all(app, "right", "right", "right", "right", "wrong")
+    found = (await quiz(app)).score
+
+    assert found is not None
+    assert found == Score(
+        (
+            Part("reading", 40),
+            Part("summary", 15),
+            Part("inferential_questions", 5),
+            Part("right_answers", 4),
+        )
+    )
+    assert found.points == 64
+
+
+@pytest.mark.requirement("SCORE-002")
+async def test_a_reading_session_without_photos_counts_its_timer_and_awaits_no_question(
     app: App,
 ) -> None:
     await read_session(app, text=None, minutes=40)
@@ -639,7 +667,8 @@ async def test_a_reading_session_without_photos_scores_one_and_awaits_no_questio
 
     found = await quiz(app)
 
-    assert (found.score, found.awaited) == (Score("points", 10, None), False)
+    score = Score((Part("reading", 60, limited=True), Part("summary", 15)))
+    assert (found.score, found.awaited) == (score, False)
 
 
 @pytest.mark.requirement("SCORE-002")
@@ -650,7 +679,7 @@ async def test_while_photos_can_still_come_the_time_waits_and_questions_are_awai
 
     found = await quiz(app)
 
-    assert (found.score, found.awaited) == (Score("points", 10, None), True)
+    assert (found.score, found.awaited) == (Score((Part("summary", 15),)), True)
     assert found.reading_time is None
 
 

@@ -419,6 +419,16 @@ class ReadingService(Protocol[PrincipalT_contra]):
         """
 
     @abstractmethod
+    async def get_balance(
+        self,
+        *,
+        principal: PrincipalT_contra,
+    ) -> models.Balance | HTTPResult[models.Balance | models.Problem | models.Fault] | Response:
+        """
+        Handle GET /balance.
+        """
+
+    @abstractmethod
     async def list_finished_books(
         self,
         *,

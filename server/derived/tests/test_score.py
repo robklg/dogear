@@ -4,7 +4,18 @@ from uuid import UUID
 
 import pytest
 
-from dogear_derived.score import Score, score, understanding
+from dogear_derived.score import (
+    PRACTICES,
+    Done,
+    Part,
+    PartKey,
+    Score,
+    balance,
+    reading_points,
+    score,
+    total_earned,
+    understanding,
+)
 from dogear_derived.tiers import ages_of
 from dogear_domain.accounts import Tier
 from dogear_domain.assessment import (
@@ -83,6 +94,11 @@ def of_both_kinds() -> Assessment:
     return replace(given, questions=[*given.questions, *inferential])
 
 
+def one_inferential() -> Assessment:
+    given = of_both_kinds()
+    return replace(given, questions=given.questions[:-1])
+
+
 @pytest.mark.requirement("SCORE-001")
 def test_an_answer_to_an_inferential_question_changes_nothing() -> None:
     given = answers(RIGHT, WRONG, RIGHT, WRONG, WRONG)
@@ -107,50 +123,193 @@ def test_there_is_no_understanding_without_an_assessment() -> None:
     assert understanding(None, []) is None
 
 
-@pytest.mark.requirement("SCORE-002")
+NO_TIME = timedelta(0)
+
+
+def done(
+    reading_time: timedelta = NO_TIME,
+    *,
+    told: bool = True,
+    before: int = 0,
+    summary: bool = False,
+) -> Done:
+    return Done(
+        reading_time=reading_time,
+        told=told,
+        minutes_before=before,
+        summary=summary,
+        questions=(),
+        answers=(),
+    )
+
+
+def answered(asked: Assessment, *right: bool, of: Done | None = None) -> Done:
+    """What was done, with these questions and an answer to each of the first ones."""
+    return replace(of or done(), questions=asked.questions, answers=answers(*right))
+
+
+def minutes(number: int) -> timedelta:
+    return timedelta(minutes=number)
+
+
+def part_of(found: Score, key: PartKey) -> Part | None:
+    return next((each for each in found.parts if each.key == key), None)
+
+
+@pytest.mark.requirement("SCORE-003")
 @pytest.mark.parametrize(
-    ("minutes", "understood", "stars"),
+    ("read", "points", "limited"),
     [
-        (20, 100, 6),
-        (20, 67, 5),
-        (20, None, 4),
-        (3, 33, 1),
-        (20, 60, 5),
-        (20, 59, 4),
-        (20, 80, 6),
-        (20, 79, 5),
+        (timedelta(0), 0, False),
+        (timedelta(seconds=59), 0, False),
+        (minutes(1), 2, False),
+        (minutes(4), 8, False),
+        (minutes(5), 10, False),
+        (minutes(29), 58, False),
+        (minutes(30), 60, False),
+        (minutes(31), 60, True),
+        (minutes(100), 60, True),
     ],
 )
-def test_stars_count_the_time_and_add_for_understanding(
-    minutes: int, understood: int | None, stars: int
+def test_each_full_minute_earns_two_points_up_to_thirty_minutes(
+    read: timedelta, points: int, *, limited: bool
 ) -> None:
-    given = score(timedelta(minutes=minutes), "explorer", understood, photographed=True)
+    assert score(done(read)).parts == (Part("reading", points, limited),)
 
-    assert given == Score("stars", stars, understood)
+
+@pytest.mark.requirement("SCORE-003")
+@pytest.mark.parametrize(
+    ("before", "own", "points", "limited"),
+    [
+        (0, 20, 40, False),
+        (20, 20, 20, True),
+        (0, 30, 60, False),
+        (30, 10, 0, True),
+        (30, 0, 0, False),
+        (45, 5, 0, True),
+    ],
+)
+def test_the_reading_sessions_of_one_day_share_the_limit(
+    before: int, own: int, points: int, *, limited: bool
+) -> None:
+    found = score(done(minutes(own), before=before))
+
+    assert found.parts == (Part("reading", points, limited),)
+
+
+@pytest.mark.requirement("SCORE-003")
+def test_the_points_of_the_day_so_far_are_rounded_down() -> None:
+    twelve, five = 12, minutes(5)
+
+    def earned(before: int, own: int) -> int:
+        return reading_points(before, own, points=twelve, time=five)
+
+    assert (earned(0, 2), earned(2, 3)) == (4, 8)
+    assert earned(0, 3) == 7
+    assert earned(0, 7) + earned(7, 11) + earned(18, 12) == 72
 
 
 @pytest.mark.requirement("SCORE-002")
-@pytest.mark.parametrize(("seconds", "stars"), [(0, 1), (299, 1), (300, 1), (599, 1), (600, 2)])
-def test_a_star_takes_five_full_minutes_and_there_is_at_least_one(seconds: int, stars: int) -> None:
-    given = score(timedelta(seconds=seconds), "starter", None, photographed=True)
+@pytest.mark.parametrize(
+    ("right", "points"),
+    [
+        ((RIGHT, RIGHT, RIGHT, RIGHT, RIGHT), 5),
+        ((RIGHT, WRONG, RIGHT, WRONG, RIGHT), 3),
+        ((WRONG, WRONG, WRONG, RIGHT), 1),
+    ],
+)
+def test_each_right_answer_earns_one_point(right: tuple[bool, ...], points: int) -> None:
+    part = part_of(score(answered(of_both_kinds(), *right)), "right_answers")
 
-    assert given.amount == stars
+    assert part == Part("right_answers", points)
 
 
 @pytest.mark.requirement("SCORE-002")
-@pytest.mark.parametrize("understood", [None, 100])
-def test_without_photos_there_is_one_star(understood: int | None) -> None:
-    given = score(timedelta(minutes=40), "explorer", understood, photographed=False)
+@pytest.mark.parametrize("right", [(), (WRONG, WRONG, WRONG)])
+def test_wrong_and_open_answers_earn_nothing(right: tuple[bool, ...]) -> None:
+    assert part_of(score(answered(of_both_kinds(), *right)), "right_answers") is None
 
-    assert given == Score("stars", 1, understood)
+
+@pytest.mark.requirement("SCORE-004")
+@pytest.mark.parametrize(("summary", "part"), [(True, Part("summary", 15)), (False, None)])
+def test_a_summary_earns_fifteen_points(*, summary: bool, part: Part | None) -> None:
+    assert part_of(score(done(summary=summary)), "summary") == part
+
+
+@pytest.mark.requirement("SCORE-004")
+@pytest.mark.parametrize(
+    ("asked", "right", "earns"),
+    [
+        (assessment(3), (RIGHT, RIGHT, RIGHT), False),
+        (of_both_kinds(), (RIGHT, RIGHT, RIGHT, RIGHT), False),
+        (of_both_kinds(), (RIGHT, RIGHT, RIGHT, RIGHT, RIGHT), True),
+        (of_both_kinds(), (RIGHT, RIGHT, RIGHT, WRONG, WRONG), True),
+        (one_inferential(), (RIGHT, RIGHT, RIGHT, WRONG), True),
+    ],
+    ids=["none", "one of two", "both right", "both wrong", "one asked"],
+)
+def test_the_inferential_questions_earn_five_points_once_each_is_answered(
+    asked: Assessment, right: tuple[bool, ...], *, earns: bool
+) -> None:
+    part = part_of(score(answered(asked, *right)), "inferential_questions")
+
+    assert part == (Part("inferential_questions", 5) if earns else None)
+
+
+@pytest.mark.requirement("SCORE-004")
+def test_practice_earns_beyond_the_limit_of_the_day() -> None:
+    beyond = done(minutes(10), before=30, summary=True)
+
+    found = score(answered(of_both_kinds(), RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, of=beyond))
+
+    assert found.parts == (
+        Part("reading", 0, limited=True),
+        Part("summary", 15),
+        Part("inferential_questions", 5),
+        Part("right_answers", 5),
+    )
+
+
+@pytest.mark.requirement("SCORE-004")
+def test_each_practice_has_a_key_of_its_own() -> None:
+    keys = [practice.key for practice in PRACTICES]
+
+    assert len(set(keys)) == len(keys)
 
 
 @pytest.mark.requirement("SCORE-002")
-@pytest.mark.parametrize(("photographed", "points"), [(True, 60), (False, 10)])
-def test_the_highest_tier_gets_ten_points_for_each_star(*, photographed: bool, points: int) -> None:
-    given = score(timedelta(minutes=20), "navigator", 100, photographed=photographed)
+def test_a_score_is_the_sum_of_its_parts() -> None:
+    written = done(minutes(20), summary=True)
 
-    assert given == Score("points", points, 100)
+    found = score(answered(of_both_kinds(), RIGHT, RIGHT, RIGHT, RIGHT, WRONG, of=written))
+
+    assert [part.points for part in found.parts] == [40, 15, 5, 4]
+    assert found.points == 64
+
+
+@pytest.mark.requirement("SCORE-002")
+@pytest.mark.parametrize(
+    ("read", "parts"),
+    [(timedelta(seconds=59), ()), (minutes(1), (Part("reading", 2),))],
+)
+def test_before_the_time_is_told_the_reading_shows_from_its_first_point(
+    read: timedelta, parts: tuple[Part, ...]
+) -> None:
+    assert score(done(read, told=False)).parts == parts
+
+
+@pytest.mark.requirement("SCORE-005")
+def test_the_total_earned_is_the_sum_of_the_scores() -> None:
+    assert total_earned([]) == 0
+    assert total_earned([Score((Part("reading", 40),)), Score((Part("summary", 15),))]) == 55
+
+
+@pytest.mark.requirement("SCORE-005")
+@pytest.mark.parametrize(
+    ("earned", "spent", "left"), [(0, 0, 0), (55, 0, 55), (55, 30, 25), (10, 30, 0)]
+)
+def test_the_balance_is_never_below_zero(earned: int, spent: int, left: int) -> None:
+    assert balance(earned, spent) == left
 
 
 @pytest.mark.requirement("QUIZ-003")

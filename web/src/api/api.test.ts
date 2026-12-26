@@ -55,8 +55,10 @@ completeWithoutSummary,
   requestAssessment,
   answerQuestion,
   stateReadingTime,
+  getBalance,
 } from ".";
 import { knownLanguage } from "../mock/language";
+import { withOffset } from "./moment";
 
 const readingSessionId = "00000000-0000-4000-8000-000000000001";
 const bookId = "00000000-0000-4000-8000-00000000000b";
@@ -80,6 +82,8 @@ const candidate = {
 };
 const credentials = { name: "bookworm", password: "correct horse battery staple" };
 const start = { bookId, startedAt: "2026-03-14T16:00:00.000Z" };
+// As the device sends it: the same moment with its offset at that moment.
+const sentStart = withOffset(start.startedAt, -new Date(start.startedAt).getTimezoneOffset());
 const stop = { stoppedAt: "2026-03-14T16:20:00.000Z" };
 const summary = { text: "A fox outwits a crow.", writtenAt: "2026-03-14T16:25:00.000Z" };
 const reading = { id: readingSessionId, state: "reading", ...start } as const;
@@ -193,6 +197,7 @@ const requests = [
   ],
   ["deleteBook", "delete", "*/books/:id", async () => deleteBook(book.id)],
   ["listBookmarks", "get", "*/bookmarks", async () => listBookmarks()],
+  ["getBalance", "get", "*/balance", async () => getBalance()],
   ["listFinishedBooks", "get", "*/finished-books", async () => listFinishedBooks()],
   ["getBookProgress", "get", "*/books/:id/progress", async () => getBookProgress(book.id)],
   [
@@ -530,7 +535,36 @@ describe("a confirmed request", () => {
     const answer = await startReadingSession(readingSessionId, start);
 
     expect(answer).toEqual({ kind: "confirmed", data: reading });
-    expect(sent).toEqual({ id: readingSessionId, body: start });
+    expect(sent).toEqual({ id: readingSessionId, body: { ...start, startedAt: sentStart } });
+  });
+
+  test("SES-015 the start is sent as the time of the device with its offset", async () => {
+    let sent: unknown;
+    mockApi.use(
+      getStartReadingSessionMockHandler(async ({ request }) => {
+        sent = await request.json();
+        return reading;
+      }),
+    );
+    vi.spyOn(Date.prototype, "getTimezoneOffset").mockReturnValue(300);
+
+    await startReadingSession(readingSessionId, start);
+
+    expect(sent).toEqual({ ...start, startedAt: "2026-03-14T11:00:00.000-05:00" });
+  });
+
+  test("getBalance gives the points of the account", async () => {
+    mockApi.use(http.get("*/balance", () => HttpResponse.json({ points: 240 })));
+
+    expect(await getBalance()).toEqual({ kind: "confirmed", data: 240 });
+  });
+
+  test("getBalance takes an answer outside the contract as a failure", async () => {
+    mockApi.use(http.get("*/balance", () => HttpResponse.json({ points: -1 })));
+    takeFaults();
+
+    expect(await getBalance()).toEqual({ kind: "failed" });
+    expect(takeFaults()).toMatchObject([{ kind: "outsideContract", operation: "getBalance" }]);
   });
 
   test("DEVICE-016 startReadingSession sends the goals of the start", async () => {
@@ -544,7 +578,7 @@ describe("a confirmed request", () => {
 
     await startReadingSession(readingSessionId, { ...start, goals: ["vocabulary"] });
 
-    expect(sent).toEqual({ ...start, goals: ["vocabulary"] });
+    expect(sent).toEqual({ ...start, startedAt: sentStart, goals: ["vocabulary"] });
   });
 
   test("stopReading sends the identifier and the stop", async () => {

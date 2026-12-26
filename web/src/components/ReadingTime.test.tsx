@@ -115,10 +115,10 @@ test("SCREEN-041 nothing is asked while a photo is still being read", async () =
   enter("Say in your own words what happened.", "A fox outwits a crow.");
   press("Hand in");
   await heading("Well done!");
-  await shows("You earned 10 points.");
+  await shows("You earned 15 dog-ears.");
 
   const text = screen.getByRole("main").textContent;
-  // The words are still to come, so the long timer earns the fewest stars until they do.
+  // The words are still to come, so the long timer earns nothing yet, and the summary counts.
   expect(text).not.toContain("Did you read");
 });
 

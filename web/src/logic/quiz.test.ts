@@ -15,8 +15,9 @@ function read(data: Partial<RecordedReadingSession>): Answer<RecordedReadingSess
   return { kind: "confirmed", data: { state: "completed", ...data } };
 }
 
-const awaited = read({ questionsAwaited: true, score: { unit: "stars", amount: 4 } });
-const asked = read({ questions: [fox, crow], questionsAwaited: false, score: { unit: "stars", amount: 4 } });
+const earned = { points: 8, parts: [{ key: "reading", points: 8 }] };
+const awaited = read({ questionsAwaited: true, earned });
+const asked = read({ questions: [fox, crow], questionsAwaited: false, earned });
 
 interface Device {
   readonly scheduler: FakeScheduler;
@@ -147,15 +148,22 @@ describe("SCREEN-038 questions that are not there yet hold up nobody", () => {
   });
 });
 
-test.each([
-  [{ unit: "stars", amount: 1 }, "scoreOneStar"],
-  [{ unit: "stars", amount: 6 }, "scoreStars"],
-  [{ unit: "points", amount: 40 }, "scorePoints"],
-] as const)("SCREEN-031 the score %o is told as %s", async (score, message) => {
-  const { quiz } = device(read({ score }));
+test("SCREEN-058 the score grows after an answered question", async () => {
+  const grown = { points: 9, parts: [...earned.parts, { key: "right_answers", points: 1 }] };
+  const { quiz } = device(asked, read({ questions: [{ ...fox, chosenOption: 0 }, crow], earned: grown }));
+  await settled();
+  expect(quiz.score.value?.line).toEqual({ message: "scoreMany", values: { count: "8" } });
+
+  await quiz.refresh();
+
+  expect(quiz.score.value?.line.values).toEqual({ count: "9" });
+});
+
+test("SCREEN-059 a reading session without a score shows none", async () => {
+  const { quiz } = device(read({ questions: [fox] }));
   await settled();
 
-  expect(quiz.score.value).toEqual({ message, values: { count: String(score.amount) } });
+  expect(quiz.score.value).toBeNull();
 });
 
 test("SCREEN-031 a reading session is read once the core server has its hand-in", () => {

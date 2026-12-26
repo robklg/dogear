@@ -46,6 +46,6 @@ test("DEVICE-001 DEVICE-003 a reload and an outage of the core server lose no re
 
   // The core server returns. The score tells that it has the stop and the summary.
   await page.unroute(coreServer);
-  await expectScore(page);
+  await expectScore(page, 35);
   await expect(status(page, unsent)).toBeHidden();
 });

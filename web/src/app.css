@@ -361,6 +361,11 @@ form > .field textarea {
   font-size: var(--text-figure);
 }
 
+/* The parts of the score take the width, so a long name has room. */
+.score > .statistics {
+  align-self: stretch;
+}
+
 /* Each finding about a summary is a block of its own, apart from the next one. */
 .findings > div {
   margin-top: var(--space-4);

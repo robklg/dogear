@@ -278,6 +278,7 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
       const listed = server.listBookmarks(server.signedIn());
       return respond(listed.kind === "confirmed" ? { ...listed, data: { bookmarks: [...listed.data] } } : listed);
     }),
+    http.get("*/balance", () => respond(server.getBalance(server.signedIn()))),
     http.get("*/finished-books", () => {
       const listed = server.listFinishedBooks(server.signedIn());
       return respond(

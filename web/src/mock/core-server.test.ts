@@ -122,7 +122,7 @@ describe.each(standIns)("$name", ({ open }) => {
     expect(await server.submitSummary(first, summary)).toMatchObject(confirmed);
 
     // The questions follow once the pages are complete, some time after the hand-in.
-    const handedIn = { state: "completed", questionsAwaited: true, score: { unit: "points", amount: 40 } };
+    const handedIn = { state: "completed", questionsAwaited: true, score: { unit: "points", amount: 55 } };
     expect(await dataOf(server.getReadingSession(first))).toMatchObject(handedIn);
     expect(await server.scanPages(first, second, photoOf(100), stoppedAt)).toMatchObject(confirmed);
     expect(await server.requestAssessment(first, { language: "en" })).toMatchObject(confirmed);
@@ -159,6 +159,69 @@ describe.each(standIns)("$name", ({ open }) => {
     }
   }
 
+  test("SCORE-002 twenty minutes, a summary and four right answers of five earn 64 dog-ears, and the balance is their sum", async () => {
+    const server = await assessed(["comprehension"]);
+    const { questions = [], inferentialQuestions = [] } = await dataOf(server.getReadingSession(first));
+    const [one, two, three] = questions;
+    await answerAll(server, [one, two].flatMap((question) => question ?? []));
+    await dataOf(server.answerQuestion(first, three?.id ?? "", { option: 0 }));
+    await answerAll(server, inferentialQuestions);
+
+    const { earned } = await dataOf(server.getReadingSession(first));
+
+    expect(earned).toEqual({
+      points: 64,
+      parts: [
+        { key: "reading", points: 40 },
+        { key: "summary", points: 15 },
+        { key: "inferential_questions", points: 5 },
+        { key: "right_answers", points: 4 },
+      ],
+    });
+    expect((await dataOf(server.listBookmarks()))[0]?.earned).toEqual(earned);
+    expect(await server.getBalance()).toEqual({ kind: "confirmed", data: 64 });
+  });
+
+  test("SCORE-003 two reading sessions of one day share the limit, the earlier start first", async () => {
+    const { server, bookId } = await signedInWithBook();
+    expect(await server.getBalance()).toEqual({ kind: "confirmed", data: 0 });
+    const read = async (id: string, from: string, to: string): Promise<void> => {
+      await dataOf(server.startReadingSession(id, { bookId, startedAt: from }));
+      await dataOf(server.stopReading(id, { stoppedAt: to }));
+      await dataOf(server.completeWithoutSummary(id, { completedAt: to }));
+    };
+    await read(first, startedAt, stoppedAt);
+    await read(second, later, "2026-03-14T16:50:00.000Z");
+
+    expect((await dataOf(server.getReadingSession(second))).earned).toEqual({
+      points: 20,
+      parts: [{ key: "reading", points: 20, limited: true }],
+    });
+    expect((await dataOf(server.getReadingSession(first))).earned).toEqual({
+      points: 40,
+      parts: [{ key: "reading", points: 40 }],
+    });
+    expect(await server.getBalance()).toEqual({ kind: "confirmed", data: 60 });
+  });
+
+  test("SCORE-003 a reading session under a minute after the limit of the day is not marked as limited", async () => {
+    const { server, bookId } = await signedInWithBook();
+    const read = async (id: string, from: string, to: string): Promise<void> => {
+      await dataOf(server.startReadingSession(id, { bookId, startedAt: from }));
+      await dataOf(server.stopReading(id, { stoppedAt: to }));
+      await dataOf(server.completeWithoutSummary(id, { completedAt: to }));
+    };
+    await read(first, startedAt, "2026-03-14T16:45:00.000Z");
+    await read(second, "2026-03-14T17:00:00.000Z", "2026-03-14T17:00:30.000Z");
+    await dataOf(server.scanPages(second, "00000000-0000-4000-8000-000000000003", photoOf(100), "2026-03-14T17:00:30.000Z"));
+    await dataOf(server.requestAssessment(second, { language: "en" }));
+
+    expect((await dataOf(server.getReadingSession(second))).earned).toEqual({
+      points: 0,
+      parts: [{ key: "reading", points: 0 }],
+    });
+  });
+
   test("QUIZ-005 a reading session with the goal comprehension has inferential questions after the basic ones", async () => {
     const without = await dataOf((await assessed(["vocabulary"])).getReadingSession(first));
 
@@ -173,7 +236,7 @@ describe.each(standIns)("$name", ({ open }) => {
 
     await answerAll(server, questions);
     const open = await dataOf(server.getReadingSession(first));
-    expect(open.score).toMatchObject({ understanding: 100 });
+    expect(open).toMatchObject({ score: { understanding: 100 } });
     expect(open).not.toHaveProperty("summaryFindings");
 
     const [why, feel] = inferentialQuestions;
@@ -181,7 +244,7 @@ describe.each(standIns)("$name", ({ open }) => {
     await dataOf(server.answerQuestion(first, feel?.id ?? "", { option: 1 }));
     const answered = await dataOf(server.getReadingSession(first));
 
-    expect(answered.score).toMatchObject({ understanding: 100 });
+    expect(answered).toMatchObject({ score: { understanding: 100 } });
     expect(answered.summaryFindings?.map(({ kind }) => kind)).toEqual(["misunderstanding", "missing"]);
   });
 
@@ -240,7 +303,7 @@ describe.each(standIns)("$name", ({ open }) => {
       { key: "reading_sessions", value: 1 },
       { key: "reading_minutes", value: 20 },
       { key: "pages", value: 1 },
-      { key: "points", value: 40 },
+      { key: "points", value: 55 },
     ];
     expect(await server.getBookProgress(bookId)).toEqual({ kind: "confirmed", data: read });
 
@@ -273,7 +336,7 @@ describe.each(standIns)("$name", ({ open }) => {
       { key: "reading_sessions", value: 1 },
       { key: "reading_minutes", value: 20 },
       { key: "pages", value: 1 },
-      { key: "points", value: 40 },
+      { key: "points", value: 55 },
     ];
     await dataOf(server.finishBook(bookId, { finishedAt: later }));
     expect(await server.listFinishedBooks()).toEqual({

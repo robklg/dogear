@@ -45,6 +45,7 @@ OperationDependencies = TypedDict(
         "submit_summary": Sequence[params.Depends],
         "complete_without_summary": Sequence[params.Depends],
         "list_bookmarks": Sequence[params.Depends],
+        "get_balance": Sequence[params.Depends],
         "list_finished_books": Sequence[params.Depends],
         "tell_again": Sequence[params.Depends],
         "request_assessment": Sequence[params.Depends],
@@ -481,6 +482,18 @@ class ListBookmarks:
     RESPONSES: Final = OperationResponses(
         responses={
             "200": Declared(media_type="application/json", model=models.BookmarkList),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class GetBalance:
+    """Plans of the get_balance operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.Balance),
             "401": Declared(media_type="application/json", model=models.Problem),
             "500": Declared(media_type="application/json", model=models.Fault),
         },

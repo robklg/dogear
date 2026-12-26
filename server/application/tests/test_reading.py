@@ -40,7 +40,9 @@ async def completed(reading: ReadingUseCases, book: BookId) -> ReadingSessionVie
 async def test_a_started_reading_session_is_stored(reading: ReadingUseCases, book: BookId) -> None:
     started = await reading.start(READER, SESSION, book, START)
 
-    expected = ReadingSessionView(Reading(id=SESSION, reader=READER, book=book, started_at=START))
+    expected = ReadingSessionView(
+        Reading(id=SESSION, reader=READER, book=book, started_at=START, day=START.date())
+    )
     assert started == expected
     assert await reading.get(READER, SESSION) == expected
 

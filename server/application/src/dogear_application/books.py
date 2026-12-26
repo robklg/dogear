@@ -51,10 +51,9 @@ async def time_read(
             raise LookupError(f"account {reader} is not stored")
         history = await history_of(work, account)
         own = [session for session in history.sessions if session.book == book_id]
-        scans = await work.pages.of_sessions([session.id for session in own])
+        await history.gather(work, own)
         for session in own:
-            of_session = [scan for scan in scans if scan.session == session.id]
-            time = await time_of(work, history, session, of_session, untold=False)
+            time = await time_of(work, history, session, history.facts[session.id], untold=False)
             count, total = count + 1, total + time.counted
     return count, total
 

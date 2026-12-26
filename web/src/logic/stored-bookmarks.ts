@@ -20,8 +20,17 @@ function isOptionalNumber(value: unknown): boolean {
   return value === undefined || typeof value === "number";
 }
 
-function isScore(value: unknown): boolean {
-  return isRecord(value) && (value["unit"] === "stars" || value["unit"] === "points") && typeof value["amount"] === "number";
+function isPart(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isString(value["key"]) &&
+    typeof value["points"] === "number" &&
+    (value["limited"] === undefined || typeof value["limited"] === "boolean")
+  );
+}
+
+function isEarned(value: unknown): boolean {
+  return isRecord(value) && typeof value["points"] === "number" && Array.isArray(value["parts"]) && value["parts"].every(isPart);
 }
 
 function isReadingTime(value: unknown): boolean {
@@ -33,10 +42,11 @@ function isBookmark(value: unknown): value is Bookmark {
     return false;
   }
   const { bookId, readingSessionId, startedAt, stoppedAt, lastPage, wordsRead, hasStory } = value;
-  const { score, openQuestions, readingTime } = value;
+  // The score that an earlier version of the app kept is not looked at.
+  const { earned, openQuestions, readingTime } = value;
   return (
     (readingTime === undefined || isReadingTime(readingTime)) &&
-    (score === undefined || isScore(score)) &&
+    (earned === undefined || isEarned(earned)) &&
     (openQuestions === undefined || typeof openQuestions === "boolean") &&
     isString(bookId) &&
     isString(readingSessionId) &&

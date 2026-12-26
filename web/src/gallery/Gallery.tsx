@@ -29,9 +29,11 @@ import {
   colourOfTitle,
   finishedBookStatistics,
   lookOf,
+  scoreOf,
   statisticsOf,
   thicknessOf,
   type GoalsEditor,
+  type ShownScore,
   type ShownFinding,
   type ShownQuestion,
   type Skill,
@@ -58,7 +60,7 @@ const statistics = statisticsOf(
     { key: "reading_sessions", value: 12 },
     { key: "reading_minutes", value: 265 },
     { key: "pages", value: 96 },
-    { key: "stars", value: 54 },
+    { key: "points", value: 540 },
   ],
   bookStatistics,
   "en",
@@ -110,6 +112,18 @@ const findings: readonly ShownFinding[] = [
   },
 ];
 
+/** A score with these parts: each a key, its points and whether the limit cut it. */
+function scoreWith(...parts: readonly (readonly [string, number, boolean?])[]): ShownScore | null {
+  const points = parts.reduce((sum, [, value]) => sum + value, 0);
+  return scoreOf(
+    { points, parts: parts.map(([key, value, limited = false]) => ({ key, points: value, limited })) },
+    "en",
+  );
+}
+
+const allParts = scoreWith(["reading", 40], ["summary", 15], ["inferential_questions", 5], ["right_answers", 4]);
+const limitReached = scoreWith(["reading", 20, true], ["summary", 15], ["challenge", 10]);
+
 /** The screens before the hand-in without a field and with held text, and those of the questions and findings. */
 function PracticeScreens(): JSX.Element {
   return (
@@ -143,19 +157,27 @@ function PracticeScreens(): JSX.Element {
       <Window>
         <ScreenFrame title="The questions are over" back={nothing} primary={{ label: "Done", act: nothing }}>
           <p>You answered all the questions.</p>
-          <Score line={{ message: "scorePoints", values: { count: "30" } }} />
+          <Score score={allParts} />
           <Findings findings={findings} heading="h3" />
         </ScreenFrame>
       </Window>
       <Window>
         <ScreenFrame title="Well done!" primary={{ label: "Done", act: nothing }}>
-          <Score line={{ message: "scorePoints", values: { count: "30" } }} />
+          <Score score={allParts} />
           <p>Your summary is saved.</p>
           <div>
             <p class="hint">Your summary</p>
             <blockquote>The crow gave the fox the cheese.</blockquote>
           </div>
           <Findings findings={findings} heading="h3" />
+        </ScreenFrame>
+      </Window>
+      <Window>
+        <ScreenFrame title="Books" primary={{ label: "Open the book", act: nothing }}>
+          <p class="hint">You have 240 dog-ears.</p>
+          <section class="current-book">
+            <Cover url={picture} title="The Fox and the Crow" size="large" />
+          </section>
         </ScreenFrame>
       </Window>
     </>
@@ -378,8 +400,10 @@ function Components(): JSX.Element {
         <Figure value="1:47:08" />
       </Samples>
       <Samples of="Score">
-        <Score line={{ message: "scoreStars", values: { count: "6" } }} />
-        <Score line={{ message: "scorePoints", values: { count: "40" } }} />
+        <Score score={allParts} />
+        <Score score={limitReached} />
+        <Score score={scoreWith(["reading", 0])} />
+        <Score score={scoreWith(["summary", 1])} />
         <div class="options">
           <Button press={nothing}>A fox</Button>
           <Button unavailable press={nothing}>

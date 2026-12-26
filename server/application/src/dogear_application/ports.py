@@ -349,7 +349,19 @@ class Assessments(Protocol):
         """The pending assessment of a reading session, without holding it."""
         ...
 
+    async def pending_of_sessions(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Mapping[ReadingSessionId, PendingAssessment]:
+        """The pending assessments of those reading sessions that have one, without holding them."""
+        ...
+
     async def of_session(self, session: ReadingSessionId) -> Assessment | None: ...
+
+    async def of_sessions(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Mapping[ReadingSessionId, Assessment]:
+        """The assessments of those reading sessions that have one."""
+        ...
 
     async def add_answer(self, answer: Answer) -> None:
         """Store the answer to a stored question. The first one of a question is kept."""
@@ -357,6 +369,12 @@ class Assessments(Protocol):
 
     async def answers(self, session: ReadingSessionId) -> Sequence[Answer]:
         """Return the answers to the questions of a reading session."""
+        ...
+
+    async def answers_of_sessions(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Mapping[ReadingSessionId, Sequence[Answer]]:
+        """The answers of those reading sessions that have one, each in the order of `answers`."""
         ...
 
 

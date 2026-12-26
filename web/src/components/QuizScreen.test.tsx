@@ -83,11 +83,12 @@ test("SCREEN-037 the questions are asked one at a time, and each answer shows th
     press("Next");
   }
 
-  // Four stars for the time and one for two right basic answers of three.
+  // 40 for the time, 15 for the summary, 5 for the inferential questions and 4 for the right answers.
   await waitFor(() => {
     expect(main()).toContain("You answered all the questions.");
-    expect(said().statuses).toContain("You earned 50 points.");
+    expect(said().statuses).toContain("You earned 64 dog-ears.");
   });
+  expect(main()).toContain("questions between the lines5right answers4");
 });
 
 test("SCREEN-039 the book screen shows the score of the last reading session and offers its open questions", async () => {
@@ -99,7 +100,7 @@ test("SCREEN-039 the book screen shows the score of the last reading session and
   await openBook();
 
   await waitFor(() => {
-    expect(main()).toContain("You earned 40 points.");
+    expect(main()).toContain("You earned 55 dog-ears.");
   });
   press(answerQuestions);
   await heading("Questions");

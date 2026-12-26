@@ -15,6 +15,15 @@ test("the locale is English when a user prefers no supported language", () => {
   expect(localeFor(["fr-FR"])).toBe("en");
 });
 
+test.each(locales)("SCORE-002 no text of the locale %s counts stars or points", (code) => {
+  locale.value = code;
+
+  const counting = Object.values(messages.value).filter((text) => /\b(stars?|points?|ster|sterren|punt|punten)\b/i.test(text));
+
+  locale.value = "en";
+  expect(counting).toEqual([]);
+});
+
 test("a placeholder is replaced by its value", () => {
   expect(fill("Your score: {score} out of 100.", { score: "70" })).toBe("Your score: 70 out of 100.");
 });

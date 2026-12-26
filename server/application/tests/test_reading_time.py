@@ -1,4 +1,4 @@
-"""The reading time of a handed-in reading session, and the stars that follow from it."""
+"""The reading time of a handed-in reading session, and the points that follow from it."""
 
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
@@ -98,7 +98,8 @@ async def view(reading: ReadingUseCases, nth: int = 1) -> QuizView:
 
 async def told(reading: ReadingUseCases, nth: int = 1) -> tuple[int, ReadingTime | None]:
     found = await view(reading, nth)
-    return found.score.amount, found.reading_time
+    assert found.score is not None
+    return found.score.points, found.reading_time
 
 
 def counted(minutes: int, *, asked: bool) -> ReadingTime:
@@ -107,19 +108,19 @@ def counted(minutes: int, *, asked: bool) -> ReadingTime:
 
 @pytest.mark.requirement("SCORE-002")
 @pytest.mark.requirement("SPEED-003")
-async def test_the_stars_of_a_timer_that_ran_on_are_those_of_the_likely_time(
+async def test_the_points_of_a_timer_that_ran_on_are_those_of_the_likely_time(
     reading: ReadingUseCases, books: BookUseCases
 ) -> None:
     await hand_in(reading, await add_book(books))
 
-    assert await told(reading) == (4, counted(20, asked=True))
+    assert await told(reading) == (40, counted(20, asked=True))
 
 
 @pytest.mark.requirement("SCORE-002")
 @pytest.mark.requirement("SES-010")
-@pytest.mark.parametrize(("minutes", "stars"), [(100, 20), (20, 4), (30, 6), (1, 1)])
-async def test_the_stars_follow_the_time_that_the_reader_states(
-    reading: ReadingUseCases, books: BookUseCases, minutes: int, stars: int
+@pytest.mark.parametrize(("minutes", "points"), [(100, 60), (20, 40), (30, 60), (1, 2)])
+async def test_the_points_follow_the_time_that_the_reader_states(
+    reading: ReadingUseCases, books: BookUseCases, minutes: int, points: int
 ) -> None:
     await hand_in(reading, await add_book(books))
 
@@ -127,11 +128,12 @@ async def test_the_stars_follow_the_time_that_the_reader_states(
 
     assert isinstance(answered, ReadingSessionView)
     assert answered.quiz is not None
-    assert (answered.quiz.score.amount, answered.quiz.reading_time) == (
-        stars,
+    assert answered.quiz.score is not None
+    assert (answered.quiz.score.points, answered.quiz.reading_time) == (
+        points,
         counted(minutes, asked=False),
     )
-    assert await told(reading) == (stars, counted(minutes, asked=False))
+    assert await told(reading) == (points, counted(minutes, asked=False))
 
 
 @pytest.mark.requirement("SES-010")
@@ -143,7 +145,7 @@ async def test_a_later_stated_time_replaces_the_earlier_one(
     _ = await reading.state_reading_time(READER, session_id(1), 30)
     _ = await reading.state_reading_time(READER, session_id(1), 100)
 
-    assert await told(reading) == (20, counted(100, asked=False))
+    assert await told(reading) == (60, counted(100, asked=False))
 
 
 @pytest.mark.requirement("SES-010")
@@ -182,7 +184,7 @@ async def test_another_account_states_no_time(
 
 
 @pytest.mark.requirement("SCORE-002")
-async def test_the_stars_never_go_down_while_photos_come_in(
+async def test_the_points_of_a_reading_session_never_go_down_while_its_photos_come_in(
     reading: ReadingUseCases, books: BookUseCases
 ) -> None:
     await hand_in_early(reading, await add_book(books))
@@ -196,12 +198,12 @@ async def test_the_stars_never_go_down_while_photos_come_in(
     every = await told(reading)
     assert await reading.pages_complete(READER, session_id(1), "nl") is None
 
-    assert [before, picture, some, every] == [(1, None), (1, None), (1, None), (4, None)]
-    assert await told(reading) == (4, counted(20, asked=True))
+    assert [before, picture, some, every] == [(0, None), (0, None), (10, None), (40, None)]
+    assert await told(reading) == (40, counted(20, asked=True))
 
 
 @pytest.mark.requirement("SCORE-002")
-async def test_the_stars_never_go_down_while_a_page_between_two_others_is_still_to_come(
+async def test_the_points_never_go_down_while_a_page_between_two_others_is_still_to_come(
     reading: ReadingUseCases, books: BookUseCases
 ) -> None:
     await hand_in_early(reading, await add_book(books))
@@ -213,7 +215,7 @@ async def test_the_stars_never_go_down_while_a_page_between_two_others_is_still_
     every = await told(reading)
 
     # 16 minutes of words, then 32. Counting a missing page would have given 48, and all 100.
-    assert [amount for amount, _ in (first, gap, every)] == [3, 6, 6]
+    assert [points for points, _ in (first, gap, every)] == [32, 60, 60]
 
 
 @pytest.mark.requirement("SES-010")
@@ -224,7 +226,7 @@ async def test_a_stated_time_is_told_while_photos_can_still_come(
 
     _ = await reading.state_reading_time(READER, session_id(1), 12)
 
-    assert await told(reading) == (1, counted(12, asked=False))
+    assert await told(reading) == (24, counted(12, asked=False))
 
 
 @pytest.mark.requirement("SPEED-002")
@@ -240,7 +242,7 @@ async def test_a_missing_page_of_a_book_without_numbers_counts(
     await send_photo(reading, 1, 2, None, second)
     assert await reading.pages_complete(READER, session_id(1), "nl") is None
 
-    assert await told(reading) == (6, counted(30, asked=True))
+    assert await told(reading) == (60, counted(30, asked=True))
 
 
 @pytest.mark.requirement("SPEED-001")
@@ -254,7 +256,7 @@ async def test_the_own_speed_counts_the_pages_named_as_missing(
 
     await hand_in(reading, book, nth=4, timer=75)
 
-    assert await told(reading, 4) == (4, counted(20, asked=True))
+    assert await told(reading, 4) == (40, counted(20, asked=True))
 
 
 @pytest.mark.requirement("SPEED-003")
@@ -263,7 +265,7 @@ async def test_the_timer_counts_where_the_pages_hold_no_words(
 ) -> None:
     await hand_in(reading, await add_book(books), pages=((12, 0),))
 
-    assert await told(reading) == (20, counted(100, asked=False))
+    assert await told(reading) == (60, counted(100, asked=False))
 
 
 @pytest.mark.requirement("SPEED-003")
@@ -272,7 +274,7 @@ async def test_without_photos_nobody_is_asked(
 ) -> None:
     await hand_in(reading, await add_book(books), pages=())
 
-    assert await told(reading) == (1, counted(100, asked=False))
+    assert await told(reading) == (60, counted(100, asked=False))
 
 
 @pytest.mark.requirement("SPEED-002")
@@ -283,7 +285,7 @@ async def test_a_missing_page_counts_with_the_words_of_a_page(
     book = await add_book(books)
     await hand_in(reading, book, timer=121, pages=((12, 1000), (15, 1000)))
 
-    assert await told(reading) == (8, counted(40, asked=True))
+    assert await told(reading) == (60, counted(40, asked=True))
 
 
 @pytest.mark.requirement("SPEED-001")
@@ -299,6 +301,6 @@ async def test_after_three_reading_sessions_the_reader_is_judged_by_their_own_sp
     await hand_in(reading, book, nth=4, timer=81)
     await hand_in(reading, await add_book(books, "nl"), nth=5, timer=60)
 
-    assert await told(reading, 4) == (8, counted(40, asked=True))
+    assert await told(reading, 4) == (60, counted(40, asked=True))
     # In another language the speed for the age holds: 60 minutes are 3 times 20, no more.
-    assert await told(reading, 5) == (12, counted(60, asked=False))
+    assert await told(reading, 5) == (60, counted(60, asked=False))

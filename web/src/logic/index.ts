@@ -11,6 +11,7 @@ import { isTheme, type Theme } from "./themes";
 import { createBookmarks, type Bookmarks } from "./bookmarks";
 import { createBookProgress, type BookProgress } from "./book-progress";
 import { createBooks, type Books } from "./books";
+import { createBalance, type Balance } from "./balance";
 import { createFaultNotices, type FaultNotices } from "./faults";
 import { createFinishedBooks, type FinishedBooks } from "./finished-books";
 import { createSpines, type Spines } from "./spines";
@@ -49,6 +50,8 @@ import { createTimeEditor, type TimeEditor } from "./reading-time";
 
 export type { Quiz, QuizState, ShownFinding, ShownOption, ShownQuestion } from "./quiz";
 export type { Line } from "./progress";
+export { scoreOf, type ShownScore } from "./score";
+export type { Balance } from "./balance";
 export type { TimePanel, TimeShown } from "./reading-time";
 export type { Bookmarks, ShownBookmark } from "./bookmarks";
 export type { BookProgress } from "./book-progress";
@@ -186,6 +189,8 @@ export interface Logic {
   readonly finishedBooks: FinishedBooks;
   /** How the spine of each book looks. */
   readonly spines: Spines;
+  /** What the account has earned and not spent. */
+  readonly balance: Balance;
   /** What to tell the person about the faults of this page. */
   readonly faults: FaultNotices;
   readonly view: View;
@@ -452,6 +457,7 @@ export function createLogic(ports: LogicPorts): Logic {
       bookmarks.show();
       // The reading speed comes from reading sessions of any book, so the statistics of others may change.
       void finishedBooks.refresh();
+      void balance.refresh();
       // Where it was the last book, the screen has none and leaves by itself.
       if (isShown && !books.empty.peek()) {
         navigation.home();
@@ -471,6 +477,17 @@ export function createLogic(ports: LogicPorts): Logic {
     summaryAsked,
     isOnboarding: onboarding.isOpen,
     recordedTime: computed(() => quiz.recorded.value?.readingTime),
+  });
+  // Asked for only while the books screen shows it: the core server derives it from every reading session.
+  const balance = createBalance({
+    api,
+    storage,
+    scheduler,
+    reading,
+    shown: computed(() => view.screen.value === "books"),
+    maySend: computed(() => owner.value?.maySend === true),
+    signedOut: computed(() => signIn.state.value.kind === "signedOut"),
+    onNotSignedIn: signIn.expire,
   });
   // Asked for only while a screen shows the book and offers to finish it.
   const bookProgress = createBookProgress({
@@ -562,7 +579,7 @@ export function createLogic(ports: LogicPorts): Logic {
     await signIn.check();
     scanning.wake();
     spines.wake();
-    await Promise.all([reading.wake(), books.wake(), quiz.wake(), unfinished.wake(), bookmarks.wake(), bookProgress.wake(), finishedBooks.wake()]);
+    await Promise.all([reading.wake(), books.wake(), quiz.wake(), unfinished.wake(), bookmarks.wake(), bookProgress.wake(), finishedBooks.wake(), balance.wake()]);
   }
 
   return {
@@ -592,6 +609,7 @@ export function createLogic(ports: LogicPorts): Logic {
     bookProgress,
     finishedBooks,
     spines,
+    balance,
     faults:createFaultNotices(ports.reload),
     view,
     navigation,

@@ -16,6 +16,7 @@ from dogear_api.services.problems import NOT_FOUND, ProblemCode, refused
 from dogear_application.bookmarks import BookmarkUseCases, BookmarkView
 from dogear_application.quiz import QuestionState, QuizView
 from dogear_application.reading import ReadingSessionView, ReadingUseCases, Retake
+from dogear_application.rewards import RewardUseCases
 from dogear_application.statistics import FinishedBookView, StatisticsUseCases
 from dogear_derived.score import Score
 from dogear_derived.speed import ReadingTime
@@ -67,11 +68,22 @@ def session_model(view: ReadingSessionView) -> models.ReadingSession:
     return model
 
 
-def score_model(score: Score) -> models.Score:
-    model = models.Score(unit=score.unit, amount=score.amount)
-    if score.understanding is not None:
-        model.understanding = score.understanding
+def score_model(score: Score | None, understood: int | None) -> models.Score:
+    """The score for an earlier version of the app, which refuses one below 1."""
+    model = models.Score(unit="points", amount=max(1, 0 if score is None else score.points))
+    if understood is not None:
+        model.understanding = understood
     return model
+
+
+def earned_model(score: Score) -> models.EarnedScore:
+    parts: list[models.ScorePart] = []
+    for part in score.parts:
+        model = models.ScorePart(key=part.key, points=part.points)
+        if part.limited:
+            model.limited = True
+        parts.append(model)
+    return models.EarnedScore(points=score.points, parts=parts)
 
 
 def question_model(state: QuestionState) -> models.Question:
@@ -105,7 +117,9 @@ def time_model(time: ReadingTime) -> models.ReadingTime:
 
 
 def add_quiz(model: models.ReadingSession, quiz: QuizView) -> None:
-    model.score = score_model(quiz.score)
+    model.score = score_model(quiz.score, quiz.understanding)
+    if quiz.score is not None:
+        model.earned = earned_model(quiz.score)
     model.questionsAwaited = quiz.awaited
     if quiz.reading_time is not None:
         model.readingTime = time_model(quiz.reading_time)
@@ -127,9 +141,11 @@ def bookmark_model(view: BookmarkView) -> models.Bookmark:
         startedAt=view.session.started_at,
         stoppedAt=view.session.stopped_at,
         hasStory=view.has_story,
-        score=score_model(view.quiz.score),
+        score=score_model(view.quiz.score, view.quiz.understanding),
         openQuestions=view.quiz.is_open or view.quiz.awaited,
     )
+    if view.quiz.score is not None:
+        model.earned = earned_model(view.quiz.score)
     if view.last_page is not None:
         model.lastPage = view.last_page
     if view.words_read is not None:
@@ -222,6 +238,11 @@ class ReadingSessions(ReadingService[Account]):
     use_cases: ReadingUseCases
     bookmarks: BookmarkUseCases
     statistics: StatisticsUseCases
+    rewards: RewardUseCases
+
+    @override
+    async def get_balance(self, *, principal: Account) -> models.Balance:
+        return models.Balance(points=await self.rewards.balance(principal))
 
     @override
     async def get_book_progress(

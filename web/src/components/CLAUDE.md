@@ -246,9 +246,27 @@ on.
 Rationale: reading never waits for a model.
 
 ### SCREEN-039 Score at the book
-The book screen shall show the score of the last reading session and offer its
-open questions.
+The book screen shall show the score of the last reading session, where it has
+one, and offer its open questions.
 Rationale: a reader who left before the questions came finds both again.
+
+### SCREEN-058 A score is shown with its parts
+Where the core server tells the score of a reading session, the browser app
+shall show it with the points of each part on the screen of the submitted
+reading session and at the end of the questions, and say so where the limit of
+the day cut a part.
+Rationale: a reader sees which effort earned what, and does not take the limit
+for a fault.
+
+### SCREEN-059 A reading session without a score
+Where the core server tells no score of a reading session, the browser app
+shall show none, and everything else of it.
+Rationale: a zero would say that the reading was worth nothing.
+
+### SCREEN-060 The books screen shows the balance
+While the balance that the browser app knows is above zero, the books screen
+shall show it.
+Rationale: a reader sees what they earned grow each time they open the app.
 
 ### SCREEN-040 A time can be made shorter
 The browser app shall let the reader change the reading time of a reading

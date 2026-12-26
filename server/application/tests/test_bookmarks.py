@@ -7,7 +7,6 @@ from uuid import UUID
 import pytest
 
 from dogear_adapters.fakes import (
-    FixedClock,
     MemoryDatabase,
     ScriptedPageReader,
     ScriptedReteller,
@@ -60,10 +59,8 @@ def reteller() -> ScriptedReteller:
 
 
 @pytest.fixture
-def marks(
-    database: MemoryDatabase, reteller: ScriptedReteller, clock: FixedClock
-) -> BookmarkUseCases:
-    return BookmarkUseCases(database=database, reteller=reteller, clock=clock)
+def marks(database: MemoryDatabase, reteller: ScriptedReteller) -> BookmarkUseCases:
+    return BookmarkUseCases(database=database, reteller=reteller)
 
 
 @pytest.fixture

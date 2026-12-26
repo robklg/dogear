@@ -12,6 +12,7 @@ import type {
   Answer,
   AppLanguage,
   AssessmentRequest,
+  Balance,
   Book,
   BookFinished,
   BookLanguages,
@@ -2050,6 +2051,62 @@ export const listBookmarks = async ( options?: RequestInit): Promise<listBookmar
 
   const data: listBookmarksResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as listBookmarksResponse
+}
+
+
+
+export type getBalanceResponse200 = {
+  data: Balance
+  status: 200
+}
+
+export type getBalanceResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type getBalanceResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type getBalanceResponseSuccess = (getBalanceResponse200) & {
+  headers: Headers;
+};
+export type getBalanceResponseError = (getBalanceResponse401 | getBalanceResponse500) & {
+  headers: Headers;
+};
+
+export type getBalanceResponse = (getBalanceResponseSuccess | getBalanceResponseError)
+
+export const getGetBalanceUrl = () => {
+
+
+
+
+  return `/api/balance`
+}
+
+/**
+ * What all its reading sessions earned, less what it spent, and at least zero.
+ * @summary Return the balance of the account that is signed in
+ */
+export const getBalance = async ( options?: RequestInit): Promise<getBalanceResponse> => {
+
+  const res = await fetch(getGetBalanceUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getBalanceResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getBalanceResponse
 }
 
 

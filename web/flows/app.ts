@@ -69,9 +69,9 @@ export async function expectScreen(page: Page, name: string): Promise<void> {
   expect(found).toEqual([]);
 }
 
-/** The score of a short reading session without a photo, unless the flow expects more points. */
-export async function expectScore(page: Page, points = 10): Promise<void> {
-  await expect(status(page, `You earned ${String(points)} points.`)).toBeVisible({ timeout: ASSESSMENT_MILLISECONDS });
+/** The score of a short reading session with a summary, unless the flow expects more dog-ears. */
+export async function expectScore(page: Page, points = 15): Promise<void> {
+  await expect(status(page, `You earned ${String(points)} dog-ears.`)).toBeVisible({ timeout: ASSESSMENT_MILLISECONDS });
 }
 
 export async function signIn(page: Page): Promise<void> {

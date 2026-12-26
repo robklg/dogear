@@ -291,12 +291,19 @@ export interface SummaryFinding {
   readonly page?: number;
 }
 
-/** The stars or points of one reading session. */
-export interface Score {
-  readonly unit: "stars" | "points";
-  readonly amount: number;
-  /** From 0 to 100. Missing until every question has its answer. */
-  readonly understanding?: number;
+/** The points of one thing that a reader did. A key can be unknown to the app. */
+export interface EarnedPart {
+  readonly key: string;
+  readonly points: number;
+  /** The limit of the day left out part of it. */
+  readonly limited?: boolean;
+}
+
+/** What one reading session earned. */
+export interface Earned {
+  readonly points: number;
+  /** Their points add up to `points`. */
+  readonly parts: readonly EarnedPart[];
 }
 
 /** One page that was read on a photo. */
@@ -496,7 +503,8 @@ export interface RecordedReadingSession {
   readonly summaryFindings?: readonly SummaryFinding[];
   /** Whether questions can still come. Present once the reading session is handed in. */
   readonly questionsAwaited?: boolean;
-  readonly score?: Score;
+  /** Present once the reading session is handed in, where it has a day. */
+  readonly earned?: Earned;
   /** Present once the reading session is handed in and no photo of it can still come. */
   readonly readingTime?: RecordedReadingTime;
   /** Present once a page is read. */
@@ -568,10 +576,10 @@ export interface Bookmark {
   /** Whether story notes are stored or awaited, so a retelling may be had. */
   readonly hasStory: boolean;
   /** Missing on a bookmark that the device made and on one that an earlier version kept. */
-  readonly score?: Score;
-  /** Whether a question waits for its answer. Missing as `score` is. */
+  readonly earned?: Earned;
+  /** Whether a question waits for its answer. Missing on a bookmark that the device made. */
   readonly openQuestions?: boolean;
-  /** Missing as `score` is, and while a photo of the reading session can still come. */
+  /** Missing as `openQuestions` is, and while a photo of the reading session can still come. */
   readonly readingTime?: RecordedReadingTime;
 }
 
@@ -597,6 +605,11 @@ export interface Statistic {
 export interface BookProgressApi {
   /** The statistics of the signed-in account in a book since it last finished the book. A key can be unknown to the app. */
   getBookProgress: (bookId: string) => Promise<Answer<readonly Statistic[]>>;
+}
+
+export interface BalanceApi {
+  /** The points that the signed-in account has. */
+  getBalance: () => Promise<Answer<number>>;
 }
 
 /** A book that the reader read to the end, with the statistics of that reading. */
@@ -629,6 +642,7 @@ export type Api = AccountApi &
   BookmarkApi &
   BookProgressApi &
   FinishedBooksApi &
+  BalanceApi &
   ScanApi;
 
 export type Operation = keyof Api;

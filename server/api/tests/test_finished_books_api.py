@@ -34,7 +34,7 @@ async def test_a_finished_book_comes_with_its_statistics(reader: httpx.AsyncClie
                     {"key": "reading_sessions", "value": 1},
                     {"key": "reading_minutes", "value": 20},
                     {"key": "pages", "value": 0},
-                    {"key": "points", "value": 10},
+                    {"key": "points", "value": 40},
                 ],
             }
         ]

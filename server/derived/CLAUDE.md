@@ -21,13 +21,41 @@ Rationale: every reader gets the same three basic questions of a passage, so the
 figure compares. An assessment without a question left nothing to ask.
 
 ### SCORE-002 Score
-The core server shall derive one star for a reading session without a photo of
-pages, and else a star for each full five minutes of the reading time
-(SPEED-003) of the pages read so far, at least one, one more from an
-understanding of 60 and two from 80. The highest tier gets ten points for each
-star.
-Rationale: reading time is what counts, and understanding adds a little. A score
-is computed from facts, so a corrected fact corrects it.
+The core server shall derive the score of a handed-in reading session that has a
+day (SES-015) as the points of its reading time (SCORE-003), of each practice
+that was done (SCORE-004) and one for each right answer, each part apart,
+whatever the tier.
+Rationale: effort earns, and a right answer adds a little. A score is computed
+from facts, so a corrected fact or a changed rule corrects it.
+
+### SCORE-003 Points for reading time
+The core server shall derive ten points for each five minutes of the reading time
+(SPEED-003), counting every full minute and rounding down the points of the day
+so far, up to 30 minutes for all handed-in reading sessions of the reader on one
+day, the one that started first counted first.
+Rationale: reading time is what counts, no minute is lost, and a longer day does
+not have to be the goal. The limit also bounds a timer that ran on.
+
+### SCORE-004 Points for practice
+When a practice is done, the core server shall derive its fixed points, whatever
+its result and beyond the limit of the day: 15 for a summary that was handed in,
+and 5 once every inferential question of the reading session has its answer.
+Rationale: practice is effort beside reading, and earns about what the same
+minutes of reading earn.
+
+### SCORE-005 Balance
+The core server shall derive the total earned of an account as the sum of the
+scores of its handed-in reading sessions, and its balance as that total less what
+it spent, at least zero.
+Rationale: no missed day, wrong answer or skipped question takes points away.
+Only a corrected or deleted fact, a changed rule, or a later photo or reading
+session that shows a timer ran on (SPEED-003) lowers the sum.
+
+### SCORE-006 A reading session without a day
+If a reading session holds no day, then the core server shall derive no score
+for it.
+Rationale: a reading session that was stored before this rule existed has none,
+and earns nothing.
 
 ### SES-005 Time of the timer
 The core server shall compute the time of the timer of a reading session that has
@@ -58,15 +86,15 @@ divided by the reading speed, up to whole minutes, counting each page that is
 named as missing with the average words of a page that was read. While photos
 can still come, it shall count none.
 Rationale: a missing page was read and not photographed. One that a photo still
-brings must not make the stars go down.
+brings must not make the score go down.
 
 ### SPEED-003 A timer that ran on
 Where no reading time is stated and the timer is at least 10 minutes over the
 likely reading time and more than 2 times as long by the reader's own speed, or 3
 times by the usual one for their age, the core server shall take the likely
 reading time as the reading time.
-Rationale: a timer that runs on would earn stars for all of it. The limit for age
-is wider, because children of one age differ much.
+Rationale: a timer that runs on would earn points for all of it. The limit for
+age is wider, because children of one age differ much.
 
 ### SES-009 Bookmark of a book
 The core server shall derive the bookmark of a reader in a book from the reading

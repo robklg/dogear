@@ -4,6 +4,7 @@ import type {
   Account,
   AccountApi,
   Answer,
+  BalanceApi,
   Book,
   BookApi,
   BookmarkApi,
@@ -285,7 +286,10 @@ export interface FakeCoreServer
     BookmarkApi,
     BookProgressApi,
     FinishedBooksApi,
+    BalanceApi,
     ScanApi {
+  /** Make every recorded reading session one without a day, as one that was stored before days were. */
+  loseDays: () => void;
   /** The retellings that were asked for, as "reading session language". */
   readonly retellingsAsked: readonly string[];
   /** Answer each retelling as not written yet, as unavailable, or again as the core server would. */
@@ -627,6 +631,18 @@ export function fakeCoreServer(
     listUnfinishedReadingSessions: async () => answer(core.listUnfinishedReadingSessions),
     listBookmarks: async () => answer(core.listBookmarks),
     listFinishedBooks: async () => answer(core.listFinishedBooks),
+    getBalance: async () => {
+      const balance = await answer(core.getBalance);
+      return balance.kind === "confirmed" ? { kind: "confirmed", data: balance.data.points } : balance;
+    },
+    loseDays: () => {
+      const readingSessions = household.readingSessions.map(({ accountId, readingSession, ...rest }) => {
+        const held = { ...rest, accountId, readingSession };
+        delete (held as { day?: string }).day;
+        return held;
+      });
+      household = { ...household, readingSessions };
+    },
     getBookProgress: async (bookId) => answer((sender) => core.getBookProgress(sender, bookId)),
     retellingsAsked,
     setRetellings: (next) => {

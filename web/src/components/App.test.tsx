@@ -165,7 +165,7 @@ test("a reader goes through the first flow against the mock API", async () => {
   await heading("Well done!");
   await waitFor(() => {
     // No page was photographed, so there is nothing to ask about.
-    expect(said().statuses).toEqual(["You earned 10 points."]);
+    expect(said().statuses).toEqual(["You earned 55 dog-ears."]);
   });
   expect(said().alerts).toEqual([]);
 });

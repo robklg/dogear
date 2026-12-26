@@ -69,5 +69,8 @@ Rationale: Kubernetes restarts an instance that assesses no reading session.
 - The bounds of a value, such as the length of a title, live in the domain
   and not in the HTTP contract. Reason: the browser app receives the specific
   code of a refusal.
+- The property `score` serves an earlier copy of the browser app, which refuses
+  an answer without it or with less than 1. The app reads `earned`. Reason: a
+  device opens with the copy that it holds (SHELL-002).
 - A request body that holds the character U+0000 in a text is malformed.
   Reason: PostgreSQL stores no such character in text.

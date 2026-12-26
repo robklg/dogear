@@ -87,7 +87,7 @@ function Over({ logic }: { readonly logic: Logic }): JSX.Element {
     <>
       {quiz.state.value === "answered" ? <p>{messages.value.questionsDone}</p> : null}
       <Status message={quiz.notice.value} />
-      <Score line={quiz.score.value} />
+      <Score score={quiz.score.value} />
       <Findings findings={quiz.findings.value} />
     </>
   );

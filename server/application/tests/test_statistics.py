@@ -1,11 +1,12 @@
 """The book progress of an account."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
 import pytest
 
-from dogear_adapters.fakes import FixedClock, MemoryDatabase, ScriptedPageReader
+from dogear_adapters.fakes import MemoryDatabase, ScriptedPageReader
 from dogear_application.books import BookUseCases
 from dogear_application.ports import ReadPages
 from dogear_application.reading import ReadingUseCases
@@ -33,8 +34,8 @@ def account(reader: AccountId, *, born: date | None = None, role: Role = "reader
 
 
 @pytest.fixture
-def statistics(database: MemoryDatabase, clock: FixedClock) -> StatisticsUseCases:
-    return StatisticsUseCases(database=database, clock=clock)
+def statistics(database: MemoryDatabase) -> StatisticsUseCases:
+    return StatisticsUseCases(database=database)
 
 
 async def added(books: BookUseCases, database: MemoryDatabase, title: str) -> BookId:
@@ -183,23 +184,36 @@ async def test_the_book_progress_is_the_sum_of_its_reading_sessions(
     assert both == {key: one[key] + two[key] for key in one}
 
 
-@pytest.mark.requirement("SES-011")
-@pytest.mark.parametrize(
-    ("born", "unit"), [(date(2018, 1, 1), "stars"), (None, "points")], ids=["stars", "points"]
-)
-async def test_the_score_is_told_in_the_unit_of_the_tier(
+@pytest.mark.requirement("SCORE-002")
+@pytest.mark.parametrize("born", [date(2018, 1, 1), None], ids=["eight", "no birth date"])
+async def test_the_points_are_a_statistic_in_every_tier(
     reading: ReadingUseCases,
     statistics: StatisticsUseCases,
     book: BookId,
     born: date | None,
-    unit: str,
 ) -> None:
     await read(reading, book, 1)
 
     found = await progress(statistics, account(READER, born=born), book)
 
-    assert set(found) == {"reading_sessions", "reading_minutes", "pages", unit}
-    assert found[unit] == (1 if unit == "stars" else 10)
+    assert set(found) == {"reading_sessions", "reading_minutes", "pages", "points"}
+    assert found["points"] == 40
+
+
+@pytest.mark.requirement("SCORE-006")
+async def test_a_reading_session_without_a_day_adds_no_points(
+    reading: ReadingUseCases,
+    statistics: StatisticsUseCases,
+    book: BookId,
+    database: MemoryDatabase,
+) -> None:
+    await read(reading, book, 1)
+    session = database.state.sessions[session_id(1)]
+    database.state.sessions[session_id(1)] = replace(session, day=None)
+
+    found = await progress(statistics, account(READER), book)
+
+    assert set(found) == {"reading_sessions", "reading_minutes", "pages"}
 
 
 @pytest.mark.requirement("BOOK-016")

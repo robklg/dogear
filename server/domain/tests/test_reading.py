@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from uuid import UUID
 
 import pytest
@@ -15,6 +15,8 @@ from dogear_domain.reading import (
     SummaryText,
     complete_with_summary,
     complete_without_summary,
+    dated,
+    day_of,
     may_discard,
     start_reading,
     state_reading_time,
@@ -310,3 +312,38 @@ def test_a_reading_session_keeps_each_goal_of_its_start_once() -> None:
 @pytest.mark.requirement("SES-014")
 def test_a_reading_session_that_starts_without_goals_has_none() -> None:
     assert start_reading(SESSION, READER, BOOK, at=START).goals == ()
+
+
+@pytest.mark.requirement("SES-015")
+@pytest.mark.parametrize(
+    ("hours", "minute", "expected"),
+    [
+        (1, "23:30", date(2026, 3, 14)),
+        (1, "00:30", date(2026, 3, 15)),
+        (-5, "23:30", date(2026, 3, 14)),
+        (-5, "00:30", date(2026, 3, 15)),
+        (0, "23:30", date(2026, 3, 14)),
+        (0, "00:30", date(2026, 3, 15)),
+    ],
+)
+def test_the_day_is_the_date_where_the_reader_is(hours: int, minute: str, expected: date) -> None:
+    offset = timezone(timedelta(hours=hours))
+    hour, minutes = (int(part) for part in minute.split(":"))
+    moment = datetime(expected.year, expected.month, expected.day, hour, minutes, tzinfo=offset)
+
+    assert day_of(moment) == expected
+
+
+@pytest.mark.requirement("SES-015")
+def test_each_state_of_a_reading_session_holds_the_day_of_its_start() -> None:
+    day = date(2026, 3, 15)
+    offset = timezone(timedelta(hours=10))
+    session = dated(start_reading(SESSION, READER, BOOK, at=START.astimezone(offset)))
+    stopped = stop_reading(session, at=STOP)
+    assert isinstance(stopped, AwaitingSummary)
+    summarised = complete_with_summary(stopped, SUMMARY, TEXT, at=WRITTEN)
+    handed_in = complete_without_summary(stopped, at=WRITTEN)
+    assert isinstance(summarised, Completed)
+    assert isinstance(handed_in, CompletedWithoutSummary)
+
+    assert [session.day, stopped.day, summarised.day, handed_in.day] == [day] * 4

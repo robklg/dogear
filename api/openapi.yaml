@@ -792,8 +792,19 @@ paths:
                     page: 13
                 questionsAwaited: false
                 score:
-                  unit: stars
-                  amount: 4
+                  unit: points
+                  amount: 62
+                earned:
+                  points: 62
+                  parts:
+                    - key: reading
+                      points: 40
+                    - key: summary
+                      points: 15
+                    - key: inferential_questions
+                      points: 5
+                    - key: right_answers
+                      points: 2
         "401":
           $ref: "#/components/responses/NotSignedIn"
         "404":
@@ -1022,6 +1033,16 @@ paths:
                 summary:
                   text: A fox outwits a crow.
                   writtenAt: "2026-03-14T16:25:00Z"
+                score:
+                  unit: points
+                  amount: 55
+                earned:
+                  points: 55
+                  parts:
+                    - key: reading
+                      points: 40
+                    - key: summary
+                      points: 15
         "401":
           $ref: "#/components/responses/NotSignedIn"
         "404":
@@ -1068,6 +1089,14 @@ paths:
                 state: completed
                 startedAt: "2026-03-14T16:00:00Z"
                 stoppedAt: "2026-03-14T16:20:00Z"
+                score:
+                  unit: points
+                  amount: 40
+                earned:
+                  points: 40
+                  parts:
+                    - key: reading
+                      points: 40
         "401":
           $ref: "#/components/responses/NotSignedIn"
         "404":
@@ -1108,7 +1137,31 @@ paths:
                     score:
                       unit: points
                       amount: 40
+                    earned:
+                      points: 40
+                      parts:
+                        - key: reading
+                          points: 40
                     openQuestions: true
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "500":
+          $ref: "#/components/responses/Fault"
+  /balance:
+    get:
+      operationId: getBalance
+      summary: Return the balance of the account that is signed in
+      description: What all its reading sessions earned, less what it spent, and at least zero.
+      tags: [reading]
+      responses:
+        "200":
+          description: The balance.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Balance"
+              example:
+                points: 240
         "401":
           $ref: "#/components/responses/NotSignedIn"
         "500":
@@ -1264,6 +1317,18 @@ paths:
                 state: completed
                 startedAt: "2026-03-14T16:00:00Z"
                 stoppedAt: "2026-03-14T16:20:00Z"
+                score:
+                  unit: points
+                  amount: 56
+                earned:
+                  points: 56
+                  parts:
+                    - key: reading
+                      points: 40
+                    - key: summary
+                      points: 15
+                    - key: right_answers
+                      points: 1
         "401":
           $ref: "#/components/responses/NotSignedIn"
         "404":
@@ -1319,6 +1384,14 @@ paths:
                 readingTime:
                   minutes: 20
                   asked: false
+                score:
+                  unit: points
+                  amount: 40
+                earned:
+                  points: 40
+                  parts:
+                    - key: reading
+                      points: 40
         "401":
           $ref: "#/components/responses/NotSignedIn"
         "404":
@@ -2004,8 +2077,10 @@ components:
         startedAt:
           type: string
           format: date-time
-          description: The moment the reader started to read.
-          example: "2026-03-14T16:00:00Z"
+          description: >-
+            The moment the reader started to read, with the UTC offset of the
+            device. Its date in that offset is the day of the reading session.
+          example: "2026-03-14T17:00:00+01:00"
         goals:
           type: array
           description: >-
@@ -2112,6 +2187,8 @@ components:
           example: false
         score:
           $ref: "#/components/schemas/Score"
+        earned:
+          $ref: "#/components/schemas/EarnedScore"
         readingTime:
           $ref: "#/components/schemas/ReadingTime"
         wordsRead:
@@ -2267,6 +2344,11 @@ components:
               score:
                 unit: points
                 amount: 40
+              earned:
+                points: 40
+                parts:
+                  - key: reading
+                    points: 40
               openQuestions: true
           items:
             $ref: "#/components/schemas/Bookmark"
@@ -2362,6 +2444,8 @@ components:
           example: true
         score:
           $ref: "#/components/schemas/Score"
+        earned:
+          $ref: "#/components/schemas/EarnedScore"
         openQuestions:
           type: boolean
           description: Whether a question on the reading session is being made or waits for its answer.
@@ -2618,22 +2702,22 @@ components:
           example: 13
     Score:
       type: object
-      description: The stars or points of one reading session, derived from its reading time and understanding.
+      description: The score for an earlier version of the app, which needs one of at least 1. An app reads `earned`.
       additionalProperties: false
       required: [unit, amount]
       properties:
         unit:
           type: string
           enum: [stars, points]
-          description: What the tier of the reader earns.
-          example: stars
+          description: Always points.
+          example: points
         amount:
           type: integer
           format: int32
           minimum: 1
           maximum: 100000000
           description: How many.
-          example: 5
+          example: 62
         understanding:
           type: integer
           format: int32
@@ -2641,6 +2725,67 @@ components:
           maximum: 100
           description: How well the reader understood what they read. Present once every basic question has its answer.
           example: 67
+    EarnedScore:
+      type: object
+      description: What the reading session earned. Present once it is handed in and where it has a day.
+      additionalProperties: false
+      required: [points, parts]
+      properties:
+        points:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000000
+          description: The points that the reading session earned.
+          example: 55
+        parts:
+          type: array
+          maxItems: 50
+          description: What earned them, each key once. The points of the parts add up to points.
+          example:
+            - key: reading
+              points: 40
+            - key: summary
+              points: 15
+          items:
+            $ref: "#/components/schemas/ScorePart"
+    ScorePart:
+      type: object
+      description: The points of one thing that a reader did.
+      additionalProperties: false
+      required: [key, points]
+      properties:
+        key:
+          type: string
+          pattern: ^[a-z][a-z_]{0,39}$
+          description: >-
+            reading, summary, inferential_questions or right_answers. An app
+            shows a key that it does not know as something extra.
+          example: reading
+        points:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000000
+          description: The points of this part.
+          example: 40
+        limited:
+          type: boolean
+          description: Present, and true, where the limit of the day left out part of it.
+          example: true
+    Balance:
+      type: object
+      description: The points that an account has.
+      additionalProperties: false
+      required: [points]
+      properties:
+        points:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000000
+          description: What all reading sessions of the account earned, less what it spent.
+          example: 240
     StatisticList:
       type: object
       description: >-
