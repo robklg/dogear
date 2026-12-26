@@ -27,6 +27,7 @@ from tools.agent_guard import (
     member,
     note_on_edit,
     parse_json,
+    state_of,
 )
 
 SAFEGUARD = "A safeguard of the repository."
@@ -472,6 +473,79 @@ class ChangedWorkingCopy(unittest.TestCase):
 
     def test_a_status_that_git_cannot_give_counts_as_a_change(self) -> None:
         self.assertTrue(has_changes(self.directory))
+
+    def test_a_working_copy_that_stays_as_it_is_keeps_its_state(self) -> None:
+        self.start_repository()
+        _ = (self.directory / "new.py").write_text("a", encoding="utf-8")
+        self.assertEqual(state_of(self.directory), state_of(self.directory))
+
+    def test_an_edit_of_a_changed_file_is_another_state(self) -> None:
+        self.start_repository()
+        _ = (self.directory / "new.py").write_text("a", encoding="utf-8")
+        before = state_of(self.directory)
+        _ = (self.directory / "new.py").write_text("ab", encoding="utf-8")
+        self.assertNotEqual(before, state_of(self.directory))
+
+    def test_a_status_that_git_cannot_give_is_no_state(self) -> None:
+        self.assertIsNone(state_of(self.directory))
+
+
+class RememberedChecks(unittest.TestCase):
+    """What the Stop hook leaves out once the fast checks passed in a session."""
+
+    memory: Path
+    runs: int
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.memory = Path(directory.name)
+        self.runs = 0
+
+    def stop(
+        self, event: object, status_of_checks: int = 0, changed: str = " M tools/doctor.py\0"
+    ) -> int:
+        def run(command: list[str], **_options: object) -> subprocess.CompletedProcess[str]:
+            if command[0] == "git":
+                return subprocess.CompletedProcess(command, 0, changed, "")
+            if command[0] == "make":
+                self.runs += 1
+                return subprocess.CompletedProcess(command, status_of_checks, "the failure\n", "")
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        with patch.object(subprocess, "run", run), contextlib.redirect_stderr(io.StringIO()):
+            return before_stop(event, self.memory)
+
+    def test_a_state_that_passed_is_not_checked_again_in_its_session(self) -> None:
+        _ = self.stop({"session_id": "one"})
+        self.assertEqual(self.stop({"session_id": "one"}), 0)
+        self.assertEqual(self.runs, 1)
+
+    def test_another_session_checks_the_state_again(self) -> None:
+        _ = self.stop({"session_id": "one"})
+        _ = self.stop({"session_id": "two"})
+        self.assertEqual(self.runs, 2)
+
+    def test_another_state_is_checked_again(self) -> None:
+        _ = self.stop({"session_id": "one"})
+        _ = self.stop({"session_id": "one"}, changed=" M tools/files.py\0")
+        self.assertEqual(self.runs, 2)
+
+    def test_a_state_that_failed_is_checked_again(self) -> None:
+        _ = self.stop({"session_id": "one"}, 2)
+        self.assertEqual(self.stop({"session_id": "one"}, 2), 2)
+        self.assertEqual(self.runs, 2)
+
+    def test_an_event_without_a_session_is_checked_every_time(self) -> None:
+        _ = self.stop({})
+        _ = self.stop({})
+        self.assertEqual(self.runs, 2)
+
+    def test_a_session_that_is_no_file_name_is_checked_every_time(self) -> None:
+        _ = self.stop({"session_id": "../one"})
+        _ = self.stop({"session_id": "../one"})
+        self.assertEqual(self.runs, 2)
+        self.assertEqual(list(self.memory.parent.glob("one*")), [])
 
 
 if __name__ == "__main__":

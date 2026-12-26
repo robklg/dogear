@@ -17,19 +17,22 @@ Claude Code runs this module as a hook (see ``.claude/settings.json``):
 * ``bash``: before a shell command. A command that skips the git hooks is
   denied. A command that writes to a protected path adds the same note.
 * ``stop``: before the agent ends its turn. When ``make check-fast`` fails,
-  the agent continues with the failure in view.
+  the agent continues with the failure in view. The checks run when the
+  working copy has changes that did not pass them yet in the session.
 
 The module uses the standard library only.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import posixpath
 import re
 import shlex
 import subprocess
 import sys
+import tempfile
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -67,6 +70,12 @@ IN_PLACE_EDITORS = frozenset({"sed", "perl"})
 GIT_WRITES = frozenset({"checkout", "restore", "apply", "rm", "mv", "reset", "clean", "stash"})
 SHORT_NO_VERIFY = re.compile(r"^-[a-zA-Z]*n[a-zA-Z]*$")
 REPORTED_LINES = 40
+# The first letter of a status entry of git that is followed by the earlier name of the file.
+RENAMED_OR_COPIED = frozenset({"R", "C"})
+# A session ID of Claude Code that is safe as a part of a file name.
+SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
+# The file of a session in the directory for temporary files.
+MEMORY_PREFIX = "dogear-fast-checks-"
 # Claude Code keeps the worktree of a session under this directory of the repository.
 WORKTREE = re.compile(r"^\.claude/worktrees/[^/]+(?:/|$)")
 # What a session reads when a check fails. `make test-contract` and
@@ -420,9 +429,70 @@ def has_changes(directory: Path | None = None) -> bool:
     return status.returncode != 0 or bool(status.stdout.strip())
 
 
-def before_stop(event: object) -> int:
+def state_of(directory: Path | None = None) -> str | None:
+    """Name the state of the working copy: its last commit and its changed files.
+
+    Each changed file counts with its size and the time of its last change, so
+    an edit gives another name. None when git cannot give the status.
+    """
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=directory,
+        check=False,
+        capture_output=True,
+        encoding="utf-8",
+    )
+    status = subprocess.run(
+        ["git", "status", "--porcelain", "--untracked-files=all", "-z"],
+        cwd=directory,
+        check=False,
+        capture_output=True,
+        encoding="utf-8",
+    )
+    if status.returncode != 0:
+        return None
+    parts = [head.stdout.strip()]
+    entries = iter(status.stdout.split("\0"))
+    for entry in entries:
+        if not entry:
+            continue
+        if entry[0] in RENAMED_OR_COPIED:
+            # The next entry is the name that the file had before.
+            _ = next(entries, None)
+        path = (directory or Path()) / entry[3:]
+        try:
+            found = path.stat()
+        except OSError:
+            parts.append(f"{entry} gone")
+        else:
+            parts.append(f"{entry} {found.st_size} {found.st_mtime_ns}")
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()
+
+
+def memory_of(event: object, directory: Path | None = None) -> Path | None:
+    """Return the file that holds the state that passed the fast checks in the session.
+
+    None when the event names no session, or one that is no file name.
+    """
+    session = member(event, "session_id")
+    if not isinstance(session, str) or SESSION_ID.fullmatch(session) is None:
+        return None
+    return (directory or Path(tempfile.gettempdir())) / f"{MEMORY_PREFIX}{session}"
+
+
+def before_stop(event: object, memory_directory: Path | None = None) -> int:
     already_continued = member(event, "stop_hook_active") is True
     if already_continued or not has_changes():
+        return 0
+    state = state_of()
+    memory = memory_of(event, memory_directory)
+    passed_earlier = (
+        state is not None
+        and memory is not None
+        and memory.is_file()
+        and memory.read_text(encoding="utf-8") == state
+    )
+    if passed_earlier:
         return 0
     doctor = subprocess.run(
         [sys.executable, "-m", "tools.doctor"], check=False, capture_output=True
@@ -441,6 +511,8 @@ def before_stop(event: object) -> int:
         errors="replace",
     )
     if checks.returncode == 0:
+        if state is not None and memory is not None:
+            _ = memory.write_text(state, encoding="utf-8")
         return 0
     tail = "\n".join(checks.stdout.splitlines()[-REPORTED_LINES:])
     print(f"`make check-fast` fails. {ADVICE}\n{tail}", file=sys.stderr)
