@@ -5,6 +5,7 @@ import { fill, messages } from "../messages";
 import { AppLanguage } from "./AppLanguage";
 import { BookLanguages } from "./BookLanguages";
 import { Button } from "./ui/Button";
+import { EndActions } from "./ui/EndActions";
 import { Link } from "./ui/Link";
 import { Alert } from "./ui/Notice";
 import { ScreenFrame } from "./ui/ScreenFrame";
@@ -27,8 +28,10 @@ export function AccountScreen({ logic }: { readonly logic: Logic }): JSX.Element
           {text.householdLink}
         </Link>
       ) : null}
-      <Button press={() => void signOut.signOut()}>{text.signOutAction}</Button>
-      <Alert message={signOut.failure.value} />
+      <EndActions>
+        <Button press={() => void signOut.signOut()}>{text.signOutAction}</Button>
+        <Alert message={signOut.failure.value} />
+      </EndActions>
     </ScreenFrame>
   );
 }

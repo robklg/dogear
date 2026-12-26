@@ -13,7 +13,7 @@ function MemberSection({ member }: { readonly member: Member }): JSX.Element {
   const text = messages.value;
   const nameId = useId();
   return (
-    <section aria-labelledby={nameId}>
+    <section class="member" aria-labelledby={nameId}>
       <h2 id={nameId}>{member.name}</h2>
       <p class="hint">{member.role === "parent" ? text.roleParent : text.roleReader}</p>
       {member.tier === null ? null : <TierSettings editor={member.tier} />}

@@ -203,6 +203,7 @@ main .actions {
 
 h1,
 h2,
+h3,
 p,
 ul,
 blockquote {
@@ -219,6 +220,11 @@ h1 {
 h2 {
   padding-top: var(--space-5);
   font-size: var(--text-body);
+  font-weight: 600;
+}
+
+h3 {
+  font-size: var(--text-small);
   font-weight: 600;
 }
 
@@ -679,6 +685,12 @@ main > .end-actions {
 /* A part of a screen under its own heading. */
 .part > * + :not(:empty) {
   margin-top: var(--space-3);
+}
+
+/* One account of the household: its settings apart, and further from the next account. */
+.member > * + *,
+.member > div > * + :not(:empty) {
+  margin-top: var(--space-4);
 }
 
 .unsaved-sessions {

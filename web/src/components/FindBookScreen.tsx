@@ -231,8 +231,8 @@ function SearchScreen({ logic, camera }: { readonly logic: Logic; readonly camer
         value={search.text.value}
         onChange={search.changeText}
       />
-      <LanguageFlags search={search} />
       <CoverCamera camera={camera} />
+      <LanguageFlags search={search} />
       <Status message={search.recognising.value ? "recognisingStatus" : null} />
       <Alert message={search.recognitionFailure.value} />
       <Alert message={search.failure.value} />

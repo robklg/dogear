@@ -140,6 +140,15 @@ test("SCREEN-015 the household screen lists each account by name and role, with 
     "Bookworm",
     "Storyteller",
   ]);
+  // The name of an account is above its settings, so the languages are a part of it.
+  expect(
+    within(screen.getByRole("region", { name: "Alice" }))
+      .getAllByRole("heading")
+      .map((item) => [item.tagName, item.textContent]),
+  ).toEqual([
+    ["H2", "Alice"],
+    ["H3", "Languages of the books of Alice"],
+  ]);
   expect(screen.getByRole("region", { name: "Alice" }).textContent).toContain("Reader");
   expect(screen.getByRole("region", { name: "Storyteller" }).textContent).toContain("Parent");
   expect(listed(screen.getByRole("region", { name: "Languages of the books of Storyteller" }))).toEqual([
