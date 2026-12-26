@@ -28,7 +28,7 @@ _Avoid_: user, login
 
 **Book**: A work a reader is reading or has read, with its properties such as page count and word count. It belongs to the account that added it.
 
-**Current book**: The book the books screen offers to start: the one a reader last chose, added or started on the device, else the book added last.
+**Current book**: The book the books screen offers to open: the one a reader last chose, added or started on the device, else the book added last.
 
 **Book language**: A language in which an account reads books, as a code of ISO 639-1. An account has none until it sets them, then one to ten, in order; the add-book form offers them, or the language of the app while there are none.
 
@@ -101,6 +101,11 @@ _Avoid_: cached value, aggregate
 
 **Streak**: The number of consecutive days on which a reader completed a reading session.
 _Avoid_: chain
+
+**Statistic**: A derived value that the app shows as a number with its name, such as the reading time in a book.
+_Avoid_: metric, KPI
+
+**Book progress**: The statistics of a reader in a book, over the reading sessions that they handed in since they last finished it.
 
 **Reward**: Something a reader earns from derived values, such as points or a badge.
 _Avoid_: prize, achievement, trophy

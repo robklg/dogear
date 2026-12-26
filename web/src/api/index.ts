@@ -21,6 +21,7 @@ import {
   type ScannedPages,
   type SearchRequest,
   type SessionOperation,
+  type Statistic,
 } from "../logic/ports";
 import { base64Of } from "../logic/base64";
 import { isRecord, isString } from "../logic/shape";
@@ -519,6 +520,17 @@ export async function listBookmarks(): Promise<Answer<readonly Bookmark[]>> {
     shaped(contract.ListBookmarksResponse),
   );
   return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.bookmarks } : answer;
+}
+
+/** The statistics of the account in a book. A key that the app has no name for is no fault. */
+export async function getBookProgress(bookId: string): Promise<Answer<readonly Statistic[]>> {
+  const answer = await answerTo(
+    "getBookProgress",
+    async () => client.getBookProgress(bookId, inTime()),
+    200,
+    shaped(contract.GetBookProgressResponse),
+  );
+  return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.statistics } : answer;
 }
 
 /** What happened in a handed-in reading session. The text is missing while the core server has none. */

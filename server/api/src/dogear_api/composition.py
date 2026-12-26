@@ -61,6 +61,7 @@ from dogear_application.ports import (
     Tokens,
 )
 from dogear_application.reading import ReadingUseCases
+from dogear_application.statistics import StatisticsUseCases
 from dogear_application.story_notes import ATTEMPT_TIME_LIMIT as STORY_NOTE_TIME_LIMIT
 from dogear_application.story_notes import StoryNoteUseCases
 from dogear_application.system import SystemUseCases
@@ -150,6 +151,10 @@ class Wiring:
         return BookmarkUseCases(database=self.database, reteller=self.reteller, clock=self.clock)
 
     @property
+    def statistics(self) -> StatisticsUseCases:
+        return StatisticsUseCases(database=self.database, clock=self.clock)
+
+    @property
     def story_notes(self) -> StoryNoteUseCases:
         return StoryNoteUseCases(
             database=self.database, writer=self.story_note_writer, clock=self.clock
@@ -212,7 +217,7 @@ def build_app(
         system=System(SystemUseCases(wiring.database), background or BackgroundWork()),
         accounts=Accounts(accounts, SignInCookie(secure=secure_cookie)),
         books=Books(wiring.books),
-        reading=ReadingSessions(wiring.reading, wiring.bookmarks),
+        reading=ReadingSessions(wiring.reading, wiring.bookmarks, wiring.statistics),
         authorize=Authorizer(accounts),
         prefix=API_PREFIX,
         lifespan=lifespan,

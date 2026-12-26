@@ -1,0 +1,227 @@
+"""The book progress of an account."""
+
+from datetime import UTC, date, datetime, timedelta
+from uuid import UUID
+
+import pytest
+
+from dogear_adapters.fakes import FixedClock, MemoryDatabase, ScriptedPageReader
+from dogear_application.books import BookUseCases
+from dogear_application.ports import ReadPages
+from dogear_application.reading import ReadingUseCases
+from dogear_application.statistics import StatisticsUseCases
+from dogear_derived.statistics import Statistic
+from dogear_domain.accounts import Account, AccountName, BirthDate, Role
+from dogear_domain.books import Book
+from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
+from dogear_domain.reading import ReadPage
+from dogear_domain.rejection import Rejected
+
+READER = AccountId(UUID(int=101))
+OTHER_READER = AccountId(UUID(int=102))
+START = datetime(2026, 3, 1, 16, 0, tzinfo=UTC)
+PHOTO = b"\xff\xd8\xff\xe0 a page"
+
+
+def account(reader: AccountId, *, born: date | None = None, role: Role = "reader") -> Account:
+    return Account(
+        id=reader,
+        name=AccountName("Bookworm"),
+        role=role,
+        birth_date=None if born is None else BirthDate(born),
+    )
+
+
+@pytest.fixture
+def statistics(database: MemoryDatabase, clock: FixedClock) -> StatisticsUseCases:
+    return StatisticsUseCases(database=database, clock=clock)
+
+
+async def added(books: BookUseCases, database: MemoryDatabase, title: str) -> BookId:
+    book = await books.add(READER, title, "en", 148)
+    assert isinstance(book, Book)
+    database.link(book.id, OTHER_READER)
+    return book.id
+
+
+@pytest.fixture
+async def book(books: BookUseCases, database: MemoryDatabase) -> BookId:
+    return await added(books, database, "The Fox and the Crow")
+
+
+def session_id(nth: int) -> ReadingSessionId:
+    return ReadingSessionId(UUID(int=200 + nth))
+
+
+async def read(
+    reading: ReadingUseCases,
+    book: BookId,
+    nth: int,
+    *photos: tuple[int, ...],
+    reader: AccountId = READER,
+    hand_in: bool = True,
+) -> None:
+    """Reading session `nth`, of 20 minutes on day `nth`, with a photo of each group of pages."""
+    at = START + timedelta(days=nth)
+    _ = await reading.start(reader, session_id(nth), book, at)
+    _ = await reading.stop(reader, session_id(nth), at + timedelta(minutes=20))
+    page_reader = reading.page_reader
+    assert isinstance(page_reader, ScriptedPageReader)
+    for index, numbers in enumerate(photos):
+        pages = [
+            ReadPage(number=number, text="one two three", framing="whole", legibility="clear")
+            for number in numbers
+        ]
+        page_reader.answer = ReadPages(pages=pages, model="a-model")
+        scan = ScanId(UUID(int=1000 * nth + index))
+        _ = await reading.scan(reader, session_id(nth), scan, PHOTO, at)
+    if hand_in:
+        _ = await reading.complete_without_summary(reader, session_id(nth), at + timedelta(hours=1))
+        # Until the device tells that the pages are complete, the score counts no time.
+        assert await reading.pages_complete(reader, session_id(nth), "en") is None
+
+
+async def progress(
+    statistics: StatisticsUseCases, principal: Account, book: BookId
+) -> dict[str, int]:
+    found = await statistics.book_progress(principal, book)
+    assert not isinstance(found, Rejected)
+    return {each.key: each.value for each in found}
+
+
+@pytest.mark.requirement("SES-011")
+async def test_a_book_that_was_not_read_has_zeros_and_no_score(
+    reading: ReadingUseCases, statistics: StatisticsUseCases, book: BookId
+) -> None:
+    await read(reading, book, 1, hand_in=False)
+
+    assert await statistics.book_progress(account(READER), book) == [
+        Statistic("reading_sessions", 0),
+        Statistic("reading_minutes", 0),
+        Statistic("pages", 0),
+    ]
+
+
+@pytest.mark.requirement("SES-011")
+async def test_only_the_handed_in_reading_sessions_of_the_reader_and_the_book_count(
+    reading: ReadingUseCases,
+    statistics: StatisticsUseCases,
+    books: BookUseCases,
+    database: MemoryDatabase,
+    book: BookId,
+) -> None:
+    other = await added(books, database, "The Crow")
+    await read(reading, book, 1)
+    await read(reading, book, 2, hand_in=False)
+    await read(reading, other, 3)
+    await read(reading, book, 4, reader=OTHER_READER)
+
+    found = await progress(statistics, account(READER), book)
+
+    assert (found["reading_sessions"], found["reading_minutes"]) == (1, 20)
+
+
+@pytest.mark.requirement("SES-011")
+async def test_a_finished_book_starts_at_zero(
+    reading: ReadingUseCases, statistics: StatisticsUseCases, book: BookId
+) -> None:
+    await read(reading, book, 1, (11,))
+    assert await reading.finish_book(READER, book, START + timedelta(days=2)) is None
+
+    assert (await progress(statistics, account(READER), book))["reading_sessions"] == 0
+
+    await read(reading, book, 3)
+
+    assert (await progress(statistics, account(READER), book))["reading_sessions"] == 1
+
+
+@pytest.mark.requirement("SES-011")
+async def test_a_stated_reading_time_counts_in_place_of_the_timer(
+    reading: ReadingUseCases, statistics: StatisticsUseCases, book: BookId
+) -> None:
+    await read(reading, book, 1)
+    _ = await reading.state_reading_time(READER, session_id(1), 7)
+
+    assert (await progress(statistics, account(READER), book))["reading_minutes"] == 7
+
+
+@pytest.mark.requirement("SES-011")
+async def test_a_page_on_two_photos_counts_once(
+    reading: ReadingUseCases, statistics: StatisticsUseCases, book: BookId
+) -> None:
+    await read(reading, book, 1, (11, 12), (12,))
+
+    assert (await progress(statistics, account(READER), book))["pages"] == 2
+
+
+@pytest.mark.requirement("SES-011")
+async def test_a_page_that_two_reading_sessions_share_counts_once(
+    reading: ReadingUseCases, statistics: StatisticsUseCases, book: BookId
+) -> None:
+    await read(reading, book, 1, (11, 12))
+    await read(reading, book, 2, (12, 13))
+
+    assert (await progress(statistics, account(READER), book))["pages"] == 3
+
+
+@pytest.mark.requirement("SES-011")
+async def test_the_book_progress_is_the_sum_of_its_reading_sessions(
+    reading: ReadingUseCases, statistics: StatisticsUseCases, book: BookId
+) -> None:
+    await read(reading, book, 1, (11,))
+    one = await progress(statistics, account(READER), book)
+    assert await reading.finish_book(READER, book, START + timedelta(days=2)) is None
+    await read(reading, book, 3, (12, 13))
+    two = await progress(statistics, account(READER), book)
+    # Without the finish both count.
+    reading_database = reading.database
+    assert isinstance(reading_database, MemoryDatabase)
+    reading_database.state.finished.clear()
+
+    both = await progress(statistics, account(READER), book)
+
+    assert both == {key: one[key] + two[key] for key in one}
+
+
+@pytest.mark.requirement("SES-011")
+@pytest.mark.parametrize(
+    ("born", "unit"), [(date(2018, 1, 1), "stars"), (None, "points")], ids=["stars", "points"]
+)
+async def test_the_score_is_told_in_the_unit_of_the_tier(
+    reading: ReadingUseCases,
+    statistics: StatisticsUseCases,
+    book: BookId,
+    born: date | None,
+    unit: str,
+) -> None:
+    await read(reading, book, 1)
+
+    found = await progress(statistics, account(READER, born=born), book)
+
+    assert set(found) == {"reading_sessions", "reading_minutes", "pages", unit}
+    assert found[unit] == (1 if unit == "stars" else 10)
+
+
+@pytest.mark.requirement("BOOK-016")
+async def test_a_reader_gets_no_book_progress_of_a_book_of_another(
+    statistics: StatisticsUseCases, books: BookUseCases
+) -> None:
+    theirs = await books.add(OTHER_READER, "The Crow", "en", None)
+    assert isinstance(theirs, Book)
+
+    found = await statistics.book_progress(account(READER), theirs.id)
+
+    assert found == Rejected("book_unknown")
+
+
+@pytest.mark.requirement("BOOK-016", "SES-011")
+async def test_a_parent_gets_their_own_book_progress_of_any_book(
+    reading: ReadingUseCases, statistics: StatisticsUseCases, books: BookUseCases
+) -> None:
+    theirs = await books.add(OTHER_READER, "The Crow", "en", None)
+    assert isinstance(theirs, Book)
+    await read(reading, theirs.id, 1, reader=OTHER_READER)
+
+    found = await progress(statistics, account(READER, role="parent"), theirs.id)
+
+    assert found["reading_sessions"] == 0

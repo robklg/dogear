@@ -165,6 +165,67 @@ describe.each(standIns)("$name", ({ open }) => {
     expect(await server.deleteBook(bookId)).toEqual(rejected("book_unknown"));
   });
 
+  test("SES-011 the book progress counts what was handed in since the last finish", async () => {
+    const { server, bookId } = await signedInWithBook();
+    const nothing = [
+      { key: "reading_sessions", value: 0 },
+      { key: "reading_minutes", value: 0 },
+      { key: "pages", value: 0 },
+    ];
+    expect(await server.getBookProgress(bookId)).toEqual({ kind: "confirmed", data: nothing });
+
+    await dataOf(server.startReadingSession(first, { bookId, startedAt }));
+    await dataOf(server.stopReading(first, { stoppedAt }));
+    // An unfinished reading session does not count.
+    expect(await server.getBookProgress(bookId)).toEqual({ kind: "confirmed", data: nothing });
+
+    await dataOf(server.scanPages(first, second, photoOf(100), stoppedAt));
+    await dataOf(server.submitSummary(first, summary));
+    const read = [
+      { key: "reading_sessions", value: 1 },
+      { key: "reading_minutes", value: 20 },
+      { key: "pages", value: 1 },
+      { key: "points", value: 40 },
+    ];
+    expect(await server.getBookProgress(bookId)).toEqual({ kind: "confirmed", data: read });
+
+    // One that stopped at the moment of the finish counts, and one that stopped before it does not.
+    await dataOf(server.finishBook(bookId, { finishedAt: stoppedAt }));
+    expect(await server.getBookProgress(bookId)).toEqual({ kind: "confirmed", data: read });
+    await dataOf(server.finishBook(bookId, { finishedAt: later }));
+    expect(await server.getBookProgress(bookId)).toEqual({ kind: "confirmed", data: nothing });
+  });
+
+  test("SES-011 a page that two reading sessions share counts once", async () => {
+    const { server, bookId } = await signedInWithBook();
+    for (const [session, scan] of [
+      [first, second],
+      ["another-reading-session", "another-photo"],
+    ] as const) {
+      await dataOf(server.startReadingSession(session, { bookId, startedAt }));
+      await dataOf(server.stopReading(session, { stoppedAt }));
+      // Every photo here shows the same page.
+      await dataOf(server.scanPages(session, scan, photoOf(100), stoppedAt));
+      await dataOf(server.submitSummary(session, summary));
+    }
+
+    const progress = await dataOf(server.getBookProgress(bookId));
+
+    expect(progress).toContainEqual({ key: "reading_sessions", value: 2 });
+    expect(progress).toContainEqual({ key: "pages", value: 1 });
+  });
+
+  test("BOOK-016 the book progress is that of the account that asks, for a book that it sees", async () => {
+    const { server, bookId } = await reading();
+    await dataOf(server.stopReading(first, { stoppedAt }));
+    await dataOf(server.submitSummary(first, summary));
+
+    await dataOf(server.signIn({ name: owl.name, password: PASSWORD }));
+    expect(await server.getBookProgress(bookId)).toEqual(rejected("book_unknown"));
+    await server.signOut();
+    expect(await server.getBookProgress(bookId)).toEqual(notSignedIn);
+  });
+
   test("BOOK-017 a deleted book is gone, and its identifier is not used again", async () => {
     const { server, bookId } = await signedInWithBook();
 

@@ -15,6 +15,7 @@ import {
   getDogearMock,
   getGetAccountMockHandler,
   getGetAccountResponseMock,
+  getGetBookProgressMockHandler,
   getListAccountsMockHandler,
   getListAccountsResponseMock,
   getListBooksMockHandler,
@@ -66,6 +67,8 @@ export function mockApiHandlers(): RequestHandler[] {
       books: getListBooksResponseMock().books.map((book) => ({ ...book, language: LANGUAGE, pageCount: 48 })),
     })),
     getAddBookMockHandler(() => getAddBookResponseMock({ language: LANGUAGE, pageCount: 48 })),
+    // A random text does not match the pattern of a key.
+    getGetBookProgressMockHandler({ statistics: [{ key: "reading_sessions", value: 1 }] }),
     getSearchBooksMockHandler(() => ({
       more: false,
       candidates: getSearchBooksResponseMock().candidates.map((candidate) => ({

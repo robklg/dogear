@@ -45,6 +45,7 @@ import {
   finishBook,
   discardReadingSession,
   deleteBook,
+  getBookProgress,
   listBookmarks,
   tellAgain,
   listUnfinishedReadingSessions,
@@ -186,6 +187,7 @@ const requests = [
   ],
   ["deleteBook", "delete", "*/books/:id", async () => deleteBook(book.id)],
   ["listBookmarks", "get", "*/bookmarks", async () => listBookmarks()],
+  ["getBookProgress", "get", "*/books/:id/progress", async () => getBookProgress(book.id)],
   [
     "tellAgain",
     "put",
@@ -258,6 +260,17 @@ describe("a confirmed request", () => {
 
     expect(answer).toEqual({ kind: "confirmed", data: { ...account, appLanguage: "nl" } });
     expect(sent).toEqual([{ appLanguage: "nl" }, {}]);
+  });
+
+  test("API-003 getBookProgress gives each statistic, also one that the app has no name for", async () => {
+    const statistics = [
+      { key: "reading_sessions", value: 3 },
+      { key: "a_later_one", value: 7 },
+    ];
+    mockApi.use(http.get(`*/books/${book.id}/progress`, () => HttpResponse.json({ statistics })));
+
+    expect(await getBookProgress(book.id)).toEqual({ kind: "confirmed", data: statistics });
+    expect(takeFaults()).toEqual([]);
   });
 
   test("listBookmarks gives the bookmarks, and tellAgain the retelling", async () => {

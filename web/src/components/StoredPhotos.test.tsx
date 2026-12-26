@@ -2,14 +2,13 @@
 import { fireEvent, screen, waitFor } from "@testing-library/preact";
 import { expect, test } from "vitest";
 
-import { deviceOfBookworm, heading, press, said, type Device, type OpenApp } from "../test/app";
+import { deviceOfBookworm, heading, press, said, startReading, type Device, type OpenApp } from "../test/app";
 import { pagePhoto } from "../test/fakes";
 
 /** A device on which bookworm read and stopped, so the app asks for the pages. */
 async function deviceAtThePages(): Promise<Device & OpenApp> {
   const made = await deviceOfBookworm();
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   press("Stop reading");
   await heading("Show your pages");
   return made;
@@ -100,8 +99,7 @@ test("SCREEN-025 away from the photos, the app says that pages are not read yet"
 test("SCREEN-025 a write that waits can be sent now, and the focus stays on the screen", async () => {
   const { server } = await deviceOfBookworm();
   server.goDown();
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   const button = await screen.findByRole("button", { name: sendNow });
   server.comeUp();
 

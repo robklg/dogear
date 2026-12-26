@@ -31,8 +31,9 @@ import type {
   AssessmentRequest,
   Question,
   StatedReadingTime,
+  Statistic,
 } from "../api/generated/client.schemas";
-import { isAwaited, isOpen, QUESTIONS, quizOf, readingTimeOf, scoreOf, type Scored } from "./quiz";
+import { countedMinutes, isAwaited, isOpen, QUESTIONS, quizOf, readingTimeOf, scoreOf, type Scored } from "./quiz";
 import { languageCodeOf, type LanguageCode } from "../logic/languages";
 import type { Account, Book, CandidatePage } from "../logic/ports";
 import { tiers, type Tier } from "../logic/tiers";
@@ -197,6 +198,11 @@ function missingBetweenOf({ scans = {}, jumps = [] }: RecordedReadingSession): P
   return missingBetweenPhotos.length === 0 ? {} : { missingBetweenPhotos };
 }
 
+/** A numbered page counts once. */
+function eachPageOnce(pages: readonly ScannedPage[]): ReadonlyMap<number, ScannedPage> {
+  return new Map(pages.map((page, nth) => [page.number ?? -nth, page]));
+}
+
 /** The words, the last page and what became of the photos, left out while there are none. */
 function progressOf(found: RecordedReadingSession): Partial<ReadingSession> {
   const { scans = {} } = found;
@@ -204,8 +210,7 @@ function progressOf(found: RecordedReadingSession): Partial<ReadingSession> {
   if (pages.length === 0) {
     return {};
   }
-  // A numbered page counts once.
-  const counted = new Map(pages.map((page, nth) => [page.number ?? -nth, page]));
+  const counted = eachPageOnce(pages);
   const numbers = pages.flatMap((page) => page.number ?? []);
   return {
     ...photosOf(found),
@@ -360,27 +365,49 @@ function bookmarkOf(found: RecordedReadingSession, account: Account): Bookmark {
   };
 }
 
-function bookmarksOf({ readingSessions, finishes = [] }: Household, account: Account): readonly Bookmark[] {
-  const accountId = account.id;
-  const last = new Map<string, Bookmark>();
-  for (const found of readingSessions) {
-    const { state, bookId } = found.readingSession;
-    if (found.accountId !== accountId || state !== "completed") {
-      continue;
-    }
-    const bookmark = bookmarkOf(found, account);
+/** The handed-in reading sessions of the account that stopped after it last finished their book. */
+function handedInSinceFinish(
+  { readingSessions, finishes = [] }: Household,
+  accountId: string,
+): readonly RecordedReadingSession[] {
+  return readingSessions.filter((found) => {
+    const { state, bookId, startedAt, stoppedAt = startedAt } = found.readingSession;
     const isBeforeFinish = finishes.some(
       (finish) =>
-        finish.accountId === accountId &&
-        finish.bookId === bookId &&
-        isBefore(bookmark.stoppedAt, finish.finishedAt),
+        finish.accountId === accountId && finish.bookId === bookId && isBefore(stoppedAt, finish.finishedAt),
     );
-    const other = last.get(bookId);
-    if (!isBeforeFinish && (other === undefined || isBefore(other.stoppedAt, bookmark.stoppedAt))) {
-      last.set(bookId, bookmark);
+    return found.accountId === accountId && state === "completed" && !isBeforeFinish;
+  });
+}
+
+function bookmarksOf(household: Household, account: Account): readonly Bookmark[] {
+  const last = new Map<string, Bookmark>();
+  for (const found of handedInSinceFinish(household, account.id)) {
+    const bookmark = bookmarkOf(found, account);
+    const other = last.get(bookmark.bookId);
+    if (other === undefined || isBefore(other.stoppedAt, bookmark.stoppedAt)) {
+      last.set(bookmark.bookId, bookmark);
     }
   }
   return [...last.values()];
+}
+
+function sumOf(numbers: readonly number[]): number {
+  return numbers.reduce((sum, value) => sum + value, 0);
+}
+
+/** The book progress, with a score only where there is a reading session. */
+function bookProgressOf(household: Household, account: Account, bookId: string): Statistic[] {
+  const counted = handedInSinceFinish(household, account.id).filter((found) => found.readingSession.bookId === bookId);
+  const scored = counted.map((found) => scoredOf(found, account));
+  const scores = scored.map(scoreOf);
+  const unit = scores[0]?.unit;
+  return [
+    { key: "reading_sessions", value: counted.length },
+    { key: "reading_minutes", value: sumOf(scored.map(countedMinutes)) },
+    { key: "pages", value: eachPageOnce(counted.flatMap((found) => Object.values(found.scans ?? {}).flat())).size },
+    ...(unit === undefined ? [] : [{ key: unit, value: sumOf(scores.map(({ amount }) => amount)) }]),
+  ];
 }
 
 /** Where a stand-in keeps the household between two requests. */
@@ -467,6 +494,8 @@ export interface CoreServer {
   readonly listUnfinishedReadingSessions: (sender: Account | null) => Outcome<readonly ReadingSession[]>;
   /** For each book of the sender, the reading session handed in last since its last finish. */
   readonly listBookmarks: (sender: Account | null) => Outcome<readonly Bookmark[]>;
+  /** The statistics of the sender in a book since they last finished it. */
+  readonly getBookProgress: (sender: Account | null, bookId: string) => Outcome<Statistic[]>;
   /** What happened in a handed-in reading session with photographed pages. */
   readonly tellAgain: (sender: Account | null, readingSessionId: string, language: string) => Outcome<Retelling>;
   /** The reading session is gone, and its identifier starts no other. */
@@ -1044,6 +1073,12 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       }),
     listBookmarks: (sender) =>
       asSignedIn(sender, (account) => confirmed(bookmarksOf(store.read(), currentOf(account)))),
+    getBookProgress: (sender, bookId) =>
+      asSignedIn(sender, (account) =>
+        sees(account, bookId)
+          ? confirmed(bookProgressOf(store.read(), currentOf(account), bookId))
+          : refused("book_unknown"),
+      ),
     tellAgain: (sender, readingSessionId, language) =>
       asSignedIn(sender, (account) => {
         const found = recorded(readingSessionId);

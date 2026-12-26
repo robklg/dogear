@@ -26,6 +26,7 @@ OperationDependencies = TypedDict(
         "list_books": Sequence[params.Depends],
         "add_book": Sequence[params.Depends],
         "delete_book": Sequence[params.Depends],
+        "get_book_progress": Sequence[params.Depends],
         "get_book_cover": Sequence[params.Depends],
         "search_books": Sequence[params.Depends],
         "recognise_book_photo": Sequence[params.Depends],
@@ -208,6 +209,20 @@ class DeleteBook:
             "500": Declared(media_type="application/json", model=models.Fault),
         },
         primary=204,
+    )
+
+
+class GetBookProgress:
+    """Plans of the get_book_progress operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.StatisticList),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
     )
 
 

@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/preact";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { deviceOfBookworm, heading, press, said, type Device, type OpenApp } from "../test/app";
+import { deviceOfBookworm, heading, press, said, startReading, type Device, type OpenApp } from "../test/app";
 import { pagePhoto } from "../test/fakes";
 
 // A test that gives the device a camera takes it away again, also when it fails.
@@ -53,8 +53,7 @@ function photos(): (string | null)[] {
 /** A device whose first photo of the pages is cut off. */
 async function deviceWithAMark(take: () => Promise<void> = choosePhoto): Promise<Device & OpenApp> {
   const made = await deviceOfBookworm();
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   made.clock.advance(20 * 60_000);
   press("Stop reading");
   await heading("Show your pages");

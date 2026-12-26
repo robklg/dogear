@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 
-import { addBook, button, expectScore, expectScreen, field, signIn, status, test } from "./app";
+import { addBook, button, expectScore, expectScreen, field, signIn, startReading, status, test } from "./app";
 
 const book = "The Lion and the Mouse";
 const summaryLabel = "Say in your own words what happened.";
@@ -30,8 +30,7 @@ test("SHELL-002 DEVICE-010 SCREEN-002 without a network the app opens, and a rea
   await page.goto("/");
   await expectScreen(page, "Books");
   await expect(status(page, offline)).toBeVisible();
-  await button(page, `Start reading ${book}`).click();
-  await expectScreen(page, "You are reading");
+  await startReading(page, book);
   await button(page, "Stop reading").click();
   await expectScreen(page, "Show your pages");
   await button(page, "Skip").click();

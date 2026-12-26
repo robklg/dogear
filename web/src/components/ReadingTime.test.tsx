@@ -7,8 +7,10 @@ import {
   deviceOfBookworm,
   enter,
   heading,
+  openBook,
   press,
   said,
+  startReading,
   stopReading,
   type Device,
   type OpenApp,
@@ -21,8 +23,7 @@ const ran = "The timer ran for 1 hour and 40 minutes. That is long for these pag
 async function handedIn(read: number, { photographed = true } = {}): Promise<Device & OpenApp> {
   const made = await deviceOfBookworm();
   made.server.withholdAssessments();
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   made.clock.advance(read * minutes);
   if (photographed) {
     press("Stop reading");
@@ -54,8 +55,7 @@ async function toBook({ close, open }: Device & OpenApp): Promise<void> {
   await open();
   press("Done");
   await heading("Books");
-  press("Open The Fox and the Crow");
-  await heading("Where you are");
+  await openBook();
 }
 
 test("SCREEN-040 the reader makes the time shorter", async () => {
@@ -101,8 +101,7 @@ test("SCREEN-040 a time that is changed on another device replaces the one state
 test("SCREEN-041 nothing is asked while a photo is still being read", async () => {
   const { server, clock, logic } = await deviceOfBookworm();
   server.withholdAssessments();
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   clock.advance(100 * minutes);
   press("Stop reading");
   await heading("Show your pages");

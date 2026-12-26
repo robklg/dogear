@@ -1,6 +1,17 @@
 import { expect } from "@playwright/test";
 
-import { addBook, button, expectScore, expectScreen, field, signIn, test } from "./app";
+import {
+  addBook,
+  button,
+  expectScore,
+  expectScreen,
+  field,
+  openBook,
+  openUnfinishedBook,
+  signIn,
+  startReading,
+  test,
+} from "./app";
 
 const book = "The Tortoise and the Hare";
 const summaryLabel = "Say in your own words what happened.";
@@ -22,8 +33,7 @@ test("SCREEN-029 SCREEN-030 a reader finishes later, on this device or another, 
   await page.goto("/");
   await signIn(page);
   await addBook(page, book, "28");
-  await button(page, `Start reading ${book}`).click();
-  await expectScreen(page, "You are reading");
+  await startReading(page, book);
   await button(page, "Stop reading").click();
   await expectScreen(page, "Show your pages");
   await page.getByLabel("Choose a photo").setInputFiles(picture);
@@ -37,8 +47,7 @@ test("SCREEN-029 SCREEN-030 a reader finishes later, on this device or another, 
   await button(page, "Finish later").click();
   await expectScreen(page, "Books");
   await page.reload();
-  await button(page, `Go on reading ${book}`).click();
-  await expectScreen(page, "Go on reading?");
+  await openUnfinishedBook(page, book);
   await expect(page.getByRole("main")).toContainText(summary);
   await button(page, "Go on").click();
   await expectScreen(page, "What did you read?");
@@ -53,14 +62,14 @@ test("SCREEN-029 SCREEN-030 a reader finishes later, on this device or another, 
   await expectScreen(page, "Books");
 
   // The next one is deleted for a new one. The book opens where the reader left off.
-  await button(page, `Start reading ${book}`).click();
-  await expectScreen(page, "Where you are");
+  await openBook(page, book);
+  await expect(page.getByRole("heading", { level: 2, name: "Last time", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "So far", exact: true })).toBeVisible();
   await button(page, `Start reading ${book}`).click();
   await button(page, "Stop reading").click();
   await expectScreen(page, "Show your pages");
   await button(page, "Finish later").click();
-  await button(page, `Open ${book}`).click();
-  await expectScreen(page, "Go on reading?");
+  await openUnfinishedBook(page, book);
   await button(page, "Start a new one").click();
   await expect(page.getByRole("main")).toContainText("This deletes the reading session you did not finish");
   await button(page, "Yes, delete it and start").click();
@@ -69,8 +78,7 @@ test("SCREEN-029 SCREEN-030 a reader finishes later, on this device or another, 
   await expectScreen(page, "Show your pages");
   await button(page, "Finish later").click();
   await page.reload();
-  await button(page, `Open ${book}`).click();
-  await expectScreen(page, "Go on reading?");
+  await openUnfinishedBook(page, book);
   await expect(page.getByRole("main")).toContainText("You did not finish this reading session.");
 
   // Another device goes on with it, and the first one forgets it once it is handed in.
@@ -78,8 +86,7 @@ test("SCREEN-029 SCREEN-030 a reader finishes later, on this device or another, 
   const other = await context.newPage();
   await other.goto("/");
   await signIn(other);
-  await button(other, `Go on reading ${book}`).click();
-  await expectScreen(other, "Go on reading?");
+  await openUnfinishedBook(other, book);
   await button(other, "Go on").click();
   await expectScreen(other, "Show your pages");
   await button(other, "Skip").click();
@@ -89,7 +96,10 @@ test("SCREEN-029 SCREEN-030 a reader finishes later, on this device or another, 
   await context.close();
 
   await page.reload();
-  await expectScreen(page, "Books");
+  await expectScreen(page, book);
   await expect(button(page, `Start reading ${book}`)).toBeVisible();
+  await button(page, "Back").click();
+  await expectScreen(page, "Books");
+  await expect(button(page, `Open ${book}`)).toBeVisible();
   await expect(page.getByRole("region", { name: "Not saved yet" })).toBeHidden();
 });

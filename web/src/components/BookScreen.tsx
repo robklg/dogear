@@ -1,14 +1,18 @@
 import type { JSX } from "preact";
 
-import type { Logic, ShownBookmark } from "../logic";
+import type { Book, Logic, ShownBookmark } from "../logic";
 import { fill, messages } from "../messages";
 import { changeScreen } from "../motion";
 import { DeleteBook } from "./DeleteBook";
+import { FinishBook } from "./FinishBook";
 import { ReadingTime } from "./ReadingTime";
-import { CurrentBook } from "./SessionBook";
 import { Button } from "./ui/Button";
+import { Cover } from "./ui/Cover";
+import { EndActions } from "./ui/EndActions";
 import { Status } from "./ui/Notice";
-import { ScreenFrame } from "./ui/ScreenFrame";
+import { ScreenFrame, type PrimaryAction } from "./ui/ScreenFrame";
+import { Statistics } from "./ui/Statistics";
+import { goOn, UnfinishedSessions } from "./UnfinishedSessions";
 
 /** When the reader last read in the book, how long, and what happened. */
 function LastTime({ logic, shown }: { readonly logic: Logic; readonly shown: ShownBookmark }): JSX.Element {
@@ -27,17 +31,37 @@ function LastTime({ logic, shown }: { readonly logic: Logic; readonly shown: Sho
   );
 }
 
-/** Where the reader is, and what they read last. */
-function Place({ logic, shown }: { readonly logic: Logic; readonly shown: ShownBookmark | null }): JSX.Element | null {
-  if (shown === null) {
-    return null;
-  }
-  const { page } = shown;
+/** The page that the reader is at. */
+function Place({ page }: { readonly page: ShownBookmark["page"] | undefined }): JSX.Element | null {
+  return page === null || page === undefined ? null : <p>{fill(messages.value[page.message], page.values)}</p>;
+}
+
+interface BookProps {
+  readonly logic: Logic;
+  readonly book: Book;
+}
+
+/** The cover of the book, its author and the page that the reader is at. The heading of the screen is its title. */
+function AboutBook({ logic, book }: BookProps): JSX.Element {
   return (
-    <>
-      {page === null ? null : <p>{fill(messages.value[page.message], page.values)}</p>}
-      <LastTime logic={logic} shown={shown} />
-    </>
+    <div class="session-book">
+      <Cover url={logic.books.coverOf(book.id)} title={book.title} />
+      <div class="about">
+        {book.author === undefined ? null : <p class="author">{book.author}</p>}
+        <Place page={logic.bookmarks.shown.value?.page} />
+      </div>
+    </div>
+  );
+}
+
+/** What the reader put into the book, once the core server has told. */
+function SoFar({ logic }: { readonly logic: Logic }): JSX.Element | null {
+  const statistics = logic.bookProgress.statistics.value;
+  return statistics.length === 0 ? null : (
+    <section class="part">
+      <h2>{messages.value.bookSoFar}</h2>
+      <Statistics statistics={statistics} />
+    </section>
   );
 }
 
@@ -57,27 +81,48 @@ function OpenQuestions({ logic }: { readonly logic: Logic }): JSX.Element | null
   );
 }
 
-/** A book that the reader has read in before: where they are, and the action to go on reading. */
-export function BookScreen({ logic }: { readonly logic: Logic }): JSX.Element {
+/** Start to read, or go on where a reading session is unfinished. Each of several has its own way on. */
+function primaryOf(logic: Logic, title: string): PrimaryAction | undefined {
   const text = messages.value;
-  const { bookmarks, books, navigation } = logic;
-  const title = books.current.value?.title ?? "";
-  return (
-    <ScreenFrame
-      title={text.bookScreenTitle}
-      back={navigation.back}
-      primary={{
+  const { sessions, only } = logic.unfinished;
+  if (only.value !== null) {
+    return { label: text.goOnAction, act: goOn(logic, only.value) };
+  }
+  return sessions.value.length > 0
+    ? undefined
+    : {
         label: text.startReading,
         name: fill(text.startReadingBook, { title }),
         act: () => {
-          changeScreen(bookmarks.start);
+          changeScreen(logic.bookmarks.start);
         },
-      }}
-    >
-      <CurrentBook logic={logic} />
-      <Place logic={logic} shown={bookmarks.shown.value} />
+      };
+}
+
+function Parts({ logic, book }: BookProps): JSX.Element {
+  const last = logic.bookmarks.shown.value;
+  return (
+    <>
+      <AboutBook logic={logic} book={book} />
+      <UnfinishedSessions logic={logic} />
+      <SoFar logic={logic} />
+      {last === null ? null : <LastTime logic={logic} shown={last} />}
       <OpenQuestions logic={logic} />
-      {books.current.value === null ? null : <DeleteBook logic={logic} bookId={books.current.value.id} />}
+      <EndActions>
+        <FinishBook logic={logic} bookId={book.id} />
+        <DeleteBook logic={logic} bookId={book.id} />
+      </EndActions>
+    </>
+  );
+}
+
+/** The current book, and everything that a reader does with it. */
+export function BookScreen({ logic }: { readonly logic: Logic }): JSX.Element {
+  const book = logic.books.current.value;
+  const title = book?.title ?? messages.value.bookScreenTitle;
+  return (
+    <ScreenFrame title={title} back={logic.navigation.back} primary={primaryOf(logic, title)}>
+      {book === null ? null : <Parts logic={logic} book={book} />}
     </ScreenFrame>
   );
 }

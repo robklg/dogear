@@ -4,8 +4,6 @@ import { useLayoutEffect } from "preact/hooks";
 import type { Book, Logic } from "../logic";
 import { fill, messages } from "../messages";
 import { changeScreen } from "../motion";
-import { DeleteBook } from "./DeleteBook";
-import { FinishBook } from "./FinishBook";
 import { Button } from "./ui/Button";
 import { Cover } from "./ui/Cover";
 import { Icon } from "./ui/Icon";
@@ -24,11 +22,16 @@ interface BookProps {
   readonly book: Book;
 }
 
-/** Go on with the current book, open its bookmark or start to read it: its cover and the primary action do the same. */
+/** Open the screen of the current book: its cover and the primary action do the same. */
 function opening(logic: Logic): () => void {
   return () => {
     changeScreen(logic.unfinished.open);
   };
+}
+
+/** The ribbon on the cover of a book with an unfinished reading session. The name of its button says the same. */
+function UnfinishedMark({ logic, book }: BookProps): JSX.Element | null {
+  return logic.unfinished.bookIds.value.has(book.id) ? <span class="unfinished-mark" /> : null;
 }
 
 function CurrentBook({ logic, book }: BookProps): JSX.Element {
@@ -39,10 +42,12 @@ function CurrentBook({ logic, book }: BookProps): JSX.Element {
       offered.current?.focus();
     }
   }, [book.id]);
+  const { name } = logic.unfinished.action.value;
   return (
     <section class="current-book">
-      <Button variant="tile" name={fill(messages.value.openBook, { title: book.title })} press={opening(logic)}>
+      <Button variant="tile" name={fill(messages.value[name], { title: book.title })} press={opening(logic)}>
         <Cover url={logic.books.coverOf(book.id)} title={book.title} size="large" />
+        <UnfinishedMark logic={logic} book={book} />
       </Button>
       <h2 ref={offered} tabIndex={-1}>
         {book.title}
@@ -66,7 +71,7 @@ function Tile({ logic, book }: BookProps): JSX.Element {
         }}
       >
         <Cover url={logic.books.coverOf(book.id)} title={book.title} size="tile" />
-        {isMarked ? <span class="unfinished-mark" /> : null}
+        <UnfinishedMark logic={logic} book={book} />
       </Button>
     </li>
   );
@@ -108,31 +113,18 @@ function Placeholder(): JSX.Element {
   );
 }
 
-/** The covers to choose from, and below them the way to delete the current book. */
-function Shelf({ logic, book }: { readonly logic: Logic; readonly book: Book | null }): JSX.Element {
-  return (
-    <>
-      <OtherBooks logic={logic} />
-      {book === null ? null : <DeleteBook key={book.id} logic={logic} bookId={book.id} />}
-    </>
-  );
-}
-
 function Books({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
   const book = logic.books.current.value;
-  const { label, name } = logic.unfinished.action.value;
+  // The cover carries the title in its name, so each of the two buttons has a name of its own.
   const primary =
-    book === null
-      ? undefined
-      : { label: text[label], name: fill(text[name], { title: book.title }), act: opening(logic) };
+    book === null ? undefined : { label: text[logic.unfinished.action.value.label], act: opening(logic) };
   return (
     <ScreenFrame title={text.booksTitle} primary={primary}>
       <Status message={logic.view.booksNotice.value} />
       <UnsavedSessions logic={logic} />
       {book === null ? <Placeholder /> : <CurrentBook logic={logic} book={book} />}
-      {book === null ? null : <FinishBook key={book.id} logic={logic} bookId={book.id} />}
-      <Shelf logic={logic} book={book} />
+      <OtherBooks logic={logic} />
     </ScreenFrame>
   );
 }

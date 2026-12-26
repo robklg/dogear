@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 
-import { addBook, button, expectScreen, signIn, test } from "./app";
+import { addBook, button, expectScreen, signIn, startReading, test } from "./app";
 
 const book = "The Lion and the Mouse";
 // A picture of one pixel. The page reader of the flows reads the same pages in any picture.
@@ -17,8 +17,7 @@ test("DEVICE-005 a photographed page is still there after a reload", async ({ pa
   await page.goto("/");
   await signIn(page);
   await addBook(page, book, "24");
-  await button(page, `Start reading ${book}`).click();
-  await expectScreen(page, "You are reading");
+  await startReading(page, book);
   await button(page, "Stop reading").click();
   await expectScreen(page, "Show your pages");
 

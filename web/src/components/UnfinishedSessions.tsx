@@ -4,12 +4,11 @@ import { useId } from "preact/hooks";
 import type { Logic, UnfinishedSession } from "../logic";
 import { fill, messages } from "../messages";
 import { changeScreen } from "../motion";
-import { Question } from "./Question";
-import { CurrentBook } from "./SessionBook";
+import { AskFirst } from "./AskFirst";
 import { Button } from "./ui/Button";
-import { ScreenFrame } from "./ui/ScreenFrame";
 
-function goOn(logic: Logic, session: UnfinishedSession): () => void {
+/** Go on with an unfinished reading session. */
+export function goOn(logic: Logic, session: UnfinishedSession): () => void {
   return () => {
     changeScreen(() => {
       logic.unfinished.goOn(session.id);
@@ -53,44 +52,37 @@ function StartAgain({ logic }: { readonly logic: Logic }): JSX.Element {
   const { unfinished } = logic;
   const { message, values } = unfinished.question.value;
   return (
-    <div class="choices">
-      {unfinished.asked.value ? (
-        <Question
-          warning={fill(text[message], values)}
-          confirmLabel={text[unfinished.confirmation.value]}
-          cancelLabel={text.discardCancel}
-          confirm={() => {
-            changeScreen(unfinished.startAgain);
-          }}
-          cancel={unfinished.cancel}
-        />
-      ) : (
-        <Button press={unfinished.ask}>{text.startAgainAction}</Button>
-      )}
-    </div>
+    <AskFirst
+      label={text.startAgainAction}
+      asked={unfinished.asked.value}
+      ask={unfinished.ask}
+      warning={fill(text[message], values)}
+      confirmLabel={text[unfinished.confirmation.value]}
+      cancelLabel={text.discardCancel}
+      confirm={() => {
+        changeScreen(unfinished.startAgain);
+      }}
+      cancel={unfinished.cancel}
+    />
   );
 }
 
 /** The unfinished reading sessions of the current book: go on with one, or start again. */
-export function UnfinishedScreen({ logic }: { readonly logic: Logic }): JSX.Element {
+export function UnfinishedSessions({ logic }: { readonly logic: Logic }): JSX.Element | null {
   const text = messages.value;
-  const { unfinished, navigation } = logic;
-  const only = unfinished.only.value;
-  const { message, values } = unfinished.told.value;
-  return (
-    <ScreenFrame
-      title={text.unfinishedTitle}
-      back={navigation.back}
-      primary={only === null ? undefined : { label: text.goOnAction, act: goOn(logic, only) }}
-    >
-      <CurrentBook logic={logic} />
+  const id = useId();
+  const { sessions, only, told } = logic.unfinished;
+  const { message, values } = told.value;
+  return sessions.value.length === 0 ? null : (
+    <section class="part" aria-labelledby={id}>
+      <h2 id={id}>{text.unfinishedTitle}</h2>
       <p>{fill(text[message], values)}</p>
       <ul class="unsaved-sessions">
-        {unfinished.sessions.value.map((session) => (
-          <Item key={session.id} logic={logic} session={session} only={only !== null} />
+        {sessions.value.map((session) => (
+          <Item key={session.id} logic={logic} session={session} only={only.value !== null} />
         ))}
       </ul>
       <StartAgain logic={logic} />
-    </ScreenFrame>
+    </section>
   );
 }

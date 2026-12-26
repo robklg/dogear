@@ -16,7 +16,6 @@ import { ScanScreen } from "./ScanScreen";
 import { SignInScreen } from "./SignInScreen";
 import { SubmittedScreen } from "./SubmittedScreen";
 import { SummaryScreen } from "./SummaryScreen";
-import { UnfinishedScreen } from "./UnfinishedScreen";
 import { Link } from "./ui/Link";
 import { Mark } from "./ui/Mark";
 
@@ -26,7 +25,6 @@ const screens: Readonly<Record<Screen, (props: { readonly logic: Logic }) => JSX
   checkingSignIn: CheckingScreen,
   signIn: SignInScreen,
   books: BooksScreen,
-  unfinished: UnfinishedScreen,
   book: BookScreen,
   questions: QuizScreen,
   findBook: FindBookScreen,

@@ -9,6 +9,7 @@ import {
   press,
   pressWithFocus,
   said,
+  startReading,
   stopReading,
   type Device,
   type OpenApp,
@@ -22,7 +23,7 @@ const savedBefore = "This reading session was saved before, in another way. The 
 async function deviceAfterRejectedStart(): Promise<Device & OpenApp> {
   const made = await deviceOfBookworm();
   made.server.rejectNext("start", "reading_session_conflict");
-  press("Start reading The Fox and the Crow");
+  await startReading();
   await waitFor(() => {
     expect(said().alerts).toEqual([savedBefore]);
   });
@@ -43,7 +44,7 @@ async function deviceAfterThreeRejections(): Promise<Device & OpenApp> {
   press("Done");
   await heading("Books");
   made.server.rejectNext("start", "reading_session_conflict");
-  press("Start reading The Fox and the Crow");
+  await startReading();
   await waitFor(() => {
     expect(said().alerts).toEqual([savedBefore, savedBefore, bookUnknown]);
   });
@@ -58,8 +59,7 @@ test("the messages about reading sessions have one place, which stays in the pag
   await deviceOfBookworm();
   const messages = screen.getByRole("region", { name: "Messages" });
 
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
 
   expect(screen.getByRole("region", { name: "Messages" })).toBe(messages);
 });

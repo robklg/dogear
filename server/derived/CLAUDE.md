@@ -74,6 +74,14 @@ finish of the book.
 Rationale: a reader goes on where they left off, and a finished book starts
 afresh.
 
+### SES-011 Book progress
+The core server shall derive the book progress of a reader from the reading
+sessions of the book that they handed in and that stopped at or after they last
+finished it, counting once a page that several of them hold.
+Rationale: reading a book again starts at zero, as the bookmark does (SES-009).
+A page photographed again after a stop halfway down counts once against the
+pages of the book (SCREEN-045).
+
 ### SCAN-002 Every page of a passage counts
 The core server shall count for a reading session the words of each page of its
 passage, also of a page that another reading session holds.

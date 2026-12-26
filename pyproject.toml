@@ -172,6 +172,7 @@ modules = [
     "dogear_application.bookmarks",
     "dogear_application.books",
     "dogear_application.reading",
+    "dogear_application.statistics",
     "dogear_application.story_notes",
     "dogear_application.system",
 ]

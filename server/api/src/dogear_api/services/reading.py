@@ -1,5 +1,6 @@
 """Reading sessions, their summaries, questions and scores."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import assert_never, override
@@ -11,12 +12,14 @@ from dogear_api import models
 from dogear_api.server import HTTPResult
 from dogear_api.server.services import ReadingService
 from dogear_api.services.photos import decoded
-from dogear_api.services.problems import ProblemCode, refused
+from dogear_api.services.problems import NOT_FOUND, ProblemCode, refused
 from dogear_application.bookmarks import BookmarkUseCases, BookmarkView
 from dogear_application.quiz import QuestionState, QuizView
 from dogear_application.reading import ReadingSessionView, ReadingUseCases, Retake
+from dogear_application.statistics import StatisticsUseCases
 from dogear_derived.score import Score
 from dogear_derived.speed import ReadingTime
+from dogear_derived.statistics import Statistic
 from dogear_domain.accounts import Account
 from dogear_domain.identifiers import BookId, QuestionId, ReadingSessionId, ScanId
 from dogear_domain.reading import (
@@ -118,6 +121,12 @@ def bookmark_model(view: BookmarkView) -> models.Bookmark:
     return model
 
 
+def statistics_model(statistics: Sequence[Statistic]) -> models.StatisticList:
+    return models.StatisticList(
+        statistics=[models.Statistic(key=each.key, value=each.value) for each in statistics]
+    )
+
+
 def scan_model(scan: Scan) -> models.Scan:
     pages: list[dict[str, int]] = [
         {"words": page.words}
@@ -177,6 +186,17 @@ def answer(result: ReadingSessionView | Rejected[ProblemCode]) -> Answer:
 class ReadingSessions(ReadingService[Account]):
     use_cases: ReadingUseCases
     bookmarks: BookmarkUseCases
+    statistics: StatisticsUseCases
+
+    @override
+    async def get_book_progress(
+        self, *, principal: Account, bookId: UUID
+    ) -> models.StatisticList | HTTPResult[models.StatisticList | models.Problem] | Response:
+        found = await self.statistics.book_progress(principal, BookId(bookId))
+        if isinstance(found, Rejected):
+            # The book is what the URL names, so the refusal is not one of the content.
+            return HTTPResult(NOT_FOUND, models.Problem(code=found.code))
+        return statistics_model(found)
 
     @override
     async def list_bookmarks(self, *, principal: Account) -> models.BookmarkList:

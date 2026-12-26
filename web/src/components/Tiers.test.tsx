@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 
 import { createLogic, type Account } from "../logic";
 import { knownLanguage } from "../mock/language";
-import { bookworm, choose, device, enter, heading, press, said, stopReading, type Device, type OpenApp } from "../test/app";
+import { bookworm, choose, device, enter, heading, press, said, startReading, stopReading, type Device, type OpenApp } from "../test/app";
 import {
   fakeClock,
   fakeCoreServer,
@@ -33,9 +33,8 @@ async function deviceAfterReading(account: Account): Promise<Device & OpenApp> {
   const made = device();
   made.server.holdSignIn(account);
   const app = await made.open();
-  await screen.findByRole("button", { name: "Start reading The Fox and the Crow" });
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await screen.findByRole("button", { name: "Open The Fox and the Crow" });
+  await startReading();
   made.clock.advance(20 * 60_000);
   await stopReading();
   return { ...made, ...app };

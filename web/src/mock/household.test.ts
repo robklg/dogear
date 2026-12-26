@@ -93,6 +93,7 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.setAppLanguage(first, null)).toEqual(notSignedIn);
   expect(await api.completeWithoutSummary(first, { completedAt: writtenAt })).toEqual(notSignedIn);
   expect(await api.listBookmarks()).toEqual(notSignedIn);
+  expect(await api.getBookProgress(first)).toEqual(notSignedIn);
   expect(await api.tellAgain(first, knownLanguage("en"))).toEqual(notSignedIn);
   expect(await api.requestAssessment(first, { language: "en" })).toEqual(notSignedIn);
   expect(await api.answerQuestion(first, first, { option: 0 })).toEqual(notSignedIn);

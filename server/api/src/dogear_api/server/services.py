@@ -227,6 +227,21 @@ class ReadingService(Protocol[PrincipalT_contra]):
     """Implement the reading operations: subclass this Protocol, or give an object its methods."""
 
     @abstractmethod
+    async def get_book_progress(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        bookId: UUID,
+    ) -> (
+        models.StatisticList
+        | HTTPResult[models.StatisticList | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle GET /books/{bookId}/progress.
+        """
+
+    @abstractmethod
     async def list_unfinished_reading_sessions(
         self,
         *,

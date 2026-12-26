@@ -3,9 +3,11 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 
+import { AskFirst } from "../components/AskFirst";
 import { CoverView } from "../components/CoverView";
 import { Button } from "../components/ui/Button";
 import { Cover } from "../components/ui/Cover";
+import { EndActions } from "../components/ui/EndActions";
 import { DateField, SelectField, TextArea, TextField } from "../components/ui/Field";
 import { Figure } from "../components/ui/Figure";
 import { Icon } from "../components/ui/Icon";
@@ -14,6 +16,8 @@ import { Mark } from "../components/ui/Mark";
 import { Alert, AlertToDismiss, Status } from "../components/ui/Notice";
 import { Score } from "../components/ui/Score";
 import { ScreenFrame } from "../components/ui/ScreenFrame";
+import { Statistics } from "../components/ui/Statistics";
+import { bookStatistics, statisticsOf } from "../logic";
 import "./gallery.css";
 
 const nothing = (): void => undefined;
@@ -27,6 +31,24 @@ const languages = [
   { value: "nl", label: "Dutch" },
   { value: "en", label: "English" },
 ];
+
+const statistics = statisticsOf(
+  [
+    { key: "reading_sessions", value: 12 },
+    { key: "reading_minutes", value: 265 },
+    { key: "pages", value: 96 },
+    { key: "stars", value: 54 },
+  ],
+  bookStatistics,
+  "en",
+);
+const question = {
+  warning: "Did you read this book to the very end?",
+  confirmLabel: "Yes, I finished it",
+  cancelLabel: "Not yet",
+  confirm: nothing,
+  cancel: nothing,
+};
 
 function Samples({ of, children }: { readonly of: string; readonly children: ComponentChildren }): JSX.Element {
   return (
@@ -377,11 +399,21 @@ function Components(): JSX.Element {
             </Button>
           </li>
         </ol>
-        <div class="finish-book">
-          <Button variant="text" press={nothing}>
-            I finished this book
-          </Button>
-        </div>
+      </Samples>
+      <Samples of="Statistics">
+        <Statistics statistics={statistics.slice(0, 1)} />
+        <Statistics statistics={statistics.slice(0, 2)} />
+        <Statistics statistics={statistics} />
+      </Samples>
+      <Samples of="Actions at the end">
+        <EndActions>
+          <AskFirst label="I finished this book" asked={false} ask={nothing} {...question} />
+          <AskFirst label="Delete this book" asked={false} ask={nothing} {...question} />
+        </EndActions>
+      </Samples>
+      <Samples of="An action that asks first">
+        <AskFirst label="I finished this book" asked={false} ask={nothing} {...question} />
+        <AskFirst label="I finished this book" asked ask={nothing} {...question} />
       </Samples>
       <Samples of="Mark">
         <p class="app-name">

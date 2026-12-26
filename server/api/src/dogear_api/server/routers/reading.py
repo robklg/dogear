@@ -24,6 +24,61 @@ class Services(TypedDict, Generic[PrincipalT]):
     reading: ReadingService[PrincipalT]
 
 
+def _add_get_book_progress(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    get_book_progress_handler = checked(
+        reading.get_book_progress,
+        "The reading.get_book_progress method of GET /books/{bookId}/progress",
+        ("principal", "bookId"),
+        asynchronous=True,
+    )
+
+    get_book_progress_authorize = wiring.authorizer()
+
+    async def get_book_progress_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            get_book_progress_authorize,
+            "APIKey",
+        )
+
+    async def get_book_progress(
+        *,
+        principal: Annotated[PrincipalT, Depends(get_book_progress_principal)],
+        bookId: Annotated[UUID, Path(alias="bookId", description="The identifier of a book.")],
+    ) -> object:
+        return dispatch(
+            await get_book_progress_handler(
+                principal=principal,
+                bookId=bookId,
+            ),
+            contract.GetBookProgress.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/books/{bookId}/progress",
+        get_book_progress,
+        methods=["GET"],
+        status_code=200,
+        response_model=models.StatisticList,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="getBookProgress",
+        tags=["reading"],
+        summary="Return the book progress of the account that is signed in",
+        description="The statistics of the account in the book, over the reading sessions that it handed in since it last finished the book.",
+        response_description="The book progress.",
+        dependencies=wiring.dependencies.get("get_book_progress"),
+    )
+
+
 def _add_list_unfinished_reading_sessions(
     router: APIRouter,
     wiring: Wiring[Services[PrincipalT], PrincipalT],
@@ -962,6 +1017,7 @@ LITERAL_ROUTES: Final = (
     ("list_bookmarks", _add_list_bookmarks),
 )
 TEMPLATED_ROUTES: Final = (
+    ("get_book_progress", _add_get_book_progress),
     ("start_reading_session", _add_start_reading_session),
     ("get_reading_session", _add_get_reading_session),
     ("discard_reading_session", _add_discard_reading_session),

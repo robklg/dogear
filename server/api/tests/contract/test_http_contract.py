@@ -166,6 +166,7 @@ BODIES: dict[str, dict[str, str | int]] = {
 ANSWER = "PUT /reading-sessions/{readingSessionId}/answers/{questionId}"
 RETELLING = "PUT /reading-sessions/{readingSessionId}/retellings/{language}"
 FINISHED_BOOK = "PUT /books/{bookId}/finished"
+BOOK_PROGRESS = "GET /books/{bookId}/progress"
 DELETED_BOOK = "DELETE /books/{bookId}"
 # The cover of the household's book, and the cover of the catalogue, are found by
 # an identifier of the last kind and an odd one.
@@ -245,6 +246,11 @@ class Household:
             case.path_parameters["bookId"] = str(self.book.id)
         if (
             label_of(case) == FINISHED_BOOK
+            and kind_of(case.path_parameters.get("bookId")) != NOTHING
+        ):
+            case.path_parameters["bookId"] = str(self.book.id)
+        if (
+            label_of(case) == BOOK_PROGRESS
             and kind_of(case.path_parameters.get("bookId")) != NOTHING
         ):
             case.path_parameters["bookId"] = str(self.book.id)

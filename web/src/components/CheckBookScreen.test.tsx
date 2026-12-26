@@ -78,7 +78,7 @@ test("SCREEN-005 a book that the core server does not answer stays in the form, 
 
   server.comeUp();
   press("Add book");
-  expect(await screen.findByRole("button", { name: "Start reading The Tortoise and the Hare" })).toBeDefined();
+  expect(await screen.findByRole("button", { name: "Open The Tortoise and the Hare" })).toBeDefined();
   expect(server.books).toHaveLength(2);
 });
 
@@ -112,7 +112,7 @@ test("the form says on its button that it waits for its answer, and that the but
     expect(screen.getByRole("button", { name: "Adding the book…" }).getAttribute("aria-disabled")).toBe("true");
   });
   server.resume();
-  expect(await screen.findByRole("button", { name: "Start reading The Tortoise and the Hare" })).toBeDefined();
+  expect(await screen.findByRole("button", { name: "Open The Tortoise and the Hare" })).toBeDefined();
   expect(server.books).toHaveLength(2);
 });
 
@@ -233,7 +233,7 @@ test("SCREEN-006 a book is added with the cover of its candidate, and the list s
 
   await heading("Books");
   await waitFor(() => {
-    expect(screen.getAllByRole("button", { name: "Start reading The Fox and the Crow" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Open The Fox and the Crow" })).toHaveLength(1);
   });
   expect(screen.getByRole("button", { name: "Choose The Fox and the Crow" })).toBeDefined();
   expect(server.books[1]).toMatchObject({ author: "Aesop", pageCount: 48, hasCover: true });

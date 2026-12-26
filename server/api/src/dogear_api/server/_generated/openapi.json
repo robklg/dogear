@@ -657,6 +657,67 @@
     }
    }
   },
+  "/books/{bookId}/progress": {
+   "parameters": [
+    {
+     "$ref": "#/components/parameters/BookId"
+    }
+   ],
+   "get": {
+    "operationId": "getBookProgress",
+    "summary": "Return the book progress of the account that is signed in",
+    "description": "The statistics of the account in the book, over the reading sessions that it handed in since it last finished the book.",
+    "tags": [
+     "reading"
+    ],
+    "responses": {
+     "200": {
+      "description": "The book progress.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StatisticList"
+        },
+        "example": {
+         "statistics": [
+          {
+           "key": "reading_sessions",
+           "value": 3
+          },
+          {
+           "key": "reading_minutes",
+           "value": 55
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/NotSignedIn"
+     },
+     "404": {
+      "description": "The account sees no book with this identifier.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        },
+        "example": {
+         "code": "book_unknown"
+        }
+       }
+      }
+     },
+     "422": {
+      "$ref": "#/components/responses/Refused"
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
+     }
+    }
+   }
+  },
   "/books/{bookId}/cover": {
    "parameters": [
     {
@@ -3456,6 +3517,55 @@
       "maximum": 100,
       "description": "How well the reader understood what they read. Present once every question has its answer.",
       "example": 67
+     }
+    }
+   },
+   "StatisticList": {
+    "type": "object",
+    "description": "Statistics of a reader over some of their reading sessions. A client skips a key that it does not know.",
+    "additionalProperties": false,
+    "required": [
+     "statistics"
+    ],
+    "properties": {
+     "statistics": {
+      "type": "array",
+      "maxItems": 50,
+      "description": "The statistics, each key once.",
+      "example": [
+       {
+        "key": "reading_sessions",
+        "value": 3
+       }
+      ],
+      "items": {
+       "$ref": "#/components/schemas/Statistic"
+      }
+     }
+    }
+   },
+   "Statistic": {
+    "type": "object",
+    "description": "A derived value that the app shows as a number with its name.",
+    "additionalProperties": false,
+    "required": [
+     "key",
+     "value"
+    ],
+    "properties": {
+     "key": {
+      "type": "string",
+      "pattern": "^[a-z][a-z_]{0,39}$",
+      "description": "What the value counts. The key alone tells how the value reads.",
+      "example": "reading_minutes"
+     },
+     "value": {
+      "type": "integer",
+      "format": "int32",
+      "minimum": 0,
+      "maximum": 100000000,
+      "description": "The number.",
+      "example": 55
      }
     }
    },

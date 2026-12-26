@@ -65,18 +65,18 @@ Rationale: a reader who goes back to check something does not type it again.
 
 ### SCREEN-010 The books screen offers the current book
 While the household has books, the books screen shall show the current book
-large, with one action on the cover and the primary action that starts it, goes
-on with it or opens its bookmark, and the other books as covers that each make
-their book current and tell whether it has an unfinished reading session.
-Rationale: a reader gets to the book they read last with one tap.
+large, with one action on the cover and the primary action that opens its book
+screen, and the other books as covers that each make their book current and
+tell whether it has an unfinished reading session.
+Rationale: a reader gets to the book they read last with one tap, and no tap on
+the books screen starts a timer.
 
-### SCREEN-035 A book opens at its bookmark
-When a reader opens a book that has a bookmark and no unfinished reading
-session, the browser app shall show where the reader is, when they last read
-and the retelling, with the action to start reading. A book without a bookmark
-shall start at once.
-Rationale: a reader who comes back after some days knows again where they were
-and what happened, before they read on.
+### SCREEN-035 A book opens on its book screen
+When a reader opens a book, the browser app shall show its book screen, with
+the action to start reading and, where the book has a bookmark, where the
+reader is, when they last read and the retelling.
+Rationale: a reader who comes back after some days knows again where they
+were, and every book has one place for what is done with it.
 
 ### SCREEN-036 A retelling holds up nobody
 While a retelling is awaited or missing, the book screen shall offer to start
@@ -214,9 +214,9 @@ finish it later, which shows the books and keeps its photos and text.
 Rationale: a reader who cannot finish now is not stuck, and loses nothing.
 
 ### SCREEN-030 An unfinished reading session is offered
-When a reader opens a book that has an unfinished reading session, the browser
-app shall offer only to go on with it, or to discard it after a warning and
-start a new one.
+While the current book has an unfinished reading session, the book screen shall
+offer, in place of a start, only to go on with it, or to discard it after a
+warning and start a new one.
 Rationale: a reading session is finished or given up by the choice of the
 reader, and never by accident.
 
@@ -262,11 +262,29 @@ Rationale: only the reader knows whether they read that long, and reading
 never waits for an answer.
 
 ### SCREEN-042 A book is deleted after a warning
-The books screen and the book screen shall offer to delete the current book,
-delete it only after a warning that names what is lost, and say why when the
-core server refuses.
-Rationale: a deletion cannot be undone, and a book added by mistake has no book
-screen.
+The book screen shall offer to delete the book, delete it only after a warning
+that names what is lost, and say why when the core server refuses.
+Rationale: a deletion cannot be undone.
+
+### SCREEN-043 The book screen tells the book progress
+While the core server has answered with a book progress that holds a reading
+session, the book screen shall show its statistics, each as a number with its
+name. `web/src/logic/statistics.ts` lists which.
+Rationale: a reader sees what they put into the book. The statistics wait for
+the core server, and reading never waits for them.
+
+### SCREEN-044 A book is finished after a question
+The book screen and the screen of a submitted reading session shall offer to
+record the book as finished, and record it only after a question.
+Rationale: a finish removes the bookmark, so a tap by mistake costs the reader
+their place.
+
+### SCREEN-045 A finish far short of the pages is questioned
+If a reader says that they finished a book while the pages of its book progress
+are fewer than three quarters of its page count, then the browser app shall
+name both numbers in the question and take either answer.
+Rationale: a reader may have read without photos, and only they know. The
+numbers show a tap on the wrong book.
 
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, the browser app shall let the

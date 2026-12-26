@@ -557,6 +557,17 @@ export interface BookmarkApi {
   tellAgain: (readingSessionId: string, language: LanguageCode) => Promise<Answer<Retelling>>;
 }
 
+/** A derived value of the core server. The key tells what the value counts and how it reads. */
+export interface Statistic {
+  readonly key: string;
+  readonly value: number;
+}
+
+export interface BookProgressApi {
+  /** The statistics of the signed-in account in a book since it last finished the book. A key can be unknown to the app. */
+  getBookProgress: (bookId: string) => Promise<Answer<readonly Statistic[]>>;
+}
+
 /** Every operation of the core server that the logic uses. */
 export type Api = AccountApi &
   ReadingSessionWrites &
@@ -565,6 +576,7 @@ export type Api = AccountApi &
   ReadingSessionReads &
   UnfinishedReadingSessionApi &
   BookmarkApi &
+  BookProgressApi &
   ScanApi;
 
 export type Operation = keyof Api;

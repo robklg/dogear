@@ -125,6 +125,8 @@ class QuizView:
     score: Score
     # None while photos can still come and no time is stated, so it can still grow.
     reading_time: ReadingTime | None
+    # The time that the score counts, also while it is not told.
+    counted_time: timedelta
 
     @property
     def is_open(self) -> bool:
@@ -186,4 +188,5 @@ async def quiz_of(
         ),
         # A stated time depends on no photo, so it is told at once.
         reading_time=None if untold and session.id not in history.stated else time,
+        counted_time=time.counted,
     )

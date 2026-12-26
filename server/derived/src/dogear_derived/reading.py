@@ -4,7 +4,7 @@ The values of pages take every scan that one reader made of one book.
 """
 
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, timedelta
 from functools import cache
@@ -66,10 +66,26 @@ def bookmarks(
         for session in sorted(sessions, key=lambda each: (each.stopped_at, each.id))
     }
     return {
-        book: session
-        for book, session in last.items()
-        if not any(each.book == book and each.finished_at > session.stopped_at for each in finished)
+        book: session for book, session in last.items() if not finished_after(session, finished)
     }
+
+
+def finished_after(session: HandedInReadingSession, finished: Sequence[FinishedBook]) -> bool:
+    """Whether the book of a reading session of one reader was finished after it stopped."""
+    return any(
+        each.book == session.book and each.finished_at > session.stopped_at for each in finished
+    )
+
+
+def since_last_finish(
+    sessions: Sequence[HandedInReadingSession], finished: Sequence[FinishedBook], book: BookId
+) -> Sequence[HandedInReadingSession]:
+    """Return the reading sessions of one reader in the book since they last finished it."""
+    return [
+        session
+        for session in sessions
+        if session.book == book and not finished_after(session, finished)
+    ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,7 +197,16 @@ def placed_pages(scans: Sequence[Scan], session: ReadingSessionId, runs: Runs) -
     Of the photos of one page, the one that was taken last gives the page,
     unless an earlier one is better. A number that it lacks stays.
     """
-    own = {scan.id: scan for scan in scans if scan.session == session}
+    return _each_page_once({scan.id: scan for scan in scans if scan.session == session}, runs)
+
+
+def pages_read(scans: Sequence[Scan], sessions: Collection[ReadingSessionId]) -> int:
+    """How many pages reading sessions of one book read, each page once."""
+    own = {scan.id: scan for scan in scans if scan.session in sessions}
+    return len(_each_page_once(own, cache(word_runs)))
+
+
+def _each_page_once(own: Mapping[ScanId, Scan], runs: Runs) -> list[Placed]:
     placed: list[Placed] = []
     place = 0
     for scan in sorted(own.values(), key=lambda scan: (scan.taken_at, scan.id)):

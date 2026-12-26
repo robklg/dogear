@@ -13,7 +13,6 @@ import type { Scanning } from "./scanning";
 import { bookIdOf, draftOf, screenFor, summaryIsSaved, summaryOf, type Screen } from "./screen";
 import type { SignIn, SignInState } from "./sign-in";
 import { canHandIn, roomFor, type SummaryRoom } from "./summary-room";
-import type { Unfinished } from "./unfinished";
 
 /** What the screens show of the sign-in and of the reading session on the device. */
 export interface View {
@@ -87,10 +86,9 @@ export interface ViewPorts {
   >;
   /** The reading time that the core server counts for the submitted reading session, once it has told one. */
   readonly recordedTime: ReadonlySignal<RecordedReadingTime | undefined>;
-  readonly books: Pick<Books, "titleOf" | "coverOf" | "notice" | "fromDevice">;
+  readonly books: Pick<Books, "titleOf" | "coverOf" | "current" | "notice" | "fromDevice">;
   readonly navigation: Pick<Navigation, "route" | "home" | "open">;
   readonly scanning: Pick<Scanning, "pages" | "sending" | "waiting" | "unread">;
-  readonly unfinished: Pick<Unfinished, "sessions">;
   readonly bookmarks: Pick<Bookmarks, "has">;
   /** Whether the account has to write a summary to hand in. */
   readonly summaryAsked: ReadonlySignal<boolean>;
@@ -129,13 +127,12 @@ function isParent(state: SignInState): boolean {
 }
 
 export function createView(ports: ViewPorts): View {
-  const { signIn, reading, books, navigation, scanning, unfinished, bookmarks, summaryAsked } = ports;
+  const { signIn, reading, books, navigation, scanning, bookmarks, summaryAsked } = ports;
   const { session } = reading;
 
-  /** The screens of the current book need its bookmark, unless the questions are of a submitted reading session. */
-  function isWithoutBookmark(chosen: Route): boolean {
-    const isOfSubmitted = chosen === "questions" && submittedShown(session.value) !== null;
-    return (chosen === "book" || chosen === "questions") && !bookmarks.has.value && !isOfSubmitted;
+  /** The questions of the current book need its bookmark, unless they are of a submitted reading session. */
+  function hasQuestionsRoute(): boolean {
+    return bookmarks.has.value || submittedShown(session.value) !== null;
   }
 
   const route = computed<Route>(() => {
@@ -144,15 +141,9 @@ export function createView(ports: ViewPorts): View {
     if (chosen === "household" && !isParent(signIn.state.value)) {
       return "account";
     }
-    // A current book without an unfinished reading session has nothing to go on with.
-    if (chosen === "unfinished" && unfinished.sessions.value.length === 0) {
-      return "books";
-    }
-    // An unfinished reading session goes before the bookmark.
-    if ((chosen === "book" && unfinished.sessions.value.length > 0) || isWithoutBookmark(chosen)) {
-      return "books";
-    }
-    return chosen;
+    // A path with nothing to show on it shows the screen before it.
+    const ofBook = chosen === "questions" && !hasQuestionsRoute() ? "book" : chosen;
+    return ofBook === "book" && books.current.value === null ? "books" : ofBook;
   });
 
   const screen = computed(() => screenFor(signIn.state.value, session.value, route.value));

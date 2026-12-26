@@ -5,6 +5,7 @@ import { createQuiz, submissionToRead, submittedShown, type Quiz } from "./quiz"
 import { createAppLanguageEditor, type AppLanguageEditor } from "./app-language";
 import { createBookLanguagesEditor, type BookLanguagesEditor } from "./book-languages";
 import { createBookmarks, type Bookmarks } from "./bookmarks";
+import { createBookProgress, type BookProgress } from "./book-progress";
 import { createBooks, type Books } from "./books";
 import { createFaultNotices, type FaultNotices } from "./faults";
 import { createHousehold, type Household } from "./household";
@@ -43,6 +44,9 @@ export type { Quiz, QuizState, ShownOption, ShownQuestion } from "./quiz";
 export type { Line } from "./progress";
 export type { TimePanel, TimeShown } from "./reading-time";
 export type { Bookmarks, ShownBookmark } from "./bookmarks";
+export type { BookProgress } from "./book-progress";
+export { bookStatistics, statisticsOf } from "./statistics";
+export type { ShownStatistic } from "./statistics";
 export type { BookForm, Books } from "./books";
 export type { AuthorChip, BookSearch, CandidateChoice } from "./book-search";
 export { faultOf, faults, reportFault, takeFaults } from "./faults";
@@ -152,6 +156,8 @@ export interface Logic {
   readonly unfinished: Unfinished;
   /** Where the reader is in the current book. */
   readonly bookmarks: Bookmarks;
+  /** What the reader put into the book that the screen shows. */
+  readonly bookProgress: BookProgress;
   /** What to tell the person about the faults of this page. */
   readonly faults: FaultNotices;
   readonly view: View;
@@ -348,11 +354,6 @@ export function createLogic(ports: LogicPorts): Logic {
       void quiz.refresh();
     }
   });
-  const progress = createProgress({
-    recorded: quiz.recorded,
-    pageCount: computed(() => books.pageCountOf(bookIdOf(reading.session.value))),
-    finishBook: reading.finishBook,
-  });
 
   const bookLanguages = createBookLanguagesEditor({
     api,
@@ -387,7 +388,6 @@ export function createLogic(ports: LogicPorts): Logic {
     scheduler,
     reading,
     books,
-    bookmarks,
     navigation,
     maySend: computed(() => owner.value?.maySend === true),
     onNotSignedIn: signIn.expire,
@@ -401,6 +401,9 @@ export function createLogic(ports: LogicPorts): Logic {
         .peek()
         .some((session) => session.bookId === bookId && session.summary !== null && session.confirmed !== "summary"),
     onDeleted: (bookId) => {
+      const route = navigation.route.peek();
+      // The book screen and its questions are of the current book.
+      const isShown = (route === "book" || route === "questions") && books.current.peek()?.id === bookId;
       books.drop(bookId);
       // The core server holds them no more, and what the device still holds of them has no book to go to.
       for (const session of reading.sessions.peek()) {
@@ -410,7 +413,8 @@ export function createLogic(ports: LogicPorts): Logic {
       }
       unfinished.show();
       bookmarks.show();
-      if (navigation.route.peek() !== "books") {
+      // Where it was the last book, the screen has none and leaves by itself.
+      if (isShown && !books.empty.peek()) {
         navigation.home();
       }
     },
@@ -424,10 +428,32 @@ export function createLogic(ports: LogicPorts): Logic {
     books,
     navigation,
     scanning,
-    unfinished,
     bookmarks,
     summaryAsked,
     recordedTime: computed(() => quiz.recorded.value?.readingTime),
+  });
+  // Asked for only while a screen shows the book and offers to finish it.
+  const bookProgress = createBookProgress({
+    api,
+    scheduler,
+    reading,
+    bookId: computed(() => {
+      const screen = view.screen.value;
+      if (screen === "submitted") {
+        return view.bookId.value;
+      }
+      return screen === "book" ? (books.current.value?.id ?? null) : null;
+    }),
+    waitingSessions: scanning.waitingSessions,
+    maySend: computed(() => owner.value?.maySend === true),
+    onNotSignedIn: signIn.expire,
+  });
+  const progress = createProgress({
+    recorded: quiz.recorded,
+    pageCount: computed(() => books.pageCountOf(bookIdOf(reading.session.value))),
+    pagesRead: bookProgress.pages,
+    pageCountOf: books.pageCountOf,
+    finishBook: reading.finishBook,
   });
   // What a form says belongs to the visit of its screen, and the sign-in form
   // holds a password. What a person typed stays for the way back.
@@ -447,7 +473,7 @@ export function createLogic(ports: LogicPorts): Logic {
       reading.clearEnded();
       unsaved.cancel();
     }
-    if (screen === "books" || screen === "unfinished" || screen === "book") {
+    if (screen === "books" || screen === "book") {
       unfinished.show();
     }
     if (screen === "books" || screen === "book" || screen === "questions") {
@@ -455,43 +481,32 @@ export function createLogic(ports: LogicPorts): Logic {
     } else {
       bookmarks.hide();
     }
-    if (screen !== "unfinished") {
+    if (screen !== "book") {
       unfinished.cancel();
+      deletion.clear();
     }
     if (screen !== "findBook") {
       books.search.clearMessages();
     }
-    if (screen !== "books" && screen !== "submitted" && screen !== "questions") {
+    if (screen !== "book" && screen !== "submitted" && screen !== "questions") {
       progress.clear();
-    }
-    if (screen !== "books" && screen !== "book") {
-      deletion.clear();
     }
     if (screen !== "signIn") {
       signInForm.clear();
     }
   });
-  // The books screen stands in for the unfinished reading sessions or the bookmark where there are
-  // none. Once that is known, or the reader chooses another book on it, the history follows.
-  const standIn = computed(() => {
+  // The screen before it stands in for a book where the household has none, and for the questions of
+  // a book without a bookmark. Once that is known, the history follows. The value names the route to
+  // leave, so the history, which moves later than it is asked to, is asked once.
+  const vacant = computed(() => {
     const route = navigation.route.value;
-    return {
-      isOnRoute: route === "unfinished" || route === "book" || route === "questions",
-      bookId: view.screen.value === "books" ? (books.current.value?.id ?? null) : null,
-      currentId: books.current.value?.id ?? null,
-      isSettled: unfinished.settled.value && (route === "unfinished" || bookmarks.settled.value),
-    };
+    if (view.screen.value === "books" && books.empty.value) {
+      return route === "book" || route === "questions" ? route : null;
+    }
+    return route === "questions" && view.screen.value === "book" && bookmarks.settled.value ? route : null;
   });
-  let standsInFor: string | null = null;
-  // The history moves later than it is asked to, and is asked once.
-  let isLeaving = false;
-  standIn.subscribe(({ isOnRoute, bookId, currentId, isSettled }) => {
-    const isOther = standsInFor !== null && currentId !== standsInFor;
-    standsInFor = isOnRoute ? bookId : null;
-    if (!isOnRoute) {
-      isLeaving = false;
-    } else if (!isLeaving && (isOther || (bookId !== null && isSettled))) {
-      isLeaving = true;
+  vacant.subscribe((route) => {
+    if (route !== null) {
       navigation.back();
     }
   });
@@ -506,7 +521,7 @@ export function createLogic(ports: LogicPorts): Logic {
   async function wake(): Promise<void> {
     await signIn.check();
     scanning.wake();
-    await Promise.all([reading.wake(), books.wake(), quiz.wake(),unfinished.wake(), bookmarks.wake()]);
+    await Promise.all([reading.wake(), books.wake(), quiz.wake(), unfinished.wake(), bookmarks.wake(), bookProgress.wake()]);
   }
 
   return {
@@ -527,7 +542,8 @@ export function createLogic(ports: LogicPorts): Logic {
     unsaved,
     unfinished,
     bookmarks,
-    faults: createFaultNotices(ports.reload),
+    bookProgress,
+    faults:createFaultNotices(ports.reload),
     view,
     navigation,
     wake,

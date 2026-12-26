@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 
-import { addBook, button, expectScore, expectScreen, field, signIn, status, test } from "./app";
+import { addBook, button, expectScore, expectScreen, field, signIn, startReading, status, test } from "./app";
 
 const book = "The Ant and the Grasshopper";
 const summaryLabel = "Say in your own words what happened.";
@@ -28,8 +28,7 @@ test("DEVICE-001 DEVICE-003 a reload at each step of a reading session loses no 
   await page.goto("/");
   await signIn(page);
   await addBook(page, book, "32");
-  await button(page, `Start reading ${book}`).click();
-  await expectScreen(page, "You are reading");
+  await startReading(page, book);
   await page.clock.fastForward("10:00");
 
   await page.reload();

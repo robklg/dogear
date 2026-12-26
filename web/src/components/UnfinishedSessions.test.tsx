@@ -3,13 +3,14 @@ import { afterEach, expect, test } from "vitest";
 
 import { knownLanguage } from "../mock/language";
 import { locale } from "../messages";
-import { deviceOfBookworm, enter, fox, heading, press, pressWithFocus, valueOf, type Device, type OpenApp } from "../test/app";
+import { deviceOfBookworm, enter, fox, heading, press, pressWithFocus, startReading, valueOf, type Device, type OpenApp } from "../test/app";
 import { fakeBookId } from "../test/fakes";
 
 const summaryLabel = "Say in your own words what happened.";
 const summary = "A fox outwits a crow.";
 const elsewhere = "00000000-0000-4000-8000-0000000000e1";
 const startedAt = "2026-03-14T15:00:00.000Z";
+const unfinishedFox = "Open The Fox and the Crow, with an unfinished reading session";
 const warning =
   "This deletes the reading session you did not finish, with its time, photos and text, on every device.";
 
@@ -21,11 +22,17 @@ function main(): string {
   return screen.getByRole("main").textContent;
 }
 
+/** From the books to the book screen, with what the reader did not finish. */
+async function openUnfinished(): Promise<void> {
+  press(unfinishedFox);
+  await heading(fox.title);
+  await screen.findByRole("heading", { level: 2, name: "Go on reading?" });
+}
+
 /** Bookworm read for twenty minutes, wrote a text and finishes later. */
 async function finishedLater(): Promise<Device & OpenApp> {
   const made = await deviceOfBookworm();
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   made.clock.advance(20 * 60_000);
   press("Stop reading");
   await heading("Show your pages");
@@ -39,8 +46,7 @@ async function finishedLater(): Promise<Device & OpenApp> {
 
 test("SCREEN-029 a reader can finish later from the pages and from the summary, but not while the time runs", async () => {
   await deviceOfBookworm();
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   expect(screen.queryByRole("button", { name: "Finish later" })).toBeNull();
   press("Stop reading");
   await heading("Show your pages");
@@ -48,40 +54,25 @@ test("SCREEN-029 a reader can finish later from the pages and from the summary, 
   press("Finish later");
 
   await heading("Books");
-  expect(screen.getByRole("button", { name: "Go on reading The Fox and the Crow" })).toBeDefined();
+  expect(screen.getByRole("button", { name: unfinishedFox })).toBeDefined();
 });
 
-test("SCREEN-030 the cover and the button open the unfinished reading session, which goes on where it was", async () => {
+test("SCREEN-030 the book screen offers the unfinished reading session in place of a start, and it goes on where it was", async () => {
   await finishedLater();
-  for (const name of ["Open The Fox and the Crow", "Go on reading The Fox and the Crow"]) {
-    press(name);
-    await heading("Go on reading?");
-    expect(main()).toContain("You read for 20 minutes.");
-    expect(main()).toContain(summary);
-    press("Back");
-    await heading("Books");
-  }
+  await openUnfinished();
+  expect(main()).toContain("You read for 20 minutes.");
+  expect(main()).toContain(summary);
+  expect(screen.queryByRole("button", { name: /^Start reading/ })).toBeNull();
 
-  press("Open The Fox and the Crow");
-  await heading("Go on reading?");
   press("Go on");
 
   await heading("What did you read?");
   expect(valueOf(summaryLabel)).toBe(summary);
 });
 
-test("SCREEN-010 the cover starts to read a book without an unfinished reading session", async () => {
-  await deviceOfBookworm();
-
-  press("Open The Fox and the Crow");
-
-  expect(await heading("You are reading")).toBeDefined();
-});
-
 test("SCREEN-030 a new one starts only after the warning, which takes the focus", async () => {
   const { server } = await finishedLater();
-  press("Open The Fox and the Crow");
-  await heading("Go on reading?");
+  await openUnfinished();
 
   press("Start a new one");
   await waitFor(() => {
@@ -107,8 +98,7 @@ test("SCREEN-030 several of one book each have their own way on, and the warning
   await server.startReadingSession(elsewhere, { bookId: fox.id, startedAt });
   await logic.wake();
 
-  press("Open The Fox and the Crow");
-  await heading("Go on reading?");
+  await openUnfinished();
 
   expect(screen.getAllByRole("button", { name: "Go on" })).toHaveLength(2);
   expect(main()).toContain("You did not finish 2 reading sessions.");
@@ -121,8 +111,7 @@ test("SCREEN-030 several of one book each have their own way on, and the warning
 
 test("DEVICE-012 a reader who stops one that ended on another device is told so", async () => {
   const { server } = await deviceOfBookworm();
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   await waitFor(() => {
     expect(server.received).toHaveLength(1);
   });
@@ -157,9 +146,10 @@ test("SCREEN-030 the screen speaks Dutch", async () => {
   await finishedLater();
   locale.value = "nl";
 
-  (await screen.findByRole("button", { name: "Verder lezen in The Fox and the Crow" })).click();
+  const name = "Open The Fox and the Crow, met een leessessie die nog niet af is";
+  (await screen.findByRole("button", { name })).click();
 
-  await heading("Verder lezen?");
+  await screen.findByRole("heading", { level: 2, name: "Verder lezen?" });
   expect(main()).toContain("Je hebt 20 minuten gelezen.");
   expect(main()).toContain("Begonnen op zaterdag 14 maart");
 });

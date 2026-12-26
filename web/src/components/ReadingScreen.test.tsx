@@ -9,6 +9,7 @@ import {
   liveRegion,
   press,
   said,
+  startReading,
   stopReading,
   type Device,
   type OpenApp,
@@ -21,8 +22,7 @@ const unsent = "The app cannot reach its server. Your reading is safe on this de
 /** A device on which bookworm reads the book of the household. */
 async function deviceOfReader(): Promise<Device & OpenApp> {
   const made = await deviceOfBookworm();
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   return made;
 }
 
@@ -80,8 +80,7 @@ test("SCREEN-002 an outage of the core server does not keep a reader from readin
   const { server, clock, logic } = await deviceOfBookworm();
   server.goDown();
 
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   clock.advance(20 * minutes);
   await stopReading();
   enter(summaryLabel, "A fox outwits a crow.");
@@ -113,8 +112,7 @@ test("SCREEN-003 a write that waits for the core server is told as saved on the 
   expect(said().statuses).toEqual([]);
   server.goDown();
 
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   await waitFor(() => {
     expect(said().statuses).toEqual([unsent]);
   });
@@ -132,8 +130,7 @@ test("a write that is under way to a core server that answers is not told as wai
   const { server, logic } = await deviceOfBookworm();
   server.pause();
 
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
 
   expect(logic.reading.pendingWrites.value).toHaveLength(1);
   expect(said().statuses).toEqual([]);
@@ -145,8 +142,7 @@ test("a write that is under way to a core server that answers is not told as wai
 
 test("SCREEN-007 the reading screen shows the cover of the book next to its title, as a decoration", async () => {
   await deviceOfBookworm([{ ...fox, hasCover: true }]);
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
 
   const images = Array.from(screen.getByRole("main").querySelectorAll("img"));
 

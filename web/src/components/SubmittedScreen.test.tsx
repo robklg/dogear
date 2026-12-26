@@ -7,8 +7,10 @@ import {
   enter,
   heading,
   liveRegion,
+  openBook,
   press,
   said,
+  startReading,
   stopReading,
   type Device,
   type OpenApp,
@@ -25,8 +27,7 @@ const pagePoints = "You earned 40 points.";
 
 /** Read for twenty minutes and hand in a summary. */
 async function readAndSummarize(clock: Device["clock"]): Promise<void> {
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   clock.advance(20 * minutes);
   await stopReading();
   enter(summaryLabel, "A fox outwits a crow.");
@@ -54,8 +55,7 @@ test("the submitted screen shows the reading time in words and the summary", asy
 async function deviceAfterPage(): Promise<Device & OpenApp> {
   const made = await deviceOfBookworm();
   made.server.withholdAssessments();
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   made.clock.advance(20 * minutes);
   press("Stop reading");
   await heading("Show your pages");
@@ -157,8 +157,7 @@ test("a reader goes back to the books and starts the next reading session", asyn
 
   press("Done");
   await heading("Books");
-  press("Start reading The Fox and the Crow");
-  await heading("Where you are");
+  await openBook();
   press("Start reading The Fox and the Crow");
 
   expect(await heading("You are reading")).toBeDefined();

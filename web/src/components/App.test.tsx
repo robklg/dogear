@@ -6,7 +6,7 @@ import { createLogic } from "../logic";
 import { locale } from "../messages";
 import { knownLanguage } from "../mock/language";
 import { mockHouseholdHandlers } from "../mock/household";
-import { device, enter, follow, heading, press, said, signInAsBookworm, stopReading } from "../test/app";
+import { device, enter, follow, heading, press, said, signInAsBookworm, startReading, stopReading } from "../test/app";
 import { fakeClock, fakeCoverStore, fakeHistory, fakeScheduler, fakePhotoScaler, fakePhotoStore, fakeStorage, fakeUuidSource } from "../test/fakes";
 import { mockApi } from "../test/setup";
 import { App } from "./App";
@@ -30,6 +30,8 @@ test("SCREEN-001 the focus moves to the one heading of each screen of the flow",
   await shown("Sign in");
   signInAsBookworm();
   await shown("Books");
+  press("Open The Fox and the Crow");
+  await shown("The Fox and the Crow");
   press("Start reading The Fox and the Crow");
   await shown("You are reading");
   press("Stop reading");
@@ -138,10 +140,8 @@ test("a reader goes through the first flow against the mock API", async () => {
   enter("Title", "The Fox and the Crow");
   enter("Number of pages (you can skip this)", "48");
   press("Add book");
-  await screen.findByRole("button", { name: "Start reading The Fox and the Crow" });
-  press("Start reading The Fox and the Crow");
-
-  await heading("You are reading");
+  await screen.findByRole("button", { name: "Open The Fox and the Crow" });
+  await startReading();
   clock.advance(20 * 60_000);
   await stopReading();
   enter(summaryLabel, "A fox outwits a crow.");

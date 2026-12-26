@@ -13,6 +13,7 @@ import {
   press,
   said,
   signInAsBookworm,
+  startReading,
   stopReading,
   valueOf,
 } from "../test/app";
@@ -143,7 +144,7 @@ test("after a book is added, the browser's Back and forward do not show the fill
   await openCheckBook();
   enter("Title", "The Tortoise and the Hare");
   press("Add book");
-  await screen.findByRole("button", { name: "Start reading The Tortoise and the Hare" });
+  await screen.findByRole("button", { name: "Open The Tortoise and the Hare" });
 
   history.go(1);
   await heading("Find your book");
@@ -158,8 +159,7 @@ test("the app bar offers the account on the books and not while a reading sessio
   await deviceOfBookworm();
   expect(screen.getByRole("link", { name: "Your account" })).toBeDefined();
 
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   expect(screen.queryByRole("link", { name: "Your account" })).toBeNull();
   await stopReading();
 

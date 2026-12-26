@@ -213,6 +213,7 @@ h1 {
   font-size: var(--text-title);
   font-weight: 600;
   line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 h2 {
@@ -617,7 +618,6 @@ dialog.page-view {
   gap: var(--space-2);
 }
 
-.finish-book,
 .choices {
   display: flex;
   flex-wrap: wrap;
@@ -625,10 +625,60 @@ dialog.page-view {
   gap: var(--space-2);
 }
 
-.finish-book > p,
+/* A question takes the focus, and its answers come into sight with it. */
 .choices > p {
   width: 100%;
   margin: 0;
+  scroll-margin-bottom: calc(var(--touch) + var(--space-4));
+}
+
+/* The actions that end or remove something, apart from what a reader reads above them. */
+.end-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: var(--border) solid var(--soft);
+}
+
+.end-actions:empty {
+  display: none;
+}
+
+main > .end-actions {
+  margin-top: var(--space-6);
+}
+
+/* Statistics beside each other, each a number above its name. */
+.statistics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.statistics > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+
+.statistics dt {
+  color: var(--quiet);
+  font-size: var(--text-small);
+}
+
+.statistics dd {
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* A part of a screen under its own heading. */
+.part > * + :not(:empty) {
+  margin-top: var(--space-3);
 }
 
 .unsaved-sessions {

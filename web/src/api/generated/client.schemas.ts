@@ -758,6 +758,34 @@ export interface NewSummary {
 }
 
 /**
+ * A derived value that the app shows as a number with its name.
+ */
+export interface Statistic {
+  /**
+     * What the value counts. The key alone tells how the value reads.
+     * @pattern ^[a-z][a-z_]{0,39}$
+     */
+  key: string;
+  /**
+     * The number.
+     * @minimum 0
+     * @maximum 100000000
+     */
+  value: number;
+}
+
+/**
+ * Statistics of a reader over some of their reading sessions. A client skips a key that it does not know.
+ */
+export interface StatisticList {
+  /**
+     * The statistics, each key once.
+     * @maxItems 50
+     */
+  statistics: Statistic[];
+}
+
+/**
  * The option that the reader chose.
  */
 export interface Answer {

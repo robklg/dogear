@@ -4,7 +4,6 @@
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
 
 import { locale, type MessageKey } from "../messages";
-import type { Bookmarks } from "./bookmarks";
 import type { Books } from "./books";
 import { writesOf } from "./device-record";
 import { momentInWords, readForOf, startOfText, type ReadFor } from "./format";
@@ -43,9 +42,12 @@ export interface Unfinished {
   readonly only: ReadonlySignal<UnfinishedSession | null>;
   /** The books that have one. */
   readonly bookIds: ReadonlySignal<ReadonlySet<string>>;
-  /** What the button of the current book says, and its accessible name with a place for the title. */
+  /**
+   * What opens the current book: the label of the primary action, and the accessible name of the cover, which has a
+   * place for the title and tells an unfinished reading session.
+   */
   readonly action: ReadonlySignal<{ readonly label: MessageKey; readonly name: MessageKey }>;
-  /** Show those of the current book, else its bookmark, else start to read it. */
+  /** Show the screen of the current book. */
   readonly open: () => void;
   /** How many the current book has. */
   readonly told: ReadonlySignal<Counted>;
@@ -61,8 +63,6 @@ export interface Unfinished {
   readonly startAgain: () => void;
   /** Ask the core server for its list: a screen that shows it appears. */
   readonly show: () => void;
-  /** Whether the core server has answered, or left the question unanswered. */
-  readonly settled: ReadonlySignal<boolean>;
   /** Ask once more: when the network returns. */
   readonly wake: () => Promise<void>;
 }
@@ -74,10 +74,9 @@ export interface UnfinishedPorts {
   readonly scheduler: Scheduler;
   readonly reading: Pick<
     Reading,
-    "accountId" | "sessions" | "unfinished" | "discards" | "start" | "startInstead" | "goOn"
+    "accountId" | "sessions" | "unfinished" | "discards" | "startInstead" | "goOn"
   >;
   readonly books: Pick<Books, "current">;
-  readonly bookmarks: Pick<Bookmarks, "has">;
   readonly navigation: Pick<Navigation, "open" | "home">;
   /** Whether the core server confirmed the sign-in of the account whose record the device shows. */
   readonly maySend: ReadonlySignal<boolean>;
@@ -176,19 +175,13 @@ export function createUnfinished(ports: UnfinishedPorts): Unfinished {
     sessions,
     only: computed(() => (isOne.value ? (sessions.value[0] ?? null) : null)),
     bookIds: computed(() => new Set(known.value.map(({ session }) => session.bookId))),
-    action: computed(() =>
-      ofCurrent.value.length === 0
-        ? { label: "startReading", name: "startReadingBook" }
-        : { label: "goOnReading", name: "goOnReadingBook" },
-    ),
+    action: computed(() => ({
+      label: "openAction",
+      name: ofCurrent.value.length === 0 ? "openBook" : "openUnfinishedBook",
+    })),
     open: () => {
-      const book = books.current.peek();
-      if (ofCurrent.peek().length > 0) {
-        navigation.open("unfinished");
-      } else if (ports.bookmarks.has.peek()) {
+      if (books.current.peek() !== null) {
         navigation.open("book");
-      } else if (book !== null) {
-        reading.start(book.id);
       }
     },
     told: computed(() => ({ message: isOne.value ? "unfinishedOne" : "unfinishedMany", values: values.value })),
@@ -230,7 +223,6 @@ export function createUnfinished(ports: UnfinishedPorts): Unfinished {
         wanted.value = true;
       }
     },
-    settled: computed(() => list.state.value.kind !== "idle" && list.state.value.kind !== "loading"),
     wake: async () => (list.state.peek().kind === "loaded" ? list.refresh() : list.wake()),
   };
 }

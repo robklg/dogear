@@ -157,6 +157,18 @@ export const AddBookResponse = v.pipe(v.object({
 
 
 /**
+ * The statistics of the account in the book, over the reading sessions that it handed in since it last finished the book.
+ * @summary Return the book progress of the account that is signed in
+ */
+export const GetBookProgressResponse = v.pipe(v.object({
+  statistics: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('What the value counts. The key alone tells how the value reads.')),
+  value: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The number.'))
+}), v.description('A derived value that the app shows as a number with its name.'))), v.maxLength(50), v.description('The statistics, each key once.'))
+}), v.description('Statistics of a reader over some of their reading sessions. A client skips a key that it does not know.'))
+
+
+/**
  * The core server asks the catalogue and stores nothing. The search text travels in the body, because a proxy writes a URL to its log.
  * @summary Search the book catalogue for candidates
  */

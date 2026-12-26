@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 
-import { addBook, button, expectScore, expectScreen, field, signIn, test } from "./app";
+import { addBook, button, expectScore, expectScreen, field, signIn, startReading, test } from "./app";
 
 const book = "The Fox and the Crow";
 // A picture of one pixel. The page reader of the flows reads the same pages in any picture.
@@ -25,9 +25,8 @@ test("FLOW-001 a reader signs in, adds a book, reads, photographs a page, hands 
   await expectScreen(page, "Books");
   await addBook(page, book, "48");
   await expectScreen(page, "Books");
-  await button(page, `Start reading ${book}`).click();
+  await startReading(page, book);
 
-  await expectScreen(page, "You are reading");
   await expect(page.getByRole("timer", { name: "Reading time" })).toBeVisible();
   await button(page, "Stop reading").click();
 

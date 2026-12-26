@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/preact";
 import { expect, test } from "vitest";
 
 import { fakeUuid, pagePhoto, settled } from "../test/fakes";
-import { deviceOfBookworm, enter, heading, press, said, type Device, type OpenApp } from "../test/app";
+import { deviceOfBookworm, enter, heading, openBook, press, said, startReading, type Device, type OpenApp } from "../test/app";
 
 const minutes = 60_000;
 const answerQuestions = "Answer the questions";
@@ -10,8 +10,7 @@ const answerQuestions = "Answer the questions";
 /** Read for twenty minutes, photograph a page and hand in a summary. */
 async function handInWithPage(): Promise<Device & OpenApp> {
   const made = await deviceOfBookworm();
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   made.clock.advance(20 * minutes);
   press("Stop reading");
   await heading("Show your pages");
@@ -81,8 +80,7 @@ test("SCREEN-039 the book screen shows the score of the last reading session and
   press("Done");
   await heading("Books");
 
-  press("Start reading The Fox and the Crow");
-  await heading("Where you are");
+  await openBook();
 
   await waitFor(() => {
     expect(main()).toContain("You earned 40 points.");

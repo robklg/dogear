@@ -30,7 +30,7 @@ nothing about people.
   `view.summaryHint` in `web/src/logic/view.ts` is the one place that chooses
   the hint.
 - **Discard from the reading screen.** A reading session that was started by
-  mistake can only be discarded after "Finish later", from the books screen,
+  mistake can only be discarded after "Finish later", from the book screen,
   and nobody finds that. Offer "Discard", after a warning, where a reading
   session runs or awaits its summary. Decide how SCREEN-008 allows it.
 - **The screens of a parent.** Decide what a parent sees of a reader's

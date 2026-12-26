@@ -25,7 +25,8 @@ import type {
   ReadingSessionList,
   RecognisedResponse,
   Retelling,
-  Scan
+  Scan,
+  StatisticList
 } from './client.schemas';
 
 
@@ -48,6 +49,8 @@ export const getSetTierResponseMock = (overrideResponse: Partial<Extract<Account
 export const getListBooksResponseMock = (overrideResponse: Partial<Extract<BookList, object>> = {}): BookList => ({books: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({id: faker.string.uuid(), title: faker.string.alpha({length: {min: 10, max: 20}}), language: faker.string.alpha({length: {min: 10, max: 20}}), ...(faker.datatype.boolean() ? {author: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...(faker.datatype.boolean() ? {pageCount: faker.number.int()} : {}), hasCover: faker.datatype.boolean()})), ...overrideResponse})
 
 export const getAddBookResponseMock = (overrideResponse: Partial<Extract<Book, object>> = {}): Book => ({id: faker.string.uuid(), title: faker.string.alpha({length: {min: 10, max: 20}}), language: faker.string.alpha({length: {min: 10, max: 20}}), ...(faker.datatype.boolean() ? {author: faker.string.alpha({length: {min: 10, max: 20}})} : {}), ...(faker.datatype.boolean() ? {pageCount: faker.number.int()} : {}), hasCover: faker.datatype.boolean(), ...overrideResponse})
+
+export const getGetBookProgressResponseMock = (overrideResponse: Partial<Extract<StatisticList, object>> = {}): StatisticList => ({statistics: Array.from({ length: faker.number.int({min: 1, max: 50}) }, (_, i) => i + 1).map(() => ({key: faker.helpers.fromRegExp("^[a-z][a-z_]{0,39}$"), value: faker.number.int({min: 0, max: 100000000})})), ...overrideResponse})
 
 export const getGetBookCoverResponseMock = (): CoverResponse => (new Blob([new Uint8Array(faker.number.int({ min: 1, max: 64 }))]))
 

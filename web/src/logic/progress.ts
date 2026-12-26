@@ -16,6 +16,8 @@ export interface Progress {
   readonly pages: ReadonlySignal<Line | null>;
   /** The book that the reader is asked about, whether they finished it, or null. */
   readonly asked: ReadonlySignal<string | null>;
+  /** The question. It names the pages where few of those of the book are read. */
+  readonly question: ReadonlySignal<Line>;
   /** The book that the reader said they finished, or null. */
   readonly finished: ReadonlySignal<string | null>;
   /** That a book is finished, or null. */
@@ -31,8 +33,14 @@ export interface ProgressPorts {
   readonly recorded: ReadonlySignal<RecordedReadingSession | null>;
   /** The page count of the book of the reading session, or null. */
   readonly pageCount: ReadonlySignal<number | null>;
+  /** The pages read in the book that the screen shows, or null while they are not known. */
+  readonly pagesRead: ReadonlySignal<number | null>;
+  readonly pageCountOf: (bookId: string) => number | null;
   readonly finishBook: (bookId: string) => void;
 }
+
+/** The part of the pages of a book under which its finish is questioned. */
+const FAR_SHORT = 0.75;
 
 export function createProgress(ports: ProgressPorts): Progress {
   const asked = signal<string | null>(null);
@@ -52,6 +60,13 @@ export function createProgress(ports: ProgressPorts): Progress {
         : { message: "pageProgress", values: { page: String(page), count: String(count) } };
     }),
     asked,
+    question: computed(() => {
+      const pages = ports.pagesRead.value;
+      const count = asked.value === null ? null : ports.pageCountOf(asked.value);
+      return pages !== null && count !== null && pages < FAR_SHORT * count
+        ? { message: "finishBookQuestionPages", values: { pages: String(pages), count: String(count) } }
+        : { message: "finishBookQuestion", values: {} };
+    }),
     finished,
     notice: computed(() => (finished.value === null ? null : "bookFinished")),
     ask: (bookId) => {

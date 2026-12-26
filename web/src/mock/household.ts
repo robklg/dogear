@@ -263,6 +263,16 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
       const listed = server.listBookmarks(server.signedIn());
       return respond(listed.kind === "confirmed" ? { ...listed, data: { bookmarks: [...listed.data] } } : listed);
     }),
+    http.get<BookPath>("*/books/:bookId/progress", ({ params }) => {
+      const progress = server.getBookProgress(server.signedIn(), params.bookId);
+      if (progress.kind === "confirmed") {
+        return HttpResponse.json({ statistics: progress.data });
+      }
+      // The book is what the URL names here, so an unknown one is not found.
+      return progress.code === "book_unknown"
+        ? HttpResponse.json({ code: progress.code }, { status: 404 })
+        : respond(progress);
+    }),
     http.put<ReadingSessionPath & { readonly language: string }>(
       "*/reading-sessions/:readingSessionId/retellings/:language",
       ({ params }) => respond(server.tellAgain(server.signedIn(), params.readingSessionId, params.language)),

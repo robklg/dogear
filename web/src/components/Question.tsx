@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import { Button } from "./ui/Button";
 import { focusScreenHeading } from "./ui/ScreenFrame";
 
-interface QuestionProps {
+export interface QuestionProps {
   /** What the reader loses. */
   readonly warning: string;
   readonly confirmLabel: string;

@@ -7,6 +7,7 @@ import {
   heading,
   press,
   pressWithFocus,
+  startReading,
   stopReading,
   valueOf,
   type Device,
@@ -19,8 +20,7 @@ const summary = "A fox outwits a crow.";
 const question = "Discard this reading session? Its time, summary and unsent photos are gone for good.";
 
 async function readAndHandIn({ clock }: Device): Promise<void> {
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   clock.advance(20 * minutes);
   await stopReading();
   enter(summaryLabel, summary);
@@ -116,10 +116,7 @@ test("SCREEN-027 a refused summary of an earlier reading session can be changed 
   await readAndHandIn(made);
   press("Done");
   await heading("Books");
-  press("Start reading The Fox and the Crow");
-  await heading("Where you are");
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   server.comeUp();
   server.rejectNext("summary", "summary_too_long");
   await logic.wake();

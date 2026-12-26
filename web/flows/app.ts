@@ -80,6 +80,26 @@ export async function signIn(page: Page): Promise<void> {
   await button(page, "Sign in").click();
 }
 
+/** From the books to the screen of the book. */
+export async function openBook(page: Page, title: string): Promise<void> {
+  await button(page, `Open ${title}`).click();
+  await expectScreen(page, title);
+}
+
+/** From the books to the screen of a book with an unfinished reading session. */
+export async function openUnfinishedBook(page: Page, title: string): Promise<void> {
+  await button(page, `Open ${title}, with an unfinished reading session`).click();
+  await expectScreen(page, title);
+  await expect(page.getByRole("heading", { level: 2, name: "Go on reading?", exact: true })).toBeVisible();
+}
+
+/** From the books to a running reading session of the book. */
+export async function startReading(page: Page, title: string): Promise<void> {
+  await openBook(page, title);
+  await button(page, `Start reading ${title}`).click();
+  await expectScreen(page, "You are reading");
+}
+
 /**
  * Adds a book. The flows share a household, so the books screen may be empty and invite the first book, or may offer the
  * books that an earlier flow added and a link to add another.

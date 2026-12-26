@@ -5,7 +5,7 @@ import { reportFault, takeFaults, type Account, type Fault } from "./logic";
 import { locale } from "./messages";
 import { knownLanguage } from "./mock/language";
 import { startApp, type BrowserTimers, type StartedApp } from "./start";
-import { bookworm, follow, fox, heading, openFindBook, press, said } from "./test/app";
+import { bookworm, follow, fox, heading, openFindBook, press, said, startReading } from "./test/app";
 import { fakeClock, fakeCoreServer, PASSWORD, fakeCoverStore, fakeCovers, fakePhotoScaler, fakePhotoStore, fakeHistory, fakeStorage, fakeUuidSource, settled, type FakeCoreServer, type FakeHistory } from "./test/fakes";
 
 interface FakeTimers extends BrowserTimers {
@@ -341,7 +341,7 @@ test.each<[string, (app: StartedApp) => void]>([
   const { app } = start((server) => {
     server.holdSignIn(bookworm);
   });
-  await screen.findByRole("button", { name: "Start reading The Fox and the Crow" });
+  await screen.findByRole("button", { name: "Open The Fox and the Crow" });
   app.logic.reading.start(fox.id);
   goOn(app);
   const before = app.logic.reading.session.value;
@@ -396,9 +396,8 @@ test("the reading time follows the clock every second", async () => {
   const { clock, timers } = start((server) => {
     server.holdSignIn(bookworm);
   });
-  await screen.findByRole("button", { name: "Start reading The Fox and the Crow" });
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await screen.findByRole("button", { name: "Open The Fox and the Crow" });
+  await startReading();
 
   clock.advance(5_000);
   timers.runRepeating();

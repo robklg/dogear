@@ -96,6 +96,11 @@ function countedTime({ readingSession, isUntold, words, stated }: Scored): Readi
   return { minutes: ranFarLonger ? likely : timer, asked: ranFarLonger };
 }
 
+/** The minutes that the score counts, also while a photo can still come. */
+export function countedMinutes(scored: Scored): number {
+  return countedTime(scored).minutes;
+}
+
 /** The reading time that is told: none while a photo can still come and the reader stated none. */
 export function readingTimeOf(scored: Scored): ReadingTime | undefined {
   return scored.isUntold && scored.stated === undefined ? undefined : countedTime(scored);

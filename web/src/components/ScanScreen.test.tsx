@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/preact";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { locale } from "../messages";
-import { deviceOfBookworm, heading, press, said, type Device, type OpenApp } from "../test/app";
+import { deviceOfBookworm, heading, openBook, press, said, startReading, type Device, type OpenApp } from "../test/app";
 import { pagePhoto } from "../test/fakes";
 
 // A test that gives the device a camera takes it away again, also when it fails.
@@ -14,8 +14,7 @@ afterEach(() => {
 /** A device on which bookworm read and stopped, so the app asks for the pages. */
 async function deviceAtThePages(): Promise<Device & OpenApp> {
   const made = await deviceOfBookworm();
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   made.clock.advance(20 * 60_000);
   press("Stop reading");
   await heading("Show your pages");
@@ -260,10 +259,7 @@ test("SCAN-002 a page that is read again counts again on every screen", async ()
   await photographAndHandIn();
   press("Done");
   await heading("Books");
-  press("Start reading The Fox and the Crow");
-  await heading("Where you are");
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   press("Stop reading");
   await heading("Show your pages");
   await photographAndHandIn();
@@ -349,6 +345,7 @@ test("SCAN-011 the camera stays open with a thumbnail of each photo and the way 
 
 test("SCREEN-001 the focus follows the question about a finished book, and does not fall to the body", async () => {
   await deviceOfBookworm();
+  await openBook();
   screen.getByRole("button", { name: "I finished this book" }).focus();
   press("I finished this book");
   await waitFor(() => {
@@ -362,8 +359,9 @@ test("SCREEN-001 the focus follows the question about a finished book, and does 
   });
 });
 
-test("the books screen asks before it records a finished book", async () => {
+test("SCREEN-044 a book without a reading session is recorded as finished only after the question", async () => {
   const { server } = await deviceOfBookworm();
+  await openBook();
   press("I finished this book");
   press("Not yet");
   expect(server.received).toEqual([]);

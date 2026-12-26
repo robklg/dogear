@@ -21,6 +21,9 @@ test("the gallery shows every component in the light and in the dark theme", () 
       "Cover",
       "The last reading session of a book",
       "Photos of pages",
+      "Statistics",
+      "Actions at the end",
+      "An action that asks first",
       "Mark",
     ]);
   }

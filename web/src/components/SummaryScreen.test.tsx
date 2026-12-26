@@ -7,6 +7,7 @@ import {
   heading,
   press,
   said,
+  startReading,
   stopReading,
   submitIsHandled,
   valueOf,
@@ -20,8 +21,7 @@ const summaryLabel = "Say in your own words what happened.";
 /** A device on which bookworm has read for twenty minutes and stopped. */
 async function deviceAfterReading(): Promise<Device & OpenApp> {
   const made = await deviceOfBookworm();
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   made.clock.advance(20 * minutes);
   await stopReading();
   return made;
@@ -43,8 +43,7 @@ test("the summary screen names the book and tells the reading time in words", as
 
 test("the summary screen says less than a minute for a reading time under a minute", async () => {
   const { clock } = await deviceOfBookworm();
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   clock.advance(30_000);
   await stopReading();
 

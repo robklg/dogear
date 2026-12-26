@@ -18,6 +18,13 @@ the request, and shall write one log line at level error.
 Rationale: the browser app gets a code for a fault as it does for a refusal,
 and the ID leads from the answer to the log line.
 
+### API-003 A statistic is a key and a value
+The core server shall answer with each statistic as a key and a whole number,
+and the browser app shall show only the keys that it has a name for.
+Rationale: a statistic is added without a change of the HTTP contract, and a
+copy of the app that a device still holds meets no answer outside it
+(FAULT-001).
+
 ### ACC-004 The sign-in travels in a protected cookie
 The core server shall give a sign-in to the browser in a cookie that scripts
 cannot read and that other sites cannot send.

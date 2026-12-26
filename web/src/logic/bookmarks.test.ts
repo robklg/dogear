@@ -112,11 +112,14 @@ async function read(made: Device, { logic }: Opened, { page, handIn = true }: Ch
 }
 
 describe("opening a book", () => {
-  test("SCREEN-035 a book that was never read in starts at once", async () => {
+  test("SCREEN-035 a book that was never read in opens on its screen, where reading starts", async () => {
     const app = await device().open();
 
     app.logic.unfinished.open();
 
+    expect(app.logic.view.screen.value).toBe("book");
+    expect(app.logic.bookmarks.shown.value).toBeNull();
+    app.logic.bookmarks.start();
     expect(app.logic.view.screen.value).toBe("reading");
   });
 
@@ -165,7 +168,7 @@ describe("opening a book", () => {
     expect(made.server.retellingsAsked).toEqual([]);
   });
 
-  test("SCREEN-035 an unfinished reading session goes first", async () => {
+  test("SCREEN-035 SCREEN-030 a book shows its bookmark and its unfinished reading session on one screen", async () => {
     const made = device();
     const app = await made.open();
     await read(made, app);
@@ -173,10 +176,12 @@ describe("opening a book", () => {
 
     app.logic.unfinished.open();
 
-    expect(app.logic.view.screen.value).toBe("unfinished");
+    expect(app.logic.view.screen.value).toBe("book");
+    expect(app.logic.bookmarks.shown.value).not.toBeNull();
+    expect(app.logic.unfinished.sessions.value).toHaveLength(1);
   });
 
-  test("SCREEN-035 a book that is marked as finished starts at once", async () => {
+  test("SCREEN-035 a book that is marked as finished opens without a bookmark", async () => {
     const made = device();
     const app = await made.open();
     await read(made, app);
@@ -186,7 +191,8 @@ describe("opening a book", () => {
     await settled();
     app.logic.unfinished.open();
 
-    expect(app.logic.view.screen.value).toBe("reading");
+    expect(app.logic.view.screen.value).toBe("book");
+    expect(app.logic.bookmarks.shown.value).toBeNull();
   });
 
   test("SCREEN-035 starting from the book leads back to the books", async () => {
@@ -220,16 +226,37 @@ describe("opening a book", () => {
     });
 
     const again = await made.open("/books/current");
-    again.logic.unfinished.open();
 
-    expect(again.logic.view.screen.value).toBe("unfinished");
+    expect(again.logic.view.screen.value).toBe("book");
+    expect(again.logic.unfinished.sessions.value).toHaveLength(1);
   });
 
-  test("SCREEN-035 the path of a book without a bookmark shows the books", async () => {
+  test("SCREEN-035 the path of a book without a bookmark shows the book", async () => {
     const app = await device().open("/books/current");
+    await app.history.moved();
+
+    expect(app.logic.view.screen.value).toBe("book");
+    expect(app.history.entry().path).toBe("/books/current");
+  });
+
+  test("SCREEN-035 the path of a book shows the books where there is none", async () => {
+    const made = device();
+    for (const { id } of [...made.server.books]) {
+      await made.server.deleteBook(id);
+    }
+    const app = await made.open("/books/current");
+    await app.history.moved();
 
     expect(app.logic.view.screen.value).toBe("books");
     expect(app.history.entry().path).toBe("/");
+  });
+
+  test("SCREEN-039 the path of the questions of a book without a bookmark shows the book", async () => {
+    const app = await device().open("/books/current/questions");
+    await app.history.moved();
+
+    expect(app.logic.view.screen.value).toBe("book");
+    expect(app.logic.navigation.route.value).toBe("book");
   });
 });
 
@@ -278,7 +305,7 @@ describe("the retelling", () => {
   test("SCREEN-035 without page numbers the words stand for the page", async () => {
     const made = device();
     const app = await made.open();
-    app.logic.unfinished.open();
+    app.logic.bookmarks.start();
     app.logic.reading.stop();
     await settled();
     made.server.nextScanHasNoNumber("runsOn");
@@ -360,7 +387,7 @@ describe("the retelling", () => {
 });
 
 describe("the device", () => {
-  test("DEVICE-013 without the core server and with nothing kept, a book starts at once", async () => {
+  test("DEVICE-013 without the core server and with nothing kept, a book opens and can be started", async () => {
     const made = device();
     await read(made, await made.open());
     made.storage.removeItem(`dogear.bookmarks.${bookworm.id}`);
@@ -368,6 +395,8 @@ describe("the device", () => {
     const app = await made.open();
 
     app.logic.unfinished.open();
+    expect(app.logic.view.screen.value).toBe("book");
+    app.logic.bookmarks.start();
 
     expect(app.logic.view.screen.value).toBe("reading");
   });
@@ -416,7 +445,7 @@ describe("the device", () => {
     expect(again.logic.view.screen.value).toBe("book");
   });
 
-  test("DEVICE-013 a book finished offline starts at once", async () => {
+  test("DEVICE-013 a book finished offline has no bookmark at once", async () => {
     const made = device();
     const app = await made.open();
     await read(made, app);
@@ -426,7 +455,8 @@ describe("the device", () => {
     app.logic.reading.finishBook(fox.id);
     app.logic.unfinished.open();
 
-    expect(app.logic.view.screen.value).toBe("reading");
+    expect(app.logic.view.screen.value).toBe("book");
+    expect(app.logic.bookmarks.shown.value).toBeNull();
   });
 
   test("DEVICE-013 a hand-in that the core server refuses is no bookmark", async () => {

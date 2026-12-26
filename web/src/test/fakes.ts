@@ -7,6 +7,7 @@ import type {
   Book,
   BookApi,
   BookmarkApi,
+  BookProgressApi,
   BrowserHistory,
   Clock,
   CoverApi,
@@ -242,6 +243,7 @@ export interface FakeCoreServer
     ReadingSessionReads,
     UnfinishedReadingSessionApi,
     BookmarkApi,
+    BookProgressApi,
     ScanApi {
   /** The retellings that were asked for, as "reading session language". */
   readonly retellingsAsked: readonly string[];
@@ -580,6 +582,7 @@ export function fakeCoreServer(
     },
     listUnfinishedReadingSessions: async () => answer(core.listUnfinishedReadingSessions),
     listBookmarks: async () => answer(core.listBookmarks),
+    getBookProgress: async (bookId) => answer((sender) => core.getBookProgress(sender, bookId)),
     retellingsAsked,
     setRetellings: (next) => {
       retellingAnswer = next;

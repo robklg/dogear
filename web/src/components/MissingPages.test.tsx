@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/preact";
 import { expect, test } from "vitest";
 
-import { deviceOfBookworm, heading, press, said, type Device, type OpenApp } from "../test/app";
+import { deviceOfBookworm, heading, press, said, startReading, type Device, type OpenApp } from "../test/app";
 import { pagePhoto } from "../test/fakes";
 
 const MISSING = "Page 13 seems to be missing.";
@@ -16,8 +16,7 @@ async function choosePhoto(): Promise<void> {
 /** A device with photos of pages 12 and 14, on the camera screen. */
 async function deviceWithAGap(cutOff = false): Promise<Device & OpenApp> {
   const made = await deviceOfBookworm();
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   made.clock.advance(20 * 60_000);
   press("Stop reading");
   await heading("Show your pages");
@@ -158,8 +157,7 @@ test("SCAN-028 the panel of the placeholder closes and changes nothing", async (
 test("SCAN-028 in a book without page numbers the placeholder stands between two photos, until it is fine", async () => {
   const between = "A page seems to be missing between two photos.";
   const made = await deviceOfBookworm();
-  press("Start reading The Fox and the Crow");
-  await heading("You are reading");
+  await startReading();
   made.clock.advance(20 * 60_000);
   press("Stop reading");
   await heading("Show your pages");

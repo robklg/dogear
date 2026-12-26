@@ -20,8 +20,23 @@ export function formatElapsed(milliseconds: number): string {
 export const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 
-function unitOf(unit: "hour" | "minute", count: number, locale: string): string {
-  return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" }).format(count);
+function unitOf(unit: "hour" | "minute", count: number, locale: string, unitDisplay: "long" | "short" = "long"): string {
+  return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay }).format(count);
+}
+
+/** Minutes of reading as a figure: "1 hr 5 min", "0 min". */
+export function minutesAsFigure(minutes: number, locale: string): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  const parts = [
+    ...(hours > 0 ? [unitOf("hour", hours, locale, "short")] : []),
+    ...(rest > 0 || hours === 0 ? [unitOf("minute", rest, locale, "short")] : []),
+  ];
+  return new Intl.ListFormat(locale, { style: "narrow", type: "unit" }).format(parts);
+}
+
+export function numberAsFigure(count: number, locale: string): string {
+  return new Intl.NumberFormat(locale).format(count);
 }
 
 /**

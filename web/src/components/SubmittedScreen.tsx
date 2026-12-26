@@ -7,6 +7,7 @@ import { PagePhotos } from "./PagePhotos";
 import { ReadingTime } from "./ReadingTime";
 import { ReadFor, SessionBook } from "./SessionBook";
 import { Button } from "./ui/Button";
+import { EndActions } from "./ui/EndActions";
 import { Status } from "./ui/Notice";
 import { Score } from "./ui/Score";
 import { ScreenFrame } from "./ui/ScreenFrame";
@@ -72,7 +73,7 @@ export function SubmittedScreen({ logic }: { readonly logic: Logic }): JSX.Eleme
       {logic.view.summarySaved.value ? <p>{text.summarySaved}</p> : null}
       {logic.view.readingSaved.value ? <p>{text.readingSaved}</p> : null}
       <Summary logic={logic} />
-      {bookId === null ? null : <FinishBook logic={logic} bookId={bookId} />}
+      <EndActions>{bookId === null ? null : <FinishBook logic={logic} bookId={bookId} />}</EndActions>
     </ScreenFrame>
   );
 }

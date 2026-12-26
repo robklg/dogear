@@ -45,6 +45,7 @@ import type {
   Retelling,
   Scan,
   StatedReadingTime,
+  StatisticList,
   TierSettings,
   Unavailable
 } from './client.schemas';
@@ -803,6 +804,72 @@ export const deleteBook = async (bookId: string, options?: RequestInit): Promise
 
   const data: deleteBookResponse['data'] = body ? JSON.parse(body) : undefined
   return { data, status: res.status, headers: res.headers } as deleteBookResponse
+}
+
+
+
+export type getBookProgressResponse200 = {
+  data: StatisticList
+  status: 200
+}
+
+export type getBookProgressResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type getBookProgressResponse404 = {
+  data: Problem
+  status: 404
+}
+
+export type getBookProgressResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type getBookProgressResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type getBookProgressResponseSuccess = (getBookProgressResponse200) & {
+  headers: Headers;
+};
+export type getBookProgressResponseError = (getBookProgressResponse401 | getBookProgressResponse404 | getBookProgressResponse422 | getBookProgressResponse500) & {
+  headers: Headers;
+};
+
+export type getBookProgressResponse = (getBookProgressResponseSuccess | getBookProgressResponseError)
+
+export const getGetBookProgressUrl = (bookId: string,) => {
+
+
+
+
+  return `/api/books/${bookId}/progress`
+}
+
+/**
+ * The statistics of the account in the book, over the reading sessions that it handed in since it last finished the book.
+ * @summary Return the book progress of the account that is signed in
+ */
+export const getBookProgress = async (bookId: string, options?: RequestInit): Promise<getBookProgressResponse> => {
+
+  const res = await fetch(getGetBookProgressUrl(bookId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getBookProgressResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getBookProgressResponse
 }
 
 

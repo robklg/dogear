@@ -14,7 +14,7 @@ export function focusScreenHeading(): void {
 }
 
 /** The one thing that a person most likely came to the screen to do. */
-interface PrimaryAction {
+export interface PrimaryAction {
   readonly label: string;
   /** The accessible name, where the label is not enough without the screen around it. */
   readonly name?: string;

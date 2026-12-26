@@ -74,7 +74,7 @@ type Opened = Awaited<ReturnType<ReturnType<typeof device>["open"]>>;
 
 /** Read the current book for twenty minutes and stop. */
 async function readAndStop({ logic }: Opened, clock: { advance: (milliseconds: number) => void }): Promise<void> {
-  logic.unfinished.open();
+  logic.bookmarks.start();
   clock.advance(20 * minutes);
   logic.reading.stop();
   await settled();
@@ -104,11 +104,11 @@ describe("finishing later", () => {
 
     const again = await made.open();
     expect(again.logic.view.screen.value).toBe("books");
-    expect(again.logic.unfinished.action.value.label).toBe("goOnReading");
+    expect(again.logic.unfinished.action.value).toEqual({ label: "openAction", name: "openUnfinishedBook" });
     expect(again.logic.unfinished.sessions.value).toMatchObject([{ id: first, text, isElsewhere: false }]);
 
     again.logic.unfinished.open();
-    expect(again.logic.view.screen.value).toBe("unfinished");
+    expect(again.logic.view.screen.value).toBe("book");
     again.logic.unfinished.goOn(first);
     expect(again.logic.view.screen.value).toBe("summary");
     expect(again.logic.view.draft.value).toBe(text);
@@ -125,9 +125,10 @@ describe("finishing later", () => {
     app.logic.view.finishLater();
 
     app.logic.books.choose(lighthouse.id);
-    expect(app.logic.unfinished.action.value.label).toBe("startReading");
+    expect(app.logic.unfinished.action.value.name).toBe("openBook");
     expect([...app.logic.unfinished.bookIds.value]).toEqual([fox.id]);
     app.logic.unfinished.open();
+    app.logic.bookmarks.start();
     expect(app.logic.view.screen.value).toBe("reading");
   });
 
@@ -145,7 +146,7 @@ describe("finishing later", () => {
     app.logic.view.finishLater();
     await settled();
 
-    expect(app.logic.unfinished.action.value.label).toBe("goOnReading");
+    expect(app.logic.unfinished.action.value.name).toBe("openUnfinishedBook");
     expect(app.logic.unsaved.sessions.value).toEqual([]);
     app.logic.unfinished.open();
     app.logic.unfinished.goOn(first);
@@ -158,7 +159,7 @@ describe("finishing later", () => {
 });
 
 describe("the unfinished reading sessions of a book", () => {
-  test("SCREEN-030 on the path of the screen, choosing another book opens no other screen", async () => {
+  test("SCREEN-030 choosing a book with an unfinished reading session opens no screen", async () => {
     const made = device();
     const app = await made.open();
     await readAndStop(app, made.clock);
@@ -167,14 +168,14 @@ describe("the unfinished reading sessions of a book", () => {
     await settled();
     made.server.goDown();
 
-    const offline = await made.open("/books/unfinished");
+    const offline = await made.open();
     expect(offline.logic.view.screen.value).toBe("books");
     offline.logic.books.choose(fox.id);
     await offline.history.moved();
 
     expect(offline.logic.view.screen.value).toBe("books");
     expect(offline.logic.navigation.route.value).toBe("books");
-    expect(offline.logic.unfinished.action.value.label).toBe("goOnReading");
+    expect(offline.logic.unfinished.action.value.name).toBe("openUnfinishedBook");
   });
 
   test("SCREEN-030 a list that does not come is no error of the reader", async () => {
@@ -233,11 +234,11 @@ describe("the unfinished reading sessions of a book", () => {
     app.logic.unfinished.open();
 
     app.logic.unfinished.startAgain();
-    expect(app.logic.view.screen.value).toBe("unfinished");
+    expect(app.logic.view.screen.value).toBe("book");
     app.logic.unfinished.ask();
     app.logic.unfinished.cancel();
     app.logic.unfinished.startAgain();
-    expect(app.logic.view.screen.value).toBe("unfinished");
+    expect(app.logic.view.screen.value).toBe("book");
 
     app.logic.unfinished.ask();
     app.logic.unfinished.startAgain();
@@ -279,16 +280,12 @@ describe("the unfinished reading sessions of a book", () => {
     expect(other.logic.unfinished.bookIds.value.size).toBe(0);
   });
 
-  test("SCREEN-030 the path of the screen shows it, and shows the books where there is none", async () => {
+  test("SCREEN-030 the path of the book shows it, and Back leads to the books", async () => {
     const made = device();
-    const none = await made.open("/books/unfinished");
-    await none.history.moved();
-    expect(none.logic.view.screen.value).toBe("books");
-    expect(none.logic.navigation.route.value).toBe("books");
-
     await made.server.startReadingSession(elsewhere, { bookId: fox.id, startedAt: CLOCK_START });
-    const one = await made.open("/books/unfinished");
-    expect(one.logic.view.screen.value).toBe("unfinished");
+    const one = await made.open("/books/current");
+    expect(one.logic.view.screen.value).toBe("book");
+    expect(idsOf(one)).toEqual([elsewhere]);
     one.logic.navigation.back();
     await one.history.moved();
     expect(one.logic.view.screen.value).toBe("books");
@@ -305,6 +302,7 @@ describe("the unfinished reading sessions of a book", () => {
     expect(idsOf(again)).toEqual([first]);
     again.logic.books.choose(lighthouse.id);
     again.logic.unfinished.open();
+    again.logic.bookmarks.start();
     expect(again.logic.view.screen.value).toBe("reading");
   });
 });
@@ -448,7 +446,7 @@ describe("a reading session that ended on another device", () => {
     expect(app.logic.reading.sessions.value).toEqual([]);
     expect(app.logic.reading.rejections.value).toEqual([]);
     expect(app.logic.unsaved.sessions.value).toEqual([]);
-    expect(app.logic.unfinished.action.value.label).toBe("startReading");
+    expect(app.logic.unfinished.action.value.name).toBe("openBook");
     expect(app.logic.reading.endedNotice.value).toBeNull();
   });
 
@@ -475,10 +473,7 @@ describe("a reading session that ended on another device", () => {
       expect(app.logic.view.screen.value).toBe("books");
       expect(app.logic.reading.endedNotice.value).toBe("endedElsewhere");
       app.logic.unfinished.open();
-      // A book whose reading session was handed in opens at its bookmark.
-      if (how === "handed in") {
-        app.logic.bookmarks.start();
-      }
+      app.logic.bookmarks.start();
       expect(app.logic.view.screen.value).toBe("reading");
       expect(app.logic.reading.endedNotice.value).toBeNull();
     },
@@ -544,7 +539,7 @@ describe("a reading session that ended on another device", () => {
   test("DEVICE-012 one with a write under way is not asked for", async () => {
     const made = device();
     const app = await made.open();
-    app.logic.unfinished.open();
+    app.logic.bookmarks.start();
     await settled();
     made.server.failNext("stop");
     app.logic.reading.stop();

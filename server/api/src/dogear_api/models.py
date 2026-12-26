@@ -792,6 +792,21 @@ class Score(ContractModel):
     ] = None
 
 
+class Statistic(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    key: Annotated[
+        str,
+        Field(
+            description="What the value counts. The key alone tells how the value reads.",
+            examples=["reading_minutes"],
+            pattern="^[a-z][a-z_]{0,39}$",
+        ),
+    ]
+    value: Annotated[int, Field(description="The number.", examples=[55], ge=0, le=100000000)]
+
+
 class Answer(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -1172,6 +1187,20 @@ class Scan(ContractModel):
             description="The pages, the left one first.",
             examples=[[{"number": 12, "words": 214}]],
             max_length=2,
+        ),
+    ]
+
+
+class StatisticList(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    statistics: Annotated[
+        list[Statistic],
+        Field(
+            description="The statistics, each key once.",
+            examples=[[{"key": "reading_sessions", "value": 3}]],
+            max_length=50,
         ),
     ]
 

@@ -113,7 +113,7 @@ export async function deviceOfBookworm(householdBooks?: readonly Book[]): Promis
   const books = made.server.books;
   const current = books.at(-1);
   if (current !== undefined) {
-    await screen.findByRole("button", { name: `Start reading ${current.title}` });
+    await screen.findByRole("button", { name: `Open ${current.title}` });
   }
   for (const book of books.slice(0, -1)) {
     await screen.findByRole("button", { name: `Choose ${book.title}` });
@@ -187,6 +187,19 @@ export function liveRegion(role: "status" | "alert", text: string): HTMLElement 
 /** What the live regions of the page say, without the empty ones. */
 export function said(): { readonly statuses: string[]; readonly alerts: string[] } {
   return { statuses: textsOf("status"), alerts: textsOf("alert") };
+}
+
+/** From the books to the screen of the current book. */
+export async function openBook(title: string = fox.title): Promise<void> {
+  press(`Open ${title}`);
+  await heading(title);
+}
+
+/** From the books to a running reading session of the current book. */
+export async function startReading(title: string = fox.title): Promise<void> {
+  await openBook(title);
+  press(`Start reading ${title}`);
+  await heading("You are reading");
 }
 
 /** Stop reading and take no photo of the pages: on to the summary. */

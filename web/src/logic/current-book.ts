@@ -11,7 +11,7 @@ export function currentBookKey(accountId: string): string {
 
 export interface CurrentBook {
   /**
-   * The book that the books screen offers to start: the one that the reader
+   * The book that the books screen offers to open:the one that the reader
    * last chose, added or started on this device, else the book added last.
    * Null while the list holds no book.
    */
