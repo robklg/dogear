@@ -17,6 +17,9 @@ from evals.memory_report import names_of_letters, render_memory, side_by_side
 from evals.models import Model
 from evals.page_break_report import render_breaks
 from evals.page_breaks import Book, book_cases, evaluate_breaks
+from evals.question_report import render_questions
+from evals.questions import JUDGE_PAIRS as QUESTION_PAIRS
+from evals.questions import NOTES_DIR, evaluate_questions, load_cases, load_pairs
 from evals.report import render
 from evals.run import evaluate
 from evals.session import Session
@@ -24,7 +27,7 @@ from evals.session import Session
 KEY = "ANTHROPIC_API_KEY"
 BOUND = 15.0
 USAGE_FAULT = 2
-SETS = ("check", "memory", "breaks")
+SETS = ("check", "memory", "breaks", "questions")
 
 
 class Arguments(argparse.Namespace):
@@ -43,6 +46,8 @@ class Places:
     pairs: Path = JUDGE_PAIRS
     stories: Path = story_cases.STORIES
     story_pairs: Path = story_cases.JUDGE_PAIRS
+    question_notes: Path = NOTES_DIR
+    question_pairs: Path = QUESTION_PAIRS
 
 
 def run_check(session: Callable[[], Session], names: tuple[str, ...], places: Places) -> str:
@@ -72,6 +77,12 @@ def run_breaks(session: Callable[[], Session], names: tuple[str, ...], places: P
     return render_breaks(asyncio.run(evaluate_breaks(session(), cases)))
 
 
+def run_questions(session: Callable[[], Session], names: tuple[str, ...], places: Places) -> str:
+    cases = load_cases(places.texts, places.stories, places.question_notes, names)
+    pairs = load_pairs(places.question_pairs)
+    return render_questions(asyncio.run(evaluate_questions(session(), cases, pairs)))
+
+
 def main(
     argv: Sequence[str],
     environ: Mapping[str, str],
@@ -82,7 +93,7 @@ def main(
     parser = argparse.ArgumentParser(prog="python -m evals")
     _ = parser.add_argument("--set", choices=SETS, default="check", help="what is evaluated")
     _ = parser.add_argument("--run", default="", help="the name of a run to start or continue")
-    _ = parser.add_argument("--texts", default="", help="the texts, with commas; all by default")
+    _ = parser.add_argument("--texts", default="", help="texts or stories, with commas; else all")
     _ = parser.add_argument("--budget", type=float, default=BOUND, help="the bound in dollars")
     arguments = parser.parse_args(argv, namespace=Arguments())
     key = environ.get(KEY)
@@ -102,6 +113,8 @@ def main(
         report = run_memory(session, names, places, directory)
     elif arguments.set == "breaks":
         report = run_breaks(session, names, places)
+    elif arguments.set == "questions":
+        report = run_questions(session, names, places)
     else:
         report = run_check(session, names, places)
     _ = (directory / "report.md").write_text(report, encoding="utf-8")

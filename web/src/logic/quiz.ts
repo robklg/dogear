@@ -4,7 +4,7 @@ import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
 import type { MessageKey } from "../messages";
 import type { DeviceReadingSession, PendingWrite } from "./device-record";
 import type { Line } from "./progress";
-import type { Question, ReadingSessionReads, RecordedReadingSession, Scheduler, Score } from "./ports";
+import type { Question, ReadingSessionReads, RecordedReadingSession, Scheduler, Score, SummaryFinding } from "./ports";
 import type { HeldAnswer, HeldReadingTime } from "./quiz-record";
 import { createRead, type ReadState } from "./read";
 
@@ -28,9 +28,21 @@ export interface ShownQuestion {
   readonly number: string;
   readonly count: string;
   readonly text: string;
+  /** What to know before answering a question of this kind, or null. */
+  readonly hint: MessageKey | null;
   readonly options: readonly ShownOption[];
   /** Whether the answer was right, or null while there is none. */
   readonly result: Line | null;
+  /** What introduces the sentence of the book. */
+  readonly source: Line;
+  readonly quote: string;
+}
+
+/** A finding about the summary, as the screens show it. */
+export interface ShownFinding {
+  /** The heading of its kind, or null for a kind that the app does not know. */
+  readonly heading: MessageKey | null;
+  readonly text: string;
   /** What introduces the sentence of the book. */
   readonly source: Line;
   readonly quote: string;
@@ -45,6 +57,8 @@ export interface Quiz {
   readonly score: ReadonlySignal<Line | null>;
   /** The question to show: the one just answered, else the first without an answer. */
   readonly question: ReadonlySignal<ShownQuestion | null>;
+  /** What the summary got wrong or left out, as the core server last told it. */
+  readonly findings: ReadonlySignal<readonly ShownFinding[]>;
   /** Answer the shown question with the option at this place. */
   readonly choose: (option: number) => void;
   /** Go on from an answered question. */
@@ -100,6 +114,11 @@ export function submissionToRead(session: DeviceReadingSession, outbox: readonly
   return session.kind === "submitted" && isHandedIn(session.id, outbox) ? session.id : null;
 }
 
+/** The questions of both kinds in the order to ask them: the basic ones first. */
+function questionsOf(recorded: RecordedReadingSession | null): readonly Question[] {
+  return [...(recorded?.questions ?? []), ...(recorded?.inferentialQuestions ?? [])];
+}
+
 function stateOf(
   read: ReadState,
   recorded: RecordedReadingSession | null,
@@ -108,7 +127,7 @@ function stateOf(
   if (read.kind === "idle" || read.kind === "refused") {
     return "none";
   }
-  const questions = recorded?.questions ?? [];
+  const questions = questionsOf(recorded);
   if (questions.length > 0) {
     return questions.every((question) => chosen(question) !== undefined) ? "answered" : "open";
   }
@@ -143,20 +162,41 @@ function markOf(place: number, rightOption: number, chosen: number | undefined):
   return place === chosen ? "chosen" : "none";
 }
 
-function shownOf(question: Question, chosen: number | undefined, number: number, count: number): ShownQuestion {
+// What introduces the sentence of the book: that it says the answer, or that it shows it.
+const SAID = { page: "bookSaysPage", none: "bookSays" } as const;
+const SHOWN = { page: "tellsYouPage", none: "tellsYou" } as const;
+
+function sourceOf(words: typeof SAID | typeof SHOWN, page: number | undefined): Line {
+  return page === undefined
+    ? { message: words.none, values: {} }
+    : { message: words.page, values: { page: String(page) } };
+}
+
+/** The question at this place of the list. An inferential one is one that the core server lists as such. */
+function shownOf(recorded: RecordedReadingSession | null, question: Question, chosen: number | undefined): ShownQuestion {
+  const questions = questionsOf(recorded);
+  const place = questions.findIndex(({ id }) => id === question.id);
+  const isInferential = place >= (recorded?.questions?.length ?? 0);
   const { text, options, rightOption, quote, page } = question;
   return {
-    number: String(number),
-    count: String(count),
+    number: String(place + 1),
+    count: String(questions.length),
     text,
-    options: options.map((option, place) => ({ text: option, mark: markOf(place, rightOption, chosen) })),
+    hint: isInferential ? "inferentialHint" : null,
+    options: options.map((option, at) => ({ text: option, mark: markOf(at, rightOption, chosen) })),
     result: resultOf(question, chosen),
-    source:
-      page === undefined
-        ? { message: "bookSays", values: {} }
-        : { message: "bookSaysPage", values: { page: String(page) } },
+    source: sourceOf(isInferential ? SHOWN : SAID, page),
     quote,
   };
+}
+
+const findingHeadings: ReadonlyMap<string, MessageKey> = new Map([
+  ["misunderstanding", "findingMisunderstanding"],
+  ["missing", "findingMissing"],
+]);
+
+function findingOf({ kind, text, quote, page }: SummaryFinding): ShownFinding {
+  return { heading: findingHeadings.get(kind) ?? null, text, source: sourceOf(SAID, page), quote };
 }
 
 export function createQuiz(ports: QuizPorts): Quiz {
@@ -197,7 +237,7 @@ export function createQuiz(ports: QuizPorts): Quiz {
   // The question that the reader answered and has not gone on from.
   const staying = signal<string | null>(null);
   const current = computed(() => {
-    const questions = read.value.value?.questions ?? [];
+    const questions = questionsOf(read.value.value);
     const chosenOf = chosen.value;
     return (
       questions.find(({ id }) => id === staying.value) ??
@@ -241,12 +281,9 @@ export function createQuiz(ports: QuizPorts): Quiz {
     }),
     question: computed(() => {
       const question = current.value;
-      if (question === null) {
-        return null;
-      }
-      const questions = read.value.value?.questions ?? [];
-      return shownOf(question, chosen.value(question), questions.indexOf(question) + 1, questions.length);
+      return question === null ? null : shownOf(read.value.value, question, chosen.value(question));
     }),
+    findings: computed(() => (read.value.value?.summaryFindings ?? []).map(findingOf)),
     choose: (option) => {
       const id = ports.readingSessionId.peek();
       const question = current.peek();

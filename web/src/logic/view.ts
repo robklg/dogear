@@ -1,4 +1,4 @@
-import { computed, type ReadonlySignal } from "@preact/signals";
+import { computed, signal, type ReadonlySignal } from "@preact/signals";
 
 import { locale, type MessageKey } from "../messages";
 import type { Bookmarks } from "./bookmarks";
@@ -39,6 +39,8 @@ export interface View {
   /** The hint under the question of the summary. The one place that chooses it, for a hint per age range later. */
   readonly summaryHint: ReadonlySignal<MessageKey>;
   readonly draft: ReadonlySignal<string>;
+  /** Whether the screen before the hand-in has the field of the summary: one is asked, or there is text to show. */
+  readonly summaryField: ReadonlySignal<boolean>;
   /** Whether the reader can hand in without writing. */
   readonly summaryOptional: ReadonlySignal<boolean>;
   /** Whether the draft can be handed in: within the limit, and not blank unless a summary is optional. */
@@ -90,7 +92,7 @@ export interface ViewPorts {
   readonly navigation: Pick<Navigation, "route" | "home" | "open">;
   readonly scanning: Pick<Scanning, "pages" | "sending" | "waiting" | "unread">;
   readonly bookmarks: Pick<Bookmarks, "has">;
-  /** Whether the account has to write a summary to hand in. */
+  /** Whether the shown reading session asks a summary to hand in. */
   readonly summaryAsked: ReadonlySignal<boolean>;
   /** Whether the onboarding stands in place of the chosen screen. */
   readonly isOnboarding: ReadonlySignal<boolean>;
@@ -154,6 +156,16 @@ export function createView(ports: ViewPorts): View {
   const draft = computed(() => draftOf(session.value));
   const room = computed(() => roomFor(draft.value));
 
+  // Whether the screen before the hand-in opened with the field, so the field stays while a reader clears it.
+  const handingIn = computed(() => {
+    const shown = session.value;
+    return screen.value === "summary" && shown.kind === "awaitingSummary" ? shown.id : null;
+  });
+  const openedWithField = signal(false);
+  handingIn.subscribe(() => {
+    openedWithField.value = summaryAsked.peek() || draft.peek().trim() !== "";
+  });
+
   // An unreachable core server is told before one that cannot save: it is the first thing to come back.
   const unsentNotice = computed<MessageKey | null>(() => {
     if (reading.waitingWrites.value.length === 0) {
@@ -193,6 +205,8 @@ export function createView(ports: ViewPorts): View {
     }),
     summaryHint: computed(() => "summaryHint"),
     draft,
+    // Text that comes while the screen is open is shown too: the device never hides what it holds.
+    summaryField: computed(() => summaryAsked.value || openedWithField.value || draft.value.trim() !== ""),
     summaryOptional: computed(() => !summaryAsked.value),
     canHandIn: computed(() => canHandIn(draft.value, !summaryAsked.value)),
     summaryRoom: computed(() => {

@@ -1,7 +1,7 @@
 // The questions and the score of a handed-in reading session, as the stand-ins
 // for the core server give them: the questions of the fixed LLM provider of a
 // local assessment worker, and the score of server/derived.
-import type { Question, ReadingSession, ReadingTime, Score } from "../api/generated/client.schemas";
+import type { Question, ReadingSession, ReadingTime, Score, SummaryFinding } from "../api/generated/client.schemas";
 
 export const QUESTIONS: readonly Question[] = [
   {
@@ -30,6 +30,42 @@ export const QUESTIONS: readonly Question[] = [
   },
 ];
 
+/** Asked after the basic ones where the reading session holds the goal comprehension. */
+export const INFERENTIAL_QUESTIONS: readonly Question[] = [
+  {
+    id: "00000000-0000-4000-8000-0000000000f4",
+    text: "Why did the fox ask the crow to sing?",
+    options: ["To get the cheese", "To learn a song", "To make a friend"],
+    rightOption: 0,
+    quote: "The fox asked the crow to sing.",
+    page: 2,
+  },
+  {
+    id: "00000000-0000-4000-8000-0000000000f5",
+    text: "How did the crow feel when the fox praised it?",
+    options: ["Proud", "Sad", "Angry"],
+    rightOption: 0,
+    quote: "The crow opened its beak to show its voice.",
+    page: 3,
+  },
+];
+
+/** What the stand-ins find in every summary. */
+const FINDINGS: readonly SummaryFinding[] = [
+  {
+    kind: "misunderstanding",
+    text: "The crow did not give the cheese away. It fell when the crow opened its beak.",
+    quote: "The cheese fell to the ground.",
+    page: 3,
+  },
+  {
+    kind: "missing",
+    text: "The fox asked the crow to sing.",
+    quote: "The fox asked the crow to sing.",
+    page: 2,
+  },
+];
+
 const MINUTES_PER_STAR = 5;
 const POINTS_PER_STAR = 10;
 
@@ -41,8 +77,9 @@ export interface Scored {
   readonly isUntold: boolean;
   /** Whether the score counts in points, as for the highest tier. */
   readonly inPoints: boolean;
-  /** Missing until the assessment worker answered. */
+  /** The basic questions. Missing until the assessment worker answered. */
   readonly questions?: readonly Question[] | undefined;
+  readonly inferentialQuestions?: readonly Question[] | undefined;
   /** The words of its pages. */
   readonly words: number;
   /** The minutes that its reader stated, if any. */
@@ -53,7 +90,7 @@ export function isOpen(questions: readonly Question[] = []): boolean {
   return questions.some((question) => question.chosenOption === undefined);
 }
 
-/** From 0 to 100, once every question of a reading session with questions is answered. */
+/** From 0 to 100, once every basic question of a reading session with questions is answered. */
 function understandingOf(questions: readonly Question[] = []): number | undefined {
   if (questions.length === 0 || isOpen(questions)) {
     return undefined;
@@ -121,11 +158,18 @@ export function scoreOf(scored: Scored): Score {
 
 /** What a handed-in reading session tells of its questions and its score. */
 export function quizOf(scored: Scored): Partial<ReadingSession> {
-  const { questions } = scored;
+  const { questions = [], inferentialQuestions = [] } = scored;
   const readingTime = readingTimeOf(scored);
+  // Without a question the assessment found nothing to tell.
+  const isTold =
+    scored.readingSession.summary !== undefined &&
+    questions.length > 0 &&
+    !isOpen([...questions, ...inferentialQuestions]);
   return {
     ...(readingTime === undefined ? {} : { readingTime }),
-    ...(questions === undefined || questions.length === 0 ? {} : { questions: [...questions] }),
+    ...(questions.length === 0 ? {} : { questions: [...questions] }),
+    ...(inferentialQuestions.length === 0 ? {} : { inferentialQuestions: [...inferentialQuestions] }),
+    ...(isTold ? { summaryFindings: [...FINDINGS] } : {}),
     questionsAwaited: isAwaited(scored),
     score: scoreOf(scored),
   };

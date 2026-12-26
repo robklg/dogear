@@ -214,6 +214,14 @@ export async function stopReading(): Promise<void> {
   await heading("What did you read?");
 }
 
+/** Stop reading where no summary is asked: on to the hand-in. */
+export async function stopReadingToHandIn(): Promise<void> {
+  press("Stop reading");
+  await heading("Show your pages");
+  press("Skip");
+  await heading("Ready to hand in?");
+}
+
 export function signInAsBookworm(): void {
   enter("Name", "Bookworm");
   enter("Password", PASSWORD);

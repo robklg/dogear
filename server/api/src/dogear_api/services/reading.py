@@ -21,6 +21,7 @@ from dogear_derived.score import Score
 from dogear_derived.speed import ReadingTime
 from dogear_derived.statistics import Statistic
 from dogear_domain.accounts import Account
+from dogear_domain.assessment import Finding
 from dogear_domain.identifiers import BookId, QuestionId, ReadingSessionId, ScanId
 from dogear_domain.reading import (
     AwaitingSummary,
@@ -89,6 +90,16 @@ def question_model(state: QuestionState) -> models.Question:
     return model
 
 
+def finding_model(finding: Finding) -> models.SummaryFinding:
+    """A finding that is told, so its quote is in the passage."""
+    model = models.SummaryFinding(kind=finding.kind, text=finding.text, quote=finding.passage_quote)
+    if finding.summary_quote:
+        model.summaryQuote = finding.summary_quote
+    if finding.page is not None:
+        model.page = finding.page
+    return model
+
+
 def time_model(time: ReadingTime) -> models.ReadingTime:
     return models.ReadingTime(minutes=time.counted // timedelta(minutes=1), asked=time.asked)
 
@@ -98,8 +109,14 @@ def add_quiz(model: models.ReadingSession, quiz: QuizView) -> None:
     model.questionsAwaited = quiz.awaited
     if quiz.reading_time is not None:
         model.readingTime = time_model(quiz.reading_time)
-    if quiz.questions:
-        model.questions = [question_model(state) for state in quiz.questions]
+    basic = [state for state in quiz.questions if state.question.kind == "basic"]
+    if basic:
+        model.questions = [question_model(state) for state in basic]
+    inferential = [state for state in quiz.questions if state.question.kind == "inferential"]
+    if inferential:
+        model.inferentialQuestions = [question_model(state) for state in inferential]
+    if quiz.findings:
+        model.summaryFindings = [finding_model(finding) for finding in quiz.findings]
 
 
 def bookmark_model(view: BookmarkView) -> models.Bookmark:

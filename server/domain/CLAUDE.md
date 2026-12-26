@@ -111,14 +111,14 @@ device knows which goals held for a start without a connection.
 ### TIER-002 Bounds of a birth date
 If a birth date lies after tomorrow or more than 120 years ago, then the core
 server shall refuse it.
-Rationale: an age decides what a reader is asked. Time zones ahead of the core
+Rationale: an age decides the tier of a reader. Time zones ahead of the core
 server reach tomorrow first.
 
 ### TIER-003 Who sets a tier
 If an account that is not a parent sets a birth date or a tier, or a parent sets
 one for a parent's account, then the core server shall refuse it.
-Rationale: a reader does not decide what they are asked, and only a reader has a
-tier.
+Rationale: a parent knows which words and how much writing suit a reader, and
+only a reader has a tier.
 
 ### SES-008 A reading session without a summary
 When a reader hands in a stopped reading session without a summary, the core
@@ -150,3 +150,23 @@ The core server shall record one answer to each question, answer a repeat with
 the recorded state, and refuse another option.
 Rationale: the right option is shown after an answer, and the browser app
 repeats a request until the core server confirms it.
+
+### QUIZ-005 Questions of a reading session
+When a reading session is assessed, the core server shall ask three basic
+questions about it and, where it holds the goal comprehension, one or two
+inferential questions, whatever the tier.
+Rationale: understanding compares only between equal questions, and a goal adds
+its practice. Two are meant, and ASM-015 says when one is enough.
+
+### QUIZ-006 Findings are told
+When every question of a reading session has its answer, the core server shall
+tell at most three findings about its summary, misunderstandings first, each
+with a quote that is in the passage.
+Rationale: a reader learns from what they wrote. A finding can give an answer
+away, and one without proof can accuse a reader wrongly.
+
+### QUIZ-007 Kind of a question
+The core server shall store with each question whether it is basic or
+inferential.
+Rationale: understanding counts one kind, and the share of right answers of each
+kind is a statistic of its own.

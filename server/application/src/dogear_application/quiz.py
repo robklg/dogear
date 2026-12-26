@@ -25,7 +25,7 @@ from dogear_derived.speed import (
 )
 from dogear_derived.tiers import tier_of
 from dogear_domain.accounts import Account
-from dogear_domain.assessment import Question
+from dogear_domain.assessment import Finding, Question, findings_told
 from dogear_domain.identifiers import BookId, ReadingSessionId
 from dogear_domain.language import Language
 from dogear_domain.reading import HandedInReadingSession, PageBreak, Scan
@@ -120,6 +120,8 @@ class QuizView:
     """The questions on a handed-in reading session, its reading time and its score."""
 
     questions: Sequence[QuestionState]
+    # What the summary got wrong or left out, once every question has its answer.
+    findings: Sequence[Finding]
     # Whether questions can still come.
     awaited: bool
     score: Score
@@ -177,8 +179,12 @@ async def quiz_of(
     chosen = {answer.question: answer.option for answer in answers}
     questions = () if assessment is None else assessment.questions
     time = await time_of(work, history, session, scans, untold=untold)
+    findings: Sequence[Finding] = ()
+    if assessment is not None and all(each.id in chosen for each in questions):
+        findings = findings_told(assessment)
     return QuizView(
         questions=[QuestionState(each, chosen.get(each.id)) for each in questions],
+        findings=findings,
         awaited=(scanned or untold) and pending is not None,
         score=score(
             time.counted,

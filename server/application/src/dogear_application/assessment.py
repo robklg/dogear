@@ -5,7 +5,7 @@ the core server and an outage of the worker.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Literal
 
@@ -22,17 +22,18 @@ from dogear_application.ports import (
     UnitOfWork,
 )
 from dogear_application.retries import retry_delay
-from dogear_derived.score import asks_three
 from dogear_derived.tiers import ages_of, tier_of
 from dogear_domain.assessment import (
-    MOST_QUESTIONS,
+    LEAST_INFERENTIAL_QUESTIONS,
     Assessment,
+    Finding,
     OriginRejection,
     parse_origin,
+    questions_asked,
     quoted_question,
 )
 from dogear_domain.identifiers import AssessmentId, QuestionId, ReadingSessionId
-from dogear_domain.reading import Completed, Page, Reading, quote_start, words_of
+from dogear_domain.reading import Completed, Page, Reading, Words, quote_start, words_of
 from dogear_domain.rejection import Rejected
 
 # The longest that the assessment worker may take for one answer.
@@ -104,6 +105,7 @@ async def material(work: UnitOfWork, pending: PendingAssessment, today: date) ->
     summary = session.summary.text if isinstance(session, Completed) else None
     tier = tier_of(account, today)
     youngest, oldest = ages_of(tier)
+    asked = questions_asked(session.goals)
     request = AssessmentRequest(
         story=story.request,
         summary=summary,
@@ -111,9 +113,16 @@ async def material(work: UnitOfWork, pending: PendingAssessment, today: date) ->
         own=pending.language or account.app_language or story.request.language,
         youngest=youngest,
         oldest=oldest,
-        three_questions=asks_three(tier, has_summary=summary is not None),
+        basic_questions=asked.basic,
+        inferential_questions=asked.inferential,
     )
     return Material(story.parts, request)
+
+
+def looked_up(finding: Finding, words: Sequence[Words]) -> Finding:
+    """The finding with where its quote starts in the passage, if it is there."""
+    quoted, page = quote_start(finding.passage_quote, words)
+    return replace(finding, quoted=quoted, page=page)
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,7 +179,10 @@ class AssessmentUseCases:
         found: Material,
         answer: Judgement | Rejected[AssessorRejection],
     ) -> Assessment | Rejected[Unusable]:
-        """The assessment of an answer, with only the questions that can be asked."""
+        """The assessment of an answer, with only the questions that can be asked.
+
+        Each finding is marked with whether its quote is in the passage.
+        """
         if isinstance(answer, Rejected):
             return answer
         origin = parse_origin(answer.model, answer.rubric)
@@ -183,19 +195,21 @@ class AssessmentUseCases:
             )
             for draft in answer.questions
         )
-        questions = [question for question in drafted if question is not None]
-        if found.request.three_questions:
-            most, least = MOST_QUESTIONS, MOST_QUESTIONS
-        else:
-            most = min(MOST_QUESTIONS, len(answer.findings))
-            least = min(1, most)
-        if len(questions) < least:
+        usable = [question for question in drafted if question is not None]
+        asked = found.request
+        basic = [each for each in usable if each.kind == "basic"][: asked.basic_questions]
+        inferential = [each for each in usable if each.kind == "inferential"]
+        inferential = inferential[: asked.inferential_questions]
+        least = min(LEAST_INFERENTIAL_QUESTIONS, asked.inferential_questions)
+        if len(basic) < asked.basic_questions or len(inferential) < least:
             return Rejected("assessment_unusable")
+        # Without a summary nothing can be wrong in it or left out.
+        findings = answer.findings if asked.summary is not None else ()
         return Assessment(
             id=AssessmentId(self.identifiers.new()),
             session=session,
-            findings=answer.findings,
-            questions=questions[:most],
+            findings=tuple(looked_up(finding, words) for finding in findings),
+            questions=(*basic, *inferential),
             origin=origin,
             assessed_at=self.clock.now(),
         )

@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 
 import type { Logic } from "../logic";
 import { fill, messages } from "../messages";
+import { Findings } from "./Findings";
 import { FinishBook } from "./FinishBook";
 import { PagePhotos } from "./PagePhotos";
 import { ReadingTime } from "./ReadingTime";
@@ -73,6 +74,7 @@ export function SubmittedScreen({ logic }: { readonly logic: Logic }): JSX.Eleme
       {logic.view.summarySaved.value ? <p>{text.summarySaved}</p> : null}
       {logic.view.readingSaved.value ? <p>{text.readingSaved}</p> : null}
       <Summary logic={logic} />
+      <Findings findings={logic.quiz.findings.value} />
       <EndActions>{bookId === null ? null : <FinishBook logic={logic} bookId={bookId} />}</EndActions>
     </ScreenFrame>
   );

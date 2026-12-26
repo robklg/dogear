@@ -6,6 +6,7 @@ import { describe, expect, test } from "vitest";
 
 import * as api from "../api";
 import type { Api, Answer, Photo } from "../logic/ports";
+import type { Skill } from "../logic/skills";
 import { fakeCoreServer, fakeStorage, PASSWORD } from "../test/fakes";
 import { mockApi } from "../test/setup";
 import {
@@ -136,6 +137,60 @@ describe.each(standIns)("$name", ({ open }) => {
       code: "question_answered",
     });
     expect(await server.answerQuestion(first, "other", { option: 0 })).toMatchObject({ code: "question_unknown" });
+  });
+
+  /** A handed-in reading session with a page, the goals and, unless it is blank, a summary, once assessed. */
+  async function assessed(goals: readonly Skill[], written = true): Promise<Api> {
+    const { server, bookId } = await signedInWithBook();
+    await dataOf(server.startReadingSession(first, { bookId, startedAt, goals }));
+    await dataOf(server.stopReading(first, { stoppedAt }));
+    await (written
+      ? dataOf(server.submitSummary(first, summary))
+      : dataOf(server.completeWithoutSummary(first, { completedAt: writtenAt })));
+    await dataOf(server.scanPages(first, second, photoOf(100), stoppedAt));
+    await dataOf(server.requestAssessment(first, { language: "en" }));
+    await server.getReadingSession(first);
+    return server;
+  }
+
+  async function answerAll(server: Api, questions: readonly { readonly id: string; readonly rightOption: number }[]): Promise<void> {
+    for (const { id, rightOption } of questions) {
+      await dataOf(server.answerQuestion(first, id, { option: rightOption }));
+    }
+  }
+
+  test("QUIZ-005 a reading session with the goal comprehension has inferential questions after the basic ones", async () => {
+    const without = await dataOf((await assessed(["vocabulary"])).getReadingSession(first));
+
+    expect(without.questions).toHaveLength(3);
+    expect(without).not.toHaveProperty("inferentialQuestions");
+  });
+
+  test("SCORE-001 the understanding comes from the basic questions, and the findings after the last answer", async () => {
+    const server = await assessed(["comprehension"]);
+    const { questions = [], inferentialQuestions = [] } = await dataOf(server.getReadingSession(first));
+    expect([questions.length, inferentialQuestions.length]).toEqual([3, 2]);
+
+    await answerAll(server, questions);
+    const open = await dataOf(server.getReadingSession(first));
+    expect(open.score).toMatchObject({ understanding: 100 });
+    expect(open).not.toHaveProperty("summaryFindings");
+
+    const [why, feel] = inferentialQuestions;
+    await answerAll(server, why === undefined ? [] : [why]);
+    await dataOf(server.answerQuestion(first, feel?.id ?? "", { option: 1 }));
+    const answered = await dataOf(server.getReadingSession(first));
+
+    expect(answered.score).toMatchObject({ understanding: 100 });
+    expect(answered.summaryFindings?.map(({ kind }) => kind)).toEqual(["misunderstanding", "missing"]);
+  });
+
+  test("QUIZ-006 a reading session without a summary has no findings", async () => {
+    const server = await assessed(["comprehension"], false);
+    const { questions = [], inferentialQuestions = [] } = await dataOf(server.getReadingSession(first));
+    await answerAll(server, [...questions, ...inferentialQuestions]);
+
+    expect(await dataOf(server.getReadingSession(first))).not.toHaveProperty("summaryFindings");
   });
 
   test("every operation but the sign-in and the sign-out is answered 'not signed in' without a sign-in", async () => {

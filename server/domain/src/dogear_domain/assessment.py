@@ -9,16 +9,25 @@ from typing import Literal, NewType
 
 from dogear_domain.identifiers import AssessmentId, QuestionId, ReadingSessionId
 from dogear_domain.rejection import Rejected
+from dogear_domain.skills import Skill
 
 OPTIONS = 3
-# The most questions of one assessment.
-MOST_QUESTIONS = 3
+# The questions of one reading session. Understanding comes from the basic ones.
+BASIC_QUESTIONS = 3
+# Asked in addition where the reading session holds the goal comprehension.
+INFERENTIAL_QUESTIONS = 2
+# Fewer usable inferential questions than this make an answer unusable.
+LEAST_INFERENTIAL_QUESTIONS = 1
+MOST_FINDINGS_TOLD = 3
 
 ModelId = NewType("ModelId", str)
 RubricVersion = NewType("RubricVersion", str)
 type OriginRejection = Literal["assessment_model_missing", "assessment_rubric_missing"]
 type AnswerRejection = Literal["question_answered"]
 type FindingKind = Literal["misunderstanding", "missing"]
+# A basic question has its answer stated in the passage. That of an inferential
+# question follows from the passage and is not stated in it.
+type QuestionKind = Literal["basic", "inferential"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +49,16 @@ class Finding:
     text: str
     summary_quote: str
     passage_quote: str
+    # Whether the passage quote is in the passage, and the number of the page
+    # where it starts, if it has one. Only a quoted finding is told.
+    quoted: bool = False
+    page: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class QuestionsAsked:
+    basic: int
+    inferential: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +70,7 @@ class QuestionDraft:
     # The place of the right option, counted from 0.
     right: int
     quote: str
+    kind: QuestionKind = "basic"
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +82,7 @@ class Question:
     quote: str
     # The number of the page where the quote starts, if it has one.
     page: int | None
+    kind: QuestionKind = "basic"
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +108,19 @@ def parse_origin(model: str, rubric: str) -> Origin | Rejected[OriginRejection]:
     if not rubric.strip():
         return Rejected("assessment_rubric_missing")
     return Origin(model=ModelId(model.strip()), rubric=RubricVersion(rubric.strip()))
+
+
+def questions_asked(goals: Sequence[Skill]) -> QuestionsAsked:
+    """The number of questions of each kind for a reading session with these goals."""
+    inferential = INFERENTIAL_QUESTIONS if "comprehension" in goals else 0
+    return QuestionsAsked(basic=BASIC_QUESTIONS, inferential=inferential)
+
+
+def findings_told(assessment: Assessment) -> tuple[Finding, ...]:
+    """The findings that a reader is told: quoted ones, misunderstandings first."""
+    quoted = [finding for finding in assessment.findings if finding.quoted]
+    quoted.sort(key=lambda finding: finding.kind != "misunderstanding")
+    return tuple(quoted[:MOST_FINDINGS_TOLD])
 
 
 def _is_complete(draft: QuestionDraft) -> bool:
@@ -121,6 +155,7 @@ def quoted_question(
         right=(draft.right + turn) % OPTIONS,
         quote=draft.quote.strip(),
         page=page,
+        kind=draft.kind,
     )
 
 

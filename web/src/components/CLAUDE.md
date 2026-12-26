@@ -220,11 +220,13 @@ warning and start a new one.
 Rationale: a reading session is finished or given up by the choice of the
 reader, and never by accident.
 
-### SCREEN-031 A summary can be left out
-Where the tier of the account asks no summary, the summary screen shall say
-so and hand in a blank one as a reading session without a summary.
-Rationale: writing is a lot to ask of some readers, and their reading counts
-without it.
+### SCREEN-031 A summary is asked as practice
+Where a reading session does not hold the goal comprehension, or the tier of
+the account is starter, the summary screen shall ask no summary, hand in
+without one while there is no text, and show text that the device already
+holds, to hand in as a summary or to clear.
+Rationale: a summary is practice for a goal, and writing is a lot to ask of
+some readers. Text that a reader wrote is not lost.
 
 ### SCREEN-032 A parent sets the tier
 Where the signed-in account is a parent, the household screen shall offer for
@@ -349,6 +351,18 @@ The account screen shall offer the theme of the device and each theme of the
 app.
 Rationale: a device follows one person or the time of day, and several readers
 share it.
+
+### SCREEN-056 What a summary lacks is shown
+Where the core server tells findings about a summary, the browser app shall
+show them with their quotes at the end of the questions and with the summary.
+Rationale: a reader learns from their own text, beside the sentence of the
+book.
+
+### SCREEN-057 An inferential question says so
+While an inferential question is shown, the browser app shall say that the
+book does not state the answer.
+Rationale: a reader who searches for the sentence would think that they missed
+it.
 
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, the browser app shall let the

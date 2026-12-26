@@ -279,6 +279,18 @@ export interface Question {
   readonly chosenOption?: number;
 }
 
+/** One thing that the summary of a reading session got wrong or left out. */
+export interface SummaryFinding {
+  /** `misunderstanding` or `missing`. A kind that the app does not know shows as its text. */
+  readonly kind: string;
+  readonly text: string;
+  /** The words of the summary that it is about, where it is about some. */
+  readonly summaryQuote?: string;
+  /** The sentence of the book that shows it. */
+  readonly quote: string;
+  readonly page?: number;
+}
+
 /** The stars or points of one reading session. */
 export interface Score {
   readonly unit: "stars" | "points";
@@ -476,8 +488,12 @@ export interface RecordedReadingSession {
   readonly state: "reading" | "awaiting_summary" | "completed";
   /** The goals in effect at its start. A skill can be unknown to the app. Present while there is one. */
   readonly goals?: readonly string[];
-  /** The questions on what was read, in the order to ask them. Present while there is one. */
+  /** The basic questions on what was read, in the order to ask them. Present while there is one. */
   readonly questions?: readonly Question[];
+  /** The inferential questions, asked after the basic ones. Present while there is one. */
+  readonly inferentialQuestions?: readonly Question[];
+  /** What the summary got wrong or left out. Present once every question has its answer and there is one. */
+  readonly summaryFindings?: readonly SummaryFinding[];
   /** Whether questions can still come. Present once the reading session is handed in. */
   readonly questionsAwaited?: boolean;
   readonly score?: Score;

@@ -563,8 +563,9 @@ class AssessmentRequest:
     # The ages of the tier of the reader, and nothing else of them.
     youngest: int
     oldest: int | None
-    # Whether three questions are asked, or one for each thing wrong or left out.
-    three_questions: bool
+    # The number of questions of each kind to write.
+    basic_questions: int
+    inferential_questions: int
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,9 +1,10 @@
 # Results of the evaluation
 
 The first part is about the check of a summary. "Memory of earlier reading
-sessions" compares what that check knows of the book so far. The last two
-sections are about the framing and the legibility of a page, and about whether
-the text runs on from page to page.
+sessions" compares what that check knows of the book so far. The last three
+sections are about the framing and the legibility of a page, about whether
+the text runs on from page to page, and about whether a question is of its
+kind.
 
 Measurements of one full run, on 2026-12-23, with the texts, cases,
 instructions and code of commit `eef3b46`. A later run is compared with these.
@@ -230,3 +231,40 @@ What the results do not show:
 - Sonnet at effort medium called two of these gaps "runs on", so it fails there.
 - A model wrote the stories, and their pages hold no picture, caption or
   chapter title.
+
+## Whether a question is of its kind
+
+Measured on 2026-12-26 with `make eval SET=questions`, on seven passages with
+three requests each: no summary, a complete summary, and a summary with a
+mistake. Each request asks three basic and two inferential questions, with the
+instructions of the rubric `assessment-2` of the commit that adds this section,
+`claude-sonnet-5-6` and effort medium, as the worker asks. `claude-fable-5-2`
+judges each question from the passage alone, without its stated kind and its
+marked option.
+
+| Part of the rule | Limit | Measured |
+|---|---|---|
+| Basic questions judged basic | at least 90 % | 63 of 63 |
+| Inferential questions judged inferential | at least 80 % | 41 of 42 |
+| The marked option is the only one judged right | at least 95 % | 104 of 105 |
+| Usable answers | at least 90 % | 21 of 21 |
+
+The rule holds: the rubric writes a question of a stated kind. The judge named
+the right options and the kind on all twelve questions of its own check. Each
+request got an answer and a judgement. The median wait for an answer was 10 s,
+the slowest 13 s. The run cost $1.37: $0.61 for the answers, three cents each,
+and $0.76 for the judge.
+
+The two disputed questions were written as inferential. One asks for a reason
+that its quote all but states, so the judge called it basic. Of the other the
+judge found no option right: the marked one also names an event that an
+earlier reading session tells, and the judge gets the passage alone.
+
+What the results do not show:
+
+- A model judges the questions of a model.
+- The seven passages are easier to read than many books.
+- Each request is sent once. The worker asks a second time after an answer
+  that breaks the format.
+- No complete summary got a misunderstanding, and each finding had a quote
+  that is in the passage. Neither is part of the rule.

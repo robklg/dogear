@@ -29,7 +29,7 @@ _Avoid_: wizard, tutorial
 
 **Birth date**: The day a reader was born. Only a parent sets it and sees it.
 
-**Tier**: A named level that decides what a reader is asked, by their age or as a parent gave it.
+**Tier**: A named level that decides how a reader is asked and whether a summary can be asked, by their age or as a parent gave it.
 
 ## Reading
 
@@ -47,7 +47,7 @@ _Avoid_: wizard, tutorial
 
 **Recognition**: The title, the author, the translator, the ISBN and the language of a book, as an LLM reads them from a photo of its cover or from a search text. A part it cannot read is missing. It is not stored.
 
-**Reading session**: A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or, where the tier asks none, without.
+**Reading session**: A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or, where none is asked, without.
 _Avoid_: sitting, reading block
 
 **Unfinished reading session**: A reading session that is not handed in. It plays no part in a derived value of another one. A reader goes on with it or discards it.
@@ -97,10 +97,18 @@ _Avoid_: recap, synopsis
 **Quiz**: A short set of questions about a passage that tests comprehension.
 _Avoid_: exam, questionnaire
 
-**Assessment**: The judgement of a reading session against its passage: what the summary got wrong or left out, and the questions that follow, with the model and rubric that produced it.
+**Assessment**: The judgement of a reading session against its passage: the findings about its summary and the questions, with the model and rubric that produced it.
 _Avoid_: grade, verdict, marking
 
-**Understanding**: How well a reader understood a passage, from 0 to 100, derived from their answers.
+**Basic question**: A question whose answer the passage states. It checks that the reader followed the story.
+
+**Inferential question**: A question whose answer follows from the passage and is not stated in it, such as why somebody does something.
+
+**Finding**: One thing that a summary got wrong (a misunderstanding) or left out, with the quote of the passage that shows it.
+
+**Practice**: What a goal adds to a reading session, such as inferential questions and a summary.
+
+**Understanding**: How well a reader understood a passage, from 0 to 100, derived from their answers to the basic questions.
 
 **Score**: The stars or points of one reading session, derived from its reading time and understanding.
 

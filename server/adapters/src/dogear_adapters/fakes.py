@@ -139,12 +139,16 @@ class PlainHasher(PasswordHasher):
 
 
 def scripted_judgement(request: AssessmentRequest) -> Judgement:
-    """Three questions that quote the passage, each with its right option first."""
+    """The questions that are asked, quoting the passage, each with its right option first."""
     quote = " ".join(request.story.parts[0].split()[:4])
     findings = [Finding("missing", "What was left out.", "", quote)] * 3
+    options = ("right", "wrong", "also wrong")
     questions = [
-        QuestionDraft(f"Question {number}?", ("right", "wrong", "also wrong"), 0, quote)
-        for number in (1, 2, 3)
+        QuestionDraft(f"Question {number}?", options, 0, quote)
+        for number in range(1, request.basic_questions + 1)
+    ] + [
+        QuestionDraft(f"Why {number}?", options, 0, quote, kind="inferential")
+        for number in range(1, request.inferential_questions + 1)
     ]
     return Judgement(findings, questions, model="scripted", rubric="scripted-1")
 

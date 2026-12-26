@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 
 import type { Logic, ShownOption, ShownQuestion } from "../logic";
 import { fill, messages, type MessageKey } from "../messages";
+import { Findings } from "./Findings";
 import { Button } from "./ui/Button";
 import { Status } from "./ui/Notice";
 import { Score } from "./ui/Score";
@@ -59,13 +60,20 @@ function Result({ question }: { readonly question: ShownQuestion }): JSX.Element
   return <Status message={message} values={values} />;
 }
 
-function Asked({ logic, question }: { readonly logic: Logic; readonly question: ShownQuestion }): JSX.Element {
+interface AskedProps extends OptionsProps {
+  /** The level of the heading that holds the question. */
+  readonly heading?: "h2" | "h3";
+}
+
+/** One question with its options, and after the answer what the book says. */
+export function Asked({ question, choose, heading: Heading = "h2" }: AskedProps): JSX.Element {
   const text = messages.value;
   return (
     <>
       <p class="hint">{fill(text.questionNumber, { number: question.number, count: question.count })}</p>
-      <h2>{question.text}</h2>
-      <Options question={question} choose={logic.quiz.choose} />
+      <Heading>{question.text}</Heading>
+      {question.hint === null ? null : <p class="hint">{text[question.hint]}</p>}
+      <Options question={question} choose={choose} />
       <Result question={question} />
       <Source question={question} />
     </>
@@ -80,6 +88,7 @@ function Over({ logic }: { readonly logic: Logic }): JSX.Element {
       {quiz.state.value === "answered" ? <p>{messages.value.questionsDone}</p> : null}
       <Status message={quiz.notice.value} />
       <Score line={quiz.score.value} />
+      <Findings findings={quiz.findings.value} />
     </>
   );
 }
@@ -104,7 +113,7 @@ export function QuizScreen({ logic }: { readonly logic: Logic }): JSX.Element {
       back={logic.navigation.back}
       primary={onwardOf(logic, question)}
     >
-      {question === null ? <Over logic={logic} /> : <Asked logic={logic} question={question} />}
+      {question === null ? <Over logic={logic} /> : <Asked question={question} choose={logic.quiz.choose} />}
     </ScreenFrame>
   );
 }

@@ -30,14 +30,15 @@ REQUEST = AssessmentRequest(
     own=Language("nl"),
     youngest=9,
     oldest=11,
-    three_questions=True,
+    basic_questions=3,
+    inferential_questions=2,
 )
 ANSWER = {
     "misunderstandings": [
         {"explanation": "No crow.", "summary_quote": "a crow", "passage_quote": ""}
     ],
     "missing": [{"what": "The sitting.", "passage_quote": "fox sat"}],
-    "questions": [
+    "basic_questions": [
         {
             "question": "Who sat?",
             "options": ["a fox", "a crow", "a hen"],
@@ -45,8 +46,16 @@ ANSWER = {
             "passage_quote": "The fox sat",
         }
     ],
+    "inferential_questions": [
+        {
+            "question": "Why sit?",
+            "options": ["to rest", "to sing", "to hide"],
+            "answer": 0,
+            "passage_quote": "fox sat",
+        }
+    ],
     "model_id": "model-a",
-    "rubric_version": "assessment-1",
+    "rubric_version": "assessment-2",
 }
 
 
@@ -69,9 +78,14 @@ async def test_the_worker_receives_the_summary_and_its_answer_is_returned() -> N
             Finding("misunderstanding", "No crow.", "a crow", ""),
             Finding("missing", "The sitting.", "", "fox sat"),
         ],
-        questions=[QuestionDraft("Who sat?", ("a fox", "a crow", "a hen"), 0, "The fox sat")],
+        questions=[
+            QuestionDraft("Who sat?", ("a fox", "a crow", "a hen"), 0, "The fox sat"),
+            QuestionDraft(
+                "Why sit?", ("to rest", "to sing", "to hide"), 0, "fox sat", kind="inferential"
+            ),
+        ],
         model="model-a",
-        rubric="assessment-1",
+        rubric="assessment-2",
     )
     assert [(request.method, request.url.path) for request in requests] == [
         ("POST", "/assessments")
@@ -85,7 +99,8 @@ async def test_the_worker_receives_the_summary_and_its_answer_is_returned() -> N
         "own_language": "nl",
         "youngest": 9,
         "oldest": 11,
-        "three_questions": True,
+        "basic_questions": 3,
+        "inferential_questions": 2,
     }
 
 
@@ -113,7 +128,9 @@ def records(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
     [
         (httpx.Response(503), "status"),
         (
-            httpx.Response(200, json={"questions": [], "model_id": "m", "rubric_version": "r"}),
+            httpx.Response(
+                200, json={"basic_questions": [], "model_id": "m", "rubric_version": "r"}
+            ),
             "answer_outside_contract",
         ),
         (httpx.Response(200, text="not json"), "answer_outside_contract"),

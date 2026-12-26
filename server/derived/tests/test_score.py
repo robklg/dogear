@@ -1,9 +1,10 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
 
-from dogear_derived.score import Score, asks_three, score, understanding
+from dogear_derived.score import Score, score, understanding
 from dogear_derived.tiers import ages_of
 from dogear_domain.accounts import Tier
 from dogear_domain.assessment import (
@@ -75,6 +76,32 @@ def test_a_summary_without_a_question_is_understood_fully() -> None:
     assert understanding(assessment(0), []) == 100
 
 
+def of_both_kinds() -> Assessment:
+    """Three basic questions, numbered from 0, and two inferential ones."""
+    given = assessment(3)
+    inferential = [replace(question(number), kind="inferential") for number in (3, 4)]
+    return replace(given, questions=[*given.questions, *inferential])
+
+
+@pytest.mark.requirement("SCORE-001")
+def test_an_answer_to_an_inferential_question_changes_nothing() -> None:
+    given = answers(RIGHT, WRONG, RIGHT, WRONG, WRONG)
+
+    assert understanding(of_both_kinds(), given) == 67
+
+
+@pytest.mark.requirement("SCORE-001")
+def test_an_open_inferential_question_holds_nothing_back() -> None:
+    assert understanding(of_both_kinds(), answers(RIGHT, RIGHT, RIGHT)) == 100
+
+
+@pytest.mark.requirement("SCORE-001")
+def test_an_open_basic_question_holds_the_understanding_back() -> None:
+    given = answers(RIGHT, RIGHT, RIGHT, RIGHT, RIGHT)
+
+    assert understanding(of_both_kinds(), [given[0], given[1], *given[3:]]) is None
+
+
 @pytest.mark.requirement("SCORE-001")
 def test_there_is_no_understanding_without_an_assessment() -> None:
     assert understanding(None, []) is None
@@ -124,22 +151,6 @@ def test_the_highest_tier_gets_ten_points_for_each_star(*, photographed: bool, p
     given = score(timedelta(minutes=20), "navigator", 100, photographed=photographed)
 
     assert given == Score("points", points, 100)
-
-
-@pytest.mark.requirement("QUIZ-003")
-@pytest.mark.parametrize(
-    ("tier", "has_summary", "three"),
-    [
-        ("starter", True, True),
-        ("starter", False, True),
-        ("explorer", True, True),
-        ("explorer", False, True),
-        ("navigator", True, False),
-        ("navigator", False, True),
-    ],
-)
-def test_who_always_gets_three_questions(tier: Tier, *, has_summary: bool, three: bool) -> None:
-    assert asks_three(tier, has_summary=has_summary) is three
 
 
 @pytest.mark.requirement("QUIZ-003")

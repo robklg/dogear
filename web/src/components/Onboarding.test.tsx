@@ -18,7 +18,7 @@ import {
   said,
   signInAsBookworm,
   startReading,
-  stopReading,
+  stopReadingToHandIn,
   valueOf,
   type Device,
 } from "../test/app";
@@ -218,8 +218,8 @@ test("SCREEN-051 SCREEN-052 the onboarding is finished later, and a reading sess
 
   await heading("You are reading");
   expect(screen.queryByRole("heading", { name: appLanguageQuestion })).toBeNull();
-  await stopReading();
-  enter(messages.value.summaryLabel, "A fox outwits a crow.");
+  // Without a goal no summary is asked.
+  await stopReadingToHandIn();
   press("Hand in");
   await heading("Well done!");
   press("Done");

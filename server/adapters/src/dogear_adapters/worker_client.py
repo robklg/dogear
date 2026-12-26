@@ -30,7 +30,7 @@ from dogear_application.ports import (
     StoryWriterRejection,
     WrittenNotes,
 )
-from dogear_domain.assessment import Finding, QuestionDraft
+from dogear_domain.assessment import Finding, QuestionDraft, QuestionKind
 from dogear_domain.books import (
     Recognition,
     RecognitionRejection,
@@ -53,6 +53,7 @@ from dogear_logs import request_id
 from dogear_logs.events import get_logger
 from dogear_worker_contract.assessment import (
     ASSESSMENT_PATH,
+    AskedQuestion,
     AssessmentResponse,
 )
 from dogear_worker_contract.assessment import AssessmentRequest as AssessmentMessage
@@ -178,7 +179,8 @@ def assessment_message(request: AssessmentRequest) -> AssessmentMessage:
         own_language=request.own,
         youngest=request.youngest,
         oldest=request.oldest,
-        three_questions=request.three_questions,
+        basic_questions=request.basic_questions,
+        inferential_questions=request.inferential_questions,
     )
 
 
@@ -189,10 +191,17 @@ def judgement_of(answer: AssessmentResponse) -> Judgement:
     ]
     missing = [Finding("missing", each.what, "", each.passage_quote) for each in answer.missing]
     drafts = [
-        QuestionDraft(each.question, tuple(each.options), each.answer, each.passage_quote)
-        for each in answer.questions
+        *question_drafts(answer.basic_questions, "basic"),
+        *question_drafts(answer.inferential_questions, "inferential"),
     ]
     return Judgement(wrong + missing, drafts, model=answer.model_id, rubric=answer.rubric_version)
+
+
+def question_drafts(asked: Sequence[AskedQuestion], kind: QuestionKind) -> list[QuestionDraft]:
+    return [
+        QuestionDraft(each.question, tuple(each.options), each.answer, each.passage_quote, kind)
+        for each in asked
+    ]
 
 
 def page_reader_unavailable(

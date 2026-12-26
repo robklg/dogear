@@ -19,7 +19,8 @@ type Role = Literal["reader", "parent"]
 ROLES: Final = ("reader", "parent")
 type AccountNameRejection = Literal["account_name_blank", "account_name_too_long"]
 type AccountRejection = Literal["not_a_parent", "account_not_found"]
-# A named level that decides what a reader is asked, the lowest first.
+# A named level that decides how a reader is asked and whether a summary can be
+# asked, the lowest first.
 type Tier = Literal["starter", "explorer", "navigator"]
 TIERS: Final[tuple[Tier, ...]] = ("starter", "explorer", "navigator")
 OLDEST_AGE = 120
@@ -70,7 +71,7 @@ def sees_every_book(account: Account) -> bool:
 
 
 def may_set_tier(principal: Account) -> bool:
-    """A reader does not decide what they are asked, also not for themselves."""
+    """A reader sets no tier, also not their own."""
     return principal.role == "parent"
 
 

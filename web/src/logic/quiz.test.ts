@@ -166,3 +166,96 @@ test("SCREEN-031 a reading session is read once the core server has its hand-in"
   expect(submissionToRead(submitted, [summary])).toBeNull();
   expect(submissionToRead(submitted, [answer])).toBe(session);
 });
+
+const why: Question = { id: "why", text: "Why did it run?", options: ["to hide", "to play", "to eat"], rightOption: 0, quote: "It hid.", page: 8 };
+const feel: Question = { id: "feel", text: "How did it feel?", options: ["glad", "sad", "cross"], rightOption: 0, quote: "It sang." };
+
+describe("SCREEN-037 the questions of both kinds", () => {
+  test("they are one list, the basic ones first, numbered through", async () => {
+    const { quiz } = device(read({ questions: [fox, crow], inferentialQuestions: [why, feel] }));
+    await settled();
+    const shown: (readonly [string, string, string])[] = [];
+
+    for (let question = quiz.question.value; question !== null; question = quiz.question.value) {
+      shown.push([question.text, question.number, question.count]);
+      quiz.choose(0);
+      quiz.next();
+    }
+
+    expect(shown).toEqual([
+      ["Who ran?", "1", "4"],
+      ["Who sang?", "2", "4"],
+      ["Why did it run?", "3", "4"],
+      ["How did it feel?", "4", "4"],
+    ]);
+    expect(quiz.state.value).toBe("answered");
+  });
+
+  test("they stay open while an inferential question has no answer", async () => {
+    const { quiz } = device(read({ questions: [{ ...fox, chosenOption: 0 }], inferentialQuestions: [why] }));
+    await settled();
+
+    expect(quiz.state.value).toBe("open");
+  });
+
+  test("SCREEN-057 only an inferential question has the hint, and a source line of its own", async () => {
+    const { quiz } = device(read({ questions: [fox], inferentialQuestions: [why, feel] }));
+    await settled();
+
+    expect(quiz.question.value).toMatchObject({ hint: null, source: { message: "bookSaysPage" } });
+    quiz.choose(0);
+    quiz.next();
+
+    expect(quiz.question.value).toMatchObject({
+      hint: "inferentialHint",
+      source: { message: "tellsYouPage", values: { page: "8" } },
+    });
+    quiz.choose(0);
+    quiz.next();
+
+    expect(quiz.question.value).toMatchObject({ hint: "inferentialHint", source: { message: "tellsYou" } });
+  });
+});
+
+describe("SCREEN-056 the findings about a summary", () => {
+  const answered = { questions: [{ ...fox, chosenOption: 0 }] };
+
+  test("each has the heading of its kind and the sentence of the book", async () => {
+    const summaryFindings = [
+      { kind: "misunderstanding", text: "The fox did not sing.", summaryQuote: "The fox sang.", quote: "A crow sang.", page: 9 },
+      { kind: "missing", text: "The fox ran.", quote: "A fox ran." },
+    ];
+    const { quiz } = device(read({ ...answered, summaryFindings }));
+    await settled();
+
+    expect(quiz.findings.value).toEqual([
+      {
+        heading: "findingMisunderstanding",
+        text: "The fox did not sing.",
+        source: { message: "bookSaysPage", values: { page: "9" } },
+        quote: "A crow sang.",
+      },
+      {
+        heading: "findingMissing",
+        text: "The fox ran.",
+        source: { message: "bookSays", values: {} },
+        quote: "A fox ran.",
+      },
+    ]);
+  });
+
+  test("a kind that the app does not know has no heading", async () => {
+    const { quiz } = device(read({ ...answered, summaryFindings: [{ kind: "praise", text: "Well told.", quote: "A fox ran." }] }));
+    await settled();
+
+    expect(quiz.findings.value).toMatchObject([{ heading: null, text: "Well told.", quote: "A fox ran." }]);
+  });
+
+  test("an answer of the core server without them shows as before", async () => {
+    const { quiz } = device(read(answered));
+    await settled();
+
+    expect(quiz.findings.value).toEqual([]);
+    expect(quiz.state.value).toBe("answered");
+  });
+});

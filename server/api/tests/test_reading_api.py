@@ -122,6 +122,64 @@ async def test_a_reader_records_a_reading_session_from_start_to_score(
     assert answered.score == models.Score(unit="points", amount=60, understanding=100)
 
 
+async def assessed_with_goals(
+    wiring: Wiring,
+    reader: httpx.AsyncClient,
+    page_reader: ScriptedPageReader,
+    goals: list[str],
+) -> models.ReadingSession:
+    """As `assessed_session`, for a reading session that started with these goals."""
+    page = ReadPage(number=12, text=LONG_PAGE, framing="whole", legibility="clear")
+    page_reader.answer = ReadPages(pages=[page], model="a-model")
+    book = await added_book(reader)
+    start = {"bookId": str(book), "startedAt": START, "goals": goals}
+    _ = await reader.put(SESSION, json=start)
+    _ = await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP})
+    photo = {"photo": PHOTO, "mediaType": "image/jpeg", "takenAt": STOP}
+    _ = await reader.put(SCAN, json=photo)
+    _ = await reader.put(f"{SESSION}/summary", json=SUMMARY)
+    _ = await reader.put(f"{SESSION}/assessment-request", json={"language": "en"})
+    assert await wiring.assessment.assess_next()
+    return session(await reader.get(SESSION))
+
+
+@pytest.mark.requirement("QUIZ-005")
+async def test_without_the_goal_there_are_three_questions_and_no_inferential_one(
+    wiring: Wiring, reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    assessed = await assessed_with_goals(wiring, reader, page_reader, ["vocabulary"])
+
+    assert assessed.questions is not None
+    assert len(assessed.questions) == 3
+    assert "inferentialQuestions" not in assessed.model_fields_set
+
+
+@pytest.mark.requirement("QUIZ-005")
+@pytest.mark.requirement("QUIZ-006")
+async def test_findings_are_told_after_the_last_answer_of_both_kinds(
+    wiring: Wiring, reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    assessed = await assessed_with_goals(wiring, reader, page_reader, ["comprehension"])
+    assert assessed.questions is not None
+    assert assessed.inferentialQuestions is not None
+
+    answers = [assessed]
+    for question in [*assessed.questions, *assessed.inferentialQuestions]:
+        body = {"option": question.rightOption}
+        answers.append(session(await reader.put(f"{SESSION}/answers/{question.id}", json=body)))
+
+    assert (len(assessed.questions), len(assessed.inferentialQuestions)) == (3, 2)
+    assert [each.summaryFindings for each in answers[:-1]] == [None] * 5
+    last = answers[-1]
+    assert last.summaryFindings == 3 * [
+        models.SummaryFinding(
+            kind="missing", text="What was left out.", quote="The fox saw a", page=12
+        )
+    ]
+    assert last.inferentialQuestions is not None
+    assert [each.chosenOption is not None for each in last.inferentialQuestions] == [True, True]
+
+
 async def test_a_score_is_listed_with_the_bookmark(
     wiring: Wiring, reader: httpx.AsyncClient, page_reader: ScriptedPageReader
 ) -> None:

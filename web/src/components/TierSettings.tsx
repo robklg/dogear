@@ -5,7 +5,7 @@ import { fill, messages } from "../messages";
 import { DateField, SelectField } from "./ui/Field";
 import { Alert } from "./ui/Notice";
 
-/** The birth date of a reader, the tier that follows from it, and what that tier asks. */
+/** The birth date of a reader, the tier that follows from it, and whether a summary can be asked at that tier. */
 export function TierSettings({ editor }: { readonly editor: TierEditor }): JSX.Element {
   const text = messages.value;
   const choices = editor.choices.value;
@@ -27,7 +27,11 @@ export function TierSettings({ editor }: { readonly editor: TierEditor }): JSX.E
           onChange={(value) => void editor.choose(value)}
         />
       )}
-      <p class="hint">{editor.summaryAsked.value ? text.tierAsksSummary : text.tierAsksNoSummary}</p>
+      <p class="hint">
+        {editor.canAskSummary.value
+          ? fill(text.tierAsksSummary, { goal: text.skillComprehension })
+          : text.tierAsksNoSummary}
+      </p>
       <Alert message={editor.failure.value} />
     </div>
   );

@@ -41,15 +41,34 @@ function PhotoWarning({ logic, toPhotos }: { readonly logic: Logic; readonly toP
   );
 }
 
-export function SummaryScreen({ logic }: { readonly logic: Logic }): JSX.Element {
+/** The question of the summary, its field, and that it can be left empty where none is asked. */
+function SummaryField({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
   const room = logic.view.summaryRoom.value;
+  return (
+    <>
+      <TextArea
+        label={text.summaryLabel}
+        hint={text[logic.view.summaryHint.value]}
+        hintFirst
+        room={room === null ? undefined : fill(text[room.message], room.values)}
+        value={logic.view.draft.value}
+        onChange={logic.reading.changeDraft}
+      />
+      {logic.view.summaryOptional.value ? <p>{text.summaryOptional}</p> : null}
+    </>
+  );
+}
+
+export function SummaryScreen({ logic }: { readonly logic: Logic }): JSX.Element {
+  const text = messages.value;
+  const hasField = logic.view.summaryField.value;
   const toPhotos = (): void => {
     logic.reading.markScanned(false);
   };
   return (
     <ScreenFrame
-      title={text.summaryTitle}
+      title={hasField ? text.summaryTitle : text.handInTitle}
       // Back to the camera: the pages can be photographed until the summary is handed in.
       back={toPhotos}
       later={logic.view.finishLater}
@@ -65,15 +84,7 @@ export function SummaryScreen({ logic }: { readonly logic: Logic }): JSX.Element
         <SessionBook logic={logic} />
         <ReadFor logic={logic} />
       </div>
-      <TextArea
-        label={text.summaryLabel}
-        hint={text[logic.view.summaryHint.value]}
-        hintFirst
-        room={room === null ? undefined : fill(text[room.message], room.values)}
-        value={logic.view.draft.value}
-        onChange={logic.reading.changeDraft}
-      />
-      {logic.view.summaryOptional.value ? <p>{text.summaryOptional}</p> : null}
+      {hasField ? <SummaryField logic={logic} /> : null}
     </ScreenFrame>
   );
 }

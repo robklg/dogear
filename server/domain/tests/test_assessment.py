@@ -5,16 +5,22 @@ import pytest
 
 from dogear_domain.assessment import (
     Answer,
+    Assessment,
+    Finding,
+    FindingKind,
     ModelId,
     Origin,
     Question,
     QuestionDraft,
+    QuestionsAsked,
     RubricVersion,
     answer_question,
+    findings_told,
     parse_origin,
+    questions_asked,
     quoted_question,
 )
-from dogear_domain.identifiers import QuestionId
+from dogear_domain.identifiers import AssessmentId, QuestionId, ReadingSessionId
 from dogear_domain.reading import (
     Framing,
     Legibility,
@@ -25,6 +31,7 @@ from dogear_domain.reading import (
     words_of,
 )
 from dogear_domain.rejection import Rejected
+from dogear_domain.skills import Skill
 
 NOW = datetime(2026, 3, 14, 16, 30, tzinfo=UTC)
 ORIGIN = Origin(model=ModelId("model-a"), rubric=RubricVersion("assessment-1"))
@@ -179,3 +186,70 @@ def test_another_option_for_an_answered_question_is_refused() -> None:
 def test_an_option_that_no_question_has_is_a_fault(option: int) -> None:
     with pytest.raises(ValueError, match="option"):
         _ = answer_question(question(), None, option, NOW)
+
+
+@pytest.mark.requirement("QUIZ-005")
+@pytest.mark.parametrize(
+    ("goals", "inferential"),
+    [
+        ((), 0),
+        (("vocabulary",), 0),
+        (("comprehension",), 2),
+        (("vocabulary", "comprehension", "reading_speed"), 2),
+    ],
+)
+def test_the_goal_comprehension_adds_inferential_questions(
+    goals: tuple[Skill, ...], inferential: int
+) -> None:
+    assert questions_asked(goals) == QuestionsAsked(basic=3, inferential=inferential)
+
+
+@pytest.mark.requirement("QUIZ-007")
+def test_a_question_keeps_the_kind_of_its_draft() -> None:
+    drafted = QuestionDraft("Why?", OPTIONS, 1, QUOTE, kind="inferential")
+
+    assert question(given=drafted).kind == "inferential"
+    assert question().kind == "basic"
+
+
+def finding(kind: FindingKind, text: str, *, quoted: bool = True) -> Finding:
+    return Finding(kind, text, "", QUOTE, quoted=quoted)
+
+
+def told(*findings: Finding) -> list[str]:
+    assessment = Assessment(
+        AssessmentId(UUID(int=1)),
+        ReadingSessionId(UUID(int=2)),
+        findings=findings,
+        questions=(),
+        origin=ORIGIN,
+        assessed_at=NOW,
+    )
+    return [each.text for each in findings_told(assessment)]
+
+
+@pytest.mark.requirement("QUIZ-006")
+def test_misunderstandings_are_told_first() -> None:
+    found = told(finding("missing", "a"), finding("misunderstanding", "b"))
+
+    assert found == ["b", "a"]
+
+
+@pytest.mark.requirement("QUIZ-006")
+def test_at_most_three_findings_are_told() -> None:
+    found = told(
+        finding("missing", "a"),
+        finding("missing", "b"),
+        finding("misunderstanding", "c"),
+        finding("missing", "d"),
+        finding("misunderstanding", "e"),
+    )
+
+    assert found == ["c", "e", "a"]
+
+
+@pytest.mark.requirement("QUIZ-006")
+def test_a_finding_whose_quote_is_not_in_the_passage_is_not_told() -> None:
+    found = told(finding("misunderstanding", "a", quoted=False), finding("missing", "b"))
+
+    assert found == ["b"]

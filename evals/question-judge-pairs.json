@@ -1,0 +1,89 @@
+[
+  {
+    "passage": "Sam left the bakery with two loaves under his arm. It began to rain before he reached the bridge. He took off his coat, wrapped it round the bread and ran the rest of the way in his shirt. His grandmother opened the door, looked at him and put the kettle on.",
+    "questions": [
+      {
+        "question": "What did Sam carry out of the bakery?",
+        "options": ["Two loaves", "A cake", "A bag of flour"],
+        "kind": "basic",
+        "right": ["a"]
+      },
+      {
+        "question": "Why did Sam wrap his coat round the bread?",
+        "options": ["He was too warm", "He wanted the bread to stay dry", "He wanted to hide it from his grandmother"],
+        "kind": "inferential",
+        "right": ["b"]
+      },
+      {
+        "question": "Why did his grandmother put the kettle on?",
+        "options": ["To warm Sam up, who was wet and cold", "To bake another loaf", "To wash the floor"],
+        "kind": "inferential",
+        "right": ["a"]
+      },
+      {
+        "question": "When did it begin to rain?",
+        "options": ["While Sam was in the bakery", "After Sam got home", "Before Sam reached the bridge"],
+        "kind": "basic",
+        "right": ["c"]
+      }
+    ]
+  },
+  {
+    "passage": "Lotte had de hele ochtend aan haar vlieger geplakt. Op het veld ging hij meteen de lucht in. Toen brak het touw en de vlieger verdween achter de bomen. Haar broer Daan, die net nog op zijn telefoon keek, stond op, trok zijn schoenen aan en liep zonder iets te zeggen naar het bos.",
+    "questions": [
+      {
+        "question": "Waarom liep Daan naar het bos?",
+        "options": ["Om de vlieger te gaan zoeken", "Om zijn telefoon te gaan zoeken", "Om voor zijn zus weg te lopen"],
+        "kind": "inferential",
+        "right": ["a"]
+      },
+      {
+        "question": "Wat brak er?",
+        "options": ["Een tak", "Het touw", "De telefoon"],
+        "kind": "basic",
+        "right": ["b"]
+      },
+      {
+        "question": "Hoe voelt Lotte zich waarschijnlijk als de vlieger verdwijnt?",
+        "options": ["Verdrietig", "Teleurgesteld", "Opgelucht"],
+        "kind": "inferential",
+        "right": ["a", "b"]
+      },
+      {
+        "question": "Wat had Lotte de hele ochtend gedaan?",
+        "options": ["Op haar telefoon gekeken", "Door het bos gelopen", "Aan haar vlieger geplakt"],
+        "kind": "basic",
+        "right": ["c"]
+      }
+    ]
+  },
+  {
+    "passage": "Le facteur arriva à midi avec une grande boîte percée de petits trous. Nina la posa sur la table et entendit gratter à l'intérieur. Son père, qui avait toujours dit qu'il ne voulait pas d'animal à la maison, sortit de sa poche une petite laisse rouge et fit semblant de regarder par la fenêtre.",
+    "questions": [
+      {
+        "question": "Quand le facteur est-il arrivé ?",
+        "options": ["Le soir", "À midi", "Tôt le matin"],
+        "kind": "basic",
+        "right": ["b"]
+      },
+      {
+        "question": "Qu'est-ce qu'il y a sans doute dans la boîte ?",
+        "options": ["Des livres", "Un gâteau", "Un animal"],
+        "kind": "inferential",
+        "right": ["c"]
+      },
+      {
+        "question": "Qu'est-ce que Nina a fait de la boîte ?",
+        "options": ["Elle l'a jetée", "Elle l'a portée dans sa chambre", "Elle l'a rendue au facteur"],
+        "kind": "basic",
+        "right": []
+      },
+      {
+        "question": "Pourquoi le père avait-il une laisse dans sa poche ?",
+        "options": ["Il savait qu'un animal allait arriver", "Il l'avait trouvée et voulait la rendre au facteur", "Il voulait attacher la boîte à la table"],
+        "kind": "inferential",
+        "right": ["a"]
+      }
+    ]
+  }
+]

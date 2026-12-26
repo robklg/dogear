@@ -13,7 +13,8 @@ from dogear_worker_contract.story_notes import NoteText, Quote, StoryNotesReques
 
 ASSESSMENT_PATH = "/assessments"
 SUMMARY_MAX_LENGTH = 4000
-MOST_QUESTIONS = 3
+# The most questions of one kind in a message. How many are asked, the request says.
+QUESTIONS_MAX = 20
 OPTIONS = 3
 # The most findings of one kind.
 FINDINGS_MAX = 100
@@ -30,8 +31,9 @@ class AssessmentRequest(StoryNotesRequest):
     own_language: Annotated[str, Field(pattern="^[a-z]{2}$")]
     youngest: Annotated[int, Field(ge=0, le=AGE_MAX)]
     oldest: Annotated[int, Field(ge=0, le=AGE_MAX)] | None
-    # Whether three questions are asked, or one for each thing wrong or left out.
-    three_questions: bool
+    # The number of questions of each kind to write.
+    basic_questions: Annotated[int, Field(ge=0, le=QUESTIONS_MAX)]
+    inferential_questions: Annotated[int, Field(ge=0, le=QUESTIONS_MAX)]
 
 
 class Misunderstanding(Message):
@@ -58,7 +60,8 @@ class Checked(Message):
 
     misunderstandings: Annotated[list[Misunderstanding], Field(max_length=FINDINGS_MAX)]
     missing: Annotated[list[Missing], Field(max_length=FINDINGS_MAX)]
-    questions: Annotated[list[AskedQuestion], Field(max_length=MOST_QUESTIONS)]
+    basic_questions: Annotated[list[AskedQuestion], Field(max_length=QUESTIONS_MAX)]
+    inferential_questions: Annotated[list[AskedQuestion], Field(max_length=QUESTIONS_MAX)]
 
 
 class AssessmentResponse(Checked):

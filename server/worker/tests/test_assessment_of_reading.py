@@ -23,7 +23,8 @@ REQUEST = AssessmentRequest(
     own_language="nl",
     youngest=12,
     oldest=None,
-    three_questions=False,
+    basic_questions=3,
+    inferential_questions=2,
 )
 
 type Output = CheckWritten | BrokenOutput | ProviderUnavailable
@@ -35,11 +36,19 @@ def question(*, answer: int = 0) -> Question:
     )
 
 
-def written(findings: int, *questions: Question) -> CheckWritten:
+def written(findings: int = 0, *, basic: int = 3, inferential: int = 2) -> CheckWritten:
     missing = (Missing(what="The river.", passage_quote="the river"),) * findings
-    return CheckWritten(
-        Check(misunderstandings=(), missing=missing, questions=questions), "model-a"
+    check = Check(
+        misunderstandings=(),
+        missing=missing,
+        basic_questions=(question(),) * basic,
+        inferential_questions=(question(),) * inferential,
     )
+    return CheckWritten(check, "model-a")
+
+
+def numbers(answer: AssessmentResponse) -> tuple[int, int]:
+    return len(answer.basic_questions), len(answer.inferential_questions)
 
 
 @dataclass(slots=True)
@@ -65,7 +74,7 @@ async def test_an_assessment_names_the_model_and_the_rubric_that_produced_it() -
     answer = await assess(ScriptedProvider([written(0)]), REQUEST)
 
     assert isinstance(answer, AssessmentResponse)
-    assert (answer.model_id, answer.rubric_version) == ("model-a", "assessment-1")
+    assert (answer.model_id, answer.rubric_version) == ("model-a", "assessment-2")
 
 
 async def test_the_model_reads_the_passage_the_summary_and_who_the_questions_are_for() -> None:
@@ -90,13 +99,13 @@ async def test_absent_pages_are_told() -> None:
 
 
 async def test_without_a_summary_there_is_nothing_wrong_or_left_out() -> None:
-    request = REQUEST.model_copy(update={"summary": None, "three_questions": True})
-    provider = ScriptedProvider([written(2, question(), question(), question())])
+    request = REQUEST.model_copy(update={"summary": None})
+    provider = ScriptedProvider([written(2)])
 
     answer = await assess(provider, request)
 
     assert isinstance(answer, AssessmentResponse)
-    assert (answer.missing, len(answer.questions)) == ([], 3)
+    assert (answer.missing, numbers(answer)) == ([], (3, 2))
     assert "<summary>" not in provider.received[0][1]
 
 
@@ -113,36 +122,66 @@ def test_the_ages_are_said_in_words(youngest: int, oldest: int | None, ages: str
 
 
 @pytest.mark.requirement("QUIZ-003")
-@pytest.mark.parametrize(
-    ("three", "findings", "questions"),
-    [(True, 0, 3), (True, 2, 3), (False, 0, 0), (False, 1, 1), (False, 3, 3), (False, 5, 3)],
-)
-async def test_the_answer_holds_as_many_questions_as_are_asked(
-    *, three: bool, findings: int, questions: int
+@pytest.mark.parametrize(("basic", "inferential"), [(3, 0), (3, 2)])
+async def test_the_answer_holds_as_many_questions_of_each_kind_as_are_asked(
+    basic: int, inferential: int
 ) -> None:
-    request = REQUEST.model_copy(update={"three_questions": three})
-    provider = ScriptedProvider([written(findings, *[question()] * questions)])
+    update = {"basic_questions": basic, "inferential_questions": inferential}
+    request = REQUEST.model_copy(update=update)
+    provider = ScriptedProvider([written(basic=basic, inferential=inferential)])
 
     answer = await assess(provider, request)
 
     assert isinstance(answer, AssessmentResponse)
-    assert len(answer.questions) == questions
+    assert numbers(answer) == (basic, inferential)
+
+
+@pytest.mark.requirement("QUIZ-003")
+@pytest.mark.parametrize(("basic", "inferential"), [(3, 0), (0, 2)])
+async def test_a_list_that_was_not_asked_for_is_emptied(basic: int, inferential: int) -> None:
+    update = {"basic_questions": basic, "inferential_questions": inferential}
+    provider = ScriptedProvider([written(basic=3, inferential=2)])
+
+    answer = await assess(provider, REQUEST.model_copy(update=update))
+
+    assert isinstance(answer, AssessmentResponse)
+    assert numbers(answer) == (basic, inferential)
+
+
+async def test_the_model_is_told_the_number_of_each_kind() -> None:
+    provider = ScriptedProvider([written()])
+
+    _ = await assess(provider, REQUEST)
+
+    instructions = provider.received[0][0]
+    assert "basic_questions, write exactly 3 questions" in instructions
+    assert "inferential_questions, write exactly 2 questions" in instructions
+
+
+async def test_a_kind_that_is_not_asked_is_to_be_left_empty() -> None:
+    provider = ScriptedProvider([written()])
+
+    _ = await assess(provider, REQUEST.model_copy(update={"inferential_questions": 0}))
+
+    assert "Leave inferential_questions empty." in provider.received[0][0]
 
 
 @pytest.mark.requirement("QUIZ-004")
 @pytest.mark.parametrize(
     "broken",
     [
-        written(1),
-        written(0, question()),
-        written(1, question(answer=3)),
+        written(basic=2),
+        written(basic=4),
+        written(inferential=1),
+        written(inferential=3),
         BrokenOutput(("output: max_tokens",)),
     ],
+    ids=["basic_few", "basic_many", "inferential_few", "inferential_many", "output"],
 )
 async def test_a_broken_answer_is_asked_again_with_the_rules_that_it_broke(
     broken: CheckWritten | BrokenOutput,
 ) -> None:
-    provider = ScriptedProvider([broken, written(1, question())])
+    provider = ScriptedProvider([broken, written()])
 
     answer = await assess(provider, REQUEST)
 
@@ -154,7 +193,7 @@ async def test_a_broken_answer_is_asked_again_with_the_rules_that_it_broke(
 async def test_an_answer_that_is_broken_twice_gives_no_assessment(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    provider = ScriptedProvider([written(1), written(1)])
+    provider = ScriptedProvider([written(basic=2), written(basic=2)])
 
     answer = await assess(provider, REQUEST)
 
@@ -179,12 +218,27 @@ async def test_a_provider_out_of_time_gives_no_assessment() -> None:
     assert answer == ProviderUnavailable()
 
 
-@pytest.mark.parametrize("three", [True, False])
-async def test_the_fixed_provider_answers_within_the_rules(*, three: bool) -> None:
-    request = REQUEST.model_copy(update={"three_questions": three})
+@pytest.mark.parametrize("inferential", [0, 1, 2])
+@pytest.mark.parametrize("summary", [SUMMARY, None])
+async def test_the_fixed_provider_answers_within_the_rules(
+    summary: str | None, inferential: int
+) -> None:
+    update = {"summary": summary, "inferential_questions": inferential}
+    request = REQUEST.model_copy(update=update)
 
     answer = await assess(FixedProvider(), request)
 
     assert isinstance(answer, AssessmentResponse)
-    assert len(answer.questions) == 3
-    assert fixed_check(request).questions[0].passage_quote == "The fox sat by"
+    assert numbers(answer) == (3, inferential)
+    check = fixed_check(request)
+    assert check.basic_questions[0].passage_quote == "The fox sat by"
+    assert bool(check.missing) == (summary is not None)
+
+
+async def test_the_fixed_provider_puts_the_right_option_of_an_inferential_question_first() -> None:
+    check = fixed_check(REQUEST)
+
+    assert [each.options[each.answer] for each in check.inferential_questions] == [
+        "For a reason in the text",
+        "As the text shows",
+    ]

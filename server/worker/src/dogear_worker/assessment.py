@@ -15,11 +15,7 @@ from dogear_worker.page_reading import broken_rule
 from dogear_worker.ports import BrokenOutput, CheckWritten, LlmProvider, ProviderUnavailable
 from dogear_worker.rubrics import VERSION, instructions_for
 from dogear_worker.story_notes import BROKEN, material_of, tagged
-from dogear_worker_contract.assessment import (
-    MOST_QUESTIONS,
-    AssessmentRequest,
-    AssessmentResponse,
-)
+from dogear_worker_contract.assessment import AssessmentRequest, AssessmentResponse
 
 logger = get_logger(__name__)
 ATTEMPTS = 2
@@ -37,6 +33,11 @@ def checked(request: AssessmentRequest, written: CheckWritten) -> AssessmentResp
     answer = written.check.model_dump(mode="json")
     if request.summary is None:
         answer |= {"misunderstandings": [], "missing": []}
+    asked = {
+        "basic_questions": request.basic_questions,
+        "inferential_questions": request.inferential_questions,
+    }
+    answer |= {name: [] for name, number in asked.items() if not number}
     try:
         response = AssessmentResponse.model_validate(
             answer | {"model_id": written.model_id, "rubric_version": VERSION}
@@ -46,12 +47,14 @@ def checked(request: AssessmentRequest, written: CheckWritten) -> AssessmentResp
             broken_rule(each["loc"], each["type"], each.get("ctx", {})) for each in error.errors()
         )
         return BrokenOutput(tuple(dict.fromkeys(rules)))
-    expected = MOST_QUESTIONS
-    if not request.three_questions:
-        expected = min(MOST_QUESTIONS, len(response.misunderstandings) + len(response.missing))
-    if len(response.questions) != expected:
-        return BrokenOutput((f"questions: exactly {expected}",))
-    return response
+    written_of = {
+        "basic_questions": len(response.basic_questions),
+        "inferential_questions": len(response.inferential_questions),
+    }
+    wrong = tuple(
+        f"{name}: exactly {number}" for name, number in asked.items() if written_of[name] != number
+    )
+    return BrokenOutput(wrong) if wrong else response
 
 
 async def assess(

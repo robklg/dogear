@@ -755,6 +755,27 @@ class StorageContract:
 
         assert (before, stored, pending) == (None, ASSESSMENT, None)
 
+    @pytest.mark.requirement("QUIZ-007")
+    @pytest.mark.requirement("QUIZ-006")
+    async def test_a_question_keeps_its_kind_and_a_finding_where_its_quote_is(
+        self, database: Database
+    ) -> None:
+        await store_completed_session(database)
+        basic, other = ASSESSMENT.questions
+        wrong, missing = ASSESSMENT.findings
+        assessment = replace(
+            ASSESSMENT,
+            findings=(replace(wrong, quoted=True, page=12), replace(missing, quoted=True)),
+            questions=(basic, replace(other, kind="inferential")),
+        )
+        async with database.begin() as work:
+            await work.assessments.record(assessment)
+
+        async with database.begin() as work:
+            stored = await work.assessments.of_session(COMPLETED.id)
+
+        assert stored == assessment
+
     @pytest.mark.requirement("ASM-001")
     async def test_the_first_assessment_of_a_reading_session_is_kept(
         self, database: Database

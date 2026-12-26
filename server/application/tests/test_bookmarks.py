@@ -1,5 +1,6 @@
 """Bookmarks, and the retelling of the reading session that a bookmark names."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -358,3 +359,30 @@ async def test_a_retelling_waits_until_every_question_is_answered(
 
     assert open_still == [None, None, None]
     assert told is not None
+
+
+@pytest.mark.requirement("RETELL-004")
+async def test_a_retelling_waits_for_an_open_inferential_question(
+    reading: ReadingUseCases,
+    marks: BookmarkUseCases,
+    assessment: AssessmentUseCases,
+    database: MemoryDatabase,
+    book: BookId,
+) -> None:
+    await read(reading, book, 1, 11)
+    started = database.state.sessions[session_id(1)]
+    database.state.sessions[session_id(1)] = replace(started, goals=("comprehension",))
+    database.state.pending_notes.clear()
+    database.state.story_notes[session_id(1)] = noted(1, EVENT)
+    assert await reading.pages_complete(READER, session_id(1), "nl") is None
+    _ = await assessment.assess_next()
+    (bookmark,) = await marks.of_reader(READER)
+    basic = [state for state in bookmark.quiz.questions if state.question.kind == "basic"]
+    for state in basic:
+        _ = await reading.answer(READER, session_id(1), state.question.id, 0)
+
+    told = await marks.retelling(READER, session_id(1), "nl")
+    (after,) = await marks.of_reader(READER)
+
+    assert (len(basic), told) == (3, None)
+    assert after.quiz.is_open

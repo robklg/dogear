@@ -12,8 +12,9 @@ const picture = {
     "base64",
   ),
 };
-// The right options of the questions that the assessment worker of the flows gives every reading session.
-const answers = ["What it tells", "Those in the text", "In the pages"];
+// The right options of the questions that the assessment worker of the flows gives a reading session with the
+// goal comprehension: three basic ones, then two inferential ones.
+const answers = ["What it tells", "Those in the text", "In the pages", "For a reason in the text", "As the text shows"];
 
 test("FLOW-001 a reader signs in, adds a book, reads, photographs a page, hands in a summary, answers the questions and sees the score", async ({
   page,
@@ -52,6 +53,6 @@ test("FLOW-001 a reader signs in, adds a book, reads, photographs a page, hands 
     await button(page, answer).click();
     await button(page, "Next").click();
   }
-  // One star for the time and two for three right answers, as points.
+  // One star for the time and two for three right basic answers, as points.
   await expectScore(page, 30);
 });

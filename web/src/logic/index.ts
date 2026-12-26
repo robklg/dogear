@@ -47,7 +47,7 @@ import { createUnsaved, type Unsaved } from "./unsaved";
 import { createView, type View } from "./view";
 import { createTimeEditor, type TimeEditor } from "./reading-time";
 
-export type { Quiz, QuizState, ShownOption, ShownQuestion } from "./quiz";
+export type { Quiz, QuizState, ShownFinding, ShownOption, ShownQuestion } from "./quiz";
 export type { Line } from "./progress";
 export type { TimePanel, TimeShown } from "./reading-time";
 export type { Bookmarks, ShownBookmark } from "./bookmarks";
@@ -226,7 +226,13 @@ export function createLogic(ports: LogicPorts): Logic {
     const state = signIn.state.value;
     return state.kind === "signedIn" ? state.account : state.kind === "unknown" ? state.lastAccount : null;
   });
-  const summaryAsked = computed(() => asksSummary(deviceAccount.value?.tier ?? "navigator"));
+  // The goals of the shown reading session and the tier that the account has now. `reading` is
+  // made below, and is read only once it is.
+  const summaryAsked = computed((): boolean => {
+    const shown = reading.session.value;
+    const held = shown.kind === "none" ? undefined : reading.sessions.value.find(({ id }) => id === shown.id);
+    return asksSummary(deviceAccount.value?.tier ?? "navigator", held?.goals ?? []);
+  });
   // A language that the app has no text for counts as none.
   const appLanguage = computed(() => {
     const chosen = deviceAccount.value?.appLanguage;

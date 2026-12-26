@@ -11,13 +11,14 @@ The core server shall derive the tier of an account as the higher of the tier of
 its age and the tier a parent gave it, and as the highest tier where it has no
 birth date.
 Rationale: a parent can ask more of a reader than their age does. An account
-without a birth date is asked as before.
+without a birth date is asked as the oldest readers are.
 
 ### SCORE-001 Understanding
 The core server shall derive the understanding of a reading session as 100 less
-a third for each wrong answer, rounded, once every question has its answer.
-Rationale: a third for each of at most three questions. A summary without a
-question left nothing to ask, so it is understood fully.
+a third for each wrong answer to a basic question, rounded, once every basic
+question has its answer.
+Rationale: every reader gets the same three basic questions of a passage, so the
+figure compares. An assessment without a question left nothing to ask.
 
 ### SCORE-002 Score
 The core server shall derive one star for a reading session without a photo of

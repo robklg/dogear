@@ -277,12 +277,13 @@ run-worker:
 # ANTHROPIC_API_KEY from the shell and is no part of `make check`. RUN continues
 # a run, TEXTS names texts with commas, BUDGET bounds the cost in dollars. SET is
 # `check` for the check of a summary, `memory` for the memory of a story, `breaks`
-# for the check whether a text runs on from page to page.
+# for the check whether a text runs on from page to page, `questions` for whether
+# a model writes a question of a stated kind (TEXTS then names texts or stories).
 SET ?= check
 RUN ?=
 TEXTS ?=
 BUDGET ?= 15
-eval: ## Evaluate the models on the texts of evals/: make eval [SET=memory|breaks] [RUN=<name>] [TEXTS=<names>] [BUDGET=15]
+eval: ## Evaluate the models on the texts of evals/: make eval [SET=memory|breaks|questions] [RUN=<name>] [TEXTS=<names>] [BUDGET=15]
 	$(UV) python -m evals --set "$(SET)" --run "$(RUN)" --texts "$(TEXTS)" --budget "$(BUDGET)"
 
 account: db-migrate ## Create an account: make account NAME=bookworm ROLE=reader

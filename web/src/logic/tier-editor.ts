@@ -3,7 +3,7 @@ import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import type { MessageKey } from "../messages";
 import { failureMessage } from "./message-keys";
 import type { Account, AccountApi, TierSettings } from "./ports";
-import { asksSummary, isTier, tiersAbove, type Tier } from "./tiers";
+import { canAskSummary, isTier, tiersAbove, type Tier } from "./tiers";
 
 export const tierName: Readonly<Record<Tier, MessageKey>> = {
   starter: "tierStarter",
@@ -27,8 +27,8 @@ export interface TierEditor {
   readonly choices: ReadonlySignal<readonly TierChoice[]>;
   /** The value of the choice that holds. */
   readonly chosen: ReadonlySignal<string>;
-  /** Whether the reader has to write a summary. */
-  readonly summaryAsked: ReadonlySignal<boolean>;
+  /** Whether a summary can be asked of the reader. */
+  readonly canAskSummary: ReadonlySignal<boolean>;
   /** Whether a change waits for its answer. */
   readonly pending: ReadonlySignal<boolean>;
   /** Why the last change was not made, or null. The values show what the core server holds. */
@@ -86,7 +86,7 @@ export function createTierEditor({ api, account, onNotSignedIn }: TierEditorPort
           ];
     }),
     chosen,
-    summaryAsked: computed(() => asksSummary(held.value.tier)),
+    canAskSummary: computed(() => canAskSummary(held.value.tier)),
     pending,
     failure,
     setBirthDate: async (birthDate) => {

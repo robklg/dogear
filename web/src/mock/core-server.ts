@@ -35,7 +35,17 @@ import type {
   StatedReadingTime,
   Statistic,
 } from "../api/generated/client.schemas";
-import { countedMinutes, isAwaited, isOpen, QUESTIONS, quizOf, readingTimeOf, scoreOf, type Scored } from "./quiz";
+import {
+  countedMinutes,
+  INFERENTIAL_QUESTIONS,
+  isAwaited,
+  isOpen,
+  QUESTIONS,
+  quizOf,
+  readingTimeOf,
+  scoreOf,
+  type Scored,
+} from "./quiz";
 import { languageCodeOf, type LanguageCode } from "../logic/languages";
 import type { Account, Book, CandidatePage, FinishedBook } from "../logic/ports";
 import { skillsOf } from "../logic/skills";
@@ -59,8 +69,9 @@ export interface RecordedReadingSession {
   readonly retakes?: Readonly<Record<string, string>>;
   /** The device told that every photo has its answer. */
   readonly pagesComplete?: boolean;
-  /** Missing until the assessment worker answered. */
+  /** The basic questions. Missing until the assessment worker answered. */
   readonly questions?: readonly Question[];
+  readonly inferentialQuestions?: readonly Question[];
   /** The minutes that the reader stated. */
   readonly statedMinutes?: number;
 }
@@ -353,8 +364,23 @@ function hasPages({ scans = {} }: RecordedReadingSession): boolean {
   return Object.values(scans).flat().length > 0;
 }
 
+/** The questions of both kinds. */
+function askedOf({ questions = [], inferentialQuestions = [] }: RecordedReadingSession): readonly Question[] {
+  return [...questions, ...inferentialQuestions];
+}
+
+/** The reading session with the questions that its goals ask. Without a page there is no text to ask about. */
+function assessed(found: RecordedReadingSession): RecordedReadingSession {
+  const isPractised = found.readingSession.goals?.includes("comprehension") === true;
+  return {
+    ...found,
+    questions: hasPages(found) ? QUESTIONS : [],
+    inferentialQuestions: hasPages(found) && isPractised ? INFERENTIAL_QUESTIONS : [],
+  };
+}
+
 function scoredOf(found: RecordedReadingSession, account: Account): Scored {
-  const { readingSession, questions } = found;
+  const { readingSession, questions, inferentialQuestions } = found;
   const inPoints = account.tier === "navigator";
   const { wordsRead: words = 0 } = progressOf(found);
   return {
@@ -363,6 +389,7 @@ function scoredOf(found: RecordedReadingSession, account: Account): Scored {
     isUntold: found.pagesComplete !== true,
     inPoints,
     questions,
+    inferentialQuestions,
     words,
     stated: found.statedMinutes,
   };
@@ -386,7 +413,7 @@ function bookmarkOf(found: RecordedReadingSession, account: Account): Bookmark {
     hasStory: hasPages(found),
     score: scoreOf(scoredOf(found, account)),
     ...readingTimeField(scoredOf(found, account)),
-    openQuestions: isOpen(found.questions) || isAwaited(scoredOf(found, account)),
+    openQuestions: isOpen(askedOf(found)) || isAwaited(scoredOf(found, account)),
   };
 }
 
@@ -1057,7 +1084,12 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
           return refused("reading_session_not_completed");
         }
         const questions = rules.isSummaryComplete?.() === true ? [] : found.questions;
-        record({ ...found, pagesComplete: true, ...(questions === undefined ? {} : { questions }) });
+        record({
+          ...found,
+          pagesComplete: true,
+          ...(questions === undefined ? {} : { questions }),
+          ...(questions?.length === 0 ? { inferentialQuestions: [] } : {}),
+        });
         return confirmed(null);
       }),
     answerQuestion: (sender, readingSessionId, questionId, { option }) =>
@@ -1066,17 +1098,20 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         if (found?.accountId !== account.id) {
           return refused("reading_session_unknown");
         }
-        const question = found.questions?.find((other) => other.id === questionId);
+        const question = askedOf(found).find((other) => other.id === questionId);
         if (question === undefined) {
           return refused("question_unknown");
         }
         if (question.chosenOption !== undefined && question.chosenOption !== option) {
           return refused("question_answered");
         }
-        const questions = (found.questions ?? []).map((other) =>
-          other === question ? { ...other, chosenOption: option } : other,
-        );
-        record({ ...found, questions });
+        const answered = (questions: readonly Question[] = []): readonly Question[] =>
+          questions.map((other) => (other === question ? { ...other, chosenOption: option } : other));
+        record({
+          ...found,
+          questions: answered(found.questions),
+          inferentialQuestions: answered(found.inferentialQuestions),
+        });
         return readSession(sender, readingSessionId);
       }),
     stateReadingTime: (sender, readingSessionId, { minutes }) =>
@@ -1228,10 +1263,7 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       change((household) => ({
         ...household,
         readingSessions: household.readingSessions.map((other) =>
-          other.pagesComplete === true && other.questions === undefined
-            ? // Without a page there is no text to ask about.
-              { ...other, questions: hasPages(other) ? QUESTIONS : [] }
-            : other,
+          other.pagesComplete === true && other.questions === undefined ? assessed(other) : other,
         ),
       }));
     },

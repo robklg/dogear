@@ -150,7 +150,7 @@ export const AccountRole = {
 } as const;
 
 /**
- * A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.
+ * A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.
  */
 export type Tier = typeof Tier[keyof typeof Tier];
 
@@ -503,6 +503,35 @@ export interface Question {
 }
 
 /**
+ * One thing that a summary got wrong or left out, with the sentence of the book that shows it.
+ */
+export interface SummaryFinding {
+  /** misunderstanding or missing. An app shows a kind that it does not know as text alone. */
+  kind: string;
+  /**
+     * What went differently or could be added, in the app language.
+     * @maxLength 1000
+     */
+  text: string;
+  /**
+     * The words of the summary that the finding is about, where it is about some.
+     * @maxLength 1000
+     */
+  summaryQuote?: string;
+  /**
+     * The sentence of the book that shows the finding.
+     * @maxLength 1000
+     */
+  quote: string;
+  /**
+     * The page of the quote, where it prints a number.
+     * @minimum 1
+     * @maximum 100000
+     */
+  page?: number;
+}
+
+/**
  * What the tier of the reader earns.
  */
 export type ScoreUnit = typeof ScoreUnit[keyof typeof ScoreUnit];
@@ -526,7 +555,7 @@ export interface Score {
      */
   amount: number;
   /**
-     * How well the reader understood what they read. Present once every question has its answer.
+     * How well the reader understood what they read. Present once every basic question has its answer.
      * @minimum 0
      * @maximum 100
      */
@@ -621,10 +650,20 @@ export interface ReadingSession {
   summary?: Summary;
   assessment?: Assessment;
   /**
-     * The questions on what was read, in the order to ask them. Present while there is one.
+     * The basic questions on what was read, in the order to ask them. Present while there is one.
      * @maxItems 3
      */
   questions?: Question[];
+  /**
+     * The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.
+     * @maxItems 20
+     */
+  inferentialQuestions?: Question[];
+  /**
+     * What the summary got wrong or left out. Present once every question has its answer and there is one.
+     * @maxItems 20
+     */
+  summaryFindings?: SummaryFinding[];
   /** Whether questions can still come. Present once the reading session is handed in. */
   questionsAwaited?: boolean;
   score?: Score;

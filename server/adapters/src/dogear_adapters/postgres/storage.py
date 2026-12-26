@@ -87,8 +87,10 @@ from dogear_adapters.postgres.schema import (
     due_session,
     finding_assessment,
     finding_kind,
+    finding_page,
     finding_passage_quote,
     finding_position,
+    finding_quoted,
     finding_summary_quote,
     finding_text,
     finished_at,
@@ -129,6 +131,7 @@ from dogear_adapters.postgres.schema import (
     pending_summary,
     question_assessment,
     question_first,
+    question_kind,
     question_page,
     question_position,
     question_quote,
@@ -213,6 +216,7 @@ from dogear_domain.assessment import (
     ModelId,
     Origin,
     Question,
+    QuestionKind,
     RubricVersion,
 )
 from dogear_domain.books import Author, Book, BookTitle, Cover, PageCount
@@ -983,6 +987,8 @@ class PostgresAssessments(Assessments):
                     finding_text: finding.text,
                     finding_summary_quote: finding.summary_quote,
                     finding_passage_quote: finding.passage_quote,
+                    finding_quoted: finding.quoted,
+                    finding_page: finding.page,
                 }
             )
             _ = await self.connection.execute(added)
@@ -1000,6 +1006,7 @@ class PostgresAssessments(Assessments):
                     question_right: question.right,
                     question_quote: question.quote,
                     question_page: question.page,
+                    question_kind: question.kind,
                 }
             )
             _ = await self.connection.execute(asked)
@@ -1042,14 +1049,21 @@ class PostgresAssessments(Assessments):
 
     async def _findings(self, assessment: UUID) -> tuple[Finding, ...]:
         statement = (
-            select(finding_kind, finding_text, finding_summary_quote, finding_passage_quote)
+            select(
+                finding_kind,
+                finding_text,
+                finding_summary_quote,
+                finding_passage_quote,
+                finding_quoted,
+                finding_page,
+            )
             .where(finding_assessment == assessment)
             .order_by(finding_position)
         )
         rows = await self.connection.execute(statement)
         return tuple(
-            Finding(finding_kind_of(kind), text, summary_quote, passage_quote)
-            for kind, text, summary_quote, passage_quote in rows
+            Finding(finding_kind_of(kind), text, summary_quote, passage_quote, quoted, page)
+            for kind, text, summary_quote, passage_quote, quoted, page in rows
         )
 
     async def _questions(self, assessment: UUID) -> tuple[Question, ...]:
@@ -1063,14 +1077,23 @@ class PostgresAssessments(Assessments):
                 question_right,
                 question_quote,
                 question_page,
+                question_kind,
             )
             .where(question_assessment == assessment)
             .order_by(question_position)
         )
         rows = await self.connection.execute(statement)
         return tuple(
-            Question(QuestionId(identifier), text, (first, second, third), right, quote, page)
-            for identifier, text, first, second, third, right, quote, page in rows
+            Question(
+                QuestionId(identifier),
+                text,
+                (first, second, third),
+                right,
+                quote,
+                page,
+                question_kind_of(kind),
+            )
+            for identifier, text, first, second, third, right, quote, page, kind in rows
         )
 
     @override
@@ -1509,6 +1532,14 @@ def finding_kind_of(name: str) -> FindingKind:
             return name
         case _:
             raise ValueError(f"the database holds a finding of an unknown kind: {name}")
+
+
+def question_kind_of(name: str) -> QuestionKind:
+    match name:
+        case "basic" | "inferential":
+            return name
+        case _:
+            raise ValueError(f"the database holds a question of an unknown kind: {name}")
 
 
 def answer_of(name: str) -> BreakAnswer:

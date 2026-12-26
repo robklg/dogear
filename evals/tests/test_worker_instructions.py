@@ -1,14 +1,22 @@
 """What the worker asks a model is what the evaluation measured."""
 
+from typing import override
+
 import pytest
 
+from dogear_worker import rubrics
+from dogear_worker.assessment import assess
 from dogear_worker.page_break_instructions import DEFAULT_MODEL, EFFORT, MAX_TOKENS, PAGE_BREAK
+from dogear_worker.ports import LlmProvider, ProviderUnavailable
 from dogear_worker.story_note_instructions import STORY_NOTES, StoryNotes, language_name
 from dogear_worker.story_notes import instructions_of, material_of
 from dogear_worker_contract import story_notes as contract
-from evals.cases import Language
+from dogear_worker_contract.assessment import AssessmentRequest
+from evals.cases import TEXTS, Language
 from evals.memory_instructions import for_book, with_earlier, written
 from evals.page_breaks import CHECKERS, BreakCase, request_of
+from evals.questions import NOTES_DIR, asking, load_cases
+from evals.story_cases import STORIES
 
 PASSAGE = "The crow held a piece of cheese."
 
@@ -39,3 +47,32 @@ def test_for_a_passage_without_absent_pages_the_worker_asks_as_measured() -> Non
 
     assert instructions_of(request) == for_book(STORY_NOTES, "en")
     assert material_of(request) == with_earlier([written(measured)], ("passage", PASSAGE))
+
+
+class Recorder(LlmProvider):
+    """A provider of the worker that keeps what it is asked, and answers nothing."""
+
+    def __init__(self) -> None:
+        self.asked: list[tuple[str, str]] = []
+
+    @override
+    async def check(
+        self, request: AssessmentRequest, instructions: str, material: str
+    ) -> ProviderUnavailable:
+        self.asked.append((instructions, material))
+        return ProviderUnavailable()
+
+
+async def test_the_worker_asks_for_questions_as_the_set_measures() -> None:
+    for case in load_cases(TEXTS, STORIES, NOTES_DIR):
+        provider = Recorder()
+
+        _ = await assess(provider, case.request)
+
+        measured = asking(case)
+        assert provider.asked == [(measured.instructions, measured.content)]
+        assert (measured.model, measured.effort, measured.max_tokens) == (
+            rubrics.DEFAULT_MODEL,
+            rubrics.EFFORT,
+            rubrics.MAX_TOKENS,
+        )

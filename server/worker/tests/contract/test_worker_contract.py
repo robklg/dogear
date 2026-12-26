@@ -38,7 +38,8 @@ REQUEST = AssessmentRequest(
     own_language="nl",
     youngest=9,
     oldest=11,
-    three_questions=True,
+    basic_questions=3,
+    inferential_questions=2,
 )
 
 

@@ -6,6 +6,8 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 
 import { AskFirst } from "../components/AskFirst";
 import { CoverView } from "../components/CoverView";
+import { Findings } from "../components/Findings";
+import { Asked } from "../components/QuizScreen";
 import { Goals } from "../components/Goals";
 import { OnboardingStep } from "../components/OnboardingScreen";
 import { Theme } from "../components/Theme";
@@ -30,6 +32,8 @@ import {
   statisticsOf,
   thicknessOf,
   type GoalsEditor,
+  type ShownFinding,
+  type ShownQuestion,
   type Skill,
   type SpineShown,
   type ThemeEditor,
@@ -67,6 +71,96 @@ const finishedStatistics = statisticsOf(
   finishedBookStatistics,
   "en",
 );
+
+const inferential: ShownQuestion = {
+  number: "4",
+  count: "5",
+  text: "Why did the fox ask the crow to sing?",
+  hint: "inferentialHint",
+  options: [
+    { text: "To get the cheese", mark: "none" },
+    { text: "To learn a song", mark: "none" },
+    { text: "To make a friend", mark: "none" },
+  ],
+  result: null,
+  source: { message: "tellsYouPage", values: { page: "2" } },
+  quote: "The fox asked the crow to sing.",
+};
+const inferentialAnswered: ShownQuestion = {
+  ...inferential,
+  options: [
+    { text: "To get the cheese", mark: "right" },
+    { text: "To learn a song", mark: "chosen" },
+    { text: "To make a friend", mark: "none" },
+  ],
+  result: { message: "answerWrong", values: { answer: "To get the cheese" } },
+};
+const findings: readonly ShownFinding[] = [
+  {
+    heading: "findingMisunderstanding",
+    text: "The crow did not give the cheese away. It fell when the crow opened its beak.",
+    source: { message: "bookSaysPage", values: { page: "3" } },
+    quote: "The cheese fell to the ground.",
+  },
+  {
+    heading: "findingMissing",
+    text: "The fox asked the crow to sing.",
+    source: { message: "bookSays", values: {} },
+    quote: "The fox asked the crow to sing.",
+  },
+];
+
+/** The screens before the hand-in without a field and with held text, and those of the questions and findings. */
+function PracticeScreens(): JSX.Element {
+  return (
+    <>
+      <Window>
+        <ScreenFrame title="Ready to hand in?" back={nothing} later={nothing} primary={{ label: "Hand in", act: nothing }}>
+          <p>You read 3 pages for 20 minutes.</p>
+        </ScreenFrame>
+      </Window>
+      <Window>
+        <ScreenFrame
+          title="What did you read?"
+          back={nothing}
+          later={nothing}
+          primary={{ label: "Hand in", act: nothing, sendsFields: true }}
+        >
+          <TextArea label="Say in your own words what happened." value="A fox outwits a crow." onChange={nothing} />
+          <p>You can also hand in without writing.</p>
+        </ScreenFrame>
+      </Window>
+      <Window>
+        <ScreenFrame title="An inferential question" back={nothing}>
+          <Asked question={inferential} choose={nothing} heading="h3" />
+        </ScreenFrame>
+      </Window>
+      <Window>
+        <ScreenFrame title="An inferential question, answered" back={nothing} primary={{ label: "Next", act: nothing }}>
+          <Asked question={inferentialAnswered} choose={nothing} heading="h3" />
+        </ScreenFrame>
+      </Window>
+      <Window>
+        <ScreenFrame title="The questions are over" back={nothing} primary={{ label: "Done", act: nothing }}>
+          <p>You answered all the questions.</p>
+          <Score line={{ message: "scorePoints", values: { count: "30" } }} />
+          <Findings findings={findings} heading="h3" />
+        </ScreenFrame>
+      </Window>
+      <Window>
+        <ScreenFrame title="Well done!" primary={{ label: "Done", act: nothing }}>
+          <Score line={{ message: "scorePoints", values: { count: "30" } }} />
+          <p>Your summary is saved.</p>
+          <div>
+            <p class="hint">Your summary</p>
+            <blockquote>The crow gave the fox the cheese.</blockquote>
+          </div>
+          <Findings findings={findings} heading="h3" />
+        </ScreenFrame>
+      </Window>
+    </>
+  );
+}
 
 /** A spine in the colour of a cover, as thick as the page count tells. */
 function spineOf(colour: readonly [number, number, number], pageCount: number): SpineShown {
@@ -203,6 +297,7 @@ function Components(): JSX.Element {
             <p>Every other button is a quiet button or a text button.</p>
           </ScreenFrame>
         </Window>
+        <PracticeScreens />
       </Samples>
       <Samples of="Screen frame, dark">
         <Window>

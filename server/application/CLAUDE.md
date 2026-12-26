@@ -22,8 +22,8 @@ Rationale: an identifier of a reading session gives no access to it.
 ### TIER-004 Who sees a birth date
 The core server shall answer with a birth date and a given tier only to a parent,
 and with the tier to the account itself.
-Rationale: a birth date is personal, and the device of a reader needs only what
-the reader is asked.
+Rationale: a birth date is personal, and the device of a reader needs only the
+tier.
 
 ### SES-006 Unfinished reading sessions are listed
 When a reader asks for them, the core server shall answer with each reading
@@ -119,6 +119,13 @@ If the assessment worker gives no usable answer, then the core server shall
 try again after a wait that grows, at most five times in all.
 Rationale: a short outage loses no assessment, and a bound keeps the cost of one
 reading session predictable.
+
+### ASM-015 Too few usable questions
+If fewer than three basic questions, or none of the inferential questions that
+were asked, can be used, then the core server shall take the answer of the
+assessment worker as unusable (ASM-003).
+Rationale: understanding needs all three. One inferential question less is
+better than a wait and the cost of another request.
 
 ### RETELL-004 A retelling waits for the quiz
 While a reading session has a question without an answer, or one can still

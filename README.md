@@ -1,7 +1,7 @@
 # Dogear
 
 A web application for kids who want to improve their reading: timed reading
-sessions, a summary after each session, a short quiz, and progress over time.
+sessions, a short quiz, a summary as practice, and progress over time.
 
 ## Setup
 

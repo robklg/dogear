@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from dogear_worker_contract.assessment import (
+    QUESTIONS_MAX,
     SUMMARY_MAX_LENGTH,
     AskedQuestion,
     AssessmentRequest,
@@ -22,7 +23,8 @@ REQUEST = AssessmentRequest(
     own_language="nl",
     youngest=9,
     oldest=11,
-    three_questions=True,
+    basic_questions=3,
+    inferential_questions=2,
 )
 QUESTION = AskedQuestion(
     question="Who sat?", options=["a fox", "a crow", "a hen"], answer=0, passage_quote="The fox sat"
@@ -32,9 +34,10 @@ RESPONSE = AssessmentResponse(
         Misunderstanding(explanation="No crow.", summary_quote="A crow", passage_quote="")
     ],
     missing=[Missing(what="The river.", passage_quote="by the river")],
-    questions=[QUESTION],
+    basic_questions=[QUESTION],
+    inferential_questions=[QUESTION],
     model_id="model-a",
-    rubric_version="assessment-1",
+    rubric_version="assessment-2",
 )
 
 
@@ -49,8 +52,18 @@ def test_a_request_carries_nothing_about_the_reader_but_the_ages_of_their_tier()
         "own_language",
         "youngest",
         "oldest",
-        "three_questions",
+        "basic_questions",
+        "inferential_questions",
     }
+
+
+@pytest.mark.parametrize("kind", ["basic_questions", "inferential_questions"])
+@pytest.mark.parametrize("number", [-1, QUESTIONS_MAX + 1])
+def test_a_number_of_questions_outside_the_bounds_is_refused(kind: str, number: int) -> None:
+    body = json.dumps(REQUEST.model_dump(mode="json") | {kind: number})
+
+    with pytest.raises(ValidationError):
+        _ = AssessmentRequest.model_validate_json(body)
 
 
 @pytest.mark.parametrize("request_", [REQUEST, REQUEST.model_copy(update={"summary": None})])
@@ -110,9 +123,12 @@ def test_a_refused_message_keeps_its_content_out_of_the_error() -> None:
         {"question": ""},
     ],
 )
-def test_a_question_that_breaks_the_contract_is_refused(change: dict[str, object]) -> None:
+@pytest.mark.parametrize("kind", ["basic_questions", "inferential_questions"])
+def test_a_question_that_breaks_the_contract_is_refused(
+    change: dict[str, object], kind: str
+) -> None:
     body = RESPONSE.model_dump(mode="json")
-    body["questions"] = [QUESTION.model_dump(mode="json") | change]
+    body[kind] = [QUESTION.model_dump(mode="json") | change]
 
     with pytest.raises(ValidationError):
         _ = AssessmentResponse.model_validate_json(json.dumps(body))
@@ -120,7 +136,12 @@ def test_a_question_that_breaks_the_contract_is_refused(change: dict[str, object
 
 @pytest.mark.parametrize(
     "change",
-    [{"model_id": ""}, {"rubric_version": ""}, {"questions": [QUESTION.model_dump()] * 4}],
+    [
+        {"model_id": ""},
+        {"rubric_version": ""},
+        {"basic_questions": [QUESTION.model_dump()] * (QUESTIONS_MAX + 1)},
+        {"inferential_questions": [QUESTION.model_dump()] * (QUESTIONS_MAX + 1)},
+    ],
 )
 def test_a_response_that_breaks_the_contract_is_refused(change: dict[str, object]) -> None:
     body = json.dumps(RESPONSE.model_dump(mode="json") | change)

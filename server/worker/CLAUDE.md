@@ -19,12 +19,11 @@ answer that it is unavailable.
 Rationale: the core server stores an assessment as a fact, and tries one that
 failed again.
 
-### QUIZ-003 Who is asked
-Where three questions are always asked, the assessment worker shall answer with
-three, and else with one for each thing the summary got wrong or left out, at
-most three.
-Rationale: a reader who has to write a summary is asked about what it lacks, and
-a complete one earns full understanding without a question.
+### QUIZ-003 Questions as asked for
+The assessment worker shall answer with exactly the number of basic questions
+and of inferential questions that the request asks.
+Rationale: the core server decides what a reader is asked, and a missing basic
+question would change what understanding means.
 
 ### QUIZ-004 An assessment that breaks the format
 If the output of the LLM provider breaks the format, then the assessment worker
@@ -128,7 +127,7 @@ Rationale: as SCAN-006, and a reader waits for this answer.
   search texts with `DOGEAR_TEXT_MODEL`.
   Reason: production can read books with a model while reading sessions get
   fixed questions.
-- The fixed provider gives every reading session the same three questions
+- The fixed provider gives the same questions for the same request
   and calls no model, for local runs and whole-app tests.
 - The fixed recogniser reads one invented book and calls no model. The
   `none` recogniser is always unavailable.

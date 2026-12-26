@@ -1210,7 +1210,32 @@
            ],
            "rightOption": 0,
            "quote": "The fox wanted the cheese.",
-           "page": 12
+           "page": 12,
+           "chosenOption": 0
+          }
+         ],
+         "inferentialQuestions": [
+          {
+           "id": "018f4ea0-5e6f-7a7b-9c8d-0e1f2a3b4c5d",
+           "text": "Why did the fox praise the crow?",
+           "options": [
+            "to get the cheese",
+            "to learn a song",
+            "to make a friend"
+           ],
+           "rightOption": 0,
+           "quote": "If the crow sang, the cheese would fall.",
+           "page": 13,
+           "chosenOption": 0
+          }
+         ],
+         "summaryFindings": [
+          {
+           "kind": "misunderstanding",
+           "text": "The crow did not give the cheese away. It fell when the crow sang.",
+           "summaryQuote": "The crow gave the fox the cheese.",
+           "quote": "The crow opened its beak to sing, and the cheese fell.",
+           "page": 13
           }
          ],
          "questionsAwaited": false,
@@ -2550,7 +2575,7 @@
      "explorer",
      "navigator"
     ],
-    "description": "A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.",
+    "description": "A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.",
     "example": "explorer"
    },
    "Skill": {
@@ -3133,7 +3158,7 @@
      },
      "questions": {
       "type": "array",
-      "description": "The questions on what was read, in the order to ask them. Present while there is one.",
+      "description": "The basic questions on what was read, in the order to ask them. Present while there is one.",
       "maxItems": 3,
       "items": {
        "$ref": "#/components/schemas/Question"
@@ -3150,6 +3175,45 @@
         "rightOption": 0,
         "quote": "The fox wanted the cheese.",
         "page": 12
+       }
+      ]
+     },
+     "inferentialQuestions": {
+      "type": "array",
+      "description": "The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.",
+      "maxItems": 20,
+      "items": {
+       "$ref": "#/components/schemas/Question"
+      },
+      "example": [
+       {
+        "id": "018f4ea0-5e6f-7a7b-9c8d-0e1f2a3b4c5d",
+        "text": "Why did the fox praise the crow?",
+        "options": [
+         "to get the cheese",
+         "to learn a song",
+         "to make a friend"
+        ],
+        "rightOption": 0,
+        "quote": "If the crow sang, the cheese would fall.",
+        "page": 13
+       }
+      ]
+     },
+     "summaryFindings": {
+      "type": "array",
+      "description": "What the summary got wrong or left out. Present once every question has its answer and there is one.",
+      "maxItems": 20,
+      "items": {
+       "$ref": "#/components/schemas/SummaryFinding"
+      },
+      "example": [
+       {
+        "kind": "misunderstanding",
+        "text": "The crow did not give the cheese away. It fell when the crow sang.",
+        "summaryQuote": "The crow gave the fox the cheese.",
+        "quote": "The crow opened its beak to sing, and the cheese fell.",
+        "page": 13
        }
       ]
      },
@@ -3829,6 +3893,49 @@
      }
     }
    },
+   "SummaryFinding": {
+    "type": "object",
+    "description": "One thing that a summary got wrong or left out, with the sentence of the book that shows it.",
+    "additionalProperties": false,
+    "required": [
+     "kind",
+     "text",
+     "quote"
+    ],
+    "properties": {
+     "kind": {
+      "type": "string",
+      "description": "misunderstanding or missing. An app shows a kind that it does not know as text alone.",
+      "example": "misunderstanding"
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 1000,
+      "description": "What went differently or could be added, in the app language.",
+      "example": "The crow did not give the cheese away. It fell when the crow sang."
+     },
+     "summaryQuote": {
+      "type": "string",
+      "maxLength": 1000,
+      "description": "The words of the summary that the finding is about, where it is about some.",
+      "example": "The crow gave the fox the cheese."
+     },
+     "quote": {
+      "type": "string",
+      "maxLength": 1000,
+      "description": "The sentence of the book that shows the finding.",
+      "example": "The crow opened its beak to sing, and the cheese fell."
+     },
+     "page": {
+      "type": "integer",
+      "format": "int32",
+      "minimum": 1,
+      "maximum": 100000,
+      "description": "The page of the quote, where it prints a number.",
+      "example": 13
+     }
+    }
+   },
    "Score": {
     "type": "object",
     "description": "The stars or points of one reading session, derived from its reading time and understanding.",
@@ -3860,7 +3967,7 @@
       "format": "int32",
       "minimum": 0,
       "maximum": 100,
-      "description": "How well the reader understood what they read. Present once every question has its answer.",
+      "description": "How well the reader understood what they read. Present once every basic question has its answer.",
       "example": 67
      }
     }

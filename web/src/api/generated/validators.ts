@@ -33,13 +33,13 @@ export const SignInResponse = v.pipe(v.object({
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
-  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
   goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
   theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
-  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
-  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
 
@@ -51,13 +51,13 @@ export const GetAccountResponse = v.pipe(v.object({
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
-  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
   goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
   theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
-  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
-  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
 
@@ -70,13 +70,13 @@ export const SetGoalsResponse = v.pipe(v.object({
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
-  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
   goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
   theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
-  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
-  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
 
@@ -89,13 +89,13 @@ export const SetThemeResponse = v.pipe(v.object({
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
-  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
   goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
   theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
-  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
-  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
 
@@ -109,13 +109,13 @@ export const ListAccountsResponse = v.pipe(v.object({
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
-  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
   goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
   theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
-  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
-  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
 }), v.description('The identity with which a reader or a parent signs in.'))), v.description('The accounts, ordered by name.'))
 }), v.description('The accounts of the household.'))
 
@@ -129,13 +129,13 @@ export const SetBookLanguagesResponse = v.pipe(v.object({
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
-  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
   goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
   theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
-  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
-  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
 
@@ -148,13 +148,13 @@ export const SetAppLanguageResponse = v.pipe(v.object({
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
-  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
   goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
   theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
-  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
-  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
 
@@ -167,13 +167,13 @@ export const SetTierResponse = v.pipe(v.object({
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
-  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
   goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
   theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
-  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
-  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
 
@@ -292,12 +292,28 @@ export const ListUnfinishedReadingSessionsResponse = v.pipe(v.object({
   quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
-}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The questions on what was read, in the order to ask them. Present while there is one.'))),
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The basic questions on what was read, in the order to ask them. Present while there is one.'))),
+  inferentialQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
+  summaryQuote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The words of the summary that the finding is about, where it is about some.'))),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that shows the finding.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
   questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
   score: v.exactOptional(v.pipe(v.object({
   unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
-  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every question has its answer.')))
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
 }), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
   readingTime: v.exactOptional(v.pipe(v.object({
   minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
@@ -350,12 +366,28 @@ export const StartReadingSessionResponse = v.pipe(v.object({
   quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
-}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The questions on what was read, in the order to ask them. Present while there is one.'))),
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The basic questions on what was read, in the order to ask them. Present while there is one.'))),
+  inferentialQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
+  summaryQuote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The words of the summary that the finding is about, where it is about some.'))),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that shows the finding.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
   questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
   score: v.exactOptional(v.pipe(v.object({
   unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
-  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every question has its answer.')))
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
 }), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
   readingTime: v.exactOptional(v.pipe(v.object({
   minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
@@ -406,12 +438,28 @@ export const GetReadingSessionResponse = v.pipe(v.object({
   quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
-}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The questions on what was read, in the order to ask them. Present while there is one.'))),
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The basic questions on what was read, in the order to ask them. Present while there is one.'))),
+  inferentialQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
+  summaryQuote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The words of the summary that the finding is about, where it is about some.'))),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that shows the finding.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
   questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
   score: v.exactOptional(v.pipe(v.object({
   unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
-  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every question has its answer.')))
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
 }), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
   readingTime: v.exactOptional(v.pipe(v.object({
   minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
@@ -463,12 +511,28 @@ export const StopReadingResponse = v.pipe(v.object({
   quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
-}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The questions on what was read, in the order to ask them. Present while there is one.'))),
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The basic questions on what was read, in the order to ask them. Present while there is one.'))),
+  inferentialQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
+  summaryQuote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The words of the summary that the finding is about, where it is about some.'))),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that shows the finding.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
   questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
   score: v.exactOptional(v.pipe(v.object({
   unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
-  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every question has its answer.')))
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
 }), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
   readingTime: v.exactOptional(v.pipe(v.object({
   minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
@@ -532,12 +596,28 @@ export const SubmitSummaryResponse = v.pipe(v.object({
   quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
-}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The questions on what was read, in the order to ask them. Present while there is one.'))),
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The basic questions on what was read, in the order to ask them. Present while there is one.'))),
+  inferentialQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
+  summaryQuote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The words of the summary that the finding is about, where it is about some.'))),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that shows the finding.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
   questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
   score: v.exactOptional(v.pipe(v.object({
   unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
-  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every question has its answer.')))
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
 }), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
   readingTime: v.exactOptional(v.pipe(v.object({
   minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
@@ -589,12 +669,28 @@ export const CompleteWithoutSummaryResponse = v.pipe(v.object({
   quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
-}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The questions on what was read, in the order to ask them. Present while there is one.'))),
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The basic questions on what was read, in the order to ask them. Present while there is one.'))),
+  inferentialQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
+  summaryQuote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The words of the summary that the finding is about, where it is about some.'))),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that shows the finding.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
   questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
   score: v.exactOptional(v.pipe(v.object({
   unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
-  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every question has its answer.')))
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
 }), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
   readingTime: v.exactOptional(v.pipe(v.object({
   minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
@@ -635,7 +731,7 @@ export const ListBookmarksResponse = v.pipe(v.object({
   score: v.pipe(v.object({
   unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
-  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every question has its answer.')))
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
 }), v.description('The stars or points of one reading session, derived from its reading time and understanding.')),
   openQuestions: v.pipe(v.boolean(), v.description('Whether a question on the reading session is being made or waits for its answer.')),
   readingTime: v.exactOptional(v.pipe(v.object({
@@ -698,12 +794,28 @@ export const AnswerQuestionResponse = v.pipe(v.object({
   quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
-}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The questions on what was read, in the order to ask them. Present while there is one.'))),
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The basic questions on what was read, in the order to ask them. Present while there is one.'))),
+  inferentialQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
+  summaryQuote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The words of the summary that the finding is about, where it is about some.'))),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that shows the finding.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
   questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
   score: v.exactOptional(v.pipe(v.object({
   unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
-  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every question has its answer.')))
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
 }), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
   readingTime: v.exactOptional(v.pipe(v.object({
   minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
@@ -755,12 +867,28 @@ export const StateReadingTimeResponse = v.pipe(v.object({
   quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
-}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The questions on what was read, in the order to ask them. Present while there is one.'))),
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The basic questions on what was read, in the order to ask them. Present while there is one.'))),
+  inferentialQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
+  summaryQuote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The words of the summary that the finding is about, where it is about some.'))),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that shows the finding.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
   questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
   score: v.exactOptional(v.pipe(v.object({
   unit: v.pipe(v.picklist(['stars', 'points']), v.description('What the tier of the reader earns.')),
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
-  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every question has its answer.')))
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
 }), v.description('The stars or points of one reading session, derived from its reading time and understanding.'))),
   readingTime: v.exactOptional(v.pipe(v.object({
   minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),

@@ -184,7 +184,7 @@ export interface ReadingPorts {
   readonly owner: ReadonlySignal<Owner | null>;
   /** Called when the core server answers a write with "not signed in". */
   readonly onNotSignedIn: () => void;
-  /** Whether the account has to write a summary to hand in. */
+  /** Whether the shown reading session asks a summary to hand in. */
   readonly summaryAsked: ReadonlySignal<boolean>;
   /** The goals that the device holds of the account. A reading session keeps those of its start. */
   readonly goals: ReadonlySignal<readonly Skill[]>;

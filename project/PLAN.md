@@ -52,14 +52,6 @@ Three rules hold for all of them:
 
 The entries:
 
-- **Basic and inferential questions.** Every reading session asks basic
-  questions, which check that the reader followed the story. Understanding
-  comes from them, in every tier the same way. The comprehension goal adds
-  its practice: inferential questions, and the summary in each tier but
-  starter. Without the goal no summary is asked. The tier keeps the wording
-  for an age. Changes QUIZ-003, SCORE-001 and SCREEN-031. An evaluation
-  shows whether a model writes a question of a stated kind. Decide the most
-  questions of one reading session.
 - **Dog-ears.** One unit replaces stars and points in every tier
   (SCORE-002). The score of a reading session is the dog-ears it earned,
   shown with its parts: ten for each five minutes of reading time, up to 30

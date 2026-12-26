@@ -116,7 +116,7 @@ class Tier(RootModel[Literal["starter", "explorer", "navigator"]]):
     root: Annotated[
         Literal["starter", "explorer", "navigator"],
         Field(
-            description="A named level that decides what a reader is asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.",
+            description="A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.",
             examples=["explorer"],
         ),
     ]
@@ -814,6 +814,52 @@ class Question(ContractModel):
     ] = None
 
 
+class SummaryFinding(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Annotated[
+        str,
+        Field(
+            description="misunderstanding or missing. An app shows a kind that it does not know as text alone.",
+            examples=["misunderstanding"],
+        ),
+    ]
+    text: Annotated[
+        str,
+        Field(
+            description="What went differently or could be added, in the app language.",
+            examples=["The crow did not give the cheese away. It fell when the crow sang."],
+            max_length=1000,
+        ),
+    ]
+    summaryQuote: Annotated[
+        str | None,
+        Field(
+            description="The words of the summary that the finding is about, where it is about some.",
+            examples=["The crow gave the fox the cheese."],
+            max_length=1000,
+        ),
+    ] = None
+    quote: Annotated[
+        str,
+        Field(
+            description="The sentence of the book that shows the finding.",
+            examples=["The crow opened its beak to sing, and the cheese fell."],
+            max_length=1000,
+        ),
+    ]
+    page: Annotated[
+        int | None,
+        Field(
+            description="The page of the quote, where it prints a number.",
+            examples=[13],
+            ge=1,
+            le=100000,
+        ),
+    ] = None
+
+
 class Score(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -826,7 +872,7 @@ class Score(ContractModel):
     understanding: Annotated[
         int | None,
         Field(
-            description="How well the reader understood what they read. Present once every question has its answer.",
+            description="How well the reader understood what they read. Present once every basic question has its answer.",
             examples=[67],
             ge=0,
             le=100,
@@ -1060,7 +1106,7 @@ class ReadingSession(ContractModel):
     questions: Annotated[
         list[Question] | None,
         Field(
-            description="The questions on what was read, in the order to ask them. Present while there is one.",
+            description="The basic questions on what was read, in the order to ask them. Present while there is one.",
             examples=[
                 [
                     {
@@ -1074,6 +1120,43 @@ class ReadingSession(ContractModel):
                 ]
             ],
             max_length=3,
+        ),
+    ] = None
+    inferentialQuestions: Annotated[
+        list[Question] | None,
+        Field(
+            description="The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.",
+            examples=[
+                [
+                    {
+                        "id": "018f4ea0-5e6f-7a7b-9c8d-0e1f2a3b4c5d",
+                        "text": "Why did the fox praise the crow?",
+                        "options": ["to get the cheese", "to learn a song", "to make a friend"],
+                        "rightOption": 0,
+                        "quote": "If the crow sang, the cheese would fall.",
+                        "page": 13,
+                    }
+                ]
+            ],
+            max_length=20,
+        ),
+    ] = None
+    summaryFindings: Annotated[
+        list[SummaryFinding] | None,
+        Field(
+            description="What the summary got wrong or left out. Present once every question has its answer and there is one.",
+            examples=[
+                [
+                    {
+                        "kind": "misunderstanding",
+                        "text": "The crow did not give the cheese away. It fell when the crow sang.",
+                        "summaryQuote": "The crow gave the fox the cheese.",
+                        "quote": "The crow opened its beak to sing, and the cheese fell.",
+                        "page": 13,
+                    }
+                ]
+            ],
+            max_length=20,
         ),
     ] = None
     questionsAwaited: Annotated[

@@ -224,6 +224,12 @@ finding_kind: Column[str] = Column("kind", Text, nullable=False)
 finding_text: Column[str] = Column("text", Text, nullable=False)
 finding_summary_quote: Column[str] = Column("summary_quote", Text, nullable=False)
 finding_passage_quote: Column[str] = Column("passage_quote", Text, nullable=False)
+# Whether the passage quote is in the passage.
+finding_quoted: Column[bool] = Column(
+    "quoted", Boolean, nullable=False, server_default=text("false")
+)
+# Absent where the quote is not in the passage, or its page has no number.
+finding_page: Column[int | None] = Column("page", Integer, nullable=True)
 assessment_findings = Table(
     "assessment_findings",
     metadata,
@@ -233,6 +239,8 @@ assessment_findings = Table(
     finding_text,
     finding_summary_quote,
     finding_passage_quote,
+    finding_quoted,
+    finding_page,
     CheckConstraint("kind IN ('misunderstanding', 'missing')", name="kind"),
 )
 
@@ -247,6 +255,8 @@ question_right: Column[int] = Column("right_option", Integer, nullable=False)
 question_quote: Column[str] = Column("quote", Text, nullable=False)
 # Absent where the page of the quote has no number.
 question_page: Column[int | None] = Column("page", Integer, nullable=True)
+# The database checks no list of kinds: the domain holds it.
+question_kind: Column[str] = Column("kind", Text, nullable=False, server_default=text("'basic'"))
 questions = Table(
     "questions",
     metadata,
@@ -260,6 +270,7 @@ questions = Table(
     question_right,
     question_quote,
     question_page,
+    question_kind,
     UniqueConstraint("assessment_id", "position"),
     CheckConstraint("right_option BETWEEN 0 AND 2", name="right_option_in_range"),
 )

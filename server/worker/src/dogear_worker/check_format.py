@@ -30,4 +30,5 @@ class Question(Format):
 class Check(Format):
     misunderstandings: tuple[Misunderstanding, ...]
     missing: tuple[Missing, ...]
-    questions: tuple[Question, ...]
+    basic_questions: tuple[Question, ...]
+    inferential_questions: tuple[Question, ...]

@@ -11,8 +11,17 @@ from sqlalchemy.exc import IntegrityError
 from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
 from dogear_application.ports import PasswordHash
 from dogear_domain.accounts import Account, AccountName
+from dogear_domain.assessment import Assessment, ModelId, Origin, Question, RubricVersion
 from dogear_domain.books import Book, BookTitle
-from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId, SummaryId
+from dogear_domain.identifiers import (
+    AccountId,
+    AssessmentId,
+    BookId,
+    QuestionId,
+    ReadingSessionId,
+    ScanId,
+    SummaryId,
+)
 from dogear_domain.language import Language
 from dogear_domain.reading import (
     AwaitingSummary,
@@ -196,6 +205,35 @@ async def test_a_stored_choice_that_is_on_no_list_is_a_fault(
     with pytest.raises(ValueError, match=fault):
         async with postgres.begin() as work:
             _ = await work.accounts.account(ACCOUNT.id)
+
+
+@pytest.mark.requirement("QUIZ-007")
+async def test_a_stored_kind_of_question_that_does_not_exist_is_a_fault(
+    postgres: PostgresDatabase,
+) -> None:
+    session = completed(1)
+    asked = Question(QuestionId(UUID(int=30)), "Who?", ("a", "b", "c"), 0, "quote", None)
+    assessment = Assessment(
+        id=AssessmentId(UUID(int=5)),
+        session=session.id,
+        findings=(),
+        questions=(asked,),
+        origin=Origin(ModelId("model-a"), RubricVersion("assessment-2")),
+        assessed_at=NOW,
+    )
+    async with postgres.begin() as work:
+        _ = await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+        await work.books.add(BOOK, NOW, ACCOUNT.id)
+        _ = await work.reading_sessions.add(
+            Reading(id=session.id, reader=session.reader, book=session.book, started_at=NOW)
+        )
+        await work.assessments.record(assessment)
+    async with postgres.engine.begin() as connection:
+        _ = await connection.execute(text("UPDATE questions SET kind = 'trick'"))
+
+    with pytest.raises(ValueError, match="unknown kind"):
+        async with postgres.begin() as work:
+            _ = await work.assessments.of_session(session.id)
 
 
 async def test_an_error_of_the_database_holds_no_parameter_of_its_statement(

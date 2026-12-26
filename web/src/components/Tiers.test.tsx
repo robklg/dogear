@@ -3,7 +3,22 @@ import { expect, test } from "vitest";
 
 import { createLogic, type Account } from "../logic";
 import { knownLanguage } from "../mock/language";
-import { bookworm, choose, device, enter, heading, press, said, startReading, stopReading, type Device, type OpenApp } from "../test/app";
+import {
+  bookworm,
+  choose,
+  device,
+  enter,
+  fox,
+  heading,
+  press,
+  said,
+  startReading,
+  stopReading,
+  stopReadingToHandIn,
+  valueOf,
+  type Device,
+  type OpenApp,
+} from "../test/app";
 import {
   fakeClock,
   fakeCoreServer,
@@ -15,7 +30,9 @@ import {
   fakePhotoStore,
   fakeScheduler,
   fakeStorage,
+  fakeUuid,
   fakeUuidSource,
+  pagePhoto,
   settled,
   type FakeCoreServer,
 } from "../test/fakes";
@@ -29,27 +46,55 @@ const starter: Account = { ...young, tier: "starter" };
 /** What the core server is sent to hand in without a summary. */
 const withoutSummary: unknown = { completedAt: expect.any(String) as unknown };
 
-/** A device on which a reader of the tier has read and stopped. */
-async function deviceAfterReading(account: Account): Promise<Device & OpenApp> {
+/** A device on which a reader has started to read, with the app open. */
+async function deviceReading(account: Account): Promise<Device & OpenApp> {
   const made = device();
   made.server.holdSignIn(account);
   const app = await made.open();
   await screen.findByRole("button", { name: "Open The Fox and the Crow" });
   await startReading();
   made.clock.advance(20 * 60_000);
-  await stopReading();
   return { ...made, ...app };
+}
+
+/** A device on which a reader who is asked a summary has read and stopped. */
+async function deviceAfterReading(account: Account): Promise<Device & OpenApp> {
+  const made = await deviceReading(account);
+  await stopReading();
+  return made;
+}
+
+/** The same for a reader who is asked none. */
+async function deviceBeforeHandIn(account: Account): Promise<Device & OpenApp> {
+  const made = await deviceReading(account);
+  await stopReadingToHandIn();
+  return made;
 }
 
 function handInButton(): HTMLButtonElement {
   return screen.getByRole<HTMLButtonElement>("button", { name: "Hand in" });
 }
 
-test.each(["starter", "explorer"] as const)(
-  "SCREEN-031 a reader of the tier %s hands in without writing, and waits for no score",
-  async (tier) => {
-    const { server } = await deviceAfterReading({ ...young, tier });
-    expect(screen.getByRole("main").textContent).toContain(optional);
+function isAvailable(button: HTMLButtonElement): boolean {
+  return button.getAttribute("aria-disabled") !== "true" && !button.disabled;
+}
+
+const goalless: Account = { ...young, goals: ["vocabulary", "reading_speed"] };
+
+test.each([
+  ["starter", "comprehension"],
+  ["starter", "vocabulary"],
+  ["explorer", "vocabulary"],
+  ["navigator", "vocabulary"],
+] as const)(
+  "SCREEN-031 a reader of the tier %s with the goal %s is asked no summary, and hands in without one",
+  async (tier, goal) => {
+    const { server } = await deviceBeforeHandIn({ ...young, tier, goals: [goal] });
+    const text = (): string => screen.getByRole("main").textContent;
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(text()).toContain("The Fox and the Crow");
+    expect(text()).toContain("You read for 20 minutes.");
+    expect(text()).not.toContain(optional);
 
     press("Hand in");
     await heading("Well done!");
@@ -58,47 +103,160 @@ test.each(["starter", "explorer"] as const)(
       expect(server.received.map((write) => write.kind)).toEqual(["start", "stop", "summary"]);
     });
     expect(server.received.at(-1)?.content).toEqual(withoutSummary);
-    const text = screen.getByRole("main").textContent;
-    expect(text).toContain("Your reading is saved.");
-    expect(text).not.toContain("Your score");
-    expect(text).not.toContain("Your summary");
+    expect(text()).toContain("Your reading is saved.");
+    expect(text()).not.toContain("Your score");
+    expect(text()).not.toContain("Your summary");
   },
 );
 
-test("SCREEN-031 spaces alone are handed in without a summary", async () => {
-  const { server } = await deviceAfterReading(starter);
+test.each(["explorer", "navigator"] as const)(
+  "SCREEN-031 SCREEN-026 a reader of the tier %s with the goal comprehension has to write a summary",
+  async (tier) => {
+    const { server } = await deviceAfterReading({ ...young, tier });
+    expect(screen.getByRole("main").textContent).not.toContain(optional);
+    expect(isAvailable(handInButton())).toBe(false);
 
-  enter(summaryLabel, "  \n ");
-  press("Hand in");
-  await heading("Well done!");
+    enter(summaryLabel, "  \n ");
+    expect(isAvailable(handInButton())).toBe(false);
+    enter(summaryLabel, "A fox outwits a crow.");
+    press("Hand in");
+    await heading("Well done!");
 
-  await waitFor(() => {
-    expect(server.received.at(-1)?.content).toEqual(withoutSummary);
-  });
+    await waitFor(() => {
+      expect(server.received.at(-1)?.content).toMatchObject({ text: "A fox outwits a crow." });
+    });
+  },
+);
+
+test.each([
+  ["gained", ["vocabulary"], ["comprehension"], false],
+  ["dropped", ["comprehension"], ["vocabulary"], true],
+] as const)(
+  "SCREEN-031 the goals of the reading session decide after the account %s the goal comprehension",
+  async (_, atStart, later, asked) => {
+    const made = await deviceReading({ ...young, goals: atStart });
+    await made.server.setGoals(later);
+    await made.logic.wake();
+
+    press("Stop reading");
+    await heading("Show your pages");
+    press("Skip");
+
+    await heading(asked ? "What did you read?" : "Ready to hand in?");
+    expect(screen.queryByRole("textbox") !== null).toBe(asked);
+  },
+);
+
+test("SCREEN-031 a reading session without goals is asked no summary", async () => {
+  // A parent reads without a goal, so the reading session records none.
+  await deviceBeforeHandIn({ ...young, role: "parent", goals: [] });
+
+  expect(screen.queryByRole("textbox")).toBeNull();
 });
 
-test("SCREEN-031 a text of a reader who may leave it out is handed in as a summary", async () => {
-  const { server } = await deviceAfterReading(starter);
+test.each([
+  ["comprehension", "What did you read?"],
+  ["vocabulary", "Ready to hand in?"],
+] as const)(
+  "SCREEN-031 a reading session that was started elsewhere with the goal %s is asked by it",
+  async (goal, title) => {
+    const made = device();
+    made.server.holdSignIn(goalless);
+    const id = fakeUuid(900);
+    await made.server.startReadingSession(id, { bookId: fox.id, startedAt: "2026-01-01T10:00:00Z", goals: [goal] });
+    await made.server.stopReading(id, { stoppedAt: "2026-01-01T10:20:00Z" });
+    await made.open();
+    await screen.findByRole("button", { name: "Open The Fox and the Crow, with an unfinished reading session" });
+    press("Open The Fox and the Crow, with an unfinished reading session");
+    await heading(fox.title);
+    await screen.findByRole("button", { name: "Go on" });
+    press("Go on");
+    await heading("Show your pages");
+    press("Skip");
 
-  enter(summaryLabel, "A fox outwits a crow.");
+    await heading(title);
+  },
+);
+
+test("SCREEN-031 text that the device holds is shown where none is asked, and is handed in as a summary", async () => {
+  const made = await deviceReading(goalless);
+  press("Stop reading");
+  await heading("Show your pages");
+  // Typed before the change, when every reader had the field.
+  made.logic.reading.changeDraft("A fox outwits a crow.");
+  press("Skip");
+
+  await heading("What did you read?");
+  expect(valueOf(summaryLabel)).toBe("A fox outwits a crow.");
+  expect(screen.getByRole("main").textContent).toContain(optional);
   press("Hand in");
   await heading("Well done!");
 
   await waitFor(() => {
-    expect(server.received.at(-1)?.content).toMatchObject({ text: "A fox outwits a crow." });
+    expect(made.server.received.at(-1)?.content).toMatchObject({ text: "A fox outwits a crow." });
   });
   expect(screen.getByRole("main").textContent).toContain("Your summary is saved.");
 });
 
-test("SCREEN-031 a reader of the highest tier is not told that writing can be left out", async () => {
-  await deviceAfterReading(bookworm);
+test("SCREEN-031 text that the device holds can be cleared, and the field stays", async () => {
+  const made = await deviceReading(goalless);
+  press("Stop reading");
+  await heading("Show your pages");
+  made.logic.reading.changeDraft("A fox outwits a crow.");
+  press("Skip");
+  await heading("What did you read?");
 
-  expect(screen.getByRole("main").textContent).not.toContain(optional);
-  expect(handInButton().getAttribute("aria-disabled") ?? String(handInButton().disabled)).toBe("true");
+  enter(summaryLabel, "");
+  await settled();
+  expect(screen.getByLabelText(summaryLabel)).toBeDefined();
+  expect(isAvailable(handInButton())).toBe(true);
+  press("Hand in");
+  await heading("Well done!");
+
+  await waitFor(() => {
+    expect(made.server.received.at(-1)?.content).toEqual(withoutSummary);
+  });
 });
 
-test("SCREEN-031 a blank summary that was handed in during an outage is sent after a reload", async () => {
-  const made = await deviceAfterReading(starter);
+test("SCREEN-031 DEVICE-007 a refused summary can be changed where none is asked", async () => {
+  const made = await deviceReading(goalless);
+  press("Stop reading");
+  await heading("Show your pages");
+  made.logic.reading.changeDraft("A fox outwits a crow, at length.");
+  press("Skip");
+  await heading("What did you read?");
+  made.server.rejectNext("summary", "summary_too_long");
+
+  press("Hand in");
+
+  await heading("What did you read?");
+  await waitFor(() => {
+    expect(said().alerts).toEqual(["Your summary is too long. Make it shorter."]);
+  });
+  expect(valueOf(summaryLabel)).toBe("A fox outwits a crow, at length.");
+  enter(summaryLabel, "A fox outwits a crow.");
+  press("Hand in");
+  await heading("Well done!");
+});
+
+test("SCREEN-031 SCAN-028 the screen without the field warns of the photos", async () => {
+  const made = await deviceReading(goalless);
+  press("Stop reading");
+  await heading("Show your pages");
+  made.server.cutOffNextScan();
+  made.logic.scanning.add(pagePhoto());
+  await settled();
+  press("Done");
+
+  await heading("Ready to hand in?");
+  await waitFor(() => {
+    expect(said().statuses).toContain("One photo is better taken again.");
+  });
+  expect(screen.getByRole("button", { name: "Show photos" })).toBeDefined();
+});
+
+test("SCREEN-031 a hand-in without a summary that was made during an outage is sent after a reload", async () => {
+  const made = await deviceBeforeHandIn(starter);
   made.server.goDown();
 
   press("Hand in");
@@ -174,6 +332,24 @@ test("SCREEN-032 a reader has a birth date field, and a parent has none", async 
   expect(within(screen.getByRole("region", { name: "Storyteller" })).queryByLabelText("Birth date")).toBeNull();
 });
 
+const asked = "A summary is asked after reading, with the goal “Understanding what I read”.";
+const notAsked = "No summary is asked after reading.";
+
+test("SCREEN-031 the household screen says whether a summary can be asked at a tier", async () => {
+  await household();
+  const section = screen.getByRole("region", { name: "Bookworm" });
+  expect(section.textContent).toContain(asked);
+
+  giveBirthDate(YOUNG);
+  await waitFor(() => {
+    expect(section.textContent).toContain(notAsked);
+  });
+  choose("Tier", "Explorer");
+  await waitFor(() => {
+    expect(section.textContent).toContain(asked);
+  });
+});
+
 test("SCREEN-032 with a birth date the parent is offered the tiers above that of the age", async () => {
   await household();
 
@@ -183,10 +359,10 @@ test("SCREEN-032 with a birth date the parent is offered the tiers above that of
     expect(tierOptions()).toEqual(["By age (Starter)", "Explorer", "Navigator"]);
   });
   const section = screen.getByRole("region", { name: "Bookworm" });
-  expect(section.textContent).toContain("A summary can be left out.");
+  expect(section.textContent).toContain(notAsked);
   choose("Tier", "Navigator");
   await waitFor(() => {
-    expect(section.textContent).toContain("A summary is asked after reading.");
+    expect(section.textContent).toContain(asked);
   });
 });
 
@@ -199,7 +375,7 @@ test("SCREEN-032 a date is saved when the parent leaves the field, and not while
   choose("Tier", "Navigator");
   const section = screen.getByRole("region", { name: "Bookworm" });
   await waitFor(() => {
-    expect(section.textContent).toContain("A summary is asked after reading.");
+    expect(section.textContent).toContain(asked);
   });
 
   // A browser gives an empty value while a part of the date is erased, and then a date for each digit.
@@ -266,4 +442,24 @@ test.each([
   });
   expect(reader().getByLabelText<HTMLInputElement>("Birth date").value).toBe("");
   expect(reader().queryByLabelText("Tier")).toBeNull();
+});
+
+test("SCREEN-031 the field stays while a reader clears it, also where the tier stops asking a summary", async () => {
+  const given: Account = { ...young, tier: "explorer", birthDate: YOUNG, tierByAge: "starter", givenTier: "explorer" };
+  const made = await deviceAfterReading(given);
+  enter(summaryLabel, "A fox outwits a crow.");
+
+  // A parent takes the given tier away on another device, which leaves the tier of the age.
+  made.server.holdSignIn(parent);
+  await made.server.setTier(young.id, { birthDate: YOUNG });
+  made.server.holdSignIn(young);
+  await made.logic.wake();
+  await waitFor(() => {
+    expect(screen.getByRole("main").textContent).toContain(optional);
+  });
+  enter(summaryLabel, "");
+  await settled();
+
+  expect(screen.getByLabelText(summaryLabel)).toBeDefined();
+  expect(screen.getByRole("heading", { name: "What did you read?" })).toBeDefined();
 });

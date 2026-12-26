@@ -40,12 +40,13 @@ from dogear_application.reading import ReadingSessionView, ReadingUseCases
 from dogear_application.retries import retry_delay
 from dogear_derived.score import Score
 from dogear_domain.accounts import BirthDate
-from dogear_domain.assessment import Finding, QuestionDraft
+from dogear_domain.assessment import Finding, QuestionDraft, QuestionKind
 from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, QuestionId, ReadingSessionId, ScanId
 from dogear_domain.language import Language
 from dogear_domain.reading import ReadPage
 from dogear_domain.rejection import Rejected
+from dogear_domain.skills import Skill
 
 READER = AccountId(UUID(int=101))
 OTHER_READER = AccountId(UUID(int=102))
@@ -92,8 +93,18 @@ def app(
     return App(books, reading, assessment, database, clock)
 
 
-def draft(text: str = "Who waited?", quote: str = "The fox sat by") -> QuestionDraft:
-    return QuestionDraft(text, ("the fox", "the crow", "nobody"), 0, quote)
+def draft(
+    text: str = "Who waited?", quote: str = "The fox sat by", kind: QuestionKind = "basic"
+) -> QuestionDraft:
+    return QuestionDraft(text, ("the fox", "the crow", "nobody"), 0, quote, kind)
+
+
+def basics(number: int) -> list[QuestionDraft]:
+    return [draft() for _ in range(number)]
+
+
+def inferentials(number: int, quote: str = "The fox sat by") -> list[QuestionDraft]:
+    return [draft("Why?", quote, "inferential") for _ in range(number)]
 
 
 def judgement(findings: int, *drafts: QuestionDraft) -> Judgement:
@@ -157,10 +168,11 @@ async def read_session(
     summary: str | None = SUMMARY,
     text: str | None = PAGE_TEXT,
     minutes: int = 20,
+    goals: tuple[Skill, ...] = (),
 ) -> None:
     """A handed-in reading session with a photo of one page, unless `text` is None."""
     book = await add_book(app)
-    _ = await app.reading.start(READER, SESSION, book.id, START)
+    _ = await app.reading.start(READER, SESSION, book.id, START, goals=goals)
     _ = await app.reading.stop(READER, SESSION, START + timedelta(minutes=minutes))
     if text is not None:
         await photograph(app, 12, text)
@@ -282,18 +294,17 @@ async def test_without_a_told_language_that_of_the_account_or_the_book_is_taken(
     assert [request.own for request in app.assessor.assessed] == [own]
 
 
-@pytest.mark.requirement("QUIZ-003")
 @pytest.mark.parametrize(
-    ("born", "summary", "ages", "three"),
+    ("born", "summary", "ages"),
     [
-        (date(2019, 1, 1), SUMMARY, (0, 8), True),
-        (date(2016, 1, 1), None, (9, 11), True),
-        (date(2010, 1, 1), SUMMARY, (12, None), False),
-        (date(2010, 1, 1), None, (12, None), True),
+        (date(2019, 1, 1), SUMMARY, (0, 8)),
+        (date(2016, 1, 1), None, (9, 11)),
+        (date(2010, 1, 1), SUMMARY, (12, None)),
+        (date(2010, 1, 1), None, (12, None)),
     ],
 )
 async def test_the_worker_learns_the_passage_the_summary_and_the_ages_of_the_tier(
-    app: App, born: date, summary: str | None, ages: tuple[int, int | None], *, three: bool
+    app: App, born: date, summary: str | None, ages: tuple[int, int | None]
 ) -> None:
     await set_tier(app, born)
     await read_session(app, summary=summary)
@@ -303,7 +314,7 @@ async def test_the_worker_learns_the_passage_the_summary_and_the_ages_of_the_tie
 
     (request,) = app.assessor.assessed
     assert (request.story.parts, request.summary) == ([PAGE_TEXT], summary)
-    assert ((request.youngest, request.oldest), request.three_questions) == (ages, three)
+    assert (request.youngest, request.oldest) == ages
 
 
 @pytest.mark.requirement("ASM-014")
@@ -412,29 +423,170 @@ async def test_the_attempt_is_counted_and_the_wait_is_set_before_the_worker_is_a
     assert FIRST_RETRY_DELAY > ATTEMPT_TIME_LIMIT
 
 
-@pytest.mark.requirement("QUIZ-003")
-@pytest.mark.parametrize(
-    ("answer", "asked"),
-    [
-        (judgement(0), 0),
-        (judgement(0, draft()), 0),
-        (judgement(1, draft(), draft("Where?")), 1),
-        (judgement(2, draft(), draft(quote="no such words")), 1),
-        (judgement(5, draft(), draft(), draft(), draft()), 3),
-    ],
-)
-async def test_the_highest_tier_is_asked_at_most_once_for_each_finding(
-    app: App, answer: Judgement, asked: int
-) -> None:
-    await set_tier(app, date(2010, 1, 1))
-    await read_session(app)
-    await complete_pages(app)
-    app.assessor.answers.append(answer)
+async def kinds(app: App) -> list[QuestionKind]:
+    return [state.question.kind for state in (await quiz(app)).questions]
 
-    outcome = await app.assessment.assess_next()
+
+COMPREHENSION: tuple[Skill, ...] = ("comprehension",)
+
+
+async def assessment_of(
+    app: App,
+    answer: Judgement | None = None,
+    *,
+    goals: tuple[Skill, ...] = (),
+    summary: str | None = SUMMARY,
+) -> AssessmentOutcome | None:
+    """One attempt on a handed-in reading session, with this answer of the worker if given."""
+    await read_session(app, goals=goals, summary=summary)
+    await complete_pages(app)
+    if answer is not None:
+        app.assessor.answers.append(answer)
+    return await app.assessment.assess_next()
+
+
+@pytest.mark.requirement("QUIZ-005")
+@pytest.mark.parametrize(
+    "born",
+    [date(2019, 1, 1), date(2016, 1, 1), date(2010, 1, 1)],
+    ids=["starter", "explorer", "navigator"],
+)
+@pytest.mark.parametrize(
+    ("goals", "inferential"),
+    [
+        ((), 0),
+        (("vocabulary",), 0),
+        (("comprehension",), 2),
+        (("vocabulary", "comprehension"), 2),
+    ],
+    ids=["none", "vocabulary", "comprehension", "with_another"],
+)
+async def test_every_tier_is_asked_by_the_goals_of_the_reading_session(
+    app: App, born: date, goals: tuple[Skill, ...], inferential: int
+) -> None:
+    await set_tier(app, born)
+
+    _ = await assessment_of(app, goals=goals)
+
+    (request,) = app.assessor.assessed
+    assert (request.basic_questions, request.inferential_questions) == (3, inferential)
+    assert await kinds(app) == ["basic"] * 3 + ["inferential"] * inferential
+
+
+@pytest.mark.requirement("QUIZ-005")
+@pytest.mark.parametrize(
+    ("at_start", "later", "inferential"),
+    [(("comprehension",), ("vocabulary",), 2), (("vocabulary",), ("comprehension",), 0)],
+)
+async def test_goals_that_are_chosen_after_the_start_change_no_question(
+    app: App, at_start: tuple[Skill, ...], later: tuple[Skill, ...], inferential: int
+) -> None:
+    await read_session(app, goals=at_start)
+    async with app.database.begin() as work:
+        await work.accounts.set_goals(READER, later)
+    await complete_pages(app)
+
+    _ = await app.assessment.assess_next()
+
+    assert [request.inferential_questions for request in app.assessor.assessed] == [inferential]
+
+
+@pytest.mark.requirement("ASM-015")
+@pytest.mark.parametrize(
+    "drafts",
+    [
+        [*basics(2), *inferentials(2)],
+        [*basics(2), draft(quote="no such words"), *inferentials(2)],
+        [*basics(3), *inferentials(2, "no such words")],
+        basics(3),
+    ],
+    ids=["two_basic", "an_unquoted_basic", "no_usable_inferential", "no_inferential"],
+)
+async def test_an_answer_with_too_few_usable_questions_is_unusable(
+    app: App, drafts: list[QuestionDraft]
+) -> None:
+    outcome = await assessment_of(app, judgement(0, *drafts), goals=COMPREHENSION)
+
+    assert outcome == Postponed(SESSION, "assessment_unusable", 1)
+
+
+@pytest.mark.requirement("ASM-015")
+@pytest.mark.parametrize(
+    ("goals", "drafts", "inferential"),
+    [
+        (("comprehension",), [*basics(3), *inferentials(1), *inferentials(1, "no such words")], 1),
+        (("comprehension",), [*inferentials(3), *basics(4)], 2),
+        ((), basics(3), 0),
+        ((), [*basics(3), *inferentials(2)], 0),
+    ],
+    ids=["one_dropped", "more_than_asked", "none_asked", "none_asked_but_given"],
+)
+async def test_the_usable_questions_are_taken_basic_first(
+    app: App, goals: tuple[Skill, ...], drafts: list[QuestionDraft], inferential: int
+) -> None:
+    outcome = await assessment_of(app, judgement(0, *drafts), goals=goals)
 
     assert outcome == Assessed(SESSION)
-    assert len((await quiz(app)).questions) == asked
+    assert await kinds(app) == ["basic"] * 3 + ["inferential"] * inferential
+
+
+@pytest.mark.requirement("QUIZ-006")
+async def test_findings_are_told_once_every_question_of_both_kinds_is_answered(app: App) -> None:
+    _ = await assessment_of(app, goals=COMPREHENSION)
+
+    told: list[int] = []
+    for state in (await quiz(app)).questions:
+        told.append(len((await quiz(app)).findings))
+        _ = await app.reading.answer(READER, SESSION, state.question.id, 0)
+
+    assert told == [0] * 5
+    assert [(each.text, each.page) for each in (await quiz(app)).findings] == [
+        ("What was left out.", 12)
+    ] * 3
+
+
+@pytest.mark.requirement("QUIZ-006")
+async def test_a_finding_without_a_quote_in_the_passage_is_stored_and_not_told(app: App) -> None:
+    found = [
+        Finding("missing", "Unquoted.", "", "no such words"),
+        Finding("misunderstanding", "No quote.", "A fox", ""),
+        Finding("missing", "The wait.", "", "waited for the crow"),
+    ]
+    _ = await assessment_of(app, Judgement(found, basics(3), model="m", rubric="r"))
+
+    await answer_all(app, "right", "right", "right")
+
+    stored = app.database.state.assessments[SESSION].findings
+    assert [(each.text, each.quoted, each.page) for each in stored] == [
+        ("Unquoted.", False, None),
+        ("No quote.", False, None),
+        ("The wait.", True, 12),
+    ]
+    assert [each.text for each in (await quiz(app)).findings] == ["The wait."]
+
+
+@pytest.mark.requirement("QUIZ-006")
+async def test_without_a_summary_there_is_no_finding(app: App) -> None:
+    _ = await assessment_of(app, summary=None)
+
+    await answer_all(app, "right", "right", "right")
+
+    assert app.database.state.assessments[SESSION].findings == ()
+    assert (await quiz(app)).findings == ()
+
+
+@pytest.mark.requirement("QUIZ-002")
+async def test_an_inferential_question_is_answered_once(app: App) -> None:
+    _ = await assessment_of(app, goals=COMPREHENSION)
+    asked = (await quiz(app)).questions[-1].question
+
+    first = await app.reading.answer(READER, SESSION, asked.id, 1)
+    again = await app.reading.answer(READER, SESSION, asked.id, 1)
+    other = await app.reading.answer(READER, SESSION, asked.id, 2)
+
+    assert asked.kind == "inferential"
+    assert first == again
+    assert other == Rejected("question_answered")
 
 
 @pytest.mark.requirement("QUIZ-003")

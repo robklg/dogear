@@ -9,7 +9,7 @@ from datetime import timedelta
 from typing import Literal
 
 from dogear_domain.accounts import Tier
-from dogear_domain.assessment import MOST_QUESTIONS, Answer, Assessment
+from dogear_domain.assessment import BASIC_QUESTIONS, Answer, Assessment
 
 type Unit = Literal["stars", "points"]
 
@@ -28,14 +28,15 @@ class Score:
 
 
 def understanding(assessment: Assessment | None, answers: Sequence[Answer]) -> int | None:
-    """From 0 to 100, once every question of the assessment has its answer."""
+    """From 0 to 100, once every basic question of the assessment has its answer."""
     if assessment is None:
         return None
     chosen = {answer.question: answer.option for answer in answers}
-    if any(question.id not in chosen for question in assessment.questions):
+    basic = [question for question in assessment.questions if question.kind == "basic"]
+    if any(question.id not in chosen for question in basic):
         return None
-    wrong = sum(chosen[question.id] != question.right for question in assessment.questions)
-    return round(FULL - wrong * FULL / MOST_QUESTIONS)
+    wrong = sum(chosen[question.id] != question.right for question in basic)
+    return round(FULL - wrong * FULL / BASIC_QUESTIONS)
 
 
 def score(read: timedelta, tier: Tier, understood: int | None, *, photographed: bool) -> Score:
@@ -50,8 +51,3 @@ def score(read: timedelta, tier: Tier, understood: int | None, *, photographed: 
     if tier == "navigator":
         return Score("points", stars * POINTS_OF_A_STAR, understood)
     return Score("stars", stars, understood)
-
-
-def asks_three(tier: Tier, *, has_summary: bool) -> bool:
-    """Whether three questions are asked, whatever the summary says."""
-    return tier != "navigator" or not has_summary
