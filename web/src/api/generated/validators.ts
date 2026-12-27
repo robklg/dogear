@@ -828,6 +828,24 @@ export const ListFinishedBooksResponse = v.pipe(v.object({
 
 
 /**
+ * The newest 1000 handed-in ones, in the order of their starts. The client averages them.
+ * @summary Return the statistics of each reading session of the account that is signed in
+ */
+export const GetStatisticsResponse = v.pipe(v.object({
+  readingSessions: v.pipe(v.array(v.pipe(v.object({
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
+  day: v.pipe(v.string(), v.isoDate(), v.description('The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC.')),
+  language: v.pipe(v.string(), v.description('The language of the book, as a code of ISO 639-1.')),
+  startsBook: v.pipe(v.boolean(), v.description('Whether it is the first of its book, or the first since the reader finished it.')),
+  statistics: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('What the value counts. The key alone tells how the value reads.')),
+  value: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The number.'))
+}), v.description('A derived value that the app shows as a number with its name.'))), v.maxLength(50), v.description('The statistics that it has, each key once. reading_minutes is always there. reading_speed (words a minute), understanding and right_inferential_answers (both from 0 to 100) are left out where the reading session does not count for them.'))
+}), v.description('What one handed-in reading session tells for a graph.'))), v.maxLength(1000), v.description('The newest handed-in reading sessions, in the order of their starts.'))
+}), v.description('The statistics of the reading sessions of a reader, for graphs over time.'))
+
+
+/**
  * A repeat returns the stored retelling.
  * @summary Return the retelling of a handed-in reading session in one language, and have it written where it is missing
  */

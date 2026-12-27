@@ -8,6 +8,7 @@ import type {
   ReadingTime,
   Score,
   ScorePart,
+  Statistic,
   SummaryFinding,
 } from "../api/generated/client.schemas";
 
@@ -202,6 +203,49 @@ export function earnedOf(scored: Scored): EarnedScore | undefined {
     ...others.filter((part) => part.points > 0),
   ];
   return { points: parts.reduce((sum, part) => sum + part.points, 0), parts };
+}
+
+// Those of server/derived/src/dogear_derived/speed.py and score.py, for the statistics over time.
+const FEWEST_WORDS_OF_A_SPEED = 100;
+const MOST_WORDS_A_MINUTE = 600;
+const LEAST_UNDERSTANDING_HELD = 60;
+
+/** The words a minute that a reading session shows as progress, or undefined where it shows none (STAT-001). */
+function measuredSpeed(scored: Scored, words: number): number | undefined {
+  const { readingSession, stated, questions } = scored;
+  const understanding = understandingOf(questions);
+  const minutes = stated ?? timerMinutes(readingSession);
+  const ranOn = stated === undefined && countedTime(scored).asked;
+  if (understanding === undefined || understanding < LEAST_UNDERSTANDING_HELD) {
+    return undefined;
+  }
+  if (words < FEWEST_WORDS_OF_A_SPEED || minutes < 1 || ranOn || words / minutes > MOST_WORDS_A_MINUTE) {
+    return undefined;
+  }
+  return Math.round(words / minutes);
+}
+
+/** From 0 to 100, once every inferential question has its answer (STAT-002). */
+function inferentialShare(questions: readonly Question[] = []): number | undefined {
+  if (questions.length === 0 || isOpen(questions)) {
+    return undefined;
+  }
+  const right = questions.filter((question) => question.chosenOption === question.rightOption).length;
+  return Math.round((right * 100) / questions.length);
+}
+
+/**
+ * The statistics of one reading session, those that it does not count for left out.
+ * The words of its passage hold those of the missing pages too.
+ */
+export function statisticsOverTimeOf(scored: Scored, passageWords: number): Statistic[] {
+  const values: readonly (readonly [string, number | undefined])[] = [
+    ["reading_minutes", countedMinutes(scored)],
+    ["reading_speed", measuredSpeed(scored, passageWords)],
+    ["understanding", understandingOf(scored.questions)],
+    ["right_inferential_answers", inferentialShare(scored.inferentialQuestions)],
+  ];
+  return values.flatMap(([key, value]) => (value === undefined ? [] : [{ key, value }]));
 }
 
 /** The score that an earlier version of the app reads, which needs one of at least 1. */

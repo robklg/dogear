@@ -1,22 +1,25 @@
-"""The book progress of an account."""
+"""The book progress of an account, its finished books and its statistics over time."""
 
-from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, timedelta, timezone
 from uuid import UUID
 
 import pytest
 
 from dogear_adapters.fakes import MemoryDatabase, ScriptedPageReader
+from dogear_application.assessment import AssessmentUseCases
 from dogear_application.books import BookUseCases
 from dogear_application.ports import ReadPages
-from dogear_application.reading import ReadingUseCases
-from dogear_application.statistics import StatisticsUseCases
+from dogear_application.reading import ReadingSessionView, ReadingUseCases
+from dogear_application.statistics import SessionOverTime, StatisticsUseCases
 from dogear_derived.statistics import Statistic
 from dogear_domain.accounts import Account, AccountName, BirthDate, Role
 from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
 from dogear_domain.reading import ReadPage
 from dogear_domain.rejection import Rejected
+from dogear_domain.skills import Skill
 
 READER = AccountId(UUID(int=101))
 OTHER_READER = AccountId(UUID(int=102))
@@ -327,3 +330,291 @@ async def test_a_parent_gets_their_own_book_progress_of_any_book(
     found = await progress(statistics, account(READER, role="parent"), theirs.id)
 
     assert found["reading_sessions"] == 0
+
+
+def day_of(nth: int) -> date:
+    """The day of reading session `nth`."""
+    return (START + timedelta(days=nth)).date()
+
+
+@dataclass(frozen=True, slots=True)
+class Passage:
+    """What is photographed of a reading session, and what it asks."""
+
+    # The words of each page.
+    words: int = 2000
+    pages: tuple[int, ...] = (12,)
+    # With the goal comprehension the reader gets inferential questions.
+    goals: tuple[Skill, ...] = ("comprehension",)
+    at: datetime | None = None
+
+
+async def read_passage(
+    reading: ReadingUseCases, book: BookId, nth: int, passage: Passage | None = None
+) -> None:
+    """Reading session `nth`, of 20 minutes, with a photo of each page."""
+    given = Passage() if passage is None else passage
+    start = START + timedelta(days=nth) if given.at is None else given.at
+    _ = await reading.start(READER, session_id(nth), book, start, given.goals)
+    _ = await reading.stop(READER, session_id(nth), start + timedelta(minutes=20))
+    page_reader = reading.page_reader
+    assert isinstance(page_reader, ScriptedPageReader)
+    for index, number in enumerate(given.pages):
+        # Short words, so a long page stays within its bound. Two pages differ.
+        content = " ".join([("ox", "ax")[index]] * given.words)
+        page = ReadPage(number=number, text=content, framing="whole", legibility="clear")
+        page_reader.answer = ReadPages(pages=[page], model="a-model")
+        scan = ScanId(UUID(int=1000 * nth + index))
+        _ = await reading.scan(READER, session_id(nth), scan, PHOTO, start)
+    at = start + timedelta(hours=1)
+    _ = await reading.complete_without_summary(READER, session_id(nth), at)
+    assert await reading.pages_complete(READER, session_id(nth), "en") is None
+
+
+async def answer_the_questions(
+    reading: ReadingUseCases,
+    assessment: AssessmentUseCases,
+    nth: int,
+    *,
+    basic: int = 3,
+    inferential: int = 2,
+) -> None:
+    """Assess reading session `nth` and answer all its questions, so many of each kind right."""
+    while await assessment.assess_next() is not None:
+        pass
+    found = await reading.get(READER, session_id(nth))
+    assert isinstance(found, ReadingSessionView)
+    assert found.quiz is not None
+    assert found.quiz.questions
+    right = {"basic": basic, "inferential": inferential}
+    for state in found.quiz.questions:
+        question = state.question
+        is_right = right[question.kind] > 0
+        right[question.kind] -= 1
+        option = question.right if is_right else (question.right + 1) % len(question.options)
+        answered = await reading.answer(READER, session_id(nth), question.id, option)
+        assert not isinstance(answered, Rejected)
+
+
+async def over_time(
+    statistics: StatisticsUseCases, principal: Account | None = None
+) -> Sequence[SessionOverTime]:
+    return await statistics.over_time(account(READER) if principal is None else principal)
+
+
+def values(found: SessionOverTime) -> dict[str, int]:
+    return {each.key: each.value for each in found.statistics}
+
+
+UNDERSTOOD = {
+    "reading_minutes": 20,
+    "reading_speed": 100,
+    "understanding": 100,
+    "right_inferential_answers": 100,
+}
+
+
+@pytest.mark.requirement("STAT-004")
+async def test_each_reading_session_comes_with_its_day_book_language_and_start(
+    reading: ReadingUseCases,
+    assessment: AssessmentUseCases,
+    statistics: StatisticsUseCases,
+    books: BookUseCases,
+    book: BookId,
+) -> None:
+    dutch = await books.add(READER, "De kraai", "nl", 148)
+    assert isinstance(dutch, Book)
+    for nth, read_book in enumerate((book, dutch.id, book), start=1):
+        await read_passage(reading, read_book, nth)
+        await answer_the_questions(reading, assessment, nth, inferential=nth % 3)
+
+    found = await over_time(statistics)
+
+    assert [(each.book, each.language, each.day, each.starts_book) for each in found] == [
+        (book, "en", day_of(1), True),
+        (dutch.id, "nl", day_of(2), True),
+        (book, "en", day_of(3), False),
+    ]
+    assert [values(each) for each in found] == [
+        {**UNDERSTOOD, "right_inferential_answers": 50},
+        UNDERSTOOD,
+        {**UNDERSTOOD, "right_inferential_answers": 0},
+    ]
+
+
+@pytest.mark.requirement("STAT-004")
+@pytest.mark.parametrize("role", ["reader", "parent"])
+async def test_only_the_handed_in_reading_sessions_of_the_account_are_over_time(
+    reading: ReadingUseCases,
+    statistics: StatisticsUseCases,
+    book: BookId,
+    role: Role,
+) -> None:
+    await read(reading, book, 1)
+    await read(reading, book, 2, hand_in=False)
+    await read(reading, book, 3, reader=OTHER_READER)
+
+    found = await over_time(statistics, account(READER, role=role))
+
+    assert [each.day for each in found] == [day_of(1)]
+
+
+@pytest.mark.requirement("STAT-004")
+async def test_without_a_reading_session_there_is_nothing_over_time(
+    reading: ReadingUseCases, statistics: StatisticsUseCases, book: BookId
+) -> None:
+    await read(reading, book, 1, hand_in=False)
+
+    assert await over_time(statistics) == []
+
+
+@pytest.mark.requirement("STAT-004")
+async def test_only_the_newest_come_up_to_the_bound(
+    reading: ReadingUseCases, statistics: StatisticsUseCases, book: BookId
+) -> None:
+    for nth in (1, 2, 3):
+        await read(reading, book, nth)
+
+    found = await statistics.over_time(account(READER), most=2)
+
+    # The book was started by the one that is left out.
+    assert [(each.day, each.starts_book) for each in found] == [
+        (day_of(2), False),
+        (day_of(3), False),
+    ]
+
+
+@pytest.mark.requirement("STAT-004")
+async def test_the_reading_sessions_come_in_the_order_of_their_starts(
+    reading: ReadingUseCases, statistics: StatisticsUseCases, book: BookId
+) -> None:
+    for nth in (3, 1, 2):
+        await read(reading, book, nth)
+
+    found = await over_time(statistics)
+
+    assert [each.day for each in found] == [day_of(1), day_of(2), day_of(3)]
+
+
+@pytest.mark.requirement("STAT-004")
+async def test_a_reading_session_without_a_photo_has_its_reading_time_only(
+    reading: ReadingUseCases, statistics: StatisticsUseCases, book: BookId
+) -> None:
+    await read(reading, book, 1)
+
+    (found,) = await over_time(statistics)
+
+    assert values(found) == {"reading_minutes": 20}
+
+
+@pytest.mark.requirement("STAT-004")
+async def test_before_the_questions_are_answered_there_is_no_understanding_and_no_speed(
+    reading: ReadingUseCases,
+    assessment: AssessmentUseCases,
+    statistics: StatisticsUseCases,
+    book: BookId,
+) -> None:
+    await read_passage(reading, book, 1)
+    while await assessment.assess_next() is not None:
+        pass
+
+    (found,) = await over_time(statistics)
+
+    assert values(found) == {"reading_minutes": 20}
+
+
+@pytest.mark.requirement("STAT-001", "STAT-004")
+async def test_two_wrong_answers_of_three_leave_the_understanding_and_take_the_speed(
+    reading: ReadingUseCases,
+    assessment: AssessmentUseCases,
+    statistics: StatisticsUseCases,
+    book: BookId,
+) -> None:
+    await read_passage(reading, book, 1)
+    await answer_the_questions(reading, assessment, 1, basic=1)
+
+    (found,) = await over_time(statistics)
+
+    assert values(found) == {
+        "reading_minutes": 20,
+        "understanding": 33,
+        "right_inferential_answers": 100,
+    }
+
+
+@pytest.mark.requirement("STAT-001", "STAT-004")
+async def test_a_stated_reading_time_changes_the_time_and_the_speed(
+    reading: ReadingUseCases,
+    assessment: AssessmentUseCases,
+    statistics: StatisticsUseCases,
+    book: BookId,
+) -> None:
+    await read_passage(reading, book, 1)
+    await answer_the_questions(reading, assessment, 1)
+    _ = await reading.state_reading_time(READER, session_id(1), 10)
+
+    (found,) = await over_time(statistics)
+
+    assert values(found) == {**UNDERSTOOD, "reading_minutes": 10, "reading_speed": 200}
+
+
+@pytest.mark.requirement("STAT-001", "STAT-004")
+async def test_a_missing_page_counts_in_the_speed_over_time(
+    reading: ReadingUseCases,
+    assessment: AssessmentUseCases,
+    statistics: StatisticsUseCases,
+    book: BookId,
+) -> None:
+    await read_passage(reading, book, 1, Passage(words=1000, pages=(11, 13)))
+    await answer_the_questions(reading, assessment, 1)
+
+    (found,) = await over_time(statistics)
+
+    assert values(found)["reading_speed"] == 150
+
+
+@pytest.mark.requirement("STAT-004")
+async def test_a_deleted_book_takes_its_reading_sessions_away(
+    reading: ReadingUseCases,
+    statistics: StatisticsUseCases,
+    books: BookUseCases,
+    book: BookId,
+) -> None:
+    await read(reading, book, 1)
+    assert await books.delete(account(READER), book) is None
+
+    assert await over_time(statistics) == []
+
+
+@pytest.mark.requirement("STAT-005")
+async def test_a_reading_session_without_a_day_gets_the_utc_date_of_its_start(
+    reading: ReadingUseCases,
+    statistics: StatisticsUseCases,
+    database: MemoryDatabase,
+    book: BookId,
+) -> None:
+    # 23:00 on the 14th, five hours behind UTC.
+    at = datetime(2026, 3, 14, 23, 0, tzinfo=timezone(timedelta(hours=-5)))
+    await read_passage(reading, book, 1, Passage(at=at))
+    (with_day,) = await over_time(statistics)
+    session = database.state.sessions[session_id(1)]
+    database.state.sessions[session_id(1)] = replace(session, day=None)
+
+    (without,) = await over_time(statistics)
+
+    assert (with_day.day, without.day) == (date(2026, 3, 14), date(2026, 3, 15))
+
+
+@pytest.mark.requirement("STAT-002", "STAT-004")
+async def test_a_reading_session_with_basic_questions_only_has_no_share(
+    reading: ReadingUseCases,
+    assessment: AssessmentUseCases,
+    statistics: StatisticsUseCases,
+    book: BookId,
+) -> None:
+    await read_passage(reading, book, 1, Passage(goals=()))
+    await answer_the_questions(reading, assessment, 1)
+
+    (found,) = await over_time(statistics)
+
+    assert values(found) == {"reading_minutes": 20, "reading_speed": 100, "understanding": 100}

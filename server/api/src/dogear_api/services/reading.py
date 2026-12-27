@@ -17,7 +17,7 @@ from dogear_application.bookmarks import BookmarkUseCases, BookmarkView
 from dogear_application.quiz import QuestionState, QuizView
 from dogear_application.reading import ReadingSessionView, ReadingUseCases, Retake
 from dogear_application.rewards import RewardUseCases
-from dogear_application.statistics import FinishedBookView, StatisticsUseCases
+from dogear_application.statistics import FinishedBookView, SessionOverTime, StatisticsUseCases
 from dogear_derived.score import Score
 from dogear_derived.speed import ReadingTime
 from dogear_derived.statistics import Statistic
@@ -171,6 +171,16 @@ def finished_book_model(view: FinishedBookView) -> models.FinishedBook:
     )
 
 
+def session_statistics_model(found: SessionOverTime) -> models.ReadingSessionStatistics:
+    return models.ReadingSessionStatistics(
+        bookId=found.book,
+        day=found.day,
+        language=found.language,
+        startsBook=found.starts_book,
+        statistics=statistic_models(found.statistics),
+    )
+
+
 def scan_model(scan: Scan) -> models.Scan:
     pages: list[dict[str, int]] = [
         {"words": page.words}
@@ -269,6 +279,13 @@ class ReadingSessions(ReadingService[Account]):
     async def list_finished_books(self, *, principal: Account) -> models.FinishedBookList:
         found = await self.statistics.finished_books(principal)
         return models.FinishedBookList(finishedBooks=[finished_book_model(each) for each in found])
+
+    @override
+    async def get_statistics(self, *, principal: Account) -> models.StatisticsOverTime:
+        found = await self.statistics.over_time(principal)
+        return models.StatisticsOverTime(
+            readingSessions=[session_statistics_model(each) for each in found]
+        )
 
     @override
     async def tell_again(

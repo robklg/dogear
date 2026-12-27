@@ -64,6 +64,10 @@
   /* A spine is from --touch to --spine-thickest wide, by the page count of its book. */
   --spine-height: 11rem;
   --spine-thickest: 4.5rem;
+  /* A graph, and one under another graph or with bars. */
+  --graph-height: 8rem;
+  --graph-height-low: 4rem;
+  --graph-point: 0.375rem;
 }
 
 [data-theme="light"] {
@@ -136,6 +140,13 @@ header {
   align-items: center;
   gap: var(--space-2);
   font-weight: 600;
+}
+
+/* The ways to the progress and the account, at the end of the app bar. */
+.app-links {
+  display: flex;
+  gap: var(--space-2);
+  margin-inline-start: auto;
 }
 
 .mark {
@@ -702,6 +713,105 @@ main > .end-actions {
   font-size: var(--text-title);
   font-weight: 600;
   line-height: 1.2;
+}
+
+/* --- The statistics over time --------------------------------------------- */
+
+.over-time > * + * {
+  margin-top: var(--space-4);
+}
+
+/* A part looks the same at each level of its heading. */
+.over-time .part-title {
+  padding-top: var(--space-5);
+  font-size: var(--text-body);
+}
+
+.graph-panel > * + * {
+  margin-top: var(--space-2);
+}
+
+.graph-name {
+  font-weight: 600;
+}
+
+.graph-top,
+.graph-axis {
+  color: var(--quiet);
+  font-size: var(--text-small);
+  line-height: 1.4;
+}
+
+.graph-plot {
+  position: relative;
+  height: var(--graph-height);
+}
+
+.graph-plot.low {
+  height: var(--graph-height-low);
+}
+
+.graph-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.graph-base,
+.graph-mark {
+  stroke: var(--line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.graph-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.graph-bar {
+  fill: var(--line);
+}
+
+.graph-bar.now {
+  fill: var(--ink);
+}
+
+/* The newest point, round at every width, so that a short line shows too. */
+.graph-point {
+  position: absolute;
+  top: calc(var(--y) * 100%);
+  left: calc(var(--x) * 100%);
+  width: var(--graph-point);
+  height: var(--graph-point);
+  border-radius: 50%;
+  background: var(--ink);
+  transform: translate(-50%, -50%);
+}
+
+/* The labels under the time axis, each at its place. */
+.graph-axis {
+  position: relative;
+  height: 1.4em;
+}
+
+.graph-axis > span {
+  position: absolute;
+  left: calc(var(--x) * 100%);
+}
+
+.graph-number {
+  transform: translateX(-50%);
+}
+
+.graph-books {
+  margin: 0;
+  padding-inline-start: 1.5em;
 }
 
 /* A part of a screen under its own heading. */

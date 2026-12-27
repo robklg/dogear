@@ -17,6 +17,8 @@ import { ScanScreen } from "./ScanScreen";
 import { SignInScreen } from "./SignInScreen";
 import { SubmittedScreen } from "./SubmittedScreen";
 import { SummaryScreen } from "./SummaryScreen";
+import { StatisticsScreen } from "./StatisticsScreen";
+import { Icon } from "./ui/Icon";
 import { Link } from "./ui/Link";
 import { Mark } from "./ui/Mark";
 
@@ -33,6 +35,7 @@ const screens: Readonly<Record<Screen, (props: { readonly logic: Logic }) => JSX
   checkBook: CheckBookScreen,
   account: AccountScreen,
   household: HouseholdScreen,
+  statistics: StatisticsScreen,
   reading: ReadingScreen,
   scan: ScanScreen,
   summary: SummaryScreen,
@@ -65,6 +68,26 @@ function AccountLink({ logic }: { readonly logic: Logic }): JSX.Element | null {
   );
 }
 
+/** The way to the statistics, where the account is offered, apart from the onboarding (SCREEN-063). */
+function ProgressLink({ logic }: { readonly logic: Logic }): JSX.Element | null {
+  const { navigation, view } = logic;
+  const screen = view.screen.value;
+  const isOffered = logic.signOut.accountInitial.value !== null && !sessionScreens.includes(screen);
+  return !isOffered || screen === "onboarding" ? null : (
+    <Link
+      variant="account"
+      href={navigation.pathOf("statistics")}
+      name={messages.value.statisticsTitle}
+      current={screen === "statistics"}
+      open={() => {
+        navigation.open("statistics");
+      }}
+    >
+      <Icon name="graph" />
+    </Link>
+  );
+}
+
 export function App({ logic }: { readonly logic: Logic }): JSX.Element {
   const CurrentScreen = screens[logic.view.screen.value];
   return (
@@ -75,7 +98,10 @@ export function App({ logic }: { readonly logic: Logic }): JSX.Element {
             <Mark />
             {messages.value.appName}
           </p>
-          <AccountLink logic={logic} />
+          <div class="app-links">
+            <ProgressLink logic={logic} />
+            <AccountLink logic={logic} />
+          </div>
         </header>
       )}
       <Notices logic={logic} />

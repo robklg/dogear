@@ -49,6 +49,7 @@ import type {
   Scan,
   StatedReadingTime,
   StatisticList,
+  StatisticsOverTime,
   ThemeChoice,
   TierSettings,
   Unavailable
@@ -2163,6 +2164,62 @@ export const listFinishedBooks = async ( options?: RequestInit): Promise<listFin
 
   const data: listFinishedBooksResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as listFinishedBooksResponse
+}
+
+
+
+export type getStatisticsResponse200 = {
+  data: StatisticsOverTime
+  status: 200
+}
+
+export type getStatisticsResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type getStatisticsResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type getStatisticsResponseSuccess = (getStatisticsResponse200) & {
+  headers: Headers;
+};
+export type getStatisticsResponseError = (getStatisticsResponse401 | getStatisticsResponse500) & {
+  headers: Headers;
+};
+
+export type getStatisticsResponse = (getStatisticsResponseSuccess | getStatisticsResponseError)
+
+export const getGetStatisticsUrl = () => {
+
+
+
+
+  return `/api/statistics`
+}
+
+/**
+ * The newest 1000 handed-in ones, in the order of their starts. The client averages them.
+ * @summary Return the statistics of each reading session of the account that is signed in
+ */
+export const getStatistics = async ( options?: RequestInit): Promise<getStatisticsResponse> => {
+
+  const res = await fetch(getGetStatisticsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getStatisticsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getStatisticsResponse
 }
 
 

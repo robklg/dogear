@@ -39,6 +39,11 @@ export function numberAsFigure(count: number, locale: string): string {
   return new Intl.NumberFormat(locale).format(count);
 }
 
+/** A share from 0 to 100 as a figure: "83%". */
+export function percentAsFigure(share: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { style: "percent" }).format(share / 100);
+}
+
 /**
  * Reading time in words, rounded down to whole minutes: "23 minutes",
  * "1 hour and 5 minutes". Null under one minute.

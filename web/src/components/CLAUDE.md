@@ -280,6 +280,65 @@ stands, the screen of the submitted reading session shall show the number of
 days of the streak.
 Rationale: a reader sees that today counts at the moment they made it count.
 
+### SCREEN-063 The statistics are one step away
+While the app bar offers the account and no onboarding is on the screen, the
+browser app shall offer the statistics screen in the app bar.
+Rationale: a reader finds their progress from every screen, and the books
+screen stays about books.
+
+### SCREEN-064 The goals decide which graphs stand in front
+While the browser app knows a handed-in reading session of the account in the
+last 52 weeks, the statistics screen shall show first the graph of each skill
+that is a goal of the account and has a graph, then the weeks, then the graphs
+of the other skills.
+Rationale: a reader sees first what they chose to improve, and can look at the
+rest.
+
+### SCREEN-065 Every reader sees their weeks
+While the browser app knows a handed-in reading session of the account in the
+last 52 weeks, the statistics screen shall show the days read and the reading
+time of this week and of each of those weeks.
+Rationale: reading is worth seeing for every reader, whatever their goals.
+
+### SCREEN-066 The reading speed is drawn with the understanding
+The statistics screen shall draw the understanding under the reading speed, on
+the same time axis.
+Rationale: a reader sees whether both move. Reading faster is progress only
+while the understanding stays.
+
+### SCREEN-067 A book starts at a mark
+Where a book starts within a graph of a skill, the statistics screen shall
+draw a mark, and list the title and the day of each mark.
+Rationale: a new book is often the reason why a line moves.
+
+### SCREEN-068 A graph says what it can tell
+The statistics screen shall say for each line of a graph whether it changed
+(STAT-007), that no change is clear, or how many reading sessions it needs
+before it can tell.
+Rationale: a reader does not take an up or a down for progress or for a fault
+of theirs.
+
+### SCREEN-069 A graph for each book language
+Where the reading sessions of the year are in more than one language, the
+statistics screen shall let the reader choose the language of the graphs of
+the skills.
+Rationale: a reader reads one language faster than another, so an average of
+both moves with the choice of the book.
+
+### SCREEN-070 A graph can be heard
+The browser app shall give each graph a name for assistive technology that
+tells what it shows, its first and last day, and the values at its start and
+its end or, for weeks, the highest and that of this week.
+Rationale: a reader who does not see the line gets what it says.
+
+### SCREEN-071 No graph without a reading session
+While the browser app knows no handed-in reading session of the account in the
+last 52 weeks, the statistics screen shall show no graph and say that reading
+a book fills it, that the graphs are awaited, or that the core server is out
+of reach.
+Rationale: empty graphs look like a fault. The reader sees what the screen
+waits for.
+
 ### SCREEN-040 A time can be made shorter
 The browser app shall let the reader change the reading time of a reading
 session that they handed in, up to the minutes of its timer.

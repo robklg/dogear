@@ -59,7 +59,7 @@ _Avoid_: open reading session, abandon
 
 **Likely reading time**: The words of a passage divided by a reading speed.
 
-**Reading speed**: The words a reader reads in a minute, from their earlier reading sessions or as usual for their age.
+**Reading speed**: The words a reader reads in a minute, in one reading session, from their earlier reading sessions or as usual for their age.
 
 **Passage**: The text a reader read during one reading session, as the pages of its scans, each page once, in order.
 _Avoid_: excerpt, fragment, book text
@@ -137,6 +137,15 @@ _Avoid_: chain
 _Avoid_: metric, KPI
 
 **Book progress**: The statistics of a reader in a book, over the reading sessions that they handed in since they last finished it.
+
+**Statistics over time**: The graphs of an account over the last 52 weeks, with the numbers of this week.
+
+**Graph**: A line or bars that show a statistic over time. That of a skill shows moving averages over reading sessions; that of the weeks shows a sum for each week.
+_Avoid_: chart, diagram
+
+**Day read**: A day on which a reader started a reading session that they handed in, however short. A streak day needs more.
+
+**Start of a book**: The first reading session that a reader handed in of a book, or the first since they finished it.
 
 **Balance**: The points that an account has: what all its reading sessions earned, less what it spent.
 

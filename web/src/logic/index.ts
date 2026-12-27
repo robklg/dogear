@@ -15,6 +15,7 @@ import { createBalance, type Balance } from "./balance";
 import { createFaultNotices, type FaultNotices } from "./faults";
 import { createFinishedBooks, type FinishedBooks } from "./finished-books";
 import { createSpines, type Spines } from "./spines";
+import { createStatisticsOverTime, type StatisticsOverTime } from "./statistics-over-time";
 import { createHousehold, type Household } from "./household";
 import { createKeptCovers } from "./kept-covers";
 import type { LanguageCode } from "./languages";
@@ -57,7 +58,10 @@ export type { Bookmarks, ShownBookmark } from "./bookmarks";
 export type { BookProgress } from "./book-progress";
 export { bookStatistics, finishedBookStatistics, statisticsOf } from "./statistics";
 export { colourOfTitle, lookOf, thicknessOf } from "./spine";
-export type { FinishedBooks, ShownFinishedBook } from "./finished-books";
+export { shownOverTime, type ShownGraph, type ShownOverTime, type StatisticsOverTime } from "./statistics-over-time";
+export type { Mark, Point, ShownLine } from "./graphs";
+export type { Bars, ShownWeeks } from "./weeks";
+export type { ReadingSessionStatistics } from "./ports";export type { FinishedBooks, ShownFinishedBook } from "./finished-books";
 export type { SpineShown, Spines } from "./spines";
 export type { ShownStatistic } from "./statistics";
 export type { BookForm, Books } from "./books";
@@ -191,6 +195,8 @@ export interface Logic {
   readonly spines: Spines;
   /** What the account has earned and not spent, and its streak. */
   readonly balance: Balance;
+  /** The graphs of the account over a year. */
+  readonly statisticsOverTime: StatisticsOverTime;
   /** What to tell the person about the faults of this page. */
   readonly faults: FaultNotices;
   readonly view: View;
@@ -498,6 +504,20 @@ export function createLogic(ports: LogicPorts): Logic {
     signedOut: computed(() => signIn.state.value.kind === "signedOut"),
     onNotSignedIn: signIn.expire,
   });
+  // Asked for only while the statistics screen shows.
+  const statisticsOverTime = createStatisticsOverTime({
+    api,
+    storage,
+    scheduler,
+    reading,
+    clock,
+    shown: computed(() => view.screen.value === "statistics"),
+    titleOf: books.titleOf,
+    goals: computed(() => deviceAccount.value?.goals ?? []),
+    maySend: computed(() => owner.value?.maySend === true),
+    unanswered: signIn.unanswered,
+    onNotSignedIn: signIn.expire,
+  });
   // Asked for only while a screen shows the book and offers to finish it.
   const bookProgress = createBookProgress({
     api,
@@ -588,7 +608,7 @@ export function createLogic(ports: LogicPorts): Logic {
     await signIn.check();
     scanning.wake();
     spines.wake();
-    await Promise.all([reading.wake(), books.wake(), quiz.wake(), unfinished.wake(), bookmarks.wake(), bookProgress.wake(), finishedBooks.wake(), balance.wake()]);
+    await Promise.all([reading.wake(), books.wake(), quiz.wake(), unfinished.wake(), bookmarks.wake(), bookProgress.wake(), finishedBooks.wake(), balance.wake(), statisticsOverTime.wake()]);
   }
 
   return {
@@ -619,6 +639,7 @@ export function createLogic(ports: LogicPorts): Logic {
     finishedBooks,
     spines,
     balance,
+    statisticsOverTime,
     faults:createFaultNotices(ports.reload),
     view,
     navigation,

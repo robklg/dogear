@@ -5,7 +5,13 @@ import pytest
 
 from dogear_derived.reading import since_last_finish
 from dogear_derived.score import Part, Score
-from dogear_derived.statistics import Statistic, as_statistics, of_session, total
+from dogear_derived.statistics import (
+    Statistic,
+    as_statistics,
+    of_reading_session,
+    of_session,
+    total,
+)
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId
 from dogear_domain.reading import CompletedWithoutSummary, FinishedBook
 
@@ -88,3 +94,18 @@ def test_without_points_there_is_no_statistic_of_them(score: Score | None) -> No
     one = of_session(MINUTE, 0, score)
 
     assert "points" not in {each.key for each in as_statistics(one)}
+
+
+@pytest.mark.requirement("STAT-004", "API-003")
+def test_one_reading_session_over_time_has_the_statistics_that_it_has() -> None:
+    time = 20 * MINUTE + timedelta(seconds=59)
+
+    assert of_reading_session(time, speed=100, understanding=67, share=0) == [
+        Statistic("reading_minutes", 20),
+        Statistic("reading_speed", 100),
+        Statistic("understanding", 67),
+        Statistic("right_inferential_answers", 0),
+    ]
+    assert of_reading_session(time, speed=None, understanding=None, share=None) == [
+        Statistic("reading_minutes", 20)
+    ]

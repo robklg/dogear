@@ -124,6 +124,11 @@ class ReaderHistory:
             self.times[session.id] = await time_of(work, self, session, facts, untold=facts.untold)
         return self.times[session.id]
 
+    async def read_of(self, work: UnitOfWork, session: HandedInReadingSession) -> EarlierRead:
+        """What a reading session tells of the speed. Its facts, once gathered, take no query."""
+        await self._load(work, [session])
+        return self.loaded[session.id]
+
     def earlier_that_day(self, session: HandedInReadingSession) -> Sequence[HandedInReadingSession]:
         """Those of the same day that started first, so they use the limit of the day first."""
         if session.day is None:

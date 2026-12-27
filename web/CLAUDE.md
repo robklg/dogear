@@ -116,6 +116,35 @@ The browser app shall keep the balance and the streak that the core server
 answered last, for the account that signed in last, until it is signed out.
 Rationale: a reader sees what they earned also without a connection.
 
+### DEVICE-018 The length of the average is chosen and kept on the device
+The browser app shall let an account choose 10, 20, 30 or 50 reading sessions
+for the moving average, keep that number on the device, and take 30 without
+one.
+Rationale: it is a way to look at a graph and changes nothing that is
+recorded.
+
+### STAT-006 Moving average
+While five or more reading sessions of the last 52 weeks count for a line of a
+graph, the browser app shall draw it as the average of the last reading
+sessions that count, as many as the reader chose, and of all of them while
+there are fewer, from the fifth on.
+Rationale: one reading session says little, because books and days differ. An
+average of fewer than five moves too much to say something.
+
+### STAT-007 A change is larger than the noise
+Where the last and the first reading sessions of the last 52 weeks that count
+for a line, as many as the average takes and at most half of them, are ten or
+more each, the browser app shall name a change only when their averages differ
+by five or more and by more than three standard errors.
+Rationale: a reader who is told of every up and down learns nothing from it,
+and a new book alone moves the average.
+
+### STAT-008 Weeks
+The browser app shall count for each week from Monday the days with a
+handed-in reading session and the full minutes of their reading times.
+Rationale: a short reading session is reading too. One first day of the week
+gives the same weeks on every device.
+
 ### STREAK-002 A streak stands until a day is missed
 While the last day of the streak that the core server answered is yesterday or
 later by the date of the device, the browser app shall take the streak as

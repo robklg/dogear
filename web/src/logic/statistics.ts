@@ -4,7 +4,7 @@
 // its key to the table and its names to both message catalogs, and derive it in
 // server/derived/src/dogear_derived/statistics.py.
 import type { MessageKey } from "../messages";
-import { minutesAsFigure, numberAsFigure } from "./format";
+import { minutesAsFigure, numberAsFigure, percentAsFigure } from "./format";
 import type { Statistic } from "./ports";
 
 /** A statistic as a person reads it: the number and its name. */
@@ -26,6 +26,14 @@ const table = {
   reading_minutes: { format: minutesAsFigure, one: "statisticReadingTime", many: "statisticReadingTime" },
   pages: { format: numberAsFigure, one: "statisticPage", many: "statisticPages" },
   points: { format: numberAsFigure, one: "statisticPoint", many: "statisticPoints" },
+  reading_speed: { format: numberAsFigure, one: "statisticReadingSpeed", many: "statisticReadingSpeed" },
+  understanding: { format: percentAsFigure, one: "statisticUnderstanding", many: "statisticUnderstanding" },
+  right_inferential_answers: {
+    format: percentAsFigure,
+    one: "statisticInferentialAnswers",
+    many: "statisticInferentialAnswers",
+  },
+  days_read: { format: numberAsFigure, one: "statisticDayRead", many: "statisticDaysRead" },
 } as const satisfies Readonly<Record<string, Entry>>;
 
 export type StatisticKey = keyof typeof table;

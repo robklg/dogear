@@ -13,6 +13,7 @@ from dogear_adapters.postgres.storage import PostgresDatabase
 from dogear_application.bookmarks import BookmarkUseCases
 from dogear_application.ports import PasswordHash, RetellerRejection
 from dogear_application.rewards import RewardUseCases
+from dogear_application.statistics import StatisticsUseCases
 from dogear_derived.streak import Streak
 from dogear_domain.accounts import Account, AccountName
 from dogear_domain.books import Book, BookTitle, PageCount
@@ -184,6 +185,26 @@ async def read_on_a_day(database: PostgresDatabase, book: BookId, number: int) -
         )
         await work.reading_sessions.record_completion(completed)
         assert await work.pages.add(replace(scan, handed_in_at=stop))
+
+
+@pytest.mark.requirement("STAT-004")
+async def test_the_statistics_over_time_of_thirty_reading_sessions_take_as_many_queries_as_of_three(
+    postgres: PostgresDatabase,
+) -> None:
+    async with postgres.begin() as work:
+        assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+    over_time = partial(StatisticsUseCases(postgres).over_time, ACCOUNT)
+    book = await add_book(postgres, 0)
+    for number in range(3):
+        await read_on_a_day(postgres, book, number)
+    few, of_few = await queries_of(over_time)
+
+    for number in range(3, 30):
+        await read_on_a_day(postgres, book, number)
+    many, of_many = await queries_of(over_time)
+
+    assert (len(of_few), len(of_many)) == (3, 30)
+    assert few == many
 
 
 @pytest.mark.requirement("SCORE-007")

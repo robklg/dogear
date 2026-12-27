@@ -26,6 +26,7 @@ import type {
   RejectionCode,
   ScanApi,
   ScannedPage,
+  StatisticsApi,
   Recognition,
   Scheduler,
   SearchRequest,
@@ -287,6 +288,7 @@ export interface FakeCoreServer
     BookProgressApi,
     FinishedBooksApi,
     BalanceApi,
+    StatisticsApi,
     ScanApi {
   /** Make every recorded reading session one without a day, as one that was stored before days were. */
   loseDays: () => void;
@@ -632,6 +634,7 @@ export function fakeCoreServer(
     listBookmarks: async () => answer(core.listBookmarks),
     listFinishedBooks: async () => answer(core.listFinishedBooks),
     getBalance: async () => answer(core.getBalance),
+    getStatistics: async () => answer(core.getStatistics),
     loseDays: () => {
       const readingSessions = household.readingSessions.map(({ accountId, readingSession, ...rest }) => {
         const held = { ...rest, accountId, readingSession };

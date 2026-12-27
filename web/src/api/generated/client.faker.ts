@@ -28,7 +28,8 @@ import type {
   RecognisedResponse,
   Retelling,
   Scan,
-  StatisticList
+  StatisticList,
+  StatisticsOverTime
 } from './client.schemas';
 
 
@@ -87,6 +88,8 @@ export const getListBookmarksResponseMock = (overrideResponse: Partial<Extract<B
 export const getGetBalanceResponseMock = (overrideResponse: Partial<Extract<Balance, object>> = {}): Balance => ({points: faker.number.int({min: 0, max: 100000000}), ...(faker.datatype.boolean() ? {streak: {days: faker.number.int({min: 1, max: 100000}), lastDay: faker.date.past().toISOString().slice(0, 10)}} : {}), ...overrideResponse})
 
 export const getListFinishedBooksResponseMock = (overrideResponse: Partial<Extract<FinishedBookList, object>> = {}): FinishedBookList => ({finishedBooks: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({bookId: faker.string.uuid(), finishedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', statistics: Array.from({ length: faker.number.int({min: 1, max: 50}) }, (_, i) => i + 1).map(() => ({key: faker.helpers.fromRegExp("^[a-z][a-z_]{0,39}$"), value: faker.number.int({min: 0, max: 100000000})}))})), ...overrideResponse})
+
+export const getGetStatisticsResponseMock = (overrideResponse: Partial<Extract<StatisticsOverTime, object>> = {}): StatisticsOverTime => ({readingSessions: Array.from({ length: faker.number.int({min: 1, max: 1000}) }, (_, i) => i + 1).map(() => ({bookId: faker.string.uuid(), day: faker.date.past().toISOString().slice(0, 10), language: faker.string.alpha({length: {min: 10, max: 20}}), startsBook: faker.datatype.boolean(), statistics: Array.from({ length: faker.number.int({min: 1, max: 50}) }, (_, i) => i + 1).map(() => ({key: faker.helpers.fromRegExp("^[a-z][a-z_]{0,39}$"), value: faker.number.int({min: 0, max: 100000000})}))})), ...overrideResponse})
 
 export const getTellAgainResponseMock = (overrideResponse: Partial<Extract<Retelling, object>> = {}): Retelling => ({language: faker.string.alpha({length: {min: 10, max: 20}}), ...(faker.datatype.boolean() ? {text: faker.string.alpha({length: {min: 1, max: 1000}})} : {}), ...overrideResponse})
 

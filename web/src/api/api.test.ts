@@ -56,6 +56,7 @@ completeWithoutSummary,
   answerQuestion,
   stateReadingTime,
   getBalance,
+  getStatistics,
 } from ".";
 import { knownLanguage } from "../mock/language";
 import { withOffset } from "./moment";
@@ -200,6 +201,7 @@ const requests = [
   ["getBalance", "get", "*/balance", async () => getBalance()],
   ["listFinishedBooks", "get", "*/finished-books", async () => listFinishedBooks()],
   ["getBookProgress", "get", "*/books/:id/progress", async () => getBookProgress(book.id)],
+  ["getStatistics", "get", "*/statistics", async () => getStatistics()],
   [
     "tellAgain",
     "put",
@@ -580,6 +582,36 @@ describe("a confirmed request", () => {
 
     expect(await getBalance()).toEqual({ kind: "failed" });
     expect(takeFaults()).toMatchObject([{ kind: "outsideContract", operation: "getBalance" }]);
+  });
+
+  const sessionStatistics = {
+    bookId,
+    day: "2026-03-14",
+    language: "en",
+    startsBook: true,
+    statistics: [{ key: "reading_minutes", value: 20 }],
+  };
+
+  test("getStatistics gives the statistics of each reading session", async () => {
+    mockApi.use(http.get("*/statistics", () => HttpResponse.json({ readingSessions: [sessionStatistics] })));
+
+    expect(await getStatistics()).toEqual({ kind: "confirmed", data: [sessionStatistics] });
+  });
+
+  test("API-003 getStatistics takes a statistic that the app does not know", async () => {
+    const later = { ...sessionStatistics, statistics: [{ key: "words_learned", value: 4 }] };
+    mockApi.use(http.get("*/statistics", () => HttpResponse.json({ readingSessions: [later] })));
+
+    expect(await getStatistics()).toEqual({ kind: "confirmed", data: [later] });
+  });
+
+  test("getStatistics takes a language that is no code of ISO 639-1 as a failure", async () => {
+    const readingSessions = [{ ...sessionStatistics, language: "xx" }];
+    mockApi.use(http.get("*/statistics", () => HttpResponse.json({ readingSessions })));
+    takeFaults();
+
+    expect(await getStatistics()).toEqual({ kind: "failed" });
+    expect(takeFaults()).toMatchObject([{ kind: "outsideContract", operation: "getStatistics" }]);
   });
 
   test("DEVICE-016 startReadingSession sends the goals of the start", async () => {

@@ -42,6 +42,7 @@ import {
 } from "../logic";
 import type { MessageKey } from "../messages";
 import "./gallery.css";
+import { GraphSamples, ProgressScreens } from "./Progress";
 
 const nothing = (): void => undefined;
 // An address that serves no picture, so the plain cover shows.
@@ -342,6 +343,7 @@ function Components(): JSX.Element {
           </ScreenFrame>
         </Window>
         <PracticeScreens />
+        <ProgressScreens />
       </Samples>
       <Samples of="Screen frame, dark">
         <Window>
@@ -629,6 +631,9 @@ function Components(): JSX.Element {
         <Statistics statistics={statistics.slice(0, 1)} />
         <Statistics statistics={statistics.slice(0, 2)} />
         <Statistics statistics={statistics} />
+      </Samples>
+      <Samples of="Graphs">
+        <GraphSamples />
       </Samples>
       <Samples of="Actions at the end">
         <EndActions>

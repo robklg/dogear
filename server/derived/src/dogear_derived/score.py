@@ -23,6 +23,8 @@ POINTS_OF_A_RIGHT_ANSWER = 1
 MINUTE = timedelta(minutes=1)
 # The understanding of a passage without a wrong answer.
 FULL = 100
+# With three basic questions, at most one wrong answer.
+LEAST_UNDERSTANDING_HELD = 60
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +112,23 @@ def understanding(assessment: Assessment | None, answers: Sequence[Answer]) -> i
         return None
     wrong = sum(chosen[question.id] != question.right for question in basic)
     return round(FULL - wrong * FULL / BASIC_QUESTIONS)
+
+
+def understanding_held(value: int | None) -> bool:
+    """Whether the passage was understood well enough. An unknown understanding did not hold."""
+    return value is not None and value >= LEAST_UNDERSTANDING_HELD
+
+
+def right_inferential_share(assessment: Assessment | None, answers: Sequence[Answer]) -> int | None:
+    """From 0 to 100, once every inferential question of the assessment has its answer."""
+    if assessment is None:
+        return None
+    chosen = {answer.question: answer.option for answer in answers}
+    asked = [question for question in assessment.questions if question.kind == "inferential"]
+    if not asked or any(question.id not in chosen for question in asked):
+        return None
+    right = sum(chosen[question.id] == question.right for question in asked)
+    return round(right * FULL / len(asked))
 
 
 def score(done: Done) -> Score:

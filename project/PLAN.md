@@ -52,14 +52,6 @@ Three rules hold for all of them:
 
 The entries:
 
-- **Statistics over time.** A graph for each skill over a year, as the moving
-  average over 30 reading sessions, a number that the reader can change,
-  with a mark where a book starts: the reading speed, drawn with the
-  understanding and counted where the understanding held; the words learned;
-  the share of right inferential answers. Every reader also sees the days
-  read and the reading time of each week. The goals decide which graphs
-  stand in front. The app names a change only when it is larger than the
-  noise.
 - **Unknown words.** The practice of the vocabulary goal. After the photos
   the reader names the words they did not know: typed, picked from words
   that the app suggests as hard, or selected already from pencil underlines
@@ -67,7 +59,8 @@ The entries:
   questions ask about them. A later reading session asks again, and a word
   that is answered right then counts as learned. The reader browses their
   words in a collection. An evaluation shows whether a model finds pencil
-  underlines on a photo; the practice works without them.
+  underlines on a photo; the practice works without them. It adds the graph
+  of the words learned to the statistics over time.
 - **Challenges.** A challenge asks something extra, now and then and as a
   surprise. The reader accepts it, postpones it or skips it, and a missed
   one costs nothing. An entry states what it asks, when it is met, what it
@@ -148,6 +141,7 @@ The entries:
   every finished book, and the browser app asks again after each hand-in,
   stated reading time and message that the pages are complete, also of a book
   that is not finished. Ask again after these only for a finished book.
+  `GET /statistics` reads every reading session of the account too.
   `GET /balance` derives the score of every reading session of the account,
   and the browser app asks for it on the screen of a submitted reading session
   too. A stored sum would have to follow every corrected fact.

@@ -48,10 +48,11 @@ import {
   quizOf,
   readingTimeOf,
   scoreOf,
+  statisticsOverTimeOf,
   type Scored,
 } from "./quiz";
 import { languageCodeOf, type LanguageCode } from "../logic/languages";
-import type { Account, Book, CandidatePage, FinishedBook } from "../logic/ports";
+import type { Account, Book, CandidatePage, FinishedBook, ReadingSessionStatistics } from "../logic/ports";
 import { skillsOf } from "../logic/skills";
 import { tiers, type Tier } from "../logic/tiers";
 import { candidatesFor, knowsCover } from "./catalogue";
@@ -580,6 +581,71 @@ function totalsOf(household: Household, counted: readonly RecordedReadingSession
   ];
 }
 
+const MOST_SESSIONS_OVER_TIME = 1000;
+
+/**
+ * Whether the reading session starts its book: the first that the account handed
+ * in of it in the order of the stops, or the first since it finished it (STAT-003).
+ */
+function startsBook(household: Household, found: RecordedReadingSession): boolean {
+  const { accountId, readingSession } = found;
+  const { bookId } = readingSession;
+  const stop = stopOf(found);
+  const before = household.readingSessions
+    .filter(
+      (other) =>
+        other.accountId === accountId &&
+        other.readingSession.bookId === bookId &&
+        other.readingSession.state === "completed" &&
+        (isBefore(stopOf(other), stop) ||
+          (isSameMoment(stopOf(other), stop) && other.readingSession.id < readingSession.id)),
+    )
+    .map(stopOf)
+    .sort((one, other) => Date.parse(one) - Date.parse(other))
+    .at(-1);
+  return (
+    before === undefined ||
+    (household.finishes ?? []).some(
+      (finish) =>
+        finish.accountId === accountId &&
+        finish.bookId === bookId &&
+        isBefore(before, finish.finishedAt) &&
+        !isBefore(stop, finish.finishedAt),
+    )
+  );
+}
+
+/** The words of the pages read, and of those named as missing, each with the average of a page read. */
+function passageWordsOf(found: RecordedReadingSession): number {
+  const { wordsRead = 0, pagesRead = 0, missingPages = [], missingBetweenPhotos = [] } = progressOf(found);
+  const missing = missingPages.reduce((sum, { count }) => sum + count, missingBetweenPhotos.length);
+  return pagesRead === 0 ? wordsRead : Math.round((wordsRead * (pagesRead + missing)) / pagesRead);
+}
+
+/** The statistics of each handed-in reading session of the account, in the order of their starts (STAT-004). */
+function statisticsOverTime(household: Household, account: Account): ReadingSessionStatistics[] {
+  return household.readingSessions
+    .filter((found) => found.accountId === account.id && found.readingSession.state === "completed")
+    .sort((one, other) => (isEarlier(one.readingSession, other.readingSession) ? -1 : 1))
+    .slice(-MOST_SESSIONS_OVER_TIME)
+    .flatMap((found) => {
+      const { bookId, startedAt } = found.readingSession;
+      const book = household.books.find(({ id }) => id === bookId);
+      return book === undefined
+        ? []
+        : [
+            {
+              bookId,
+              // Without a day, the date of the start in UTC (STAT-005).
+              day: found.day ?? new Date(startedAt).toISOString().slice(0, 10),
+              language: book.language,
+              startsBook: startsBook(household, found),
+              statistics: statisticsOverTimeOf(factsOf(found), passageWordsOf(found)),
+            },
+          ];
+    });
+}
+
 /** Where a stand-in keeps the household between two requests. */
 export interface HouseholdStore {
   readonly read: () => Household;
@@ -673,6 +739,7 @@ export interface CoreServer {
   /** The books that the sender finished, the one finished last first. */
   readonly getBalance: (sender: Account | null) => Outcome<Balance>;
   readonly listFinishedBooks: (sender: Account | null) => Outcome<readonly FinishedBook[]>;
+  readonly getStatistics: (sender: Account | null) => Outcome<ReadingSessionStatistics[]>;
   /** What happened in a handed-in reading session with photographed pages. */
   readonly tellAgain: (sender: Account | null, readingSessionId: string, language: string) => Outcome<Retelling>;
   /** The reading session is gone, and its identifier starts no other. */
@@ -1294,6 +1361,8 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       }),
     listFinishedBooks: (sender) =>
       asSignedIn(sender, (account) => confirmed(finishedBooksOf(store.read(), currentOf(account)))),
+    getStatistics: (sender) =>
+      asSignedIn(sender, (account) => confirmed(statisticsOverTime(store.read(), currentOf(account)))),
     getBookProgress: (sender, bookId) =>
       asSignedIn(sender, (account) =>
         sees(account, bookId)

@@ -34,6 +34,8 @@ AGE_WITHOUT_BIRTH_DATE = 12
 MOST_READS = 10
 FEWEST_READS = 3
 FEWEST_WORDS = 100
+# Faster than this, a timer started late: nobody reads and understands a passage that fast.
+MOST_WORDS_A_MINUTE = 600
 # A timer ran on where it is this much over the likely time, and this many times as long.
 LEAST_OVER = timedelta(minutes=10)
 TIMES_OWN = 2
@@ -108,6 +110,18 @@ def speed_of(read: EarlierRead, born: BirthDate | None) -> float | None:
     usual = usual_speed(born, read.session.stopped_at.astimezone(UTC).date())
     ran_on = ran_far_longer(timer, minutes_for(float(read.words), usual), usual)
     return None if not timer or ran_on else read.words / (timer / MINUTE)
+
+
+def measured_speed(read: EarlierRead, born: BirthDate | None, *, understood: bool) -> int | None:
+    """The words a minute that a reading session shows as progress, or None where it shows none.
+
+    It is the speed of `speed_of`, of a passage that was understood and read for a minute or more.
+    """
+    time = timer_time(read.session) if read.stated is None else read.stated * MINUTE
+    if not understood or time < MINUTE:
+        return None
+    speed = speed_of(read, born)
+    return None if speed is None or speed > MOST_WORDS_A_MINUTE else round(speed)
 
 
 def minutes_for(words: float, speed: Speed) -> timedelta:

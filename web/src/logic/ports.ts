@@ -596,6 +596,24 @@ export interface BookmarkApi {
   tellAgain: (readingSessionId: string, language: LanguageCode) => Promise<Answer<Retelling>>;
 }
 
+/** What one handed-in reading session tells for a graph. */
+export interface ReadingSessionStatistics {
+  readonly bookId: string;
+  /** The day where the reader was, as `YYYY-MM-DD`. */
+  readonly day: string;
+  /** The language of the book. */
+  readonly language: LanguageCode;
+  /** Whether it is the first of its book, or the first since the reader finished it. */
+  readonly startsBook: boolean;
+  /** The statistics that it counts for, by their keys. */
+  readonly statistics: readonly Statistic[];
+}
+
+export interface StatisticsApi {
+  /** Those of the newest handed-in reading sessions of the account, in the order of their starts. */
+  getStatistics: () => Promise<Answer<readonly ReadingSessionStatistics[]>>;
+}
+
 /** A derived value of the core server. The key tells what the value counts and how it reads. */
 export interface Statistic {
   readonly key: string;
@@ -656,6 +674,7 @@ export type Api = AccountApi &
   BookProgressApi &
   FinishedBooksApi &
   BalanceApi &
+  StatisticsApi &
   ScanApi;
 
 export type Operation = keyof Api;

@@ -47,6 +47,7 @@ OperationDependencies = TypedDict(
         "list_bookmarks": Sequence[params.Depends],
         "get_balance": Sequence[params.Depends],
         "list_finished_books": Sequence[params.Depends],
+        "get_statistics": Sequence[params.Depends],
         "tell_again": Sequence[params.Depends],
         "request_assessment": Sequence[params.Depends],
         "answer_question": Sequence[params.Depends],
@@ -506,6 +507,18 @@ class ListFinishedBooks:
     RESPONSES: Final = OperationResponses(
         responses={
             "200": Declared(media_type="application/json", model=models.FinishedBookList),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class GetStatistics:
+    """Plans of the get_statistics operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.StatisticsOverTime),
             "401": Declared(media_type="application/json", model=models.Problem),
             "500": Declared(media_type="application/json", model=models.Fault),
         },

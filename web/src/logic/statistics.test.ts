@@ -31,6 +31,10 @@ test("SCREEN-043 one of a thing has its own name", () => {
     "reading time",
     "page",
     "dog-ear",
+    "words a minute",
+    "understanding",
+    "right answers",
+    "day read",
   ]);
 });
 

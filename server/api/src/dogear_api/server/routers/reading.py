@@ -857,6 +857,59 @@ def _add_list_finished_books(
     )
 
 
+def _add_get_statistics(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    get_statistics_handler = checked(
+        reading.get_statistics,
+        "The reading.get_statistics method of GET /statistics",
+        ("principal",),
+        asynchronous=True,
+    )
+
+    get_statistics_authorize = wiring.authorizer()
+
+    async def get_statistics_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            get_statistics_authorize,
+            "APIKey",
+        )
+
+    async def get_statistics(
+        *,
+        principal: Annotated[PrincipalT, Depends(get_statistics_principal)],
+    ) -> object:
+        return dispatch(
+            await get_statistics_handler(
+                principal=principal,
+            ),
+            contract.GetStatistics.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/statistics",
+        get_statistics,
+        methods=["GET"],
+        status_code=200,
+        response_model=models.StatisticsOverTime,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="getStatistics",
+        tags=["reading"],
+        summary="Return the statistics of each reading session of the account that is signed in",
+        description="The newest 1000 handed-in ones, in the order of their starts. The client averages them.",
+        response_description="The statistics of each reading session, in the order of their starts.",
+        dependencies=wiring.dependencies.get("get_statistics"),
+    )
+
+
 def _add_tell_again(
     router: APIRouter,
     wiring: Wiring[Services[PrincipalT], PrincipalT],
@@ -1123,6 +1176,7 @@ LITERAL_ROUTES: Final = (
     ("list_bookmarks", _add_list_bookmarks),
     ("get_balance", _add_get_balance),
     ("list_finished_books", _add_list_finished_books),
+    ("get_statistics", _add_get_statistics),
 )
 TEMPLATED_ROUTES: Final = (
     ("get_book_progress", _add_get_book_progress),

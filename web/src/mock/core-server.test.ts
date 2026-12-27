@@ -13,11 +13,14 @@ import {
   AUTHOR_MAX_LENGTH,
   BOOK_PAGE_COUNT_MAX,
   BOOK_TITLE_MAX_LENGTH,
+  createCoreServer,
+  EMPTY_HOUSEHOLD,
   OUTAGE_RECOGNITION,
   OUTAGE_SEARCH,
   PHOTO_MAX_BYTES,
   SEARCH_MAX_LENGTH,
   SUMMARY_MAX_LENGTH,
+  type Household,
 } from "./core-server";
 import { mockHouseholdHandlers } from "./household";
 import type { LanguageCode } from "../logic/languages";
@@ -1023,5 +1026,146 @@ describe("the book languages and the household, as the core server answers them"
     const listed = await dataOf(server.listAccounts());
 
     expect(listed.map((account) => account.name)).toEqual(["Mia Rose", "mia rose", "Mia-Anne", "storyteller", "Émile"]);
+  });
+});
+
+describe.each(standIns)("the statistics over time, as $name answers them", ({ open }) => {
+  test("STAT-004 a handed-in reading session has its day, its book, its start and its reading time", async () => {
+    const server = open();
+    expect(await server.getStatistics()).toEqual(notSignedIn);
+    await dataOf(server.signIn({ name: bookworm.name, password: PASSWORD }));
+    const book = await dataOf(server.addBook({ title: "The Fox and the Crow", language: knownLanguage("en") }));
+    expect(await dataOf(server.getStatistics())).toEqual([]);
+    await dataOf(server.startReadingSession(first, { bookId: book.id, startedAt }));
+    await dataOf(server.stopReading(first, { stoppedAt }));
+    expect(await dataOf(server.getStatistics())).toEqual([]);
+    await dataOf(server.completeWithoutSummary(first, { completedAt: stoppedAt }));
+
+    expect(await dataOf(server.getStatistics())).toEqual([
+      {
+        bookId: book.id,
+        day: "2026-03-14",
+        language: knownLanguage("en"),
+        startsBook: true,
+        statistics: [{ key: "reading_minutes", value: 20 }],
+      },
+    ]);
+  });
+});
+
+describe("the statistics over time of a reading session with pages of many words", () => {
+  /** A stand-in on which each photo shows a page of 1000 words, on which bookworm is signed in with one book. */
+  function made() {
+    let household: Household = { ...EMPTY_HOUSEHOLD, accounts: [bookworm] };
+    let page = 0;
+    const server = createCoreServer(
+      {
+        read: () => household,
+        write: (next) => {
+          household = next;
+        },
+      },
+      {
+        accountOf: () => bookworm,
+        isCutOff: () => false,
+        pagesOfScan: () => {
+          page += 1;
+          return [{ number: page, words: 1000 }];
+        },
+      },
+    );
+    server.holdSignIn(bookworm);
+    const added = server.addBook(bookworm, { title: "The Fox and the Crow", language: "en" });
+    const bookId = added.kind === "confirmed" ? added.data.id : "";
+    /** Read on a day of March from 16:00, photograph a page unless not, hand in and answer. */
+    function read(id: string, day: number, minutes: number, { photo = true, wrong = 0, skipped = 0 } = {}): void {
+      const from = `2026-03-${String(day)}T16:00:00.000Z`;
+      const to = new Date(Date.parse(from) + minutes * 60_000).toISOString();
+      server.startReadingSession(bookworm, id, { bookId, startedAt: from, goals: ["comprehension"] });
+      server.stopReading(bookworm, id, { stoppedAt: to });
+      server.completeWithoutSummary(bookworm, id, { completedAt: to });
+      if (!photo) {
+        return;
+      }
+      server.scanPages(bookworm, id, id.replace(/^0000/, "1111"), { photo: "/9j/4A==", mediaType: "image/jpeg", takenAt: to });
+      if (skipped > 0) {
+        // A second photo, of the page after the skipped ones.
+        page += skipped;
+        server.scanPages(bookworm, id, id.replace(/^0000/, "2222"), { photo: "/9j/4A==", mediaType: "image/jpeg", takenAt: to });
+      }
+      server.requestAssessment(bookworm, id, { language: "en" });
+      server.assess();
+      const found = server.getReadingSession(bookworm, id);
+      const { questions = [], inferentialQuestions = [] } = found.kind === "confirmed" ? found.data : {};
+      [...questions, ...inferentialQuestions].forEach(({ id: questionId, rightOption }, nth) => {
+        server.answerQuestion(bookworm, id, questionId, { option: nth < wrong ? (rightOption + 1) % 3 : rightOption });
+      });
+    }
+    const statistics = () => {
+      const answer = server.getStatistics(bookworm);
+      return answer.kind === "confirmed" ? answer.data : [];
+    };
+    const values = () => statistics().map((each) => Object.fromEntries(each.statistics.map(({ key, value }) => [key, value])));
+    return { server, bookId, read, statistics, values, lose: () => (household = withoutDays(household)) };
+  }
+
+  function withoutDays(household: Household): Household {
+    return {
+      ...household,
+      readingSessions: household.readingSessions.map(({ accountId, readingSession, scans = {} }) => ({
+        accountId,
+        readingSession,
+        scans,
+      })),
+    };
+  }
+
+  const third = "00000000-0000-4000-8000-000000000003";
+
+  test("STAT-001 STAT-002 a reading session with photos and answers has a speed, an understanding and a share", () => {
+    const { read, values } = made();
+    read(first, 10, 10);
+    read(second, 11, 10, { wrong: 2 });
+    read(third, 12, 10, { photo: false });
+
+    expect(values()).toEqual([
+      { reading_minutes: 10, reading_speed: 100, understanding: 100, right_inferential_answers: 100 },
+      { reading_minutes: 10, understanding: 33, right_inferential_answers: 100 },
+      { reading_minutes: 10 },
+    ]);
+  });
+
+  test("STAT-001 a missing page counts in the speed", () => {
+    const { read, values } = made();
+    read(first, 10, 10, { skipped: 1 });
+
+    // Pages 1 and 3 of 1000 words each, and the words of page 2.
+    expect(values().map(({ reading_speed }) => reading_speed)).toEqual([300]);
+  });
+
+  test("STAT-001 more than 600 words a minute and a timer that ran on give no speed", () => {
+    const { read, values } = made();
+    read(first, 10, 1);
+    read(second, 11, 90);
+
+    expect(values().map(({ reading_speed }) => reading_speed)).toEqual([undefined, undefined]);
+  });
+
+  test("STAT-003 a book that is read again after its finish starts once more", () => {
+    const { server, bookId, read, statistics } = made();
+    read(first, 10, 10);
+    read(second, 11, 10);
+    server.finishBook(bookworm, bookId, { finishedAt: "2026-03-11T17:00:00.000Z" });
+    read(third, 12, 10);
+
+    expect(statistics().map(({ startsBook }) => startsBook)).toEqual([true, false, true]);
+  });
+
+  test("STAT-005 a reading session without a day has the date of its start in UTC", () => {
+    const { read, statistics, lose } = made();
+    read(first, 10, 10);
+    lose();
+
+    expect(statistics().map(({ day }) => day)).toEqual(["2026-03-10"]);
   });
 });

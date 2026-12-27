@@ -12,9 +12,11 @@ from dogear_derived.score import (
     Score,
     balance,
     reading_points,
+    right_inferential_share,
     score,
     total_earned,
     understanding,
+    understanding_held,
 )
 from dogear_derived.tiers import ages_of
 from dogear_domain.accounts import Tier
@@ -121,6 +123,54 @@ def test_an_open_basic_question_holds_the_understanding_back() -> None:
 @pytest.mark.requirement("SCORE-001")
 def test_there_is_no_understanding_without_an_assessment() -> None:
     assert understanding(None, []) is None
+
+
+@pytest.mark.requirement("STAT-001")
+@pytest.mark.parametrize(
+    ("value", "held"),
+    [(100, True), (67, True), (60, True), (59, False), (33, False), (0, False), (None, False)],
+)
+def test_the_understanding_holds_from_60(value: int | None, *, held: bool) -> None:
+    assert understanding_held(value) is held
+
+
+@pytest.mark.requirement("STAT-002")
+@pytest.mark.parametrize(
+    ("right", "share"),
+    [((RIGHT, RIGHT), 100), ((RIGHT, WRONG), 50), ((WRONG, WRONG), 0)],
+)
+def test_the_share_is_of_the_right_inferential_answers(
+    right: tuple[bool, bool], share: int
+) -> None:
+    given = answers(RIGHT, RIGHT, RIGHT, *right)
+
+    assert right_inferential_share(of_both_kinds(), given) == share
+
+
+@pytest.mark.requirement("STAT-002")
+def test_one_inferential_question_gives_all_or_nothing() -> None:
+    given = answers(RIGHT, RIGHT, RIGHT, RIGHT)
+
+    assert right_inferential_share(one_inferential(), given) == 100
+
+
+@pytest.mark.requirement("STAT-002")
+def test_there_is_no_share_while_an_inferential_question_is_open() -> None:
+    assert right_inferential_share(of_both_kinds(), answers(RIGHT, RIGHT, RIGHT, RIGHT)) is None
+
+
+@pytest.mark.requirement("STAT-002")
+def test_there_is_no_share_without_an_inferential_question() -> None:
+    assert right_inferential_share(assessment(3), answers(RIGHT, RIGHT, RIGHT)) is None
+    assert right_inferential_share(None, []) is None
+
+
+@pytest.mark.requirement("STAT-002")
+def test_an_answer_to_a_basic_question_changes_no_share() -> None:
+    given = answers(WRONG, WRONG, WRONG, RIGHT, RIGHT)
+
+    assert right_inferential_share(of_both_kinds(), given) == 100
+    assert right_inferential_share(of_both_kinds(), given[3:]) == 100
 
 
 NO_TIME = timedelta(0)

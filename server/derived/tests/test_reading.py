@@ -6,9 +6,16 @@ import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from dogear_derived.reading import timer_time
+from dogear_derived.reading import book_starts, timer_time
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
-from dogear_domain.reading import AwaitingSummary, Completed, Summary, SummaryText
+from dogear_domain.reading import (
+    AwaitingSummary,
+    Completed,
+    CompletedWithoutSummary,
+    FinishedBook,
+    Summary,
+    SummaryText,
+)
 
 START = datetime(2026, 3, 14, 16, 0, tzinfo=UTC)
 MINUTE = timedelta(minutes=1)
@@ -108,3 +115,71 @@ def test_a_moment_without_a_time_zone_is_a_fault(
     """Such a moment would be read in the time zone of the machine."""
     with pytest.raises(ValueError, match="without a time zone"):
         _ = timer_time(stopped(started_at, stopped_at))
+
+
+READER = AccountId(UUID(int=2))
+FOX = BookId(UUID(int=3))
+CROW = BookId(UUID(int=4))
+
+
+def handed_in(day: int, book: BookId = FOX) -> CompletedWithoutSummary:
+    """The reading session that stopped on day `day`, with that number as its identifier."""
+    stopped_at = START + day * 24 * HOUR
+    return CompletedWithoutSummary(
+        id=ReadingSessionId(UUID(int=day)),
+        reader=READER,
+        book=book,
+        started_at=stopped_at - 20 * MINUTE,
+        stopped_at=stopped_at,
+        completed_at=stopped_at,
+    )
+
+
+def finish(day: int, book: BookId = FOX) -> FinishedBook:
+    return FinishedBook(READER, book, START + day * 24 * HOUR)
+
+
+@pytest.mark.requirement("STAT-003")
+def test_the_first_reading_session_of_a_book_is_its_start() -> None:
+    first, second = handed_in(1), handed_in(2)
+
+    assert book_starts([first, second], []) == {first.id}
+    assert book_starts([], []) == frozenset()
+
+
+@pytest.mark.requirement("STAT-003")
+def test_two_books_in_turn_have_one_start_each() -> None:
+    sessions = [handed_in(1), handed_in(2, CROW), handed_in(3), handed_in(4, CROW)]
+
+    assert book_starts(sessions, []) == {sessions[0].id, sessions[1].id}
+
+
+@pytest.mark.requirement("STAT-003")
+def test_the_first_reading_session_after_a_finish_is_a_start_again() -> None:
+    sessions = [handed_in(1), handed_in(3), handed_in(4)]
+
+    assert book_starts(sessions, [finish(2)]) == {sessions[0].id, sessions[1].id}
+    # Also where the book is finished once more later.
+    assert book_starts(sessions, [finish(2), finish(5)]) == {sessions[0].id, sessions[1].id}
+    assert book_starts(sessions, [finish(2, CROW)]) == {sessions[0].id}
+
+
+@pytest.mark.requirement("STAT-003")
+def test_two_finishes_without_a_reading_session_between_give_one_start() -> None:
+    sessions = [handed_in(1), handed_in(4), handed_in(5)]
+
+    assert book_starts(sessions, [finish(2), finish(3)]) == {sessions[0].id, sessions[1].id}
+
+
+@pytest.mark.requirement("STAT-003")
+def test_a_stop_at_the_moment_of_the_finish_comes_after_it() -> None:
+    sessions = [handed_in(1), handed_in(2), handed_in(3)]
+
+    assert book_starts(sessions, [finish(2)]) == {sessions[0].id, sessions[1].id}
+
+
+@pytest.mark.requirement("STAT-003")
+def test_the_order_of_the_stops_tells_the_start_not_that_of_the_hand_ins() -> None:
+    first, second = handed_in(1), handed_in(2)
+
+    assert book_starts([second, first], []) == {first.id}

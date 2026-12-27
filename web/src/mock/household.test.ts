@@ -90,6 +90,7 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.discardReadingSession(first)).toEqual(notSignedIn);
   expect(await api.deleteBook(first)).toEqual(notSignedIn);
   expect(await api.getBalance()).toEqual(notSignedIn);
+  expect(await api.getStatistics()).toEqual(notSignedIn);
   expect(await api.setTier(first, {})).toEqual(notSignedIn);
   expect(await api.setAppLanguage(first, null)).toEqual(notSignedIn);
   expect(await api.setGoals(["vocabulary"])).toEqual(notSignedIn);

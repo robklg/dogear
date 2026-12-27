@@ -1122,6 +1122,44 @@ class FinishedBook(ContractModel):
     ]
 
 
+class ReadingSessionStatistics(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    bookId: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the book.",
+            examples=["018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"],
+        ),
+    ]
+    day: Annotated[
+        date,
+        Field(
+            description="The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC.",
+            examples=["2026-03-14"],
+        ),
+    ]
+    language: Annotated[
+        str, Field(description="The language of the book, as a code of ISO 639-1.", examples=["en"])
+    ]
+    startsBook: Annotated[
+        bool,
+        Field(
+            description="Whether it is the first of its book, or the first since the reader finished it.",
+            examples=[True],
+        ),
+    ]
+    statistics: Annotated[
+        list[Statistic],
+        Field(
+            description="The statistics that it has, each key once. reading_minutes is always there. reading_speed (words a minute), understanding and right_inferential_answers (both from 0 to 100) are left out where the reading session does not count for them.",
+            examples=[[{"key": "reading_minutes", "value": 20}]],
+            max_length=50,
+        ),
+    ]
+
+
 class Scan(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -1409,6 +1447,30 @@ class FinishedBookList(ContractModel):
                     }
                 ]
             ],
+        ),
+    ]
+
+
+class StatisticsOverTime(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    readingSessions: Annotated[
+        list[ReadingSessionStatistics],
+        Field(
+            description="The newest handed-in reading sessions, in the order of their starts.",
+            examples=[
+                [
+                    {
+                        "bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+                        "day": "2026-03-14",
+                        "language": "en",
+                        "startsBook": True,
+                        "statistics": [{"key": "reading_minutes", "value": 20}],
+                    }
+                ]
+            ],
+            max_length=1000,
         ),
     ]
 

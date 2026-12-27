@@ -221,6 +221,20 @@ the reading sessions to delete hold more than 10 handed-in ones, or more than
 Rationale: a wrong or accidental entry can be removed, and a reading history
 of some size is not lost by a tap.
 
+### STAT-004 Statistics of each reading session
+When an account asks for its statistics over time, the core server shall answer
+with its 1000 newest handed-in reading sessions in the order of their starts,
+each with its day, its book, its language, whether it starts the book, and the
+statistics that it has.
+Rationale: the app averages over a number that the reader changes, so it needs
+each value. The bound keeps the answer small and holds more than a year.
+
+### STAT-005 A reading session without a day in the statistics
+If a reading session holds no day (SES-015), then the core server shall give the
+date of its start in UTC as its day in the statistics over time.
+Rationale: leaving it out would show weeks without reading in which the reader
+read. The date is at most one day off.
+
 ### SYS-001 No request for a core server without its database
 While the database gives no answer, the core server shall answer a request
 for its readiness with status 503 and the code `database_unreachable`.

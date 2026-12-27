@@ -140,6 +140,27 @@ with no such reading session since the finish before it does not count here.
 Rationale: they tell the last time that the reader read the book, and a finish that
 is recorded twice does not empty them.
 
+### STAT-001 Reading speed of one reading session
+Where SPEED-001 can count a handed-in reading session, its understanding
+(SCORE-001) is 60 or more and its stated reading time, else its timer, is a
+minute or more, the core server shall derive its reading speed as the words a
+minute that SPEED-001 takes, and derive none where they are more than 600.
+Rationale: reading faster without understanding is no progress. More than 600
+words a minute tells of a timer that started late.
+
+### STAT-002 Share of right inferential answers
+The core server shall derive the share of right inferential answers of a reading
+session, from 0 to 100, once every inferential question of it has its answer.
+Rationale: a share that changes with each answer of one reading session tells
+nothing yet. A reading session without such a question has none.
+
+### STAT-003 Start of a book
+The core server shall take a reading session as the start of a book where it is
+the first, in the order of the stops, that the reader handed in of the book, or
+the first since they finished it.
+Rationale: another book changes how fast a reader reads. A book that is read
+again starts afresh (SES-009).
+
 ### SCAN-002 Every page of a passage counts
 The core server shall count for a reading session the words of each page of its
 passage, also of a page that another reading session holds.

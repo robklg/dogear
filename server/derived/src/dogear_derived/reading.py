@@ -88,6 +88,27 @@ def since_last_finish(
     ]
 
 
+def book_starts(
+    sessions: Sequence[HandedInReadingSession], finished: Sequence[FinishedBook]
+) -> frozenset[ReadingSessionId]:
+    """Return the reading sessions of one reader that start a book.
+
+    In the order of the stops, that is the first of each book, and the first
+    since each finish of it.
+    """
+    starts: set[ReadingSessionId] = set()
+    stops: dict[BookId, datetime] = {}
+    for session in sorted(sessions, key=lambda each: (each.stopped_at, each.id)):
+        before = stops.get(session.book)
+        if before is None or any(
+            each.book == session.book and before < each.finished_at <= session.stopped_at
+            for each in finished
+        ):
+            starts.add(session.id)
+        stops[session.book] = session.stopped_at
+    return frozenset(starts)
+
+
 @dataclass(frozen=True, slots=True)
 class FinishedBookSessions:
     """A finished book of one reader, with the reading sessions of the last time they read it."""

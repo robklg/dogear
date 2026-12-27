@@ -8,6 +8,8 @@ from dogear_derived.speed import (
     ReadingTime,
     Speed,
     likely_time,
+    measured_speed,
+    passage_words,
     reading_speed,
     reading_time,
     usual_speed,
@@ -222,3 +224,62 @@ def test_without_a_likely_time_the_timer_counts() -> None:
     given = reading_time(session(1, 100 * MINUTE), None, BY_AGE, None)
 
     assert given == ReadingTime(100 * MINUTE, asked=False)
+
+
+def measured(
+    words: int = 2000,
+    timer: timedelta = 20 * MINUTE,
+    stated: int | None = None,
+    *,
+    understood: bool = True,
+) -> int | None:
+    read = EarlierRead(session(1, timer), words, DUTCH, stated)
+    return measured_speed(read, BORN, understood=understood)
+
+
+@pytest.mark.requirement("STAT-001")
+def test_the_speed_of_a_reading_session_is_its_words_a_minute() -> None:
+    assert measured() == 100
+    assert measured(words=99, timer=MINUTE) is None
+    assert measured(words=100, timer=MINUTE) == 100
+
+
+@pytest.mark.requirement("STAT-001")
+def test_a_stated_time_gives_the_speed_in_place_of_the_timer() -> None:
+    assert measured(stated=10) == 200
+
+
+@pytest.mark.requirement("STAT-001")
+def test_a_timer_that_ran_on_gives_no_speed_without_a_stated_time() -> None:
+    assert measured(timer=100 * MINUTE) is None
+    assert measured(timer=100 * MINUTE, stated=25) == 80
+
+
+@pytest.mark.requirement("STAT-001")
+def test_a_reading_session_that_was_not_understood_has_no_speed() -> None:
+    assert measured(understood=False) is None
+
+
+@pytest.mark.requirement("STAT-001")
+def test_a_reading_session_under_a_minute_has_no_speed() -> None:
+    assert measured(words=100, timer=MINUTE - SECOND) is None
+    assert measured(words=100, timer=timedelta(0)) is None
+    assert measured(words=100, timer=MINUTE) == 100
+    assert measured(words=100, timer=10 * SECOND, stated=1) == 100
+
+
+@pytest.mark.requirement("STAT-001")
+@pytest.mark.parametrize(("words", "speed"), [(600, 600), (601, None)])
+def test_more_than_600_words_a_minute_is_no_speed(words: int, speed: int | None) -> None:
+    assert measured(words=words, timer=MINUTE) == speed
+
+
+@pytest.mark.requirement("STAT-001")
+def test_a_speed_is_a_whole_number() -> None:
+    assert measured(words=2000, timer=30 * MINUTE) == 67
+
+
+@pytest.mark.requirement("STAT-001")
+def test_a_missing_page_counts_in_the_speed() -> None:
+    # Two pages of 1000 words and one between them that is missing.
+    assert measured(words=round(passage_words(2000, 2, 1))) == 150

@@ -24,6 +24,7 @@ test("the gallery shows every component in the light and in the dark theme", () 
       "The last reading session of a book",
       "Photos of pages",
       "Statistics",
+      "Graphs",
       "Actions at the end",
       "An action that asks first",
       "Mark",

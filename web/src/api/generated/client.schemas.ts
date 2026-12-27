@@ -835,6 +835,36 @@ export interface FinishedBookList {
 }
 
 /**
+ * What one handed-in reading session tells for a graph.
+ */
+export interface ReadingSessionStatistics {
+  /** The identifier of the book. */
+  bookId: string;
+  /** The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC. */
+  day: string;
+  /** The language of the book, as a code of ISO 639-1. */
+  language: string;
+  /** Whether it is the first of its book, or the first since the reader finished it. */
+  startsBook: boolean;
+  /**
+     * The statistics that it has, each key once. reading_minutes is always there. reading_speed (words a minute), understanding and right_inferential_answers (both from 0 to 100) are left out where the reading session does not count for them.
+     * @maxItems 50
+     */
+  statistics: Statistic[];
+}
+
+/**
+ * The statistics of the reading sessions of a reader, for graphs over time.
+ */
+export interface StatisticsOverTime {
+  /**
+     * The newest handed-in reading sessions, in the order of their starts.
+     * @maxItems 1000
+     */
+  readingSessions: ReadingSessionStatistics[];
+}
+
+/**
  * How long the reader says they read.
  */
 export interface StatedReadingTime {

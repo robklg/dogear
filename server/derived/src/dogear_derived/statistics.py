@@ -1,8 +1,9 @@
 """The statistics of reading sessions.
 
 The one place for their keys. A statistic is added with its value for one reading
-session and its sum here, then its entry in web/src/logic/statistics.ts and its
-name in web/src/messages/en.ts and nl.ts.
+session here, and its sum where reading sessions are taken together, then its
+entry in web/src/logic/statistics.ts and its name in web/src/messages/en.ts and
+nl.ts.
 """
 
 from collections.abc import Sequence
@@ -12,7 +13,15 @@ from typing import Literal
 
 from dogear_derived.score import Score
 
-type StatisticKey = Literal["reading_sessions", "reading_minutes", "pages", "points"]
+type StatisticKey = Literal[
+    "reading_sessions",
+    "reading_minutes",
+    "pages",
+    "points",
+    "reading_speed",
+    "understanding",
+    "right_inferential_answers",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +47,26 @@ def of_session(reading_time: timedelta, pages: int, score: Score | None) -> Stat
         pages=pages,
         points=0 if score is None else score.points,
     )
+
+
+def of_reading_session(
+    reading_time: timedelta,
+    speed: int | None,
+    understanding: int | None,
+    share: int | None,
+) -> Sequence[Statistic]:
+    """What one reading session tells over time. One that it does not count for is left out.
+
+    `share` is that of the right inferential answers.
+    """
+    found = [Statistic("reading_minutes", reading_time // timedelta(minutes=1))]
+    values: tuple[tuple[StatisticKey, int | None], ...] = (
+        ("reading_speed", speed),
+        ("understanding", understanding),
+        ("right_inferential_answers", share),
+    )
+    found.extend(Statistic(key, value) for key, value in values if value is not None)
+    return found
 
 
 def total(each: Sequence[Statistics], pages: int) -> Statistics:

@@ -19,6 +19,7 @@ import {
   getGetBookProgressMockHandler,
   getGetReadingSessionMockHandler,
   getGetReadingSessionResponseMock,
+  getGetStatisticsMockHandler,
   getListBookmarksMockHandler,
   getListBookmarksResponseMock,
   getListUnfinishedReadingSessionsMockHandler,
@@ -107,6 +108,8 @@ export function mockApiHandlers(): RequestHandler[] {
     getGetReadingSessionMockHandler(() => withEarned(getGetReadingSessionResponseMock())),
     // A random balance is in the hundred millions.
     getGetBalanceMockHandler({ points: 240 }),
+    // A random language is no code of ISO 639-1, and random days fill no year.
+    getGetStatisticsMockHandler({ readingSessions: [] }),
     // No random book is finished: it would stand on a shelf of no book.
     getListFinishedBooksMockHandler({ finishedBooks: [] }),
     getSearchBooksMockHandler(() => ({

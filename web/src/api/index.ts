@@ -18,6 +18,7 @@ import {
   type FinishedBook,
   type Operation,
   type Photo,
+  type ReadingSessionStatistics,
   type Recognition,
   type RejectionCode,
   type ScannedPages,
@@ -100,6 +101,16 @@ const recognitionSchema = v.pipe(
   v.object({ ...contract.RecogniseTextResponse.pipe[0].entries, language: v.exactOptional(languageCode) }),
   v.check(({ title, isbn }) => title !== undefined || isbn !== undefined),
 );
+
+const statisticsOfContract = contract.GetStatisticsResponse.pipe[0].entries.readingSessions;
+const sessionStatisticsSchema = v.object({
+  ...statisticsOfContract.pipe[0].item.pipe[0].entries,
+  language: languageCode,
+});
+// The bound of the list is the one of the contract.
+const statisticsSchema = v.object({
+  readingSessions: v.pipe(v.array(sessionStatisticsSchema), v.maxLength(statisticsOfContract.pipe[1].requirement)),
+});
 
 function isNoContent(data: unknown): data is undefined {
   return data === undefined;
@@ -568,6 +579,17 @@ export async function listFinishedBooks(): Promise<Answer<readonly FinishedBook[
     shaped(contract.ListFinishedBooksResponse),
   );
   return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.finishedBooks } : answer;
+}
+
+/** The statistics of each handed-in reading session of the account. A key that the app has no name for is no fault. */
+export async function getStatistics(): Promise<Answer<readonly ReadingSessionStatistics[]>> {
+  const answer = await answerTo(
+    "getStatistics",
+    async () => client.getStatistics(inTime()),
+    200,
+    shaped(statisticsSchema),
+  );
+  return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.readingSessions } : answer;
 }
 
 /** The statistics of the account in a book. A key that the app has no name for is no fault. */

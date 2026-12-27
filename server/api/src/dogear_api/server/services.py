@@ -443,6 +443,20 @@ class ReadingService(Protocol[PrincipalT_contra]):
         """
 
     @abstractmethod
+    async def get_statistics(
+        self,
+        *,
+        principal: PrincipalT_contra,
+    ) -> (
+        models.StatisticsOverTime
+        | HTTPResult[models.StatisticsOverTime | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle GET /statistics.
+        """
+
+    @abstractmethod
     async def tell_again(
         self,
         *,
