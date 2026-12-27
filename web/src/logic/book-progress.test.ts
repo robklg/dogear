@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 
 import { knownLanguage } from "../mock/language";
 import { fakeScheduler, settled } from "../test/fakes";
+import { createBehind } from "./behind";
 import { createBookProgress } from "./book-progress";
 import type { HeldSession, PendingWrite } from "./device-record";
 import type { Answer, Statistic } from "./ports";
@@ -45,7 +46,10 @@ function device(...answers: Answer<readonly Statistic[]>[]) {
   const bookId = signal<string | null>(fox);
   const pendingWrites = signal<readonly PendingWrite[]>([]);
   const waitingSessions = signal<ReadonlySet<string> | null>(new Set());
+  const sessions = signal([handedIn]);
+  const behind = createBehind({ reading: { sessions, pendingWrites, untold: signal([]) }, waitingSessions });
   const made = createBookProgress({
+    behind,
     api: {
       getBookProgress: async (id) => {
         asked.push(id);
@@ -53,7 +57,7 @@ function device(...answers: Answer<readonly Statistic[]>[]) {
       },
     },
     scheduler,
-    reading: { accountId: signal("bookworm"), sessions: signal([handedIn]), pendingWrites },
+    reading: { accountId: signal("bookworm"), sessions, pendingWrites },
     bookId,
     waitingSessions,
     maySend: signal(true),
@@ -178,4 +182,24 @@ test("SCREEN-043 a write for another book changes nothing", async () => {
   await settled();
 
   expect(asked).toEqual([fox]);
+});
+
+test("SCREEN-088 the whole book progress is known once answered, not while something lacks, nor until the next answer", async () => {
+  const { progress: made, pendingWrites, waitingSessions } = device(progress(1, 8), progress(1, 9));
+  expect(made.known.value).toBeNull();
+  await settled();
+  expect(made.known.value?.statistics).toContainEqual({ key: "pages", value: 8 });
+  const first = made.known.value;
+
+  waitingSessions.value = new Set([session]);
+  expect(made.known.value).toBeNull();
+  waitingSessions.value = new Set();
+  // The answer from before lacks the photo.
+  expect(made.known.value).toBeNull();
+  expect(first?.isWhole()).toBe(false);
+  await settled();
+  expect(made.known.value?.statistics).toContainEqual({ key: "pages", value: 9 });
+
+  pendingWrites.value = [{ kind: "finish", bookId: fox, finishedAt: writtenAt }];
+  expect(made.known.value).toBeNull();
 });

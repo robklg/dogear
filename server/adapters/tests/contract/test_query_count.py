@@ -298,6 +298,45 @@ async def test_the_words_of_thirty_reading_sessions_take_as_many_queries_as_thos
     assert await queries() == few
 
 
+@pytest.mark.requirement("SES-016")
+async def test_the_book_numbers_of_thirty_reading_sessions_take_as_many_queries_as_those_of_three(
+    postgres: PostgresDatabase,
+) -> None:
+    async with postgres.begin() as work:
+        assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+    statistics = StatisticsUseCases(postgres)
+
+    async def queries(numbers: range) -> tuple[int, int, int]:
+        """A book with these reading sessions, asked for its progress and then finished.
+
+        Returns the queries of the book progress, those of the finished books, and the
+        number of finished books.
+        """
+        book = await add_book(postgres, numbers.start)
+        for number in numbers:
+            await read_a_word(postgres, book, number)
+        of_progress, progress = await queries_of(partial(statistics.book_progress, ACCOUNT, book))
+        assert not isinstance(progress, Rejected)
+        assert progress[0].value == len(numbers)
+        async with postgres.begin() as work:
+            at = NOW + timedelta(days=numbers.stop)
+            await work.pages.finish(FinishedBook(ACCOUNT.id, book, at))
+        of_finished, found = await queries_of(partial(statistics.finished_books, ACCOUNT))
+        return of_progress, of_finished, len(found)
+
+    # An earlier reading session of a book that is not asked about tells the speed too. Without
+    # a day between them, its pages take queries of their own. Both measures have such a one,
+    # so they compare.
+    await read_a_word(postgres, await add_book(postgres, 100), 0)
+    few = await queries(range(2, 5))
+    for numbers in (range(5, 6), range(6, 7), range(7, 8), range(8, 9)):
+        _ = await queries(numbers)
+    many = await queries(range(10, 33))
+
+    assert (few[2], many[2]) == (1, 6)
+    assert few[:2] == many[:2]
+
+
 def drawn(after: int, *, is_drawn: bool = True) -> int:
     """The first day from this one on, counted from 1 January 2026, that is drawn or is not."""
     first = date(2026, 1, 1)

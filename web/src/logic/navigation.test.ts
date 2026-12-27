@@ -44,6 +44,15 @@ test.each([
   expect(navigation.route.value).toBe(path === "/books/new" ? "checkBook" : path === "/account" ? "account" : "findBook");
 });
 
+test("SCREEN-090 the celebration has a path, with the book and the books before it", () => {
+  const history = fakeHistory("/books/current/finished");
+
+  const navigation = createNavigation(history);
+
+  expect(navigation.route.value).toBe("celebration");
+  expect(history.entries().map((entry) => entry.path)).toEqual(["/", "/books/current", "/books/current/finished"]);
+});
+
 test("SCREEN-084 the themes screen stands after the account screen", () => {
   const history = fakeHistory("/themes");
 

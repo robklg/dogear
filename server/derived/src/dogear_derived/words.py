@@ -6,6 +6,7 @@ question counts as asked again where its reading session is not that of its word
 
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
@@ -64,6 +65,15 @@ def learned_at(
         if word is not None and asking.session != word.session and asking.right:
             _ = found.setdefault(key_of(word), (asking.started_at, asking.session))
     return found
+
+
+def learned_of(
+    words: Sequence[RecordedWord],
+    learned: Mapping[WordKey, Learned],
+    sessions: AbstractSet[ReadingSessionId],
+) -> int:
+    """How many of the words named in these reading sessions are learned, each word once."""
+    return len({key_of(word) for word in words if word.session in sessions} & learned.keys())
 
 
 def learned_up_to(

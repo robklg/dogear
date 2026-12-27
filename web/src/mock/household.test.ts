@@ -370,7 +370,13 @@ test("SES-012 SES-013 a finished book is listed with the statistics of its readi
 
   expect(await api.listFinishedBooks()).toMatchObject({
     kind: "confirmed",
-    data: [{ bookId, finishedAt: later, statistics: [{ key: "reading_sessions", value: 1 }, {}, {}, {}] }],
+    data: [
+      {
+        bookId,
+        finishedAt: later,
+        statistics: [{ key: "reading_sessions", value: 1 }, {}, {}, {}, { key: "days_read", value: 1 }],
+      },
+    ],
   });
 });
 

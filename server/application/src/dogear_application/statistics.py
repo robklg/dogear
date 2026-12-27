@@ -20,16 +20,18 @@ from dogear_derived.statistics import (
     Statistic,
     Statistics,
     as_statistics,
+    days_read,
     of_reading_session,
     of_session,
     total,
 )
-from dogear_derived.words import Learned, WordKey, learned_at, learned_up_to
+from dogear_derived.words import Learned, WordKey, learned_at, learned_of, learned_up_to
 from dogear_domain.accounts import Account, sees_every_book
-from dogear_domain.identifiers import BookId
+from dogear_domain.identifiers import AccountId, BookId
 from dogear_domain.language import Language
 from dogear_domain.reading import HandedInReadingSession
 from dogear_domain.rejection import Rejected
+from dogear_domain.words import RecordedWord
 
 # The newest reading sessions that are told over time. It holds more than a year of daily reading.
 MOST_SESSIONS_OVER_TIME = 1000
@@ -44,14 +46,37 @@ async def statistics_of(
     return of_session(quiz.counted_time, read_count(scans, session.id).pages, quiz.score)
 
 
+@dataclass(frozen=True, slots=True)
+class ReaderWords:
+    """The unknown words of a reader, and which of them are learned."""
+
+    named: Sequence[RecordedWord]
+    learned: Mapping[WordKey, Learned]
+
+
+async def words_of(work: UnitOfWork, reader: AccountId) -> ReaderWords:
+    named = await work.unknown_words.of_reader(reader)
+    return ReaderWords(named, learned_at(named, await work.unknown_words.askings(reader)))
+
+
 async def statistics_together(
-    work: UnitOfWork, history: ReaderHistory, sessions: Sequence[HandedInReadingSession]
+    work: UnitOfWork,
+    history: ReaderHistory,
+    sessions: Sequence[HandedInReadingSession],
+    words: ReaderWords,
 ) -> Sequence[Statistic]:
     """The statistics of reading sessions of one book, which were prepared."""
     each = [await statistics_of(work, history, session) for session in sessions]
     scans = [scan for session in sessions for scan in history.facts[session.id].scans]
-    selected = [session.id for session in sessions]
-    return as_statistics(total(each, pages_read(scans, selected)))
+    selected = {session.id for session in sessions}
+    return as_statistics(
+        total(
+            each,
+            pages_read(scans, [session.id for session in sessions]),
+            days_read=days_read(sessions),
+            words_learned=learned_of(words.named, words.learned, selected),
+        )
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,7 +150,8 @@ class StatisticsUseCases:
                 history.sessions, await work.pages.all_finishes(principal.id), book_id
             )
             await history.prepare(work, sessions)
-            return await statistics_together(work, history, sessions)
+            words = await words_of(work, principal.id)
+            return await statistics_together(work, history, sessions, words)
 
     async def over_time(
         self, principal: Account, most: int = MOST_SESSIONS_OVER_TIME
@@ -137,10 +163,7 @@ class StatisticsUseCases:
             starts = book_starts(history.sessions, await work.pages.all_finishes(principal.id))
             await history.prepare(work, history.sessions)
             newest = sorted(history.sessions, key=lambda each: (each.started_at, each.id))[-most:]
-            learned = learned_at(
-                await work.unknown_words.of_reader(principal.id),
-                await work.unknown_words.askings(principal.id),
-            )
+            learned = (await words_of(work, principal.id)).learned
             return [
                 await statistics_over_time(
                     work, history, each, starts_book=each.id in starts, learned=learned
@@ -156,10 +179,13 @@ class StatisticsUseCases:
                 history.sessions, await work.pages.all_finishes(principal.id)
             )
             await history.prepare(work, [session for each in found for session in each.sessions])
+            words = await words_of(work, principal.id)
             views: list[FinishedBookView] = []
             for each in found:
                 statistics = (
-                    await statistics_together(work, history, each.sessions) if each.sessions else ()
+                    await statistics_together(work, history, each.sessions, words)
+                    if each.sessions
+                    else ()
                 )
                 views.append(FinishedBookView(each.book, each.finished_at, statistics))
         return views

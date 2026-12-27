@@ -6,6 +6,7 @@ import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import { fill, locale, messages, type Locale, type MessageKey } from "../messages";
 import { onAnswered } from "./answered-writes";
 import { averageChoices, DEFAULT_AVERAGE } from "./averages";
+import type { Behind, IsWhole } from "./behind";
 import type { PendingWrite } from "./device-record";
 import { numberAsFigure } from "./format";
 import { valueIn } from "./statistics";
@@ -127,6 +128,11 @@ export function shownOverTime(over: OverTime): ShownOverTime | null {
 
 // The functions are properties, so a component can pass one on as a handler.
 export interface StatisticsOverTime {
+  /**
+   * The reading sessions of the answer, or null while there is none, it is not whole for the book, or the core server
+   * lacks something of the book. Read as a signal.
+   */
+  readonly sessionsFor: (bookId: string) => readonly ReadingSessionStatistics[] | null;
   /** Null while no reading session of the year is known. */
   readonly shown: ReadonlySignal<ShownOverTime | null>;
   /** What to say in its place, or null. */
@@ -143,7 +149,8 @@ export interface StatisticsOverTimePorts {
   readonly scheduler: Scheduler;
   readonly reading: Pick<Reading, "accountId" | "pendingWrites">;
   readonly clock: Clock;
-  /** Whether the statistics screen is on the screen. */
+  readonly behind: Pick<Behind, "lacks" | "mark" | "onLatePhotos">;
+  /** Whether a screen shows something of them. */
   readonly shown: ReadonlySignal<boolean>;
   /** The title of a book of the list that the device holds, or null. */
   readonly titleOf: (bookId: string) => string | null;
@@ -153,6 +160,12 @@ export interface StatisticsOverTimePorts {
   /** Whether the core server left the check of the sign-in unanswered. */
   readonly unanswered: ReadonlySignal<boolean>;
   readonly onNotSignedIn: () => void;
+}
+
+/** An answer of the core server, and whether it is whole for a book. */
+interface Answered {
+  readonly sessions: readonly ReadingSessionStatistics[];
+  readonly isWhole: IsWhole;
 }
 
 /** The writes whose answer changes the statistics of a reading session. */
@@ -166,17 +179,19 @@ export function createStatisticsOverTime(ports: StatisticsOverTimePorts): Statis
     today.value = dayOf(clock.now());
   }
 
-  const read = createRead<string, readonly ReadingSessionStatistics[]>({
+  const read = createRead<string, Answered>({
     scheduler: ports.scheduler,
     key: reading.accountId,
     maySend: computed(() => ports.maySend.value && ports.shown.value),
     request: async () => {
+      const isWhole = ports.behind.mark();
       const answer = await api.getStatistics();
       lookUpDay();
-      return answer;
+      return answer.kind === "confirmed" ? { kind: "confirmed", data: { sessions: answer.data, isWhole } } : answer;
     },
     onNotSignedIn: ports.onNotSignedIn,
   });
+  ports.behind.onLatePhotos(() => void read.refresh());
 
   onAnswered(reading, (answered) => {
     if (answered.some(({ kind }) => CHANGING.includes(kind))) {
@@ -199,8 +214,8 @@ export function createStatisticsOverTime(ports: StatisticsOverTimePorts): Statis
   });
 
   const shown = computed(() => {
-    const sessions = read.value.value;
-    return sessions === null
+    const sessions = read.value.value?.sessions;
+    return sessions === undefined
       ? null
       : shownOverTime({
           sessions,
@@ -214,6 +229,10 @@ export function createStatisticsOverTime(ports: StatisticsOverTimePorts): Statis
   });
 
   return {
+    sessionsFor: (bookId) => {
+      const held = read.value.value;
+      return held !== null && held.isWhole(bookId) && !ports.behind.lacks(bookId) ? held.sessions : null;
+    },
     shown,
     notice: computed(() => {
       if (shown.value !== null) {

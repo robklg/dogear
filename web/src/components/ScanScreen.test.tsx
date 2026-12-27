@@ -215,9 +215,7 @@ test("SCAN-008 the submitted screen tells the words and the page, and a book can
   press("I finished this book");
   press("Yes, I finished it");
 
-  await waitFor(() => {
-    expect(said().statuses).toContain("Great, you finished the book!");
-  });
+  await heading("Great, you finished the book!");
   await waitFor(() => {
     expect(server.received.map((write) => write.kind)).toEqual(["start", "stop", "summary", "finish"]);
   });

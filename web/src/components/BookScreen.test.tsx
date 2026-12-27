@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "vitest";
 import { bookStatistics, statisticsOf } from "../logic";
 import { RETELLING } from "../mock/core-server";
 import { locale, messages } from "../messages";
-import { deviceOfBookworm, fox, heading, openBook, press, said, startReading, type Device, type OpenApp } from "../test/app";
+import { deviceOfBookworm, fox, heading, openBook, press, startReading, type Device, type OpenApp } from "../test/app";
 import { pagePhoto, settled } from "../test/fakes";
 
 const farShort = "You photographed 1 of the 48 pages. Did you read this book to the very end?";
@@ -147,7 +147,10 @@ test("SCREEN-044 a book is recorded as finished only after a question, and its b
   await settled();
 
   expect(server.received.map(({ kind }) => kind)).toContain("finish");
-  expect(said().statuses).toContain("Great, you finished the book!");
+  await heading("Great, you finished the book!");
+  press("Back");
+  await heading(fox.title);
+  await settled();
   expect(main()).not.toContain("Last time");
   expect(screen.queryByRole("heading", { level: 2, name: "So far" })).toBeNull();
   expect(screen.getByRole("button", { name: "Start reading The Fox and the Crow" })).toBeDefined();

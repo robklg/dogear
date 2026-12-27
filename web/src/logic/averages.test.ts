@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { averageChoices, changeOf, DEFAULT_AVERAGE, movingAverages } from "./averages";
+import { averageChoices, changeOf, DEFAULT_AVERAGE, halvesOf, movingAverages } from "./averages";
 
 const times = (count: number, value: number): number[] => Array.from({ length: count }, () => value);
 /** Values in turn, `count` of each pair. */
@@ -68,4 +68,29 @@ test("STAT-007 another number of the average compares as many", () => {
 
   expect(changeOf(values, 10)).toBe("up");
   expect(changeOf(values, 50)).toBe("none");
+});
+
+test("STAT-007 STAT-011 nineteen values have no halves to compare, and twenty do", () => {
+  expect(halvesOf([...times(9, 100), ...times(10, 200)]).change).toEqual({ needed: 20 });
+  expect(halvesOf([...times(10, 100), ...times(10, 200)])).toEqual({ change: "up", first: 100, last: 200 });
+});
+
+test("STAT-007 STAT-011 the halves take a difference of five and not one of just under", () => {
+  expect(halvesOf([...times(10, 100), ...times(10, 104.9)]).change).toBe("none");
+  expect(halvesOf([...times(10, 100), ...times(10, 105)]).change).toBe("up");
+});
+
+test("STAT-007 STAT-011 a difference within three standard errors of the halves is none", () => {
+  expect(halvesOf([...times(10, 100), ...spread(10, 100, 160)]).change).toBe("none");
+});
+
+test("STAT-007 STAT-011 the halves tell a rise and a fall with both averages", () => {
+  expect(halvesOf([...spread(10, 95, 105), ...spread(10, 135, 145)])).toEqual({ change: "up", first: 100, last: 140 });
+  expect(halvesOf([...spread(10, 135, 145), ...spread(10, 95, 105)])).toEqual({ change: "down", first: 140, last: 100 });
+});
+
+test("STAT-007 STAT-011 the halves take all values, more than an average takes, and leave the middle of an odd number out", () => {
+  const long = [...times(60, 100), ...times(60, 200)];
+  expect(halvesOf(long)).toEqual({ change: "up", first: 100, last: 200 });
+  expect(halvesOf([...times(10, 100), 900, ...times(10, 110)])).toEqual({ change: "up", first: 100, last: 110 });
 });

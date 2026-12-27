@@ -928,7 +928,7 @@
    "get": {
     "operationId": "getBookProgress",
     "summary": "Return the book progress of the account that is signed in",
-    "description": "The statistics of the account in the book, over the reading sessions that it handed in since it last finished the book.",
+    "description": "The statistics of the account in the book, over the reading sessions that it handed in since it last finished the book. reading_sessions, reading_minutes and pages (each page once) are always there with a reading session. points, days_read (the days with a reading session), average_pages (the pages of a reading session with pages, on average, rounded half up) and words_learned are left out while they are zero. words_learned is the unknown words named in these reading sessions that are learned, also later; in ReadingSessionStatistics it counts the learned words of the book language up to a reading session.",
     "tags": [
      "reading"
     ],
@@ -949,6 +949,26 @@
           {
            "key": "reading_minutes",
            "value": 55
+          },
+          {
+           "key": "pages",
+           "value": 12
+          },
+          {
+           "key": "points",
+           "value": 40
+          },
+          {
+           "key": "days_read",
+           "value": 2
+          },
+          {
+           "key": "average_pages",
+           "value": 4
+          },
+          {
+           "key": "words_learned",
+           "value": 2
           }
          ]
         }
@@ -2238,12 +2258,32 @@
            "finishedAt": "2026-03-20T17:00:00Z",
            "statistics": [
             {
+             "key": "reading_sessions",
+             "value": 3
+            },
+            {
              "key": "reading_minutes",
              "value": 55
             },
             {
-             "key": "reading_sessions",
-             "value": 3
+             "key": "pages",
+             "value": 12
+            },
+            {
+             "key": "points",
+             "value": 40
+            },
+            {
+             "key": "days_read",
+             "value": 2
+            },
+            {
+             "key": "average_pages",
+             "value": 4
+            },
+            {
+             "key": "words_learned",
+             "value": 2
             }
            ]
           }
@@ -4533,12 +4573,32 @@
         "finishedAt": "2026-03-20T17:00:00Z",
         "statistics": [
          {
+          "key": "reading_sessions",
+          "value": 3
+         },
+         {
           "key": "reading_minutes",
           "value": 55
          },
          {
-          "key": "reading_sessions",
-          "value": 3
+          "key": "pages",
+          "value": 12
+         },
+         {
+          "key": "points",
+          "value": 40
+         },
+         {
+          "key": "days_read",
+          "value": 2
+         },
+         {
+          "key": "average_pages",
+          "value": 4
+         },
+         {
+          "key": "words_learned",
+          "value": 2
          }
         ]
        }
@@ -4574,11 +4634,23 @@
      "statistics": {
       "type": "array",
       "maxItems": 50,
-      "description": "The statistics, each key once. Empty without a reading session.",
+      "description": "The statistics, each key once. Empty without a reading session. With one, reading_sessions, reading_minutes and pages (each page once) are always there. points, days_read (the days with a reading session), average_pages (the pages of a reading session with pages, on average, rounded half up) and words_learned are left out while they are zero. words_learned is the unknown words named in these reading sessions that are learned, also later; in ReadingSessionStatistics it counts the learned words of the book language up to a reading session.",
       "example": [
        {
         "key": "reading_sessions",
         "value": 3
+       },
+       {
+        "key": "reading_minutes",
+        "value": 55
+       },
+       {
+        "key": "pages",
+        "value": 12
+       },
+       {
+        "key": "days_read",
+        "value": 2
        }
       ],
       "items": {

@@ -138,6 +138,22 @@ export function wordQuestionsOf(
   return [...own, ...again];
 }
 
+/**
+ * How many of the words named in these reading sessions are learned, also later, each word once (SES-016).
+ * `all` are the handed-in reading sessions of the account, oldest first.
+ */
+export function learnedOf(all: readonly WithWords[], counted: ReadonlySet<string>): number {
+  const found = new Set<string>();
+  for (const { readingSession, language, named = [] } of all) {
+    for (const { text } of named) {
+      if (counted.has(readingSession.id) && learnedIn(all, text, language) !== -1) {
+        found.add(`${language} ${wordKey(text)}`);
+      }
+    }
+  }
+  return found.size;
+}
+
 /** The number of learned words of its language up to and including each reading session (STAT-009). */
 export function learnedUpTo(sessions: readonly WithWords[]): readonly number[] {
   const learned = new Map<string, Set<string>>();

@@ -1579,8 +1579,15 @@ class FinishedBook(ContractModel):
     statistics: Annotated[
         list[Statistic],
         Field(
-            description="The statistics, each key once. Empty without a reading session.",
-            examples=[[{"key": "reading_sessions", "value": 3}]],
+            description="The statistics, each key once. Empty without a reading session. With one, reading_sessions, reading_minutes and pages (each page once) are always there. points, days_read (the days with a reading session), average_pages (the pages of a reading session with pages, on average, rounded half up) and words_learned are left out while they are zero. words_learned is the unknown words named in these reading sessions that are learned, also later; in ReadingSessionStatistics it counts the learned words of the book language up to a reading session.",
+            examples=[
+                [
+                    {"key": "reading_sessions", "value": 3},
+                    {"key": "reading_minutes", "value": 55},
+                    {"key": "pages", "value": 12},
+                    {"key": "days_read", "value": 2},
+                ]
+            ],
             max_length=50,
         ),
     ]
@@ -1962,8 +1969,13 @@ class FinishedBookList(ContractModel):
                         "bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
                         "finishedAt": "2026-03-20T17:00:00Z",
                         "statistics": [
-                            {"key": "reading_minutes", "value": 55},
                             {"key": "reading_sessions", "value": 3},
+                            {"key": "reading_minutes", "value": 55},
+                            {"key": "pages", "value": 12},
+                            {"key": "points", "value": 40},
+                            {"key": "days_read", "value": 2},
+                            {"key": "average_pages", "value": 4},
+                            {"key": "words_learned", "value": 2},
                         ],
                     }
                 ]

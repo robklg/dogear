@@ -89,7 +89,6 @@ export function Notices({ logic }: { readonly logic: Logic }): JSX.Element {
       ) : null}
       <Status message={logic.reading.endedNotice.value} />
       <Status message={logic.books.added.value} />
-      <Status message={logic.progress.notice.value} />
       <Rejections reading={logic.reading} />
     </section>
   );

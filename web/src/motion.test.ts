@@ -121,6 +121,34 @@ test("SCREEN-047 the chosen book moves above the earlier one, both above the she
   expect(heightOf(stylesheet, "actions")).toBeGreaterThan(heightOf(stylesheet, "*.cover"));
 });
 
+test("SCREEN-091 the corners of a celebration move only without a wish for less motion, once and within 1.5 s", () => {
+  const stylesheet = readFileSync(join(import.meta.dirname, "app.css"), "utf8");
+  const rule =
+    /\.folded-corners\[data-moves\] \.folded-corner \{([^}]*)\}/.exec(
+      stylesheet,
+    )?.[1] ?? "";
+  const millisecondsOf = (token: string): number =>
+    Number(
+      new RegExp(`${token}: (\\d+)ms;`).exec(stylesheet)?.[1] ?? Number.NaN,
+    );
+
+  expect(rule).toContain(
+    "animation: settle var(--motion-settle) ease-out backwards;",
+  );
+  expect(rule).toContain(
+    "animation-delay: calc(var(--nth) * var(--motion-settle-step));",
+  );
+  expect(rule).not.toContain("infinite");
+  expect(outsideNoPreference(stylesheet)).not.toContain(
+    ".folded-corners[data-moves]",
+  );
+  // The last of the twelve starts after eleven steps.
+  expect(
+    millisecondsOf("--motion-settle") +
+      11 * millisecondsOf("--motion-settle-step"),
+  ).toBeLessThanOrEqual(1500);
+});
+
 test("SCREEN-011 a declaration of motion outside the media query is found", () => {
   const sample = `main { animation: enter 200ms; }\n@media ${NO_PREFERENCE} { main { animation: enter 200ms; } }`;
 

@@ -53,7 +53,16 @@ import {
   type ChallengeStep,
   type HeldChallenge,
 } from "./challenges";
-import { collectionOf, HARD, keptWords, learnedUpTo, UNDERLINED, wordQuestionsOf, type WithWords } from "./words";
+import {
+  collectionOf,
+  HARD,
+  keptWords,
+  learnedOf,
+  learnedUpTo,
+  UNDERLINED,
+  wordQuestionsOf,
+  type WithWords,
+} from "./words";
 import {
   countedMinutes,
   earnedField,
@@ -417,7 +426,7 @@ function withWordsOf(household: Household, found: RecordedReadingSession): WithW
     : {
         readingSession: found.readingSession,
         language: book.language,
-        day: found.day ?? new Date(found.readingSession.startedAt).toISOString().slice(0, 10),
+        day: dayOfRecorded(found),
         named: found.namedWords,
         questions: found.wordQuestions,
       };
@@ -675,9 +684,12 @@ function finishedBooksOf(household: Household, account: Account): readonly Finis
       if (sessions.some((found) => !isBefore(stopOf(found), finishedAt))) {
         return [];
       }
-      const last = sessions.map(stopOf).reduce((latest, stop) => (isBefore(latest, stop) ? stop : latest), "");
+      const last = sessions
+        .map(stopOf)
+        .sort((one, other) => Date.parse(one) - Date.parse(other))
+        .at(-1);
       // The finish that began the last reading of the book.
-      const from = finishes.filter((finish) => last !== "" && !isBefore(last, finish)).at(-1);
+      const from = finishes.filter((finish) => last !== undefined && !isBefore(last, finish)).at(-1);
       const counted = sessions.filter((found) => from === undefined || !isBefore(stopOf(found), from));
       return [{ bookId, finishedAt, statistics: counted.length === 0 ? [] : totalsOf(household, counted) }];
     })
@@ -693,9 +705,42 @@ function totalsOf(household: Household, counted: readonly RecordedReadingSession
   return [
     { key: "reading_sessions", value: counted.length },
     { key: "reading_minutes", value: sumOf(scored.map(countedMinutes)) },
-    { key: "pages", value: eachPageOnce(counted.flatMap((found) => Object.values(found.scans ?? {}).flat())).size },
-    ...(points === 0 ? [] : [{ key: "points", value: points }]),
+    { key: "pages", value: eachPageOnce(counted.flatMap(pagesOf)).size },
+    ...aboveZero("points", points),
+    ...aboveZero("days_read", new Set(counted.map(dayOfRecorded)).size),
+    ...aboveZero("average_pages", averagePages(counted)),
+    ...aboveZero("words_learned", wordsLearnedIn(household, counted)),
   ];
+}
+
+/** A statistic that the core server leaves out while it is zero. */
+function aboveZero(key: string, value: number): Statistic[] {
+  return value === 0 ? [] : [{ key, value }];
+}
+
+function pagesOf(found: RecordedReadingSession): readonly ScannedPage[] {
+  return Object.values(found.scans ?? {}).flat();
+}
+
+/** The pages of a reading session with pages, on average, rounded half up, or zero. */
+function averagePages(counted: readonly RecordedReadingSession[]): number {
+  const each = counted.map((found) => eachPageOnce(pagesOf(found)).size).filter((pages) => pages > 0);
+  return each.length === 0 ? 0 : Math.floor((2 * sumOf(each) + each.length) / (2 * each.length));
+}
+
+function wordsLearnedIn(household: Household, counted: readonly RecordedReadingSession[]): number {
+  const [any] = counted;
+  return any === undefined
+    ? 0
+    : learnedOf(
+        wordsOfAccount(household, any.accountId),
+        new Set(counted.map((found) => found.readingSession.id)),
+      );
+}
+
+/** The day of a reading session: without one, the date of its start in UTC (STAT-005). */
+function dayOfRecorded({ day, readingSession }: RecordedReadingSession): string {
+  return day ?? new Date(readingSession.startedAt).toISOString().slice(0, 10);
 }
 
 const MOST_SESSIONS_OVER_TIME = 1000;
@@ -752,15 +797,14 @@ function statisticsOverTime(household: Household, account: Account): ReadingSess
     .map((found, place) => ({ found, wordsLearned: learned[place] ?? 0 }))
     .slice(-MOST_SESSIONS_OVER_TIME)
     .flatMap(({ found, wordsLearned }) => {
-      const { bookId, startedAt } = found.readingSession;
+      const { bookId } = found.readingSession;
       const book = household.books.find(({ id }) => id === bookId);
       return book === undefined
         ? []
         : [
             {
               bookId,
-              // Without a day, the date of the start in UTC (STAT-005).
-              day: found.day ?? new Date(startedAt).toISOString().slice(0, 10),
+              day: dayOfRecorded(found),
               language: book.language,
               startsBook: startsBook(household, found),
               statistics: [

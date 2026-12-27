@@ -26,6 +26,10 @@ interface AveragePanel extends Shows {
   readonly draws: "average";
   readonly up: MessageKey;
   readonly down: MessageKey;
+  /** Of one book (STAT-011): the average over it, and a rise and a fall from its first half to its second. */
+  readonly inBook: MessageKey;
+  readonly upInBook: MessageKey;
+  readonly downInBook: MessageKey;
   /** The end of the scale for the highest average of the line. */
   readonly endOf: (highest: number) => number;
 }
@@ -33,6 +37,8 @@ interface AveragePanel extends Shows {
 /** A line of a statistic that counts up and never down (STAT-010). */
 interface CountPanel extends Shows {
   readonly draws: "count";
+  /** Of a finished book whose numbers lack the statistic: what to know. */
+  readonly noneInBook: MessageKey;
 }
 
 type Panel = AveragePanel | CountPanel;
@@ -63,6 +69,9 @@ export const graphs: readonly Graph[] = [
         name: "statisticInferentialAnswers",
         up: "changeInferentialUp",
         down: "changeDown",
+        inBook: "bookInferential",
+        upInBook: "bookInferentialUp",
+        downInBook: "bookInferentialDown",
         endOf: hundred,
       },
     ],
@@ -79,6 +88,9 @@ export const graphs: readonly Graph[] = [
         name: "statisticReadingSpeed",
         up: "changeSpeedUp",
         down: "changeSpeedDown",
+        inBook: "bookSpeed",
+        upInBook: "bookSpeedUp",
+        downInBook: "bookSpeedDown",
         endOf: multipleOfFifty,
       },
       {
@@ -88,6 +100,9 @@ export const graphs: readonly Graph[] = [
         name: "statisticUnderstanding",
         up: "changeUnderstandingUp",
         down: "changeDown",
+        inBook: "bookUnderstanding",
+        upInBook: "bookUnderstandingUp",
+        downInBook: "bookUnderstandingDown",
         endOf: hundred,
       },
     ],
@@ -96,7 +111,15 @@ export const graphs: readonly Graph[] = [
     skill: "vocabulary",
     title: "graphWordsTitle",
     hint: "graphWordsHint",
-    panels: [{ draws: "count", key: "words_learned", title: "graphWordsTitle", name: "statisticWordsLearned" }],
+    panels: [
+      {
+        draws: "count",
+        key: "words_learned",
+        title: "graphWordsTitle",
+        name: "statisticWordsLearned",
+        noneInBook: "celebrationWords",
+      },
+    ],
   },
 ];
 
@@ -112,6 +135,11 @@ export function frontOf(goals: readonly string[]): readonly Graph[] {
 
 export function othersOf(goals: readonly string[]): readonly Graph[] {
   return inOrderOfSkills().filter(({ skill }) => !goals.includes(skill));
+}
+
+/** Whether a goal has a graph of averages. */
+export function hasAverages(goals: readonly string[]): boolean {
+  return frontOf(goals).some(({ panels }) => panels.some(({ draws }) => draws === "average"));
 }
 
 export interface Mark {
@@ -187,7 +215,8 @@ function changeLine(panel: AveragePanel,change: Change, counted: number, locale:
   return { message, values: {} };
 }
 
-function shown(key: StatisticKey, value: number, locale: string): ShownStatistic | null {
+/** An average as a person reads it. */
+export function shown(key: StatisticKey, value: number, locale: string): ShownStatistic | null {
   return statisticsOf([{ key, value: Math.round(value) }], [key], locale)[0] ?? null;
 }
 

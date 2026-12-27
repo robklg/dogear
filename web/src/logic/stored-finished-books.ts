@@ -4,6 +4,12 @@ import type { FinishedBook, KeyValueStorage, Statistic } from "./ports";
 import { isRecord, isString } from "./shape";
 import { readStored, removeStored, writeStored } from "./stored";
 
+/** A finished book as the device keeps it. */
+export interface KeptFinishedBook extends FinishedBook {
+  /** The entry is not whole: the core server lacked something of the book as it was asked, or has since. */
+  readonly awaited?: true;
+}
+
 /** Where the browser's storage holds the finished books of an account. */
 function finishedBooksKey(accountId: string): string {
   return `dogear.finishedBooks.${accountId}`;
@@ -21,19 +27,19 @@ function isFinishedBook(value: unknown): value is FinishedBook {
   return isString(bookId) && isString(finishedAt) && Array.isArray(statistics) && statistics.every(isStatistic);
 }
 
-function finishedBooksOf(data: unknown): readonly FinishedBook[] | null {
+function finishedBooksOf(data: unknown): readonly KeptFinishedBook[] | null {
   return Array.isArray(data) && data.every(isFinishedBook) ? data : null;
 }
 
 /** The kept finished books, or null when the device holds none for the account. */
-export function storedFinishedBooks(storage: KeyValueStorage, accountId: string): readonly FinishedBook[] | null {
+export function storedFinishedBooks(storage: KeyValueStorage, accountId: string): readonly KeptFinishedBook[] | null {
   return readStored(storage, finishedBooksKey(accountId), "finishedBooks", finishedBooksOf);
 }
 
 export function keepFinishedBooks(
   storage: KeyValueStorage,
   accountId: string,
-  finishedBooks: readonly FinishedBook[],
+  finishedBooks: readonly KeptFinishedBook[],
 ): void {
   writeStored(storage, finishedBooksKey(accountId), finishedBooks);
 }

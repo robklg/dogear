@@ -87,6 +87,15 @@ test.each([
   expect(screenFor(signedIn, session, "books", true)).toBe(screen);
 });
 
+test.each(["questions", "celebration"] as const)(
+  "SCREEN-037 SCREEN-090 the screen %s opens over a submitted reading session and over no other",
+  (route) => {
+    expect(screenFor(signedIn, submitted, route)).toBe(route);
+    expect(screenFor(signedIn, reading, route)).toBe("reading");
+    expect(screenFor(signedIn, awaitingSummary, route)).toBe("summary");
+  },
+);
+
 test("SCREEN-049 there is no onboarding when signed out, or before the first sign-in is known", () => {
   expect(screenFor(signedOut, none, "books", true)).toBe("signIn");
   expect(screenFor(firstVisit, none, "books", true)).toBe("checkingSignIn");

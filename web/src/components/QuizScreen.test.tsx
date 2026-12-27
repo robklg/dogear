@@ -114,6 +114,9 @@ test("SCREEN-037 the questions of a book that the reader finished can still be a
   await offered(made);
   press("I finished this book");
   press("Yes, I finished it");
+  await heading("Great, you finished the book!");
+  press("Done");
+  await heading("Well done!");
   await settled();
 
   press(answerQuestions);

@@ -1,4 +1,5 @@
-from datetime import UTC, datetime, timedelta
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
 import pytest
@@ -8,6 +9,7 @@ from dogear_derived.score import Part, Score
 from dogear_derived.statistics import (
     Statistic,
     as_statistics,
+    days_read,
     of_reading_session,
     of_session,
     total,
@@ -85,6 +87,76 @@ def test_the_statistics_of_reading_sessions_are_summed() -> None:
         Statistic("reading_minutes", 16),
         Statistic("pages", 6),
         Statistic("points", 45),
+        Statistic("average_pages", 4),
+    ]
+
+
+@pytest.mark.requirement("SES-016")
+def test_the_days_read_are_the_different_days_of_the_reading_sessions() -> None:
+    first = replace(session(1, day=1), day=date(2026, 3, 2))
+    same_day = replace(session(2, day=1), day=date(2026, 3, 2))
+    next_day = replace(session(3, day=2), day=date(2026, 3, 3))
+
+    assert days_read([]) == 0
+    assert days_read([first, same_day]) == 1
+    assert days_read([first, same_day, next_day]) == 2
+
+
+@pytest.mark.requirement("SES-016")
+def test_a_reading_session_without_a_day_counts_on_the_date_of_its_start_in_utc() -> None:
+    # It started on 2 March at 15:40 in UTC.
+    without = session(1, day=1)
+    same = replace(session(2, day=1), day=date(2026, 3, 2))
+    other = replace(session(3, day=1), day=date(2026, 3, 3))
+
+    assert days_read([without]) == 1
+    assert days_read([without, same]) == 1
+    assert days_read([without, other]) == 2
+
+
+def pages_of(*each: int, together: int | None = None) -> dict[str, int]:
+    """The statistics of reading sessions of 1 minute that read so many pages."""
+    sessions = [of_session(MINUTE, pages, None) for pages in each]
+    found = as_statistics(total(sessions, sum(each) if together is None else together))
+    return {statistic.key: statistic.value for statistic in found}
+
+
+@pytest.mark.requirement("SES-016")
+@pytest.mark.parametrize(
+    ("each", "average"),
+    [((3, 4), 4), ((3, 3, 4), 3), ((2, 3), 3), ((5, 0, 0), 5)],
+    ids=["half rounds up", "a third", "half of an even number", "without pages left out"],
+)
+def test_the_average_of_pages_is_over_the_reading_sessions_with_pages(
+    each: tuple[int, ...], average: int
+) -> None:
+    assert pages_of(*each)["average_pages"] == average
+
+
+@pytest.mark.requirement("SES-016")
+def test_without_a_reading_session_with_pages_there_is_no_average() -> None:
+    assert "average_pages" not in pages_of(0, 0)
+
+
+@pytest.mark.requirement("SES-016")
+def test_a_page_that_two_reading_sessions_share_counts_in_both_for_the_average() -> None:
+    found = pages_of(2, 2, together=3)
+
+    assert (found["pages"], found["average_pages"]) == (3, 2)
+
+
+@pytest.mark.requirement("SES-016")
+def test_the_new_statistics_follow_the_points_in_their_order() -> None:
+    one = of_session(MINUTE, 3, Score((Part("reading", 2),)))
+
+    assert [each.key for each in as_statistics(total([one], 3, days_read=1, words_learned=2))] == [
+        "reading_sessions",
+        "reading_minutes",
+        "pages",
+        "points",
+        "days_read",
+        "average_pages",
+        "words_learned",
     ]
 
 

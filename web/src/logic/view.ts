@@ -3,6 +3,8 @@ import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import { locale, type MessageKey } from "../messages";
 import type { Bookmarks } from "./bookmarks";
 import type { Books } from "./books";
+import type { FinishedBooks } from "./finished-books";
+import type { JustFinished } from "./progress";
 import { formatElapsed, MINUTE, readingTimeInWords } from "./format";
 import type { RecordedReadingTime } from "./ports";
 import { timeShown, type TimeShown } from "./reading-time";
@@ -27,6 +29,8 @@ export interface View {
   readonly bookCover: ReadonlySignal<string | null>;
   /** The book of the reading session, or null. */
   readonly bookId: ReadonlySignal<string | null>;
+  /** The book whose celebration the screens lead to: that of the submitted reading session, else the current one. */
+  readonly celebrated: ReadonlySignal<string | null>;
   /** The elapsed reading time, as a reader reads it. */
   readonly elapsed: ReadonlySignal<string>;
   /**
@@ -92,6 +96,8 @@ export interface ViewPorts {
   readonly navigation: Pick<Navigation, "route" | "home" | "open">;
   readonly scanning: Pick<Scanning, "pages" | "sending" | "waiting" | "unread">;
   readonly bookmarks: Pick<Bookmarks, "has">;
+  readonly finishedBooks: Pick<FinishedBooks, "isFinished">;
+  readonly justFinished: ReadonlySignal<JustFinished | null>;
   /** Whether the shown reading session asks a summary to hand in. */
   readonly summaryAsked: ReadonlySignal<boolean>;
   /** Whether the onboarding stands in place of the chosen screen. */
@@ -139,6 +145,16 @@ export function createView(ports: ViewPorts): View {
     return bookmarks.has.value || submittedShown(session.value) !== null;
   }
 
+  /** The celebration is of the book of the submitted reading session, else of the current one. */
+  const celebrated = computed(() =>
+    submittedShown(session.value) === null ? (books.current.value?.id ?? null) : bookIdOf(session.value),
+  );
+  /** It needs the book to be finished, or to have been finished just now. */
+  function hasCelebrationRoute(): boolean {
+    const bookId = celebrated.value;
+    return bookId !== null && (ports.finishedBooks.isFinished(bookId) || ports.justFinished.value?.bookId === bookId);
+  }
+
   const route = computed<Route>(() => {
     const chosen = navigation.route.value;
     // Only a parent sees the household. A reader who opens its path lands on the account.
@@ -146,7 +162,9 @@ export function createView(ports: ViewPorts): View {
       return "account";
     }
     // A path with nothing to show on it shows the screen before it.
-    const ofBook = chosen === "questions" && !hasQuestionsRoute() ? "book" : chosen;
+    const isEmpty =
+      (chosen === "questions" && !hasQuestionsRoute()) || (chosen === "celebration" && !hasCelebrationRoute());
+    const ofBook = isEmpty ? "book" : chosen;
     return ofBook === "book" && books.current.value === null ? "books" : ofBook;
   });
 
@@ -197,6 +215,7 @@ export function createView(ports: ViewPorts): View {
     bookTitle: computed(() => books.titleOf(bookIdOf(session.value)) ?? ""),
     bookCover: computed(() => books.coverOf(bookIdOf(session.value))),
     bookId: computed(() => bookIdOf(session.value)),
+    celebrated,
     elapsed: computed(() => formatElapsed(reading.elapsedMilliseconds.value)),
     readFor: computed(() => {
       const counted = time.value === null ? reading.elapsedMilliseconds.value : time.value.minutes * MINUTE;

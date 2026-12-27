@@ -1,12 +1,22 @@
-// What the reader read in the submitted reading session, and the finished book.
-import { computed, signal, type ReadonlySignal } from "@preact/signals";
+// What the reader read in the submitted reading session, and the finish of a book.
+import { computed, signal, type ReadonlySignal, type Signal } from "@preact/signals";
 
 import type { MessageKey } from "../messages";
+import type { KnownProgress } from "./book-progress";
 import type { RecordedReadingSession } from "./ports";
 
 export interface Line {
   readonly message: MessageKey;
   readonly values: Readonly<Record<string, string>>;
+}
+
+/** The book that the reader has just said they finished, until the screen changes to another. */
+export interface JustFinished {
+  readonly bookId: string;
+  /** The book progress as the device knew all of it before the finish, or null. */
+  readonly known: KnownProgress | null;
+  /** Until the celebration is left, it moves. */
+  readonly isNew: boolean;
 }
 
 export interface Progress {
@@ -18,14 +28,11 @@ export interface Progress {
   readonly asked: ReadonlySignal<string | null>;
   /** The question. It names the pages where few of those of the book are read. */
   readonly question: ReadonlySignal<Line>;
-  /** The book that the reader said they finished, or null. */
-  readonly finished: ReadonlySignal<string | null>;
-  /** That a book is finished, or null. */
-  readonly notice: ReadonlySignal<MessageKey | null>;
   readonly ask: (bookId: string) => void;
   readonly cancel: () => void;
+  /** Record the finish and open its celebration (SCREEN-087). */
   readonly confirm: () => void;
-  /** Forget the question and the answer: when the screen changes. */
+  /** Forget the question and the finish: when the screen changes. */
   readonly clear: () => void;
 }
 
@@ -36,7 +43,11 @@ export interface ProgressPorts {
   /** The pages read in the book that the screen shows, or null while they are not known. */
   readonly pagesRead: ReadonlySignal<number | null>;
   readonly pageCountOf: (bookId: string) => number | null;
+  /** The whole book progress of the book that the screen shows, or null. */
+  readonly known: ReadonlySignal<KnownProgress | null>;
+  readonly justFinished: Signal<JustFinished | null>;
   readonly finishBook: (bookId: string) => void;
+  readonly open: () => void;
 }
 
 /** The part of the pages of a book under which its finish is questioned. */
@@ -44,7 +55,6 @@ const FAR_SHORT = 0.75;
 
 export function createProgress(ports: ProgressPorts): Progress {
   const asked = signal<string | null>(null);
-  const finished = signal<string | null>(null);
 
   return {
     words: computed(() => {
@@ -67,8 +77,6 @@ export function createProgress(ports: ProgressPorts): Progress {
         ? { message: "finishBookQuestionPages", values: { pages: String(pages), count: String(count) } }
         : { message: "finishBookQuestion", values: {} };
     }),
-    finished,
-    notice: computed(() => (finished.value === null ? null : "bookFinished")),
     ask: (bookId) => {
       asked.value = bookId;
     },
@@ -79,13 +87,15 @@ export function createProgress(ports: ProgressPorts): Progress {
       const bookId = asked.peek();
       if (bookId !== null) {
         asked.value = null;
-        finished.value = bookId;
+        // Read before the finish, which takes the book progress away.
+        ports.justFinished.value = { bookId, known: ports.known.peek(), isNew: true };
         ports.finishBook(bookId);
+        ports.open();
       }
     },
     clear: () => {
       asked.value = null;
-      finished.value = null;
+      ports.justFinished.value = null;
     },
   };
 }

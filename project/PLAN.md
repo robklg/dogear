@@ -36,30 +36,15 @@ nothing about people.
 - **The screens of a parent.** Decide what a parent sees of a reader's
   progress. A parent gets the screens of a reader and the household screen.
 
-## Goals and dog-ears
-
-A reader chooses what they want to improve, does the practice of it, sees it
-grow and earns from the effort. The entries are in the order to build them;
-the finished book needs none of the others. Each number is a first value.
-Three rules hold for all of them:
-
-- Dog-ears are earned for effort. A challenge is the one place where a
-  result earns. A statistic is shown and earns nothing.
-- A fact stores what a reader did, never what it earned. A changed rule
-  recomputes every reading session.
-- The numbers of a rule are in one place. The skills, the challenges and the
-  themes are lists, and a new one is a new entry.
-
-The entries:
-
-- **A finished book is celebrated.** When a reader finishes a book, the app
-  celebrates it and shows the book progress: the days read, the reading
-  sessions, the pages of a reading session on average, the reading time,
-  the dog-ears earned, the words learned and how the statistics of the
-  goals moved. Decide whether a finished book ends with questions or a
-  report about the whole book.
-
 ## Later
+
+- **Questions or a report about a whole book.** A finished book ends with its
+  celebration. Decide whether a reader can also ask for a few questions or a
+  short report about the whole book, later and only when they want to. Decide
+  what it is made from, because the text of every passage can be too large for
+  one request and a story note can be wrong; what a book with few or no photos
+  gets; whether an answer earns; and how an evaluation over whole books
+  measures it. It never holds up the celebration.
 
 - **A challenge of the household.** The household takes on one challenge
   together, such as a reading time for the week. It shows what all did
@@ -131,7 +116,9 @@ The entries:
   and the browser app asks for it on the screen of a submitted reading session
   too. `POST /challenge` derives the same facts while a challenge runs or one
   is due, and `GET /account/themes` and `POST /account/themes` derive them for
-  the account screen, the onboarding and the themes screen. A stored sum would
-  have to follow every corrected fact.
+  the account screen, the onboarding and the themes screen. The celebration
+  asks for `GET /finished-books` each time it opens and, for a goal with a
+  graph of averages, for `GET /statistics`. A stored sum would have to follow
+  every corrected fact.
 - **A code for each refusal of the assessment worker.** A refusal by the web
   framework other than 404 and 405 gets the code `request_malformed`.

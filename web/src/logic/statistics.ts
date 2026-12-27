@@ -25,6 +25,7 @@ const table = {
   reading_sessions: { format: numberAsFigure, one: "statisticReadingSession", many: "statisticReadingSessions" },
   reading_minutes: { format: minutesAsFigure, one: "statisticReadingTime", many: "statisticReadingTime" },
   pages: { format: numberAsFigure, one: "statisticPage", many: "statisticPages" },
+  average_pages: { format: numberAsFigure, one: "statisticAveragePage", many: "statisticAveragePages" },
   points: { format: numberAsFigure, one: "statisticPoint", many: "statisticPoints" },
   reading_speed: { format: numberAsFigure, one: "statisticReadingSpeed", many: "statisticReadingSpeed" },
   understanding: { format: percentAsFigure, one: "statisticUnderstanding", many: "statisticUnderstanding" },
@@ -46,6 +47,16 @@ export const bookStatistics: readonly StatisticKey[] = ["reading_sessions", "rea
 
 /** What the shelf of finished books shows beside each spine, in this order. */
 export const finishedBookStatistics: readonly StatisticKey[] = ["reading_minutes", "reading_sessions"];
+
+/** What the celebration of a finished book shows of its reading, in this order (SCREEN-088). */
+export const celebrationStatistics: readonly StatisticKey[] = [
+  "days_read",
+  "reading_sessions",
+  "average_pages",
+  "reading_minutes",
+  "points",
+  "words_learned",
+];
 
 /** The value of a statistic in an answer, or null where the answer lacks it. */
 export function valueIn(answer: readonly Statistic[], key: StatisticKey): number | null {

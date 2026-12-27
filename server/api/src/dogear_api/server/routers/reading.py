@@ -74,7 +74,7 @@ def _add_get_book_progress(
         operation_id="getBookProgress",
         tags=["reading"],
         summary="Return the book progress of the account that is signed in",
-        description="The statistics of the account in the book, over the reading sessions that it handed in since it last finished the book.",
+        description="The statistics of the account in the book, over the reading sessions that it handed in since it last finished the book. reading_sessions, reading_minutes and pages (each page once) are always there with a reading session. points, days_read (the days with a reading session), average_pages (the pages of a reading session with pages, on average, rounded half up) and words_learned are left out while they are zero. words_learned is the unknown words named in these reading sessions that are learned, also later; in ReadingSessionStatistics it counts the learned words of the book language up to a reading session.",
         response_description="The book progress.",
         dependencies=wiring.dependencies.get("get_book_progress"),
     )

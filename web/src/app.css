@@ -60,6 +60,9 @@
   --border: 0.125rem;
   --motion-enter: 200ms;
   --motion-cover: 300ms;
+  /* One folded corner of a celebration, and how much later each starts: twelve end within 1.5 s. */
+  --motion-settle: 700ms;
+  --motion-settle-step: 60ms;
   /* The least size of what a finger presses, and that of a field and the primary action. */
   --touch: 3rem;
   --touch-large: 3.5rem;
@@ -778,6 +781,8 @@ main > .end-actions {
   font-size: var(--text-title);
   font-weight: 600;
   line-height: 1.2;
+  /* A number that takes two lines, such as a reading time, leaves no unit alone. */
+  text-wrap: balance;
 }
 
 /* --- The statistics over time --------------------------------------------- */
@@ -1159,6 +1164,80 @@ html:has(.actions > .notice > button ~ button) {
   );
 }
 
+/* --- The celebration of a finished book ----------------------------------- */
+
+.celebration {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+
+.celebrated-title {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* The cover in the middle, with room for the corners above, below and beside it. The corners
+   stay inside this box, so none lies on a text and a phone does not scroll sideways. */
+.folded-corners {
+  --corner: 1.25rem;
+
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-self: stretch;
+  width: 100%;
+  max-width: 24rem;
+  margin-inline: auto;
+  padding-block: 3rem;
+  overflow: clip;
+}
+
+/* A corner is at a place in parts of the width: beside the cover left of 22% or right of 78%,
+   above and below it in the padding. */
+.folded-corner {
+  position: absolute;
+  top: var(--top);
+  left: var(--left);
+  width: var(--corner);
+  height: var(--corner);
+  rotate: var(--angle);
+  fill: var(--accent);
+  stroke: var(--line);
+  stroke-width: 0.25;
+}
+
+.folded-corner:nth-of-type(3n + 2) {
+  fill: var(--soft);
+}
+
+.folded-corner:nth-of-type(1) { --left: 14%; --top: 0.5rem; --angle: -20deg; }
+.folded-corner:nth-of-type(2) { --left: 45%; --top: 0.75rem; --angle: 45deg; }
+.folded-corner:nth-of-type(3) { --left: 78%; --top: 0.25rem; --angle: 110deg; }
+.folded-corner:nth-of-type(4) { --left: 89%; --top: 24%; --angle: 15deg; }
+.folded-corner:nth-of-type(5) { --left: 80%; --top: 45%; --angle: 160deg; }
+.folded-corner:nth-of-type(6) { --left: 88%; --top: 67%; --angle: -70deg; }
+.folded-corner:nth-of-type(7) { --left: 73%; --top: calc(100% - 2rem); --angle: 30deg; }
+.folded-corner:nth-of-type(8) { --left: 43%; --top: calc(100% - 1.75rem); --angle: -130deg; }
+.folded-corner:nth-of-type(9) { --left: 17%; --top: calc(100% - 2.25rem); --angle: 75deg; }
+.folded-corner:nth-of-type(10) { --left: 3%; --top: 68%; --angle: 195deg; }
+.folded-corner:nth-of-type(11) { --left: 13%; --top: 47%; --angle: -45deg; }
+.folded-corner:nth-of-type(12) { --left: 2%; --top: 25%; --angle: 100deg; }
+
+.finished-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.finished-note p {
+  margin: 0;
+}
+
 /* --- Covers -------------------------------------------------------------- */
 
 /* A cover has a fixed size, so the page does not move while the picture loads.
@@ -1494,8 +1573,8 @@ a.tile {
 
 /* --- Motion --------------------------------------------------------------- */
 
-/* Motion marks a change of screen or of the current book, a photo that is taken and a photo that is
-   read, and nothing else. A device that asks for reduced motion gets none. */
+/* Motion marks a change of screen or of the current book, a finish of a book, a photo that is taken
+   and a photo that is read, and nothing else. A device that asks for reduced motion gets none. */
 @media (prefers-reduced-motion: no-preference) {
   /* A screen rises when it appears. Its text keeps its colour at every moment, so a check of
      contrast that runs while it enters reads the colours of the finished screen. */
@@ -1511,6 +1590,20 @@ a.tile {
      a transition that is off when the screen appears does not start when the view one ends. */
   :root:active-view-transition main {
     transition: none;
+  }
+
+  /* A finish is marked once: the corners settle around the cover, each a little later, and lie
+     still. Where they end is their place without this rule. */
+  .folded-corners[data-moves] .folded-corner {
+    animation: settle var(--motion-settle) ease-out backwards;
+    animation-delay: calc(var(--nth) * var(--motion-settle-step));
+  }
+
+  @keyframes settle {
+    from {
+      opacity: 0;
+      transform: translateY(calc(-1 * var(--space-5))) rotate(-120deg);
+    }
   }
 
   /* A photo flashes once, and its thumbnail turns while it is read. */

@@ -91,6 +91,8 @@ _Avoid_: excerpt, fragment, book text
 
 **Finished book**: The fact that a reader read a book to the end. The book is finished until the reader hands in a reading session in it that stopped later.
 
+**Celebration**: What a reader sees when they finish a book, and can open again while it is finished: its cover, the statistics of that reading and how the goals went.
+
 **Spine**: The narrow side of a book, in the colour of its cover, with its title, and as thick as its page count tells.
 
 **Shelf**: A row of spines on the books screen: the finished books, or the other books apart from the current book.

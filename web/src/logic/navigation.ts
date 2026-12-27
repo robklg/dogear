@@ -7,6 +7,7 @@ export type Route =
   | "books"
   | "book"
   | "questions"
+  | "celebration"
   | "findBook"
   | "checkBook"
   | "account"
@@ -20,6 +21,7 @@ const table: Readonly<Record<Route, { readonly path: string; readonly parent: Ro
   books: { path: "/", parent: null },
   book: { path: "/books/current", parent: "books" },
   questions: { path: "/books/current/questions", parent: "book" },
+  celebration: { path: "/books/current/finished", parent: "book" },
   findBook: { path: "/books/find", parent: "books" },
   checkBook: { path: "/books/new", parent: "findBook" },
   account: { path: "/account", parent: "books" },

@@ -734,6 +734,59 @@ async def test_a_check_counts_without_a_reading_session_with_a_day(app: App) -> 
     assert (len(told.questions), told.words) == (5, {})
 
 
+async def book_statistics(app: App, book: BookId) -> dict[str, int]:
+    """The book progress of the reader."""
+    statistics = StatisticsUseCases(app.database)
+    found = await statistics.book_progress(await app.account(), book)
+    assert not isinstance(found, Rejected)
+    return {each.key: each.value for each in found}
+
+
+@pytest.mark.requirement("SES-016")
+async def test_a_word_of_a_book_that_is_learned_in_a_check_counts(app: App) -> None:
+    book, found, on = await accepted_words(app)
+    assert "words_learned" not in await book_statistics(app, book)
+
+    _ = await answer_all(app, found, on, wrong=0)
+
+    assert (await book_statistics(app, book))["words_learned"] == 5
+
+
+@pytest.mark.requirement("SES-016")
+async def test_the_points_of_a_met_challenge_are_not_points_of_the_book(app: App) -> None:
+    book, found, on = await offered_speed(app)
+    _ = await app.answer(found.offer.id, "accepted", on)
+    _ = await app.read(book, on + 1, minutes=5, words=575)
+    met = await app.of_day(on + 1)
+    assert met is not None
+    assert met.state == "met"
+
+    points = (await book_statistics(app, book))["points"]
+
+    assert await app.balance() == points + 30
+
+
+@pytest.mark.requirement("SES-016")
+async def test_the_reading_and_the_words_of_another_reader_do_not_count(app: App) -> None:
+    book = await app.add_book()
+    app.database.link(book, OTHER_READER)
+    await app.set_goals("vocabulary")
+    await app.set_goals("vocabulary", account=OTHER_READER)
+    _ = await app.read(book, 0, minutes=5, words=500, named=WORDS[:1])
+    _ = await app.read(book, 0, minutes=5, words=500, named=WORDS, hour=11, reader=OTHER_READER)
+    _ = await app.read(book, 2, minutes=5, words=500, named=[], reader=OTHER_READER)
+    theirs = await StatisticsUseCases(app.database).book_progress(
+        await app.account(OTHER_READER), book
+    )
+    assert not isinstance(theirs, Rejected)
+    assert "words_learned" in {each.key for each in theirs}
+
+    found = await book_statistics(app, book)
+
+    assert (found["reading_sessions"], found["days_read"]) == (1, 1)
+    assert "words_learned" not in found
+
+
 @pytest.mark.requirement("WORD-003", "STAT-009")
 async def test_a_word_learned_in_a_check_counts_from_the_next_reading_session(app: App) -> None:
     book, found, on = await accepted_words(app)

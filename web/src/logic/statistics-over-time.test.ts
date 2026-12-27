@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import { knownLanguage } from "../mock/language";
 import { fakeBookId, fakeClock, fakeScheduler, fakeStorage, settled } from "../test/fakes";
+import { createBehind } from "./behind";
 import type { PendingWrite } from "./device-record";
 import { takeFaults } from "./faults";
 import type { Answer, ReadingSessionStatistics } from "./ports";
@@ -38,12 +39,21 @@ const confirmed = (sessions: readonly ReadingSessionStatistics[]): Answer<readon
 function made(storage = fakeStorage()) {
   const getStatistics = vi.fn(async () => Promise.resolve(confirmed(recorded)));
   const reading = { accountId: signal<string | null>(account), pendingWrites: signal<readonly PendingWrite[]>([]) };
+  const behind = createBehind({
+    reading: {
+      sessions: signal([]),
+      pendingWrites: reading.pendingWrites,
+      untold: signal([]),
+    },
+    waitingSessions: signal(new Set<string>()),
+  });
   const shown = signal(false);
   const maySend = signal(true);
   const unanswered = signal(false);
   const scheduler = fakeScheduler();
   const statistics = createStatisticsOverTime({
     api: { getStatistics },
+    behind,
     storage,
     scheduler,
     reading,
@@ -71,6 +81,32 @@ test("STAT-004 the statistics are asked for on opening the screen and not before
 
   expect(getStatistics).toHaveBeenCalledTimes(1);
   expect(statistics.shown.value?.weeks.now.map(({ value }) => value)).toEqual(["0", "0 min"]);
+});
+
+test("SCREEN-089 an answer from before a hand-in gives no reading sessions of a book, and the graphs go on showing", async () => {
+  const { statistics, reading, shown, open } = made();
+  await open();
+  expect(statistics.sessionsFor(fakeBookId(1))).toEqual(recorded);
+  shown.value = false;
+
+  // A hand-in of a reading session that the device forgot counts for every book.
+  reading.pendingWrites.value = [
+    {
+      kind: "summary",
+      readingSessionId: "one",
+      text: "",
+      writtenAt: "2026-03-14T16:00:00.000Z",
+    },
+  ];
+  expect(statistics.sessionsFor(fakeBookId(1))).toBeNull();
+  reading.pendingWrites.value = [];
+  await settled();
+
+  expect(statistics.sessionsFor(fakeBookId(1))).toBeNull();
+  expect(statistics.shown.value).not.toBeNull();
+
+  await open();
+  expect(statistics.sessionsFor(fakeBookId(1))).toEqual(recorded);
 });
 
 test("STAT-004 another number or language asks for nothing again", async () => {

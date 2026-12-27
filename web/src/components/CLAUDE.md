@@ -365,8 +365,9 @@ Rationale: a reader sees what they put into the book. The statistics wait for
 the core server, and reading never waits for them.
 
 ### SCREEN-044 A book is finished after a question
-The book screen and the screen of a submitted reading session shall offer to
-record the book as finished, and record it only after a question.
+While a book is not finished, the book screen and the screen of a submitted
+reading session shall offer to record it as finished, and record it only after a
+question.
 Rationale: a finish removes the bookmark, so a tap by mistake costs the reader
 their place.
 
@@ -557,6 +558,44 @@ one at a time, show after each stored answer what SCREEN-073 shows, and at the e
 how many were right.
 Rationale: the reader learns from each word, also from one they did not know.
 
+### SCREEN-087 A finish is celebrated
+When a reader confirms that they finished a book, the browser app shall show the
+celebration at once, with the cover and the title of the book, before and
+without an answer of the core server.
+Rationale: the moment belongs to the reader and not to the connection. A reader
+who finishes on the way gets it too.
+
+### SCREEN-088 The celebration tells what the reading was
+The celebration shall show the statistics of the finished book (SES-016) that
+`web/src/logic/statistics.ts` lists. It shall take them and the averages of
+SCREEN-089 only from an answer asked for after the last hand-in, photo and
+complete pages of the book were answered, and until then say that the numbers
+come.
+Rationale: a reader sees what they put into the book. A number that lacks the
+last reading session looks like a loss.
+
+### SCREEN-089 The celebration tells how the goals went
+Where the book has a reading session, the celebration shall tell for each goal
+how it went: STAT-011 for a skill with averages, once that the app knows too
+little where such a skill has none, and for the vocabulary without a learned
+word that named words come back. Without a sentence, the part is absent.
+Rationale: a reader sees their practice in the book they just finished, and a
+short book is no failure. The words learned stand among the statistics already.
+
+### SCREEN-090 The celebration can be seen again
+While a book is finished, the book screen and the screen of a submitted reading
+session of it shall lead to its celebration, with the numbers that the core
+server answers then or the device keeps.
+Rationale: a reader shows a finished book to somebody later, and words of it are
+learned after its finish.
+
+### SCREEN-091 The celebration moves once
+When the celebration opens from the finish, the browser app shall let its folded
+corners settle once, and show them still at every other time and where the
+device asks for reduced motion.
+Rationale: a small movement marks the moment. One that repeats takes the
+attention from the book.
+
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, the browser app shall let the
 reader photograph pages and go on from the photos at any moment.
@@ -620,6 +659,6 @@ Rationale: a reader sees that a bad photo does no harm and needs no repair.
   onboarding and a reading session that is not left for later override it.
   Reason: Back and a reload work as on any page, and never leave a reading
   session.
-- Motion marks only a change of screen or of the current book, in 300 ms at
-  most, a photo taken and a photo being read. Reason: nothing moves while a
-  reader reads or writes (SCREEN-008).
+- Motion marks only a new screen or current book (300 ms at most), a finish
+  (once, 1.5 s at most) and a photo taken or read. Reason: nothing moves while
+  a reader reads or writes (SCREEN-008).

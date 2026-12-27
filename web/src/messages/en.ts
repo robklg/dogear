@@ -45,6 +45,8 @@ export const en = {
   statisticReadingTime: "reading time",
   statisticPage: "page",
   statisticPages: "pages",
+  statisticAveragePage: "page each time",
+  statisticAveragePages: "pages each time",
   statisticPoint: "dog-ear",
   statisticPoints: "dog-ears",
   statisticReadingSpeed: "words a minute",
@@ -503,6 +505,27 @@ export const en = {
   graphWordsNone: "No word is learned yet. Read on, and the app asks your words again.",
   statisticWordLearned: "word learned",
   statisticWordsLearned: "words learned",
+
+  celebrationRead: "What you read",
+  celebrationGoals: "What you practised",
+  celebrationAwaited: "Your numbers are on their way…",
+  celebrationOffline: "You see your numbers when the app reaches its server again.",
+  celebrationTooFew:
+    "The app knows too little of this book to tell more about your goals. That often happens with a short book, and it is fine.",
+  celebrationWords: "Words that you name come back when you read on. That is how you learn them.",
+  finishedNote: "You finished this book.",
+  celebrationAction: "See how it went",
+  bookSpeed: "You read about {value} words a minute in this book.",
+  bookSpeedUp: "You got faster in this book: from about {first} to about {last} words a minute.",
+  bookSpeedDown: "You read more slowly at the end: from about {first} to about {last} words a minute. A harder part can do that.",
+  bookUnderstanding: "You got about {value} of the questions about the story right.",
+  bookUnderstandingUp: "You followed the story better at the end: from about {first} to about {last} of the questions right.",
+  bookUnderstandingDown:
+    "At the end you got fewer questions about the story right: from about {first} to about {last}. A harder part can do that.",
+  bookInferential: "You got about {value} of the questions between the lines right.",
+  bookInferentialUp: "You found more between the lines: from about {first} to about {last} of those questions right.",
+  bookInferentialDown:
+    "At the end you got fewer questions between the lines right: from about {first} to about {last}. A harder part can do that.",
 } as const;
 
 export type MessageKey = keyof typeof en;

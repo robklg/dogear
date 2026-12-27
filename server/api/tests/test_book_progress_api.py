@@ -34,6 +34,7 @@ async def test_each_statistic_is_a_key_and_a_whole_number(reader: httpx.AsyncCli
             {"key": "reading_minutes", "value": 20},
             {"key": "pages", "value": 0},
             {"key": "points", "value": 40},
+            {"key": "days_read", "value": 1},
         ]
     }
 

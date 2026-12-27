@@ -12,6 +12,7 @@ from dogear_application.assessment import AssessmentUseCases
 from dogear_application.books import BookUseCases
 from dogear_application.ports import ReadPages
 from dogear_application.reading import ReadingSessionView, ReadingUseCases
+from dogear_application.rewards import RewardUseCases
 from dogear_application.statistics import SessionOverTime, StatisticsUseCases
 from dogear_derived.statistics import Statistic
 from dogear_domain.accounts import Account, AccountName, BirthDate, Role
@@ -184,7 +185,41 @@ async def test_the_book_progress_is_the_sum_of_its_reading_sessions(
 
     both = await progress(statistics, account(READER), book)
 
-    assert both == {key: one[key] + two[key] for key in one}
+    summed = {key: one[key] + two[key] for key in one if key != "average_pages"}
+    assert {key: value for key, value in both.items() if key != "average_pages"} == summed
+
+
+@pytest.mark.requirement("SES-016")
+async def test_a_second_finish_counts_the_second_reading_only(
+    reading: ReadingUseCases, statistics: StatisticsUseCases, book: BookId
+) -> None:
+    await read(reading, book, 1, (11, 12, 13))
+    await read(reading, book, 2, (14, 15, 16))
+    assert await reading.finish_book(READER, book, START + timedelta(days=3)) is None
+    ((_, first),) = await finished_books(statistics, account(READER))
+    await read(reading, book, 4, (17,))
+    again = await progress(statistics, account(READER), book)
+    assert await reading.finish_book(READER, book, START + timedelta(days=5)) is None
+
+    ((_, second),) = await finished_books(statistics, account(READER))
+
+    assert (first["days_read"], first["average_pages"]) == (2, 3)
+    assert (second["days_read"], second["average_pages"]) == (1, 1)
+    # The points are those of the second reading alone.
+    assert second["points"] == again["points"] < first["points"]
+
+
+@pytest.mark.requirement("SES-016")
+async def test_a_finish_adds_nothing_to_the_balance(
+    reading: ReadingUseCases, database: MemoryDatabase, book: BookId
+) -> None:
+    await read(reading, book, 1)
+    rewards = RewardUseCases(database)
+    before = await rewards.balance(account(READER))
+
+    assert await reading.finish_book(READER, book, START + timedelta(days=2)) is None
+
+    assert await rewards.balance(account(READER)) == before
 
 
 @pytest.mark.requirement("SCORE-002")
@@ -199,7 +234,7 @@ async def test_the_points_are_a_statistic_in_every_tier(
 
     found = await progress(statistics, account(READER, born=born), book)
 
-    assert set(found) == {"reading_sessions", "reading_minutes", "pages", "points"}
+    assert set(found) == {"reading_sessions", "reading_minutes", "pages", "points", "days_read"}
     assert found["points"] == 40
 
 
@@ -216,7 +251,7 @@ async def test_a_reading_session_without_a_day_adds_no_points(
 
     found = await progress(statistics, account(READER), book)
 
-    assert set(found) == {"reading_sessions", "reading_minutes", "pages"}
+    assert set(found) == {"reading_sessions", "reading_minutes", "pages", "days_read"}
 
 
 @pytest.mark.requirement("BOOK-016")

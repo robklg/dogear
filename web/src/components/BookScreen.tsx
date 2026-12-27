@@ -5,7 +5,7 @@ import { fill, messages } from "../messages";
 import { changeScreen } from "../motion";
 import { ChallengeNote } from "./ChallengeNote";
 import { DeleteBook } from "./DeleteBook";
-import { FinishBook } from "./FinishBook";
+import { FinishBook, FinishedNote } from "./FinishBook";
 import { ReadingTime } from "./ReadingTime";
 import { Button } from "./ui/Button";
 import { Cover } from "./ui/Cover";
@@ -110,6 +110,7 @@ function Parts({ logic, book, beforeStart }: PartsProps): JSX.Element {
   return (
     <>
       <AboutBook logic={logic} book={book} />
+      {logic.finishedBooks.isFinished(book.id) ? <FinishedNote open={logic.celebration.open} /> : null}
       <UnfinishedSessions logic={logic} beforeStart={beforeStart} />
       <SoFar logic={logic} />
       {last === null ? null : <LastTime logic={logic} shown={last} />}

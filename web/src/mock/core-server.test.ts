@@ -349,6 +349,32 @@ describe.each(standIns)("$name", ({ open }) => {
     expect(await dataOf(server.listUnknownWords(1))).toMatchObject({ total: 5, learned: 0 });
   });
 
+  test("SES-016 a finished book counts its days and words learned later, of the reading since the finish before", async () => {
+    const { server, bookId } = await signedInWithBook();
+    const listed = async () => (await dataOf(server.listFinishedBooks()))[0]?.statistics ?? [];
+    await readForWords(server, bookId, first, "2026-03-14", ["beak", "Beak"]);
+    await dataOf(server.finishBook(bookId, { finishedAt: "2026-03-14T17:00:00.000Z" }));
+    expect((await listed()).map(({ key }) => key)).not.toContain("words_learned");
+
+    // The word is asked again in a reading session of another book.
+    const other = await dataOf(server.addBook({ title: "The Lion and the Mouse", language: knownLanguage("en") }));
+    await readForWords(server, other.id, second, "2026-03-15", []);
+    for (const { id, rightOption } of (await dataOf(server.getReadingSession(second))).wordQuestions ?? []) {
+      await dataOf(server.answerQuestion(second, id, { option: rightOption }));
+    }
+
+    expect(await listed()).toContainEqual({ key: "words_learned", value: 1 });
+    expect(await listed()).toContainEqual({ key: "days_read", value: 1 });
+
+    const third = "00000000-0000-4000-8000-000000000003";
+    await readForWords(server, bookId, third, "2026-03-16", []);
+    await dataOf(server.finishBook(bookId, { finishedAt: "2026-03-16T17:00:00.000Z" }));
+    const again = await listed();
+    expect(again).toContainEqual({ key: "reading_sessions", value: 1 });
+    expect(again).toContainEqual({ key: "days_read", value: 1 });
+    expect(again.map(({ key }) => key)).not.toContain("words_learned");
+  });
+
   test("WORD-006 the suggestions are those of a reading session with the goal and a page", async () => {
     const { server, bookId } = await signedInWithBook();
     await dataOf(server.startReadingSession(first, { bookId, startedAt, goals: ["vocabulary"] }));
@@ -468,6 +494,8 @@ describe.each(standIns)("$name", ({ open }) => {
       { key: "reading_minutes", value: 20 },
       { key: "pages", value: 1 },
       { key: "points", value: 55 },
+      { key: "days_read", value: 1 },
+      { key: "average_pages", value: 1 },
     ];
     expect(await server.getBookProgress(bookId)).toEqual({ kind: "confirmed", data: read });
 
@@ -501,6 +529,8 @@ describe.each(standIns)("$name", ({ open }) => {
       { key: "reading_minutes", value: 20 },
       { key: "pages", value: 1 },
       { key: "points", value: 55 },
+      { key: "days_read", value: 1 },
+      { key: "average_pages", value: 1 },
     ];
     await dataOf(server.finishBook(bookId, { finishedAt: later }));
     expect(await server.listFinishedBooks()).toEqual({

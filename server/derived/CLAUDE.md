@@ -141,6 +141,15 @@ with no such reading session since the finish before it does not count here.
 Rationale: they tell the last time that the reader read the book, and a finish that
 is recorded twice does not empty them.
 
+### SES-016 What the reading of a book amounts to
+The core server shall derive for the book progress and for a finished book, over
+its reading sessions: their number, their reading times and scores together, the
+days read, the average pages of those with pages, and how many of the unknown
+words named in them are learned (WORD-003), also later.
+Rationale: one calculation gives the same numbers before and after a finish. A
+reading session without a photo tells no number of pages. A challenge is of a
+week or of a check, and earns apart from the book.
+
 ### STAT-001 Reading speed of one reading session
 Where SPEED-001 can count a handed-in reading session, its understanding
 (SCORE-001) is 60 or more and its stated reading time, else its timer, is a
@@ -403,3 +412,14 @@ what SCAN-035 or SCAN-036 names, and only between two whole and clear pages with
 text of different photos.
 Rationale: a check costs money and time, and a page that is cut off ends or
 starts at the wrong word.
+
+## Decisions
+
+- Points are earned for effort. A result earns in two places: one point for
+  each right answer (SCORE-002) and the points of a met challenge (CHAL-009).
+  A statistic and a finish earn no points. Reason: a hard book earns as much as
+  an easy one.
+- A fact stores what a reader did, never what it earned. Reason: a changed rule
+  recomputes every reading session.
+- The numbers of a rule are named values in one place, and the skills, the
+  challenges and the themes are lists. Reason: a new one is a new entry.

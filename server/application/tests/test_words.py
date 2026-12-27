@@ -501,6 +501,65 @@ async def test_the_statistics_count_the_words_learned_up_to_each_reading_session
     assert learned == [None, Statistic("words_learned", 1), Statistic("words_learned", 1)]
 
 
+async def book_statistics(app: App, book: BookId) -> dict[str, int]:
+    """The book progress of the reader."""
+    found = await app.statistics.book_progress(Account(READER, AccountName("R"), "reader"), book)
+    assert not isinstance(found, Rejected)
+    return {each.key: each.value for each in found}
+
+
+async def finished_statistics(app: App, book: BookId) -> dict[str, int]:
+    found = await app.statistics.finished_books(Account(READER, AccountName("R"), "reader"))
+    (finished,) = [each for each in found if each.book == book]
+    return {each.key: each.value for each in finished.statistics}
+
+
+async def finish(app: App, book: BookId, day: int) -> None:
+    assert await app.reading.finish_book(READER, book, START + timedelta(days=day)) is None
+
+
+@pytest.mark.requirement("SES-016")
+async def test_a_book_has_the_same_numbers_before_and_after_its_finish(app: App) -> None:
+    book = await add_book(app)
+    _ = await read_in(app, book, 0, ["morsel"])
+    second = await read_in(app, book, 2, [])
+    await answer(app, second)
+    before = await book_statistics(app, book)
+
+    await finish(app, book, 3)
+
+    assert await finished_statistics(app, book) == before
+    assert (before["days_read"], before["average_pages"], before["words_learned"]) == (2, 1, 1)
+
+
+@pytest.mark.requirement("SES-016")
+async def test_a_word_of_a_book_that_is_learned_in_the_next_book_counts(app: App) -> None:
+    book = await add_book(app)
+    _ = await read_in(app, book, 0, ["morsel"])
+    await finish(app, book, 1)
+    assert "words_learned" not in await finished_statistics(app, book)
+
+    later = await read(app, 2, [])
+    await answer(app, later)
+
+    assert (await finished_statistics(app, book))["words_learned"] == 1
+
+
+@pytest.mark.requirement("SES-016")
+async def test_a_second_finish_counts_the_words_of_the_second_reading_only(app: App) -> None:
+    book = await add_book(app)
+    _ = await read_in(app, book, 0, ["morsel"])
+    later = await read(app, 1, [])
+    await answer(app, later)
+    await finish(app, book, 2)
+    assert (await finished_statistics(app, book))["words_learned"] == 1
+    _ = await read_in(app, book, 3, [])
+
+    await finish(app, book, 4)
+
+    assert "words_learned" not in await finished_statistics(app, book)
+
+
 async def suggestions(app: App, session: ReadingSessionId) -> Suggestions:
     found = await app.words.suggestions(READER, session)
     assert isinstance(found, Suggestions)

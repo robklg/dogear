@@ -5,6 +5,7 @@ import { messages } from "../messages";
 import { AccountScreen } from "./AccountScreen";
 import { BookScreen } from "./BookScreen";
 import { BooksScreen } from "./BooksScreen";
+import { CelebrationScreen } from "./CelebrationScreen";
 import { ChallengeScreen } from "./ChallengeScreen";
 import { CheckBookScreen } from "./CheckBookScreen";
 import { CheckingScreen } from "./CheckingScreen";
@@ -35,6 +36,7 @@ const screens: Readonly<Record<Screen, (props: { readonly logic: Logic }) => JSX
   books: BooksScreen,
   book: BookScreen,
   questions: QuizScreen,
+  celebration: CelebrationScreen,
   findBook: FindBookScreen,
   checkBook: CheckBookScreen,
   account: AccountScreen,
@@ -55,11 +57,18 @@ function isReading(logic: Logic): boolean {
   return logic.view.screen.value === "reading";
 }
 
+/**
+ * Whether a reading session takes the screen from the path, so a link would do
+ * nothing: on its screens, and on the celebration that opened over one.
+ */
+function isOfSession(logic: Logic): boolean {
+  return sessionScreens.includes(logic.view.screen.value) || logic.celebration.isOverSession.value;
+}
+
 function AccountLink({ logic }: { readonly logic: Logic }): JSX.Element | null {
   const initial = logic.signOut.accountInitial.value;
   const { navigation } = logic;
-  // A reading session takes the screen from the path, so a link to the account would do nothing.
-  return initial === null || sessionScreens.includes(logic.view.screen.value) ? null : (
+  return initial === null || isOfSession(logic) ? null : (
     <Link
       variant="account"
       href={navigation.pathOf("account")}
@@ -77,7 +86,7 @@ function AccountLink({ logic }: { readonly logic: Logic }): JSX.Element | null {
 /** Whether the app bar offers the ways to what a reader looks up: with the account, apart from the onboarding. */
 function hasReaderLinks(logic: Logic): boolean {
   const screen = logic.view.screen.value;
-  return logic.signOut.accountInitial.value !== null && !sessionScreens.includes(screen) && screen !== "onboarding";
+  return logic.signOut.accountInitial.value !== null && !isOfSession(logic) && screen !== "onboarding";
 }
 
 /** The way to the statistics (SCREEN-063). */

@@ -4,7 +4,7 @@ import type { Logic } from "../logic";
 import { fill, messages } from "../messages";
 import { ChallengeNote } from "./ChallengeNote";
 import { Findings } from "./Findings";
-import { FinishBook } from "./FinishBook";
+import { FinishBook, FinishedNote } from "./FinishBook";
 import { PagePhotos } from "./PagePhotos";
 import { ReadingTime } from "./ReadingTime";
 import { ReadFor, SessionBook } from "./SessionBook";
@@ -64,6 +64,13 @@ function Questions({ logic }: { readonly logic: Logic }): JSX.Element {
   );
 }
 
+/** Of a finished book: the way to its celebration. */
+function Finished({ logic, bookId }: { readonly logic: Logic; readonly bookId: string | null }): JSX.Element | null {
+  return bookId !== null && logic.finishedBooks.isFinished(bookId) ? (
+    <FinishedNote open={logic.celebration.open} />
+  ) : null;
+}
+
 export function SubmittedScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
   const bookId = logic.view.bookId.value;
@@ -84,6 +91,7 @@ export function SubmittedScreen({ logic }: { readonly logic: Logic }): JSX.Eleme
       {logic.view.readingSaved.value ? <p>{text.readingSaved}</p> : null}
       <Summary logic={logic} />
       <Findings findings={logic.quiz.findings.value} />
+      <Finished logic={logic} bookId={bookId} />
       <EndActions>{bookId === null ? null : <FinishBook logic={logic} bookId={bookId} />}</EndActions>
     </ScreenFrame>
   );

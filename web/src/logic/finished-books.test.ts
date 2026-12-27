@@ -44,6 +44,8 @@ function device() {
   const server = fakeCoreServer([bookworm, storyteller], [lighthouse, hare, fox]);
   server.holdSignIn(bookworm);
   server.completeSummaries();
+  const listed = server.listFinishedBooks.bind(server);
+  const scanned = server.scanPages.bind(server);
   const asked = vi.spyOn(server, "listFinishedBooks");
   const storage = fakeStorage();
   const photoStore = fakePhotoStore();
@@ -52,6 +54,8 @@ function device() {
   return {
     server,
     asked,
+    listed,
+    scanned,
     storage,
     clock,
     open: async () => {
@@ -367,6 +371,251 @@ describe("when they are asked for", () => {
     answer();
     await settled();
     expect(made.storage.getItem(key)).not.toContain(lighthouse.id);
+  });
+});
+
+describe("the celebrated book", () => {
+  /** Hold every list back until it is released. */
+  function holdLists(made: Device): () => Promise<void> {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    made.asked.mockImplementation(async () => {
+      await gate;
+      return made.listed();
+    });
+    return async () => {
+      release();
+      await settled();
+    };
+  }
+
+  /** Read the lighthouse with a photo of a page and hand in, on the screen of the submitted reading session. */
+  async function stayAfterPhoto(
+    made: Device,
+    { logic }: Opened,
+  ): Promise<void> {
+    logic.books.choose(lighthouse.id);
+    logic.unfinished.open();
+    logic.bookmarks.start();
+    made.clock.advance(20 * minutes);
+    logic.reading.stop();
+    await settled();
+    logic.scanning.add(pagePhoto());
+    await settled();
+    logic.reading.markScanned(true);
+    logic.reading.changeDraft("A fox outwits a crow.");
+    logic.reading.submit();
+    await settled();
+  }
+
+  /** The same, and come back to the books with the fox current. */
+  async function handInWithPhoto(made: Device, app: Opened): Promise<void> {
+    await stayAfterPhoto(made, app);
+    app.logic.view.showBooks();
+    app.logic.books.choose(fox.id);
+    await settled();
+  }
+
+  /** Whether the lighthouse was told, at each moment while this happens. */
+  async function toldDuring(
+    { logic }: Opened,
+    happens: () => unknown,
+  ): Promise<boolean[]> {
+    const seen: boolean[] = [];
+    const stop = effect(() => {
+      seen.push(logic.finishedBooks.find(lighthouse.id)?.told === true);
+    });
+    happens();
+    await settled();
+    stop();
+    return seen;
+  }
+
+  const found = ({ logic }: Opened) => logic.finishedBooks.find(lighthouse.id);
+  const valueOf = (app: Opened, key: string): number | undefined =>
+    found(app)?.statistics.find((statistic) => statistic.key === key)?.value;
+  const shelfOf = ({ logic }: Opened): string[] =>
+    logic.finishedBooks.finished.value.flatMap(({ statistics }) =>
+      statistics.map(({ value }) => value),
+    );
+
+  test("DEVICE-015 SCREEN-090 the current book is found too, and another book that is not finished is not", async () => {
+    const made = device();
+    const app = await made.open();
+    await finish(made, app, fox);
+
+    expect(app.logic.finishedBooks.find(fox.id)).toEqual({
+      statistics: [],
+      told: true,
+    });
+    expect(app.logic.finishedBooks.isFinished(fox.id)).toBe(true);
+    expect(found(app)).toBeNull();
+  });
+
+  test("SCREEN-088 a finish on the device is not told before the answer that follows it", async () => {
+    const made = device();
+    const app = await made.open();
+    const release = holdLists(made);
+
+    const seen = await toldDuring(app, async () =>
+      finish(made, app, lighthouse),
+    );
+
+    expect(app.logic.reading.pendingWrites.value).toEqual([]);
+    expect(found(app)).not.toBeNull();
+    expect(seen).not.toContain(true);
+    await release();
+    expect(found(app)?.told).toBe(true);
+  });
+
+  test("DEVICE-015 a kept entry without the mark is told", async () => {
+    const made = device();
+    await made.open();
+    made.storage.setItem(
+      key,
+      JSON.stringify([
+        {
+          bookId: lighthouse.id,
+          finishedAt: "2026-03-14T10:00:00.000Z",
+          statistics: [],
+        },
+      ]),
+    );
+    made.server.goDown();
+
+    const app = await made.open();
+
+    expect(found(app)?.told).toBe(true);
+  });
+
+  test("DEVICE-015 SCREEN-090 a whole entry stays told after a reload without a connection", async () => {
+    const made = device();
+    const app = await made.open();
+    await handInWithPhoto(made, app);
+    await finish(made, app, lighthouse);
+    expect(found(app)?.told).toBe(true);
+    made.server.goDown();
+
+    const again = await made.open();
+
+    expect(found(again)?.told).toBe(true);
+    expect(valueOf(again, "pages")).toBe(1);
+    expect(made.storage.getItem(key)).not.toContain("awaited");
+  });
+
+  test("SCREEN-088 a finish that is answered first is not told while a photo waits, nor until the list after it", async () => {
+    const made = device();
+    const unanswered = vi
+      .spyOn(made.server, "scanPages")
+      .mockResolvedValue({ kind: "unreachable" });
+    const app = await made.open();
+    await handInWithPhoto(made, app);
+    await finish(made, app, lighthouse);
+    expect(found(app)?.told).toBe(false);
+    const shelved = shelfOf(app);
+    expect(shelved).not.toEqual([]);
+
+    const release = holdLists(made);
+    unanswered.mockImplementation(made.scanned);
+    // The wake waits for the held list, so it is not awaited.
+    const seen = await toldDuring(app, () => void app.logic.wake());
+
+    expect(app.logic.reading.pendingWrites.value).toEqual([]);
+    expect(seen).not.toContain(true);
+    expect(shelfOf(app)).toEqual(shelved);
+    await release();
+    expect(found(app)?.told).toBe(true);
+    expect(valueOf(app, "pages")).toBe(1);
+    expect(valueOf(app, "points")).toBeGreaterThan(0);
+  });
+
+  test("SCREEN-088 a finish that is answered before the hand-in is not told until the list after that", async () => {
+    const made = device();
+    const app = await made.open();
+    const unanswered = vi
+      .spyOn(made.server, "submitSummary")
+      .mockResolvedValue({ kind: "failed" });
+    await handInWithPhoto(made, app);
+    await finish(made, app, lighthouse);
+    expect(found(app)?.told).toBe(false);
+    const shelved = shelfOf(app);
+
+    const release = holdLists(made);
+    unanswered.mockRestore();
+    const seen = await toldDuring(app, async () => app.logic.reading.flush());
+
+    expect(app.logic.reading.pendingWrites.value).toEqual([]);
+    expect(seen).not.toContain(true);
+    expect(shelfOf(app)).toEqual(shelved);
+    await release();
+    expect(found(app)?.told).toBe(true);
+    expect(valueOf(app, "reading_sessions")).toBe(1);
+  });
+
+  test("SCREEN-088 DEVICE-015 the mark survives a reload between the answer to the complete pages and the list", async () => {
+    const made = device();
+    const unanswered = vi
+      .spyOn(made.server, "scanPages")
+      .mockResolvedValue({ kind: "unreachable" });
+    const app = await made.open();
+    await handInWithPhoto(made, app);
+    await finish(made, app, lighthouse);
+    holdLists(made);
+    unanswered.mockImplementation(made.scanned);
+    void app.logic.wake();
+    await settled();
+    expect(app.logic.reading.pendingWrites.value).toEqual([]);
+    const shelved = shelfOf(app);
+
+    made.server.goDown();
+    made.asked.mockImplementation(made.listed);
+    const again = await made.open();
+
+    expect(found(again)?.told).toBe(false);
+    expect(shelfOf(again)).toEqual(shelved);
+    made.server.comeUp();
+    await again.logic.wake();
+    await settled();
+    expect(found(again)?.told).toBe(true);
+  });
+
+  test("SCREEN-088 a photo removed after the pages were told is not told until the next answer, asked for once", async () => {
+    const made = device();
+    const app = await made.open();
+    await stayAfterPhoto(made, app);
+    await finish(made, app, lighthouse);
+    expect(found(app)?.told).toBe(true);
+    const kept = found(app)?.statistics;
+    made.asked.mockClear();
+    const release = holdLists(made);
+
+    const seen = await toldDuring(app, () => {
+      app.logic.scanning.remove(app.logic.scanning.photos.value[0]?.id ?? "");
+    });
+
+    expect(seen.at(-1)).toBe(false);
+    // The current book stands on no shelf, so its entry is looked at.
+    expect(found(app)?.statistics).toEqual(kept);
+    expect(made.asked).toHaveBeenCalledTimes(1);
+    await release();
+    expect(found(app)?.told).toBe(true);
+  });
+
+  test("SCREEN-090 a look asks once when the list is loaded, and not while a write waits that changes it", async () => {
+    const made = device();
+    const app = await made.open();
+    made.asked.mockClear();
+
+    await app.logic.finishedBooks.look();
+    expect(made.asked).toHaveBeenCalledTimes(1);
+
+    made.server.goDown();
+    await finish(made, app, lighthouse);
+    made.asked.mockClear();
+    await app.logic.finishedBooks.look();
+    expect(made.asked).not.toHaveBeenCalled();
   });
 });
 

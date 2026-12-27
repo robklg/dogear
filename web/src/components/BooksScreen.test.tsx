@@ -464,7 +464,8 @@ test("SCREEN-048 a book finished on its own screen stands there once another is 
   await openBook();
   press("I finished this book");
   press("Yes, I finished it");
-  press("Back");
+  await heading("Great, you finished the book!");
+  press("Done");
   await heading("Books");
   // It is the current book still, which stands on no shelf.
   expect(shelf("Finished books")).toBeNull();

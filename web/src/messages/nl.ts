@@ -44,6 +44,8 @@ export const nl: Messages = {
   statisticReadingTime: "leestijd",
   statisticPage: "bladzijde",
   statisticPages: "bladzijden",
+  statisticAveragePage: "bladzijde per keer",
+  statisticAveragePages: "bladzijden per keer",
   statisticPoint: "ezelsoor",
   statisticPoints: "ezelsoren",
   statisticReadingSpeed: "woorden per minuut",
@@ -506,4 +508,28 @@ export const nl: Messages = {
   graphWordsNone: "Er is nog geen woord geleerd. Lees verder, dan vraagt de app je woorden nog eens.",
   statisticWordLearned: "geleerd woord",
   statisticWordsLearned: "geleerde woorden",
+
+  celebrationRead: "Wat je las",
+  celebrationGoals: "Wat je oefende",
+  celebrationAwaited: "Je cijfers komen eraan…",
+  celebrationOffline: "Je ziet je cijfers als de app de server weer bereikt.",
+  celebrationTooFew:
+    "De app weet te weinig van dit boek om meer over je doelen te vertellen. Dat is vaak zo bij een dun boek, en dat geeft niets.",
+  celebrationWords: "Woorden die je noemt, komen terug als je verder leest. Zo leer je ze.",
+  finishedNote: "Je hebt dit boek uit.",
+  celebrationAction: "Kijk hoe het ging",
+  bookSpeed: "Je las in dit boek ongeveer {value} woorden per minuut.",
+  bookSpeedUp: "Je ging in dit boek sneller lezen: van ongeveer {first} naar ongeveer {last} woorden per minuut.",
+  bookSpeedDown:
+    "Aan het eind las je langzamer: van ongeveer {first} naar ongeveer {last} woorden per minuut. Dat kan komen door een moeilijker stuk.",
+  bookUnderstanding: "Je had ongeveer {value} van de vragen over het verhaal goed.",
+  bookUnderstandingUp:
+    "Aan het eind volgde je het verhaal beter: van ongeveer {first} naar ongeveer {last} van de vragen goed.",
+  bookUnderstandingDown:
+    "Aan het eind had je minder vragen over het verhaal goed: van ongeveer {first} naar ongeveer {last}. Dat kan komen door een moeilijker stuk.",
+  bookInferential: "Je had ongeveer {value} van de vragen tussen de regels goed.",
+  bookInferentialUp:
+    "Je haalde meer tussen de regels uit: van ongeveer {first} naar ongeveer {last} van die vragen goed.",
+  bookInferentialDown:
+    "Aan het eind had je minder vragen tussen de regels goed: van ongeveer {first} naar ongeveer {last}. Dat kan komen door een moeilijker stuk.",
 };

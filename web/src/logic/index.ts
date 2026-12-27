@@ -1,5 +1,5 @@
 // The logic of the browser app, as the components and main.tsx use it.
-import { computed, effect, type ReadonlySignal } from "@preact/signals";
+import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
 
 import { createQuiz, submissionToRead, submittedShown, type Quiz } from "./quiz";
 import type { AppLanguageEditor } from "./app-language";
@@ -25,7 +25,10 @@ import { isLocale, locale } from "../messages";
 import { createCollection, type Collection } from "./collection";
 import { createWordNaming, type WordNaming } from "./word-naming";
 import { createNavigation, type Navigation } from "./navigation";
-import { createProgress, type Progress } from "./progress";
+import { createProgress, type JustFinished, type Progress } from "./progress";
+import { createBehind } from "./behind";
+import { createCelebration, type Celebration } from "./celebration";
+import { hasAverages } from "./graphs";
 import { createBookDeletion, type BookDeletion } from "./book-deletion";
 import { createScanning, type Scanning } from "./scanning";
 import { bookIdOf } from "./screen";
@@ -63,7 +66,8 @@ export type { ChallengeView, KnownChallenge, UsualNumber } from "./challenge-vie
 export type { TimePanel, TimeShown } from "./reading-time";
 export type { Bookmarks, ShownBookmark } from "./bookmarks";
 export type { BookProgress } from "./book-progress";
-export { bookStatistics, finishedBookStatistics, statisticsOf } from "./statistics";
+export type { Celebration, ShownCelebration } from "./celebration";
+export { bookStatistics, celebrationStatistics, finishedBookStatistics, statisticsOf } from "./statistics";
 export { colourOfTitle, lookOf, thicknessOf } from "./spine";
 export { shownOverTime, type ShownGraph, type ShownOverTime, type StatisticsOverTime } from "./statistics-over-time";
 export type { Mark, Point, ShownLine } from "./graphs";
@@ -206,6 +210,8 @@ export interface Logic {
   readonly bookProgress: BookProgress;
   /** The two shelves of the books screen. */
   readonly finishedBooks: FinishedBooks;
+  /** The celebration of a finished book. */
+  readonly celebration: Celebration;
   /** How the spine of each book looks. */
   readonly spines: Spines;
   /** What the account has earned and not spent, and its streak. */
@@ -389,7 +395,10 @@ export function createLogic(ports: LogicPorts): Logic {
     signedOut: computed(() => signIn.state.value.kind === "signedOut"),
     onNotSignedIn: signIn.expire,
   });
+  // Made before the reads that take it, so it has seen a change before they ask.
+  const behind = createBehind({ reading, waitingSessions: scanning.waitingSessions });
   const finishedBooks = createFinishedBooks({
+    behind,
     api,
     storage,
     scheduler,
@@ -503,7 +512,10 @@ export function createLogic(ports: LogicPorts): Logic {
   });
   const signInForm = createSignInForm(signIn);
   const timeEditor = createTimeEditor(reading.stateTime);
+  const justFinished = signal<JustFinished | null>(null);
   const view = createView({
+    finishedBooks,
+    justFinished,
     signIn,
     reading,
     books,
@@ -577,16 +589,21 @@ export function createLogic(ports: LogicPorts): Logic {
       }
     },
   });
-  // Asked for only while the statistics screen shows.
+  const goals = computed(() => deviceAccount.value?.goals ?? []);
+  // Asked for only while the statistics screen shows, and the celebration with a goal that has averages.
   const statisticsOverTime = createStatisticsOverTime({
     api,
+    behind,
     storage,
     scheduler,
     reading,
     clock,
-    shown: computed(() => view.screen.value === "statistics"),
+    shown: computed(() => {
+      const screen = view.screen.value;
+      return screen === "statistics" || (screen === "celebration" && hasAverages(goals.value));
+    }),
     titleOf: books.titleOf,
-    goals: computed(() => deviceAccount.value?.goals ?? []),
+    goals,
     maySend: computed(() => owner.value?.maySend === true),
     unanswered: signIn.unanswered,
     onNotSignedIn: signIn.expire,
@@ -628,9 +645,25 @@ export function createLogic(ports: LogicPorts): Logic {
     }),
     waitingSessions: scanning.waitingSessions,
     maySend: computed(() => owner.value?.maySend === true),
+    behind,
     onNotSignedIn: signIn.expire,
   });
+  const celebration = createCelebration({
+    view,
+    reading,
+    books,
+    finishedBooks,
+    justFinished,
+    statisticsOverTime,
+    behind,
+    goals,
+    unanswered: signIn.unanswered,
+    navigation,
+  });
   const progress = createProgress({
+    known: bookProgress.known,
+    justFinished,
+    open: celebration.open,
     recorded: quiz.recorded,
     pageCount: computed(() => books.pageCountOf(bookIdOf(reading.session.value))),
     pagesRead: bookProgress.pages,
@@ -670,22 +703,28 @@ export function createLogic(ports: LogicPorts): Logic {
     if (screen !== "findBook") {
       books.search.clearMessages();
     }
-    if (screen !== "book" && screen !== "submitted" && screen !== "questions") {
+    if (screen !== "book" && screen !== "submitted" && screen !== "questions" && screen !== "celebration") {
       progress.clear();
     }
     if (screen !== "signIn") {
       signInForm.clear();
     }
   });
-  // The screen before it stands in for a book where the household has none, and for the questions of
-  // a book without a bookmark. Once that is known, the history follows. The value names the route to
-  // leave, so the history, which moves later than it is asked to, is asked once.
+  // The screen before it stands in for a book where the household has none, for the questions of a book
+  // without a bookmark and for the celebration of a book that is not finished. Once that is known, the
+  // history follows. The value names the route to leave, so the history, which moves later than it is
+  // asked to, is asked once.
   const vacant = computed(() => {
     const route = navigation.route.value;
-    if (view.screen.value === "books" && books.empty.value) {
-      return route === "book" || route === "questions" ? route : null;
+    const screen = view.screen.value;
+    if (screen === "books" && books.empty.value) {
+      return route === "book" || route === "questions" || route === "celebration" ? route : null;
     }
-    return route === "questions" && view.screen.value === "book" && bookmarks.settled.value ? route : null;
+    if (route === "celebration") {
+      const isBefore = screen === "book" || screen === "books" || screen === "submitted";
+      return isBefore && finishedBooks.settled.value ? route : null;
+    }
+    return route === "questions" && screen === "book" && bookmarks.settled.value ? route : null;
   });
   vacant.subscribe((route) => {
     if (route !== null) {
@@ -733,6 +772,7 @@ export function createLogic(ports: LogicPorts): Logic {
     bookmarks,
     bookProgress,
     finishedBooks,
+    celebration,
     spines,
     balance,
     themeShop,

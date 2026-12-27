@@ -8,6 +8,7 @@ from dogear_derived.words import (
     collection,
     held_by,
     learned_at,
+    learned_of,
     learned_up_to,
     to_ask_again,
 )
@@ -211,6 +212,38 @@ def test_the_collection_holds_each_word_once_the_one_named_last_first() -> None:
 
     assert [(each.newest.id.int, each.learned) for each in found] == [(3, True), (2, False)]
     assert [naming.id.int for naming in found[0].namings] == [3, 1]
+
+
+def learned_in(words: Sequence[RecordedWord], askings: Sequence[Asking], *on: int) -> int:
+    """How many of the words named in the reading sessions of these days are learned."""
+    return learned_of(words, learned_at(words, askings), {session(number) for number in on})
+
+
+@pytest.mark.requirement("SES-016")
+def test_a_learned_word_that_was_named_twice_counts_once() -> None:
+    words = [word(1, "morsel", 0), word(2, "Morsel!", 1)]
+
+    assert learned_in(words, [asked(1, 2, right=True)], 0, 1) == 1
+
+
+@pytest.mark.requirement("SES-016")
+def test_a_learned_word_of_another_reading_session_does_not_count() -> None:
+    words = [word(1, "morsel", 0), word(2, "flattery", 1)]
+    askings = [asked(1, 2, right=True), asked(2, 2, right=True)]
+
+    assert learned_in(words, askings, 1) == 1
+
+
+@pytest.mark.requirement("SES-016")
+def test_a_word_that_is_not_learned_does_not_count() -> None:
+    assert learned_in([word(1, "morsel", 0)], [asked(1, 2, right=False)], 0) == 0
+
+
+@pytest.mark.requirement("SES-016")
+def test_the_same_letters_in_another_language_do_not_count() -> None:
+    words = [word(1, "brand", 0), word(2, "brand", 1, language=DUTCH)]
+
+    assert learned_in(words, [asked(2, 2, right=True)], 0) == 0
 
 
 @pytest.mark.requirement("WORD-008")

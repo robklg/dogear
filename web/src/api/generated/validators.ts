@@ -245,7 +245,7 @@ export const AddBookResponse = v.pipe(v.object({
 
 
 /**
- * The statistics of the account in the book, over the reading sessions that it handed in since it last finished the book.
+ * The statistics of the account in the book, over the reading sessions that it handed in since it last finished the book. reading_sessions, reading_minutes and pages (each page once) are always there with a reading session. points, days_read (the days with a reading session), average_pages (the pages of a reading session with pages, on average, rounded half up) and words_learned are left out while they are zero. words_learned is the unknown words named in these reading sessions that are learned, also later; in ReadingSessionStatistics it counts the learned words of the book language up to a reading session.
  * @summary Return the book progress of the account that is signed in
  */
 export const GetBookProgressResponse = v.pipe(v.object({
@@ -1034,7 +1034,7 @@ export const ListFinishedBooksResponse = v.pipe(v.object({
   statistics: v.pipe(v.array(v.pipe(v.object({
   key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('What the value counts. The key alone tells how the value reads.')),
   value: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The number.'))
-}), v.description('A derived value that the app shows as a number with its name.'))), v.maxLength(50), v.description('The statistics, each key once. Empty without a reading session.'))
+}), v.description('A derived value that the app shows as a number with its name.'))), v.maxLength(50), v.description('The statistics, each key once. Empty without a reading session. With one, reading_sessions, reading_minutes and pages (each page once) are always there. points, days_read (the days with a reading session), average_pages (the pages of a reading session with pages, on average, rounded half up) and words_learned are left out while they are zero. words_learned is the unknown words named in these reading sessions that are learned, also later; in ReadingSessionStatistics it counts the learned words of the book language up to a reading session.'))
 }), v.description('A book that the reader read to the end, with the statistics of that reading.'))), v.description('Each book once, the one finished last first.'))
 }), v.description('The finished books of a reader.'))
 

@@ -184,6 +184,15 @@ reading session of each day, from the count before the last 52 weeks to today,
 with a scale from zero.
 Rationale: an average of a count that only grows says nothing.
 
+### STAT-011 How a goal went in a book
+Where five or more reading sessions of the last reading of a book count for a
+line of averages, the browser app shall tell their average, or, where the
+averages of the first and the second half of them differ by more than the noise
+(STAT-007), both of those with the change.
+Rationale: within one book the text stays about as hard, so a change tells
+something of the reader. An average says something of a book that is too short
+to show a change.
+
 ### STREAK-002 A streak stands until a day is missed
 While the last day of the streak that the core server answered is yesterday or
 later by the date of the device, the browser app shall take the streak as

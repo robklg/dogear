@@ -1108,7 +1108,7 @@ export const getGetBookProgressUrl = (bookId: string,) => {
 }
 
 /**
- * The statistics of the account in the book, over the reading sessions that it handed in since it last finished the book.
+ * The statistics of the account in the book, over the reading sessions that it handed in since it last finished the book. reading_sessions, reading_minutes and pages (each page once) are always there with a reading session. points, days_read (the days with a reading session), average_pages (the pages of a reading session with pages, on average, rounded half up) and words_learned are left out while they are zero. words_learned is the unknown words named in these reading sessions that are learned, also later; in ReadingSessionStatistics it counts the learned words of the book language up to a reading session.
  * @summary Return the book progress of the account that is signed in
  */
 export const getBookProgress = async (bookId: string, options?: RequestInit): Promise<getBookProgressResponse> => {

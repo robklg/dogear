@@ -1054,7 +1054,7 @@ export interface FinishedBook {
   /** The moment of the last finish. */
   finishedAt: string;
   /**
-     * The statistics, each key once. Empty without a reading session.
+     * The statistics, each key once. Empty without a reading session. With one, reading_sessions, reading_minutes and pages (each page once) are always there. points, days_read (the days with a reading session), average_pages (the pages of a reading session with pages, on average, rounded half up) and words_learned are left out while they are zero. words_learned is the unknown words named in these reading sessions that are learned, also later; in ReadingSessionStatistics it counts the learned words of the book language up to a reading session.
      * @maxItems 50
      */
   statistics: Statistic[];

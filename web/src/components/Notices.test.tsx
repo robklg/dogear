@@ -41,6 +41,10 @@ async function deviceAfterThreeRejections(): Promise<Device & OpenApp> {
   made.server.rejectNext("finish", "book_unknown");
   press("I finished this book");
   press("Yes, I finished it");
+  // Out of the celebration, and then out of the submitted reading session.
+  await heading("Great, you finished the book!");
+  press("Done");
+  await heading("Well done!");
   press("Done");
   await heading("Books");
   made.server.rejectNext("start", "reading_session_conflict");

@@ -46,8 +46,9 @@ export function screenFor(
   }
   const isFirstVisit = signIn.kind === "unknown" && signIn.lastAccount === null;
   const ofSession = sessionScreen(session);
-  // The questions of a submitted reading session open over its screen, so the way back leads there.
-  if (ofSession === "submitted" && route === "questions") {
+  // The questions of a submitted reading session and the celebration of its book open over its screen,
+  // so the way back leads there.
+  if (ofSession === "submitted" && (route === "questions" || route === "celebration")) {
     return route;
   }
   const chosen = isOnboarding && route !== "account" && route !== "household" ? "onboarding" : route;
