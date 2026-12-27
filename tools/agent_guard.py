@@ -18,7 +18,9 @@ Claude Code runs this module as a hook (see ``.claude/settings.json``):
   denied. A command that writes to a protected path adds the same note.
 * ``stop``: before the agent ends its turn. When ``make check-fast`` fails,
   the agent continues with the failure in view. The checks run when the
-  working copy has changes that did not pass them yet in the session.
+  working copy has changes, unless the checks of this state of it passed, run
+  or were interrupted. ``make check-fast`` records its start and its end with
+  ``started``, ``passed`` and ``failed``, so a run of ``make check`` counts.
 
 The module uses the standard library only.
 """
@@ -72,10 +74,13 @@ SHORT_NO_VERIFY = re.compile(r"^-[a-zA-Z]*n[a-zA-Z]*$")
 REPORTED_LINES = 40
 # The first letter of a status entry of git that is followed by the earlier name of the file.
 RENAMED_OR_COPIED = frozenset({"R", "C"})
-# A session ID of Claude Code that is safe as a part of a file name.
-SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
-# The file of a session in the directory for temporary files.
+# The file of a working copy in the directory for temporary files.
 MEMORY_PREFIX = "dogear-fast-checks-"
+# What became of the fast checks of one state of a working copy.
+STARTED = "started"
+PASSED = "passed"
+FAILED = "failed"
+OUTCOMES = frozenset({STARTED, PASSED, FAILED})
 # Claude Code keeps the worktree of a session under this directory of the repository.
 WORKTREE = re.compile(r"^\.claude/worktrees/[^/]+(?:/|$)")
 # What a session reads when a check fails. `make test-contract` and
@@ -469,30 +474,51 @@ def state_of(directory: Path | None = None) -> str | None:
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()
 
 
-def memory_of(event: object, directory: Path | None = None) -> Path | None:
-    """Return the file that holds the state that passed the fast checks in the session.
+def record_of(memory_directory: Path | None = None, working_copy: Path | None = None) -> Path:
+    """Return the file that holds what became of the fast checks of a working copy.
 
-    None when the event names no session, or one that is no file name.
+    It holds one line, an outcome and the state that it is of. Each working copy
+    has its own, so a worktree does not answer for another.
     """
-    session = member(event, "session_id")
-    if not isinstance(session, str) or SESSION_ID.fullmatch(session) is None:
+    place = str((working_copy or Path.cwd()).resolve())
+    name = hashlib.sha256(place.encode()).hexdigest()[:32]
+    return (memory_directory or Path(tempfile.gettempdir())) / f"{MEMORY_PREFIX}{name}"
+
+
+def recorded(record: Path) -> tuple[str, str] | None:
+    """Return the outcome and the state of a record, or None where it holds none."""
+    if not record.is_file():
         return None
-    return (directory or Path(tempfile.gettempdir())) / f"{MEMORY_PREFIX}{session}"
+    outcome, _, state = record.read_text(encoding="utf-8").partition(" ")
+    return (outcome, state) if outcome in OUTCOMES and state else None
+
+
+def mark(outcome: str, memory_directory: Path | None = None) -> None:
+    """Record that the fast checks of the working copy started, passed or failed.
+
+    `make check-fast` calls it, so the record also holds a run that the hook did
+    not start. An end is recorded only of the state that the start was of: a
+    file that changed during the checks was not checked.
+    """
+    state = state_of()
+    if state is None:
+        return
+    record = record_of(memory_directory)
+    if outcome != STARTED:
+        earlier = recorded(record)
+        if earlier is None or earlier[1] != state:
+            return
+    _ = record.write_text(f"{outcome} {state}", encoding="utf-8")
 
 
 def before_stop(event: object, memory_directory: Path | None = None) -> int:
     already_continued = member(event, "stop_hook_active") is True
     if already_continued or not has_changes():
         return 0
+    # A state whose checks passed, still run or were interrupted is left alone. One that
+    # failed is checked again, so that the agent has the failure in view.
     state = state_of()
-    memory = memory_of(event, memory_directory)
-    passed_earlier = (
-        state is not None
-        and memory is not None
-        and memory.is_file()
-        and memory.read_text(encoding="utf-8") == state
-    )
-    if passed_earlier:
+    if recorded(record_of(memory_directory)) in ((STARTED, state), (PASSED, state)):
         return 0
     doctor = subprocess.run(
         [sys.executable, "-m", "tools.doctor"], check=False, capture_output=True
@@ -502,6 +528,9 @@ def before_stop(event: object, memory_directory: Path | None = None) -> int:
         message = "The checks did not run: `make doctor` reports a missing prerequisite."
         print(json.dumps({"systemMessage": message}))
         return 0
+    # `make check-fast` records its start and its end too. The hook does so around it, so
+    # that a run that is interrupted before its first command is known as well.
+    mark(STARTED, memory_directory)
     checks = subprocess.run(
         ["make", "check-fast"],
         check=False,
@@ -510,9 +539,8 @@ def before_stop(event: object, memory_directory: Path | None = None) -> int:
         encoding="utf-8",
         errors="replace",
     )
+    mark(PASSED if checks.returncode == 0 else FAILED, memory_directory)
     if checks.returncode == 0:
-        if state is not None and memory is not None:
-            _ = memory.write_text(state, encoding="utf-8")
         return 0
     tail = "\n".join(checks.stdout.splitlines()[-REPORTED_LINES:])
     print(f"`make check-fast` fails. {ADVICE}\n{tail}", file=sys.stderr)
@@ -522,9 +550,14 @@ def before_stop(event: object, memory_directory: Path | None = None) -> int:
 def main(arguments: Sequence[str] | None = None) -> int:
     arguments = sys.argv[1:] if arguments is None else arguments
     hooks = {"edit": before_edit, "bash": before_bash, "stop": before_stop}
+    if len(arguments) == 1 and arguments[0] in OUTCOMES:
+        # From `make check-fast`, which gives no event.
+        mark(arguments[0])
+        return 0
     if len(arguments) != 1 or arguments[0] not in hooks:
         print(
-            "usage: agent_guard edit|bash|stop, with the hook event on standard input",
+            "usage: agent_guard edit|bash|stop, with the hook event on standard input,"
+            " or agent_guard started|passed|failed",
             file=sys.stderr,
         )
         return 2

@@ -88,7 +88,15 @@ format: ## Format the code and apply the safe lint fixes
 # CI also builds the container images, with `make build`.
 check: check-fast test-contract contract-diff migration-diff test-flows privacy-check ## Run the privacy check and every check that CI requires, apart from the build of the images
 
-check-fast: lint types test-unit ## Run the checks that need no container
+# The Stop hook of tools/agent_guard.py runs these checks for a state of the
+# working copy that has no record, so a run records its start and its end.
+check-fast: ## Run the checks that need no container
+	@$(PYTHON) -m tools.agent_guard started
+	@if $(MAKE) --no-print-directory lint types test-unit; then \
+		$(PYTHON) -m tools.agent_guard passed; \
+	else \
+		$(PYTHON) -m tools.agent_guard failed; exit 1; \
+	fi
 
 # deptry: a package imports only what its own pyproject.toml declares, so the
 # dependency list of a layer is its allowlist. A layer may declare a lower

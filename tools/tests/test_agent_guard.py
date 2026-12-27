@@ -7,6 +7,7 @@ import contextlib
 import io
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -24,9 +25,11 @@ from tools.agent_guard import (
     has_changes,
     is_json_array,
     main,
+    mark,
     member,
     note_on_edit,
     parse_json,
+    record_of,
     state_of,
 )
 
@@ -428,8 +431,13 @@ class FailingChecks(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0, "", "")
 
         said = io.StringIO()
-        with patch.object(subprocess, "run", run), contextlib.redirect_stderr(said):
-            status = before_stop({})
+        # A record of its own, so that the test neither reads nor writes that of the working copy.
+        with (
+            tempfile.TemporaryDirectory() as memory,
+            patch.object(subprocess, "run", run),
+            contextlib.redirect_stderr(said),
+        ):
+            status = before_stop({}, Path(memory))
         return status, said.getvalue()
 
     def test_failing_checks_keep_the_session_going_with_the_advice_and_the_failure(self) -> None:
@@ -490,8 +498,12 @@ class ChangedWorkingCopy(unittest.TestCase):
         self.assertIsNone(state_of(self.directory))
 
 
+CHANGED = " M tools/doctor.py\0"
+CHANGED_AGAIN = " M tools/files.py\0"
+
+
 class RememberedChecks(unittest.TestCase):
-    """What the Stop hook leaves out once the fast checks passed in a session."""
+    """What the Stop hook leaves out: a state of the working copy whose fast checks ran or run."""
 
     memory: Path
     runs: int
@@ -502,9 +514,13 @@ class RememberedChecks(unittest.TestCase):
         self.memory = Path(directory.name)
         self.runs = 0
 
-    def stop(
-        self, event: object, status_of_checks: int = 0, changed: str = " M tools/doctor.py\0"
-    ) -> int:
+    def git_says(self, changed: str) -> contextlib.AbstractContextManager[object]:
+        def run(command: list[str], **_options: object) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(command, 0, changed, "")
+
+        return patch.object(subprocess, "run", run)
+
+    def stop(self, status_of_checks: int = 0, changed: str = CHANGED) -> int:
         def run(command: list[str], **_options: object) -> subprocess.CompletedProcess[str]:
             if command[0] == "git":
                 return subprocess.CompletedProcess(command, 0, changed, "")
@@ -514,38 +530,79 @@ class RememberedChecks(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0, "", "")
 
         with patch.object(subprocess, "run", run), contextlib.redirect_stderr(io.StringIO()):
-            return before_stop(event, self.memory)
+            return before_stop({}, self.memory)
 
-    def test_a_state_that_passed_is_not_checked_again_in_its_session(self) -> None:
-        _ = self.stop({"session_id": "one"})
-        self.assertEqual(self.stop({"session_id": "one"}), 0)
+    def mark(self, outcome: str, changed: str = CHANGED) -> None:
+        """As `make check-fast` does at its start and its end."""
+        with self.git_says(changed):
+            mark(outcome, self.memory)
+
+    def test_a_state_that_passed_is_not_checked_again(self) -> None:
+        _ = self.stop()
+        self.assertEqual(self.stop(), 0)
         self.assertEqual(self.runs, 1)
 
-    def test_another_session_checks_the_state_again(self) -> None:
-        _ = self.stop({"session_id": "one"})
-        _ = self.stop({"session_id": "two"})
-        self.assertEqual(self.runs, 2)
-
     def test_another_state_is_checked_again(self) -> None:
-        _ = self.stop({"session_id": "one"})
-        _ = self.stop({"session_id": "one"}, changed=" M tools/files.py\0")
+        _ = self.stop()
+        _ = self.stop(changed=CHANGED_AGAIN)
         self.assertEqual(self.runs, 2)
 
     def test_a_state_that_failed_is_checked_again(self) -> None:
-        _ = self.stop({"session_id": "one"}, 2)
-        self.assertEqual(self.stop({"session_id": "one"}, 2), 2)
+        _ = self.stop(2)
+        self.assertEqual(self.stop(2), 2)
         self.assertEqual(self.runs, 2)
 
-    def test_an_event_without_a_session_is_checked_every_time(self) -> None:
-        _ = self.stop({})
-        _ = self.stop({})
-        self.assertEqual(self.runs, 2)
+    def test_a_state_whose_checks_did_not_end_is_not_checked_again(self) -> None:
+        # A run that still goes on, such as `make check`, or one that was interrupted.
+        self.mark("started")
+        self.assertEqual(self.stop(), 0)
+        self.assertEqual(self.runs, 0)
 
-    def test_a_session_that_is_no_file_name_is_checked_every_time(self) -> None:
-        _ = self.stop({"session_id": "../one"})
-        _ = self.stop({"session_id": "../one"})
-        self.assertEqual(self.runs, 2)
-        self.assertEqual(list(self.memory.parent.glob("one*")), [])
+    def test_a_state_that_passed_outside_the_hook_is_not_checked(self) -> None:
+        self.mark("started")
+        self.mark("passed")
+        self.assertEqual(self.stop(), 0)
+        self.assertEqual(self.runs, 0)
+
+    def test_a_state_that_failed_outside_the_hook_is_checked(self) -> None:
+        self.mark("started")
+        self.mark("failed")
+        self.assertEqual(self.stop(2), 2)
+        self.assertEqual(self.runs, 1)
+
+    def test_an_end_after_a_change_during_the_checks_says_nothing_of_the_new_state(self) -> None:
+        self.mark("started")
+        self.mark("passed", changed=CHANGED_AGAIN)
+        _ = self.stop(changed=CHANGED_AGAIN)
+        self.assertEqual(self.runs, 1)
+
+    def test_an_end_without_a_start_is_not_recorded(self) -> None:
+        self.mark("passed")
+        _ = self.stop()
+        self.assertEqual(self.runs, 1)
+
+    def test_each_working_copy_has_a_record_of_its_own(self) -> None:
+        one = record_of(self.memory, Path("/one"))
+        self.assertEqual(one, record_of(self.memory, Path("/one")))
+        self.assertNotEqual(one, record_of(self.memory, Path("/two")))
+        self.assertEqual(one.parent, self.memory)
+
+    def test_a_mark_reads_no_event(self) -> None:
+        # `make check-fast` calls it from a terminal, where reading would wait for input.
+        class NoInput:
+            def read(self) -> str:
+                raise AssertionError("the mark read standard input")
+
+        def record(_memory: Path | None = None, _working_copy: Path | None = None) -> Path:
+            return self.memory / "record"
+
+        with (
+            self.git_says(CHANGED),
+            patch.object(agent_guard, "record_of", record),
+            patch.object(sys, "stdin", NoInput()),
+        ):
+            self.assertEqual(main(["started"]), 0)
+        self.assertTrue((self.memory / "record").is_file())
 
 
 if __name__ == "__main__":
