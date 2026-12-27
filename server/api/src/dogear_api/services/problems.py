@@ -60,6 +60,9 @@ type ProblemCode = Literal[
     "question_answered",
     "reading_time_too_long",
     "goals_empty",
+    "challenge_unknown",
+    "challenge_answered",
+    "challenge_replaced",
 ]
 
 UNAUTHORIZED = 401
@@ -92,6 +95,9 @@ STATUS: Mapping[ProblemCode, int] = {
     "retelling_unavailable": SERVICE_UNAVAILABLE,
     "question_unknown": NOT_FOUND,
     "question_answered": CONFLICT,
+    "challenge_unknown": NOT_FOUND,
+    "challenge_answered": CONFLICT,
+    "challenge_replaced": CONFLICT,
 }
 
 

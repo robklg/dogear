@@ -1152,8 +1152,9 @@ paths:
       operationId: getBalance
       summary: Return the balance of the account that is signed in
       description: >-
-        What all its reading sessions earned, less what it spent, and at least
-        zero. With it the streak that ends on the last day that counts.
+        What all its reading sessions and met challenges earned, less what it
+        spent, and at least zero. With it the streak that ends on the last day
+        that counts.
       tags: [reading]
       responses:
         "200":
@@ -1169,6 +1170,176 @@ paths:
                   lastDay: "2026-03-14"
         "401":
           $ref: "#/components/responses/NotSignedIn"
+        "500":
+          $ref: "#/components/responses/Fault"
+  /challenge:
+    post:
+      operationId: askChallenge
+      summary: Return the challenge of a day of the account that is signed in
+      description: >-
+        The offered, running or met challenge. Where one is due and none
+        stands, the core server makes an offer, at most one a day. A repeat
+        answers with the same.
+      tags: [reading]
+      requestBody:
+        description: The date of the device.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChallengeDay"
+            example:
+              day: "2026-03-14"
+      responses:
+        "200":
+          description: The challenge, left out where there is none to tell.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChallengeOfDay"
+              example:
+                challenge:
+                  id: 018f4ea3-8b9c-7d0e-8f1a-2b3c4d5e6f7a
+                  kind: reading_speed
+                  state: offered
+                  points: 30
+                  target: 115
+                  usual: 100
+                  lastDay: "2026-03-20"
+                  bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
+  /challenges/{challengeId}/answer:
+    parameters:
+      - $ref: "#/components/parameters/ChallengeId"
+    put:
+      operationId: answerChallenge
+      summary: Accept, postpone or skip an offered challenge
+      description: >-
+        A repeat returns the recorded state. A lapsed offer still takes an
+        answer until a newer one was made. This operation makes no offer.
+      tags: [reading]
+      requestBody:
+        description: What the reader chose, and when.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChallengeAnswer"
+            example:
+              choice: accepted
+              answeredAt: "2026-03-14T17:00:00+01:00"
+      responses:
+        "200":
+          description: The challenge after the answer, left out after a skip or a postponement.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChallengeOfDay"
+              example:
+                challenge:
+                  id: 018f4ea3-8b9c-7d0e-8f1a-2b3c4d5e6f7a
+                  kind: weekly_reading_time
+                  state: accepted
+                  points: 40
+                  target: 125
+                  usual: 100
+                  lastDay: "2026-03-20"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/ChallengeUnknown"
+        "409":
+          description: The challenge has another answer, or a newer offer replaced it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: challenge_replaced
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
+  /challenges/{challengeId}/answers/{questionId}:
+    parameters:
+      - $ref: "#/components/parameters/ChallengeId"
+      - name: questionId
+        in: path
+        required: true
+        description: The identifier of the question.
+        schema:
+          type: string
+          format: uuid
+        example: 018f4ea2-7a8b-7c9d-9e0f-1a2b3c4d5e6f
+    put:
+      operationId: answerChallengeQuestion
+      summary: Answer one question of a challenge
+      description: >-
+        A repeat with the same option returns the recorded challenge. An app
+        shows the right option once this operation has confirmed the answer.
+      tags: [reading]
+      requestBody:
+        description: The option that the reader chose.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Answer"
+            example:
+              option: 0
+      responses:
+        "200":
+          description: The challenge, with the answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChallengeOfDay"
+              example:
+                challenge:
+                  id: 018f4ea3-8b9c-7d0e-8f1a-2b3c4d5e6f7a
+                  kind: earlier_words
+                  state: accepted
+                  points: 15
+                  target: 4
+                  progress: 1
+                  lastDay: "2026-03-20"
+                  questions:
+                    - id: 018f4ea2-7a8b-7c9d-9e0f-1a2b3c4d5e6f
+                      text: What does flattery mean here?
+                      options: [nice words to get something, a kind of cheese, a loud song]
+                      rightOption: 0
+                      quote: The crow was pleased by the flattery of the fox.
+                      page: 13
+                      chosenOption: 0
+                      askedAgain: true
+                      word: flattery
+                      explanation: Nice words that somebody says to get something.
+                      bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          description: The account has no such challenge, or the challenge no such question.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: question_unknown
+        "409":
+          description: The question has another answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: question_answered
+        "422":
+          $ref: "#/components/responses/Refused"
         "500":
           $ref: "#/components/responses/Fault"
   /finished-books:
@@ -1585,7 +1756,24 @@ components:
         type: string
         pattern: ^([0-9]{1,12}|gb-[A-Za-z0-9_-]{1,32})$
       example: "8461797"
+    ChallengeId:
+      name: challengeId
+      in: path
+      required: true
+      description: The identifier of a challenge.
+      schema:
+        type: string
+        format: uuid
+      example: 018f4ea3-8b9c-7d0e-8f1a-2b3c4d5e6f7a
   responses:
+    ChallengeUnknown:
+      description: The account that is signed in has no challenge with this identifier.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            code: challenge_unknown
     Cover:
       description: The cover.
       headers:
@@ -1761,6 +1949,9 @@ components:
             - question_answered
             - reading_time_too_long
             - goals_empty
+            - challenge_unknown
+            - challenge_answered
+            - challenge_replaced
           example: book_title_blank
     Unavailable:
       type: object
@@ -2028,7 +2219,7 @@ components:
           example: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
         learned:
           type: boolean
-          description: Whether the reader knew it when a later reading session asked it again.
+          description: Whether the reader knew it when a later reading session or a challenge asked it again.
           example: false
         explanation:
           type: string
@@ -3187,7 +3378,7 @@ components:
           format: int32
           minimum: 0
           maximum: 100000000
-          description: What all reading sessions of the account earned, less what it spent.
+          description: What all reading sessions and met challenges of the account earned, less what it spent.
           example: 240
         streak:
           $ref: "#/components/schemas/Streak"
@@ -3262,6 +3453,108 @@ components:
           maximum: 2
           description: The place of the option, counted from 0.
           example: 1
+    ChallengeDay:
+      type: object
+      description: The day for which a device asks for the challenge.
+      additionalProperties: false
+      required: [day]
+      properties:
+        day:
+          type: string
+          format: date
+          description: The date where the reader is.
+          example: "2026-03-14"
+    ChallengeOfDay:
+      type: object
+      description: The challenge of the account, where there is one to tell.
+      additionalProperties: false
+      properties:
+        challenge:
+          $ref: "#/components/schemas/Challenge"
+    ChallengeAnswer:
+      type: object
+      description: That a reader accepted, postponed or skipped an offered challenge.
+      additionalProperties: false
+      required: [choice, answeredAt]
+      properties:
+        choice:
+          type: string
+          enum: [accepted, postponed, skipped]
+          description: What the reader chose.
+          example: accepted
+        answeredAt:
+          type: string
+          format: date-time
+          description: When the reader chose, with the offset of the device.
+          example: "2026-03-14T17:00:00+01:00"
+    Challenge:
+      type: object
+      description: >-
+        Something extra that a reader is asked. The unit of target, usual and
+        progress follows from the kind: words a minute for reading_speed,
+        minutes for weekly_reading_time and right answers for earlier_words.
+      additionalProperties: false
+      required: [id, kind, state, points, target, lastDay]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The identifier of the challenge.
+          example: 018f4ea3-8b9c-7d0e-8f1a-2b3c4d5e6f7a
+        kind:
+          type: string
+          description: reading_speed, weekly_reading_time or earlier_words. An app shows no kind that it does not know.
+          example: reading_speed
+        state:
+          type: string
+          description: offered, accepted or met. An app shows no state that it does not know.
+          example: offered
+        points:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000000
+          description: What the challenge earns once it is met.
+          example: 30
+        target:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000000
+          description: What the challenge asks, in the unit of its kind. The number of questions tells how many are asked.
+          example: 115
+        usual:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000000
+          description: What the reader mostly does, in the unit of target. Absent for earlier words.
+          example: 100
+        progress:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000000
+          description: The best speed, the minutes so far or the right answers, in the unit of target. Absent while no fact gives one.
+          example: 108
+        lastDay:
+          type: string
+          format: date
+          description: >-
+            The last day of the offer while it is offered, and else the last day
+            of the run. A met challenge is still told after that day.
+          example: "2026-03-20"
+        bookId:
+          type: string
+          format: uuid
+          description: The identifier of the book of a challenge of a reading speed. Present for that kind, absent for the others.
+          example: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+        questions:
+          type: array
+          maxItems: 20
+          description: The word questions of a check of earlier words, in the order to ask them. Present once it is accepted.
+          items:
+            $ref: "#/components/schemas/WordQuestion"
     AssessmentRequest:
       type: object
       description: That every photo of a reading session has its answer.

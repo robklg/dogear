@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useId } from "preact/hooks";
 
 import type { Logic, UnfinishedSession } from "../logic";
@@ -67,8 +67,17 @@ function StartAgain({ logic }: { readonly logic: Logic }): JSX.Element {
   );
 }
 
+interface UnfinishedProps {
+  readonly logic: Logic;
+  /**
+   * What a person should know before they start a new one. It shows above that action while there are
+   * several: with one, the screen has a primary action and shows it there.
+   */
+  readonly beforeStart?: ComponentChildren;
+}
+
 /** The unfinished reading sessions of the current book: go on with one, or start again. */
-export function UnfinishedSessions({ logic }: { readonly logic: Logic }): JSX.Element | null {
+export function UnfinishedSessions({ logic, beforeStart }: UnfinishedProps): JSX.Element | null {
   const text = messages.value;
   const id = useId();
   const { sessions, only, told } = logic.unfinished;
@@ -82,6 +91,7 @@ export function UnfinishedSessions({ logic }: { readonly logic: Logic }): JSX.El
           <Item key={session.id} logic={logic} session={session} only={only.value !== null} />
         ))}
       </ul>
+      {only.value === null ? beforeStart : null}
       <StartAgain logic={logic} />
     </section>
   );

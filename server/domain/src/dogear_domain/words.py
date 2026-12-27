@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Literal
 
-from dogear_domain.identifiers import BookId, ReadingSessionId, UnknownWordId
+from dogear_domain.identifiers import BookId, ChallengeId, ReadingSessionId, UnknownWordId
 from dogear_domain.language import Language
 
 MOST_WORDS_NAMED = 5
@@ -58,10 +58,13 @@ class RecordedWord:
 
 @dataclass(frozen=True, slots=True)
 class Asking:
-    """A word question about a named word, in one reading session."""
+    """A word question about a named word, in one reading session or challenge.
+
+    For a challenge, `started_at` is the moment of the answer and `day` its date in UTC.
+    """
 
     word: UnknownWordId
-    session: ReadingSessionId
+    session: ReadingSessionId | ChallengeId
     started_at: datetime
     day: date | None
     # None while it has no answer.

@@ -18,6 +18,8 @@ import type {
   BookFinished,
   BookPhoto,
   BookSearch,
+  ChallengeAnswer,
+  ChallengeDay,
   Credentials,
   NewBook,
   NewSummary,
@@ -44,6 +46,10 @@ interface CoverPath {
 
 interface ReadingSessionPath {
   readonly readingSessionId: string;
+}
+
+interface ChallengePath {
+  readonly challengeId: string;
 }
 
 interface ScanPath extends ReadingSessionPath {
@@ -140,6 +146,9 @@ const STATUS: Partial<Readonly<Record<ProblemCode, number>>> = {
   question_unknown: 404,
   question_answered: 409,
   reading_time_too_long: 422,
+  challenge_unknown: 404,
+  challenge_answered: 409,
+  challenge_replaced: 409,
 };
 
 function respondWithCover(outcome: Outcome<Uint8Array>): Response {
@@ -279,6 +288,19 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
       return respond(listed.kind === "confirmed" ? { ...listed, data: { bookmarks: [...listed.data] } } : listed);
     }),
     http.get("*/balance", () => respond(server.getBalance(server.signedIn()))),
+    http.post<PathParams, ChallengeDay>("*/challenge", async ({ request }) =>
+      respond(server.askChallenge(server.signedIn(), await request.json())),
+    ),
+    http.put<ChallengePath, ChallengeAnswer>("*/challenges/:challengeId/answer", async ({ params, request }) =>
+      respond(server.answerChallenge(server.signedIn(), params.challengeId, await request.json())),
+    ),
+    http.put<ChallengePath & { readonly questionId: string }, Answer>(
+      "*/challenges/:challengeId/answers/:questionId",
+      async ({ params, request }) =>
+        respond(
+          server.answerChallengeQuestion(server.signedIn(), params.challengeId, params.questionId, await request.json()),
+        ),
+    ),
     http.get<ReadingSessionPath>("*/reading-sessions/:readingSessionId/word-suggestions", ({ params }) => {
       const suggested = server.suggestWords(server.signedIn(), params.readingSessionId);
       return respond(

@@ -160,6 +160,7 @@ modules = [
     "dogear_domain.accounts",
     "dogear_domain.assessment",
     "dogear_domain.books",
+    "dogear_domain.challenges",
     "dogear_domain.reading",
     "dogear_domain.words",
 ]
@@ -172,6 +173,7 @@ modules = [
     "dogear_application.assessment",
     "dogear_application.bookmarks",
     "dogear_application.books",
+    "dogear_application.challenges",
     "dogear_application.reading",
     "dogear_application.rewards",
     "dogear_application.statistics",

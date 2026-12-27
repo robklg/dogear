@@ -373,6 +373,92 @@ word_explanations = Table(
     explanation_page,
 )
 
+# A challenge as it was offered. The database checks no list of kinds: the domain holds it.
+challenge_id: Column[UUID] = Column("id", Uuid, primary_key=True)
+challenge_reader: Column[UUID] = Column("reader_id", ForeignKey(account_id), nullable=False)
+challenge_kind: Column[str] = Column("kind", Text, nullable=False)
+challenge_offered_at: Column[datetime] = Column(
+    "offered_at", DateTime(timezone=True), nullable=False
+)
+challenge_offered_on: Column[date] = Column("offered_on", Date, nullable=False)
+challenge_target: Column[int] = Column("target", Integer, nullable=False)
+challenge_usual: Column[int | None] = Column("usual", Integer, nullable=True)
+# The book can be deleted, so it is no foreign key.
+challenge_book: Column[UUID] = Column("book_id", Uuid, nullable=True)
+challenges = Table(
+    "challenges",
+    metadata,
+    challenge_id,
+    challenge_reader,
+    challenge_kind,
+    challenge_offered_at,
+    challenge_offered_on,
+    challenge_target,
+    challenge_usual,
+    challenge_book,
+    UniqueConstraint("reader_id", "offered_on"),
+)
+
+reply_challenge: Column[UUID] = Column("challenge_id", ForeignKey(challenge_id), primary_key=True)
+reply_answered_at: Column[datetime] = Column(
+    "answered_at", DateTime(timezone=True), primary_key=True
+)
+reply_choice: Column[str] = Column("choice", Text, primary_key=True)
+reply_day: Column[date] = Column("day", Date, nullable=False)
+challenge_answers = Table(
+    "challenge_answers",
+    metadata,
+    reply_challenge,
+    reply_answered_at,
+    reply_choice,
+    reply_day,
+)
+
+# The questions of a check of earlier words, each a copy of a stored word question.
+quizzed_id: Column[UUID] = Column("id", Uuid, primary_key=True)
+quizzed_challenge: Column[UUID] = Column("challenge_id", ForeignKey(challenge_id), nullable=False)
+quizzed_position: Column[int] = Column("position", Integer, nullable=False)
+quizzed_text: Column[str] = Column("text", Text, nullable=False)
+quizzed_first: Column[str] = Column("first_option", Text, nullable=False)
+quizzed_second: Column[str] = Column("second_option", Text, nullable=False)
+quizzed_third: Column[str] = Column("third_option", Text, nullable=False)
+quizzed_right: Column[int] = Column("right_option", Integer, nullable=False)
+quizzed_quote: Column[str] = Column("quote", Text, nullable=False)
+quizzed_page: Column[int | None] = Column("page", Integer, nullable=True)
+# The word that it asks about. It may be deleted, so it is no foreign key.
+quizzed_word: Column[UUID] = Column("unknown_word_id", Uuid, nullable=True)
+challenge_questions = Table(
+    "challenge_questions",
+    metadata,
+    quizzed_id,
+    quizzed_challenge,
+    quizzed_position,
+    quizzed_text,
+    quizzed_first,
+    quizzed_second,
+    quizzed_third,
+    quizzed_right,
+    quizzed_quote,
+    quizzed_page,
+    quizzed_word,
+    UniqueConstraint("challenge_id", "position"),
+    CheckConstraint("right_option BETWEEN 0 AND 2", name="right_option_in_range"),
+)
+
+choice_question: Column[UUID] = Column("question_id", ForeignKey(quizzed_id), primary_key=True)
+choice_option: Column[int] = Column("chosen_option", Integer, nullable=False)
+choice_answered_at: Column[datetime] = Column(
+    "answered_at", DateTime(timezone=True), nullable=False
+)
+challenge_question_answers = Table(
+    "challenge_question_answers",
+    metadata,
+    choice_question,
+    choice_option,
+    choice_answered_at,
+    CheckConstraint("chosen_option BETWEEN 0 AND 2", name="chosen_option_in_range"),
+)
+
 page_scan: Column[UUID] = Column("scan_id", ForeignKey(scan_id), primary_key=True)
 page_position: Column[int] = Column("position", Integer, primary_key=True)
 page_number: Column[int | None] = Column("number", Integer, nullable=True)

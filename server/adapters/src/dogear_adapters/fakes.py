@@ -10,7 +10,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequen
 from collections.abc import Set as AbstractSet
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Literal, override
 from uuid import UUID
 
@@ -26,6 +26,8 @@ from dogear_application.ports import (
     CandidatePage,
     Catalogue,
     CatalogueRejection,
+    ChallengeQuestion,
+    Challenges,
     CheckedBreak,
     Clock,
     CoverRejection,
@@ -53,6 +55,7 @@ from dogear_application.ports import (
     RetellerRejection,
     Retellings,
     SignInToken,
+    StoredChallenge,
     StoryNotes,
     StoryNoteWriter,
     StoryRequest,
@@ -83,9 +86,11 @@ from dogear_domain.books import (
     Search,
     SearchText,
 )
+from dogear_domain.challenges import ChallengeAnswer, ChallengeOffer
 from dogear_domain.identifiers import (
     AccountId,
     BookId,
+    ChallengeId,
     QuestionId,
     ReadingSessionId,
     ScanId,
@@ -412,6 +417,10 @@ class State:
     retellings: dict[tuple[ReadingSessionId, Language], Retelling] = field(default_factory=dict)
     named: dict[ReadingSessionId, NamedWords] = field(default_factory=dict)
     explanations: dict[UnknownWordId, Explanation] = field(default_factory=dict)
+    offers: dict[ChallengeId, ChallengeOffer] = field(default_factory=dict)
+    challenge_answers: dict[ChallengeId, tuple[ChallengeAnswer, ...]] = field(default_factory=dict)
+    challenge_questions: dict[ChallengeId, tuple[Question, ...]] = field(default_factory=dict)
+    challenge_question_answers: dict[QuestionId, Answer] = field(default_factory=dict)
     # The reading sessions that this unit of work held. The next one starts with none.
     held: list[ReadingSessionId] = field(default_factory=list)
 
@@ -436,6 +445,10 @@ class State:
             retellings=dict(self.retellings),
             named=dict(self.named),
             explanations=dict(self.explanations),
+            offers=dict(self.offers),
+            challenge_answers=dict(self.challenge_answers),
+            challenge_questions=dict(self.challenge_questions),
+            challenge_question_answers=dict(self.challenge_question_answers),
         )
 
     def forget_notes(self, session: ReadingSessionId) -> None:
@@ -1031,6 +1044,16 @@ class MemoryUnknownWords(UnknownWords):
                 found.append(
                     Asking(question.word, session.id, session.started_at, session.day, right)
                 )
+        for offer in self.state.offers.values():
+            if offer.account != reader:
+                continue
+            for question in self.state.challenge_questions.get(offer.id, ()):
+                answer = self.state.challenge_question_answers.get(question.id)
+                if question.word is None or question.word not in stored or answer is None:
+                    continue
+                at = answer.answered_at
+                right = answer.option == question.right
+                found.append(Asking(question.word, offer.id, at, at.astimezone(UTC).date(), right))
         return found
 
     @override
@@ -1056,7 +1079,12 @@ class MemoryUnknownWords(UnknownWords):
 
     @override
     async def asked_in(self, session: ReadingSessionId) -> Mapping[UnknownWordId, AskedWord]:
-        wanted = {question.word for question in self.word_questions(session)}
+        wanted = [question.word for question in self.word_questions(session)]
+        return await self.named([word for word in wanted if word is not None])
+
+    @override
+    async def named(self, words: Sequence[UnknownWordId]) -> Mapping[UnknownWordId, AskedWord]:
+        wanted = set(words)
         found: dict[UnknownWordId, AskedWord] = {}
         for named in self.state.named.values():
             for word in named.words:
@@ -1070,6 +1098,66 @@ class MemoryUnknownWords(UnknownWords):
                         explanation=None if explained is None else explained.text,
                     )
         return found
+
+
+@dataclass(frozen=True, slots=True)
+class MemoryChallenges(Challenges):
+    state: State
+
+    @override
+    async def add(self, offer: ChallengeOffer, questions: Sequence[Question]) -> bool:
+        if any(
+            (each.account, each.offered_on) == (offer.account, offer.offered_on)
+            for each in self.state.offers.values()
+        ):
+            return False
+        self.state.offers[offer.id] = offer
+        self.state.challenge_questions[offer.id] = tuple(questions)
+        return True
+
+    def stored(self, offer: ChallengeOffer) -> StoredChallenge:
+        answers = self.state.challenge_answers.get(offer.id, ())
+        return StoredChallenge(offer, tuple(sorted(answers, key=lambda each: each.answered_at)))
+
+    @override
+    async def newest(self, account: AccountId) -> StoredChallenge | None:
+        found = await self.of_reader(account)
+        return found[-1] if found else None
+
+    @override
+    async def of_reader(self, account: AccountId) -> Sequence[StoredChallenge]:
+        own = [each for each in self.state.offers.values() if each.account == account]
+        return [self.stored(each) for each in sorted(own, key=lambda o: (o.offered_at, o.id))]
+
+    @override
+    async def get(self, challenge: ChallengeId) -> StoredChallenge | None:
+        """One unit of work runs at a time in a test, so there is nothing to hold."""
+        offer = self.state.offers.get(challenge)
+        return None if offer is None else self.stored(offer)
+
+    @override
+    async def questions_of(
+        self, challenges: Sequence[ChallengeId]
+    ) -> Mapping[ChallengeId, Sequence[ChallengeQuestion]]:
+        return {
+            challenge: [
+                ChallengeQuestion(question, self.state.challenge_question_answers.get(question.id))
+                for question in self.state.challenge_questions[challenge]
+            ]
+            for challenge in challenges
+            if self.state.challenge_questions.get(challenge)
+        }
+
+    @override
+    async def add_answer(self, challenge: ChallengeId, answer: ChallengeAnswer) -> None:
+        if challenge not in self.state.offers:
+            raise LookupError(f"challenge {challenge} is not stored")
+        before = self.state.challenge_answers.get(challenge, ())
+        self.state.challenge_answers[challenge] = (*before, answer)
+
+    @override
+    async def add_question_answer(self, answer: Answer) -> None:
+        _ = self.state.challenge_question_answers.setdefault(answer.question, answer)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1120,6 +1208,11 @@ class MemoryUnitOfWork(UnitOfWork):
     @override
     def unknown_words(self) -> UnknownWords:
         return MemoryUnknownWords(self.state)
+
+    @property
+    @override
+    def challenges(self) -> Challenges:
+        return MemoryChallenges(self.state)
 
 
 @dataclass(slots=True)

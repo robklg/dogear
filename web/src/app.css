@@ -220,6 +220,18 @@ main .actions {
   background: var(--paper);
 }
 
+main .actions > .hint {
+  margin-bottom: var(--space-3);
+}
+
+/* The sentence there takes up to four lines on a phone. What takes the focus stays clear of them too. */
+html:has(.actions > .hint) {
+  scroll-padding-bottom: calc(
+    var(--touch-large) + 6 * var(--text-small) + var(--space-3) + 2 * var(--space-4) +
+      env(safe-area-inset-bottom, 0px) + var(--keyboard, 0px)
+  );
+}
+
 h1,
 h2,
 h3,

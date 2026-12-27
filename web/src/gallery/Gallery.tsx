@@ -41,6 +41,7 @@ import {
   type ThemeEditor,
 } from "../logic";
 import type { MessageKey } from "../messages";
+import { ChallengeScreens } from "./Challenges";
 import "./gallery.css";
 import { GraphSamples, ProgressScreens } from "./Progress";
 import { WordScreens } from "./Words";
@@ -346,6 +347,7 @@ function Components(): JSX.Element {
         <PracticeScreens />
         <WordScreens />
         <ProgressScreens />
+        <ChallengeScreens />
       </Samples>
       <Samples of="Screen frame, dark">
         <Window>

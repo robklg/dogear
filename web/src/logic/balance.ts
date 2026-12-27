@@ -45,7 +45,7 @@ export interface BalancePorts {
 }
 
 /** The writes whose answer changes what a reading session earned. */
-const CHANGING: readonly PendingWrite["kind"][] = ["summary", "answer", "readingTime", "pagesComplete"];
+export const CHANGING: readonly PendingWrite["kind"][] = ["summary", "answer", "readingTime", "pagesComplete"];
 
 export function createBalance(ports: BalancePorts): Balance {
   const { api, storage, reading, signedOut, clock } = ports;

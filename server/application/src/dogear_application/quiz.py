@@ -10,6 +10,7 @@ from datetime import timedelta
 from itertools import batched
 
 from dogear_application.ports import PendingAssessment, UnitOfWork
+from dogear_derived.challenges import SessionRead
 from dogear_derived.missing import missing_between_photos, missing_pages
 from dogear_derived.reading import read_count
 from dogear_derived.score import (
@@ -19,6 +20,7 @@ from dogear_derived.score import (
     Score,
     score,
     understanding,
+    understanding_held,
 )
 from dogear_derived.speed import (
     MOST_READS,
@@ -26,6 +28,7 @@ from dogear_derived.speed import (
     ReadingTime,
     Speed,
     likely_time,
+    measured_speed,
     passage_words,
     reading_speed,
     reading_time,
@@ -133,6 +136,29 @@ class ReaderHistory:
         """What a reading session tells of the speed. Its facts, once gathered, take no query."""
         await self._load(work, [session])
         return self.loaded[session.id]
+
+    async def reads(
+        self, work: UnitOfWork, sessions: Iterable[HandedInReadingSession]
+    ) -> Sequence[SessionRead]:
+        """What each of these reading sessions tells a challenge. Prepared ones take no query."""
+        born = self.account.birth_date
+        found: list[SessionRead] = []
+        for session in sessions:
+            time = await self.time_for(work, session)
+            read = await self.read_of(work, session)
+            facts = self.facts[session.id]
+            understood = understanding_held(understanding(facts.assessment, facts.answers))
+            found.append(
+                SessionRead(
+                    session=session.id,
+                    book=session.book,
+                    started_at=session.started_at,
+                    day=session.day,
+                    minutes=time.counted // MINUTE,
+                    speed=measured_speed(read, born, understood=understood),
+                )
+            )
+        return found
 
     def earlier_that_day(self, session: HandedInReadingSession) -> Sequence[HandedInReadingSession]:
         """Those of the same day that started first, so they use the limit of the day first."""

@@ -46,6 +46,9 @@ OperationDependencies = TypedDict(
         "complete_without_summary": Sequence[params.Depends],
         "list_bookmarks": Sequence[params.Depends],
         "get_balance": Sequence[params.Depends],
+        "ask_challenge": Sequence[params.Depends],
+        "answer_challenge": Sequence[params.Depends],
+        "answer_challenge_question": Sequence[params.Depends],
         "list_finished_books": Sequence[params.Depends],
         "get_statistics": Sequence[params.Depends],
         "tell_again": Sequence[params.Depends],
@@ -498,6 +501,49 @@ class GetBalance:
         responses={
             "200": Declared(media_type="application/json", model=models.Balance),
             "401": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class AskChallenge:
+    """Plans of the ask_challenge operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.ChallengeOfDay),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class AnswerChallenge:
+    """Plans of the answer_challenge operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.ChallengeOfDay),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "409": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class AnswerChallengeQuestion:
+    """Plans of the answer_challenge_question operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.ChallengeOfDay),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "409": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
             "500": Declared(media_type="application/json", model=models.Fault),
         },
     )

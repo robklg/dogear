@@ -72,11 +72,26 @@ from dogear_adapters.postgres.schema import (
     break_model,
     break_second,
     break_session,
+    challenge_answers,
+    challenge_book,
+    challenge_id,
+    challenge_kind,
+    challenge_offered_at,
+    challenge_offered_on,
+    challenge_question_answers,
+    challenge_questions,
+    challenge_reader,
+    challenge_target,
+    challenge_usual,
+    challenges,
     checked_at,
     checked_id,
     checked_model,
     checked_rubric,
     checked_session,
+    choice_answered_at,
+    choice_option,
+    choice_question,
     cover_book,
     cover_image,
     discarded_reading_sessions,
@@ -148,8 +163,23 @@ from dogear_adapters.postgres.schema import (
     question_third,
     question_word,
     questions,
+    quizzed_challenge,
+    quizzed_first,
+    quizzed_id,
+    quizzed_page,
+    quizzed_position,
+    quizzed_quote,
+    quizzed_right,
+    quizzed_second,
+    quizzed_text,
+    quizzed_third,
+    quizzed_word,
     reading_session_assessments,
     reading_sessions,
+    reply_answered_at,
+    reply_challenge,
+    reply_choice,
+    reply_day,
     retelling_instructions,
     retelling_language,
     retelling_model,
@@ -202,6 +232,8 @@ from dogear_application.ports import (
     AskedWord,
     Assessments,
     Books,
+    ChallengeQuestion,
+    Challenges,
     Credential,
     Database,
     PageBreaks,
@@ -211,6 +243,7 @@ from dogear_application.ports import (
     PendingStoryNotes,
     ReadingSessions,
     Retellings,
+    StoredChallenge,
     StoryNotes,
     TokenDigest,
     UnitOfWork,
@@ -240,10 +273,19 @@ from dogear_domain.assessment import (
     RubricVersion,
 )
 from dogear_domain.books import Author, Book, BookTitle, Cover, PageCount
+from dogear_domain.challenges import (
+    ChallengeAnswer,
+    ChallengeChoice,
+    ChallengeKind,
+    ChallengeOffer,
+    choice_named,
+    kind_named,
+)
 from dogear_domain.identifiers import (
     AccountId,
     AssessmentId,
     BookId,
+    ChallengeId,
     QuestionId,
     ReadingSessionId,
     ScanId,
@@ -1836,7 +1878,7 @@ class PostgresUnknownWords(UnknownWords):
             .where(session_reader == reader)
         )
         rows = await self.connection.execute(statement)
-        return [
+        found = [
             Asking(
                 UnknownWordId(word),
                 ReadingSessionId(session),
@@ -1845,6 +1887,28 @@ class PostgresUnknownWords(UnknownWords):
                 chosen_right(option, right),
             )
             for word, session, started_at, day, right, option in rows
+        ]
+        return [*found, *await self._askings_of_challenges(reader)]
+
+    async def _askings_of_challenges(self, reader: AccountId) -> Sequence[Asking]:
+        """The answered questions of the challenges of the reader, about words that are stored."""
+        statement = (
+            select(quizzed_word, challenge_id, choice_answered_at, quizzed_right, choice_option)
+            .join_from(challenges, challenge_questions, quizzed_challenge == challenge_id)
+            .join(unknown_words, quizzed_word == word_id)
+            .join(challenge_question_answers, choice_question == quizzed_id)
+            .where(challenge_reader == reader)
+        )
+        rows = await self.connection.execute(statement)
+        return [
+            Asking(
+                UnknownWordId(word),
+                ChallengeId(challenge),
+                utc(answered_at),
+                utc(answered_at).date(),
+                option == right,
+            )
+            for word, challenge, answered_at, right, option in rows
         ]
 
     @override
@@ -1879,13 +1943,23 @@ class PostgresUnknownWords(UnknownWords):
 
     @override
     async def asked_in(self, session: ReadingSessionId) -> Mapping[UnknownWordId, AskedWord]:
+        asked = (
+            select(question_word)
+            .join_from(reading_session_assessments, questions, question_assessment == checked_id)
+            .where(checked_session == session)
+        )
+        return await self._asked_words(word_id.in_(asked))
+
+    @override
+    async def named(self, words: Sequence[UnknownWordId]) -> Mapping[UnknownWordId, AskedWord]:
+        return await self._asked_words(word_id.in_(words))
+
+    async def _asked_words(self, wanted: ColumnElement[bool]) -> Mapping[UnknownWordId, AskedWord]:
         statement = (
             select(word_id, word_text, session_key, session_book, explanation_text)
-            .join_from(reading_session_assessments, questions, question_assessment == checked_id)
-            .join(unknown_words, question_word == word_id)
-            .join(reading_sessions, word_session == session_key)
+            .join_from(unknown_words, reading_sessions, word_session == session_key)
             .join(word_explanations, explained_word == word_id, isouter=True)
-            .where(checked_session == session)
+            .where(wanted)
         )
         rows = await self.connection.execute(statement)
         return {
@@ -1898,6 +1972,219 @@ class PostgresUnknownWords(UnknownWords):
             )
             for word, text, named_in, book, explanation in rows
         }
+
+
+def kind_of_challenge(stored: str) -> ChallengeKind:
+    kind = kind_named(stored)
+    if kind is None:
+        raise ValueError(f"the database holds an unknown kind of challenge: {stored}")
+    return kind
+
+
+def choice_of(stored: str) -> ChallengeChoice:
+    choice = choice_named(stored)
+    if choice is None:
+        raise ValueError(f"the database holds an unknown answer to a challenge: {stored}")
+    return choice
+
+
+offer_columns = (
+    challenge_id,
+    challenge_reader,
+    challenge_kind,
+    challenge_offered_at,
+    challenge_offered_on,
+    challenge_target,
+    challenge_usual,
+    challenge_book,
+)
+
+
+type StoredOffer = tuple[UUID, UUID, str, datetime, date, int, int | None, UUID | None]
+# The three are None together, from the outer join of an offer without an answer.
+type StoredReply = tuple[str | None, datetime | None, date | None]
+type StoredChallengeQuestion = tuple[
+    UUID, UUID, str, str, str, str, int, str, int | None, UUID | None
+]
+
+
+def offer_of(stored: StoredOffer) -> ChallengeOffer:
+    identifier, reader, kind, offered_at, offered_on, target, usual, book = stored
+    return ChallengeOffer(
+        ChallengeId(identifier),
+        AccountId(reader),
+        kind_of_challenge(kind),
+        utc(offered_at),
+        offered_on,
+        target,
+        usual,
+        None if book is None else BookId(book),
+    )
+
+
+def replies_of(stored: StoredReply) -> tuple[ChallengeAnswer, ...]:
+    """The answer of a row, or nothing for an offer without one."""
+    choice, answered_at, day = stored
+    if choice is None or answered_at is None or day is None:
+        return ()
+    return (ChallengeAnswer(choice_of(choice), utc(answered_at), day),)
+
+
+@dataclass(frozen=True, slots=True)
+class PostgresChallenges(Challenges):
+    connection: AsyncConnection
+
+    @override
+    async def add(self, offer: ChallengeOffer, questions: Sequence[Question]) -> bool:
+        statement = (
+            insert(challenges)
+            .values(
+                {
+                    challenge_id: offer.id,
+                    challenge_reader: offer.account,
+                    challenge_kind: offer.kind,
+                    challenge_offered_at: offer.offered_at,
+                    challenge_offered_on: offer.offered_on,
+                    challenge_target: offer.target,
+                    challenge_usual: offer.usual,
+                    challenge_book: offer.book,
+                }
+            )
+            .on_conflict_do_nothing(index_elements=[challenge_reader, challenge_offered_on])
+            .returning(challenge_id)
+        )
+        if (await self.connection.execute(statement)).first() is None:
+            return False
+        if questions:
+            rows = [
+                {
+                    quizzed_id.name: question.id,
+                    quizzed_challenge.name: offer.id,
+                    quizzed_position.name: position,
+                    quizzed_text.name: question.text,
+                    quizzed_first.name: question.options[0],
+                    quizzed_second.name: question.options[1],
+                    quizzed_third.name: question.options[2],
+                    quizzed_right.name: question.right,
+                    quizzed_quote.name: question.quote,
+                    quizzed_page.name: question.page,
+                    quizzed_word.name: question.word,
+                }
+                for position, question in enumerate(questions)
+            ]
+            _ = await self.connection.execute(insert(challenge_questions), rows)
+        return True
+
+    async def _stored(self, wanted: ColumnElement[bool]) -> Sequence[StoredChallenge]:
+        """The offers with their answers, the earliest offer first, in one query."""
+        statement = (
+            select(*offer_columns, reply_choice, reply_answered_at, reply_day)
+            .join_from(challenges, challenge_answers, reply_challenge == challenge_id, isouter=True)
+            .where(wanted)
+            .order_by(challenge_offered_at, challenge_id, reply_answered_at)
+        )
+        found: dict[ChallengeId, StoredChallenge] = {}
+        for row in await self.connection.execute(statement):
+            offered: StoredOffer = row[:8]
+            offer = offer_of(offered)
+            stored = found.get(offer.id) or StoredChallenge(offer)
+            replied: StoredReply = row[8:]
+            found[offer.id] = replace(stored, answers=(*stored.answers, *replies_of(replied)))
+        return list(found.values())
+
+    @override
+    async def newest(self, account: AccountId) -> StoredChallenge | None:
+        last = (
+            select(challenge_id)
+            .where(challenge_reader == account)
+            .order_by(challenge_offered_at.desc(), challenge_id.desc())
+            .limit(1)
+            .scalar_subquery()
+        )
+        return next(iter(await self._stored(challenge_id == last)), None)
+
+    @override
+    async def of_reader(self, account: AccountId) -> Sequence[StoredChallenge]:
+        return await self._stored(challenge_reader == account)
+
+    @override
+    async def get(self, challenge: ChallengeId) -> StoredChallenge | None:
+        # The hold comes first, so the answers are read after those of the holder before.
+        hold = select(challenge_id).where(challenge_id == challenge).with_for_update()
+        _ = await self.connection.execute(hold)
+        return next(iter(await self._stored(challenge_id == challenge)), None)
+
+    @override
+    async def questions_of(
+        self, challenges: Sequence[ChallengeId]
+    ) -> Mapping[ChallengeId, Sequence[ChallengeQuestion]]:
+        statement = (
+            select(
+                quizzed_challenge,
+                quizzed_id,
+                quizzed_text,
+                quizzed_first,
+                quizzed_second,
+                quizzed_third,
+                quizzed_right,
+                quizzed_quote,
+                quizzed_page,
+                quizzed_word,
+                choice_option,
+                choice_answered_at,
+            )
+            .join_from(
+                challenge_questions,
+                challenge_question_answers,
+                choice_question == quizzed_id,
+                isouter=True,
+            )
+            .where(quizzed_challenge.in_(challenges))
+            .order_by(quizzed_challenge, quizzed_position)
+        )
+        found: defaultdict[ChallengeId, list[ChallengeQuestion]] = defaultdict(list)
+        for row in await self.connection.execute(statement):
+            asked: StoredChallengeQuestion = row[:10]
+            chosen: tuple[int | None, datetime | None] = row[10:]
+            challenge, identifier, text, first, second, third, right, quote, page, word = asked
+            option, answered_at = chosen
+            question = question_of(
+                (identifier, text, first, second, third, right, quote, page, "word", word)
+            )
+            answer = (
+                None
+                if option is None or answered_at is None
+                else Answer(question.id, option, utc(answered_at))
+            )
+            found[ChallengeId(challenge)].append(ChallengeQuestion(question, answer))
+        return dict(found)
+
+    @override
+    async def add_answer(self, challenge: ChallengeId, answer: ChallengeAnswer) -> None:
+        statement = insert(challenge_answers).values(
+            {
+                reply_challenge: challenge,
+                reply_choice: answer.choice,
+                reply_answered_at: answer.answered_at,
+                reply_day: answer.day,
+            }
+        )
+        _ = await self.connection.execute(statement)
+
+    @override
+    async def add_question_answer(self, answer: Answer) -> None:
+        statement = (
+            insert(challenge_question_answers)
+            .values(
+                {
+                    choice_question: answer.question,
+                    choice_option: answer.option,
+                    choice_answered_at: answer.answered_at,
+                }
+            )
+            .on_conflict_do_nothing(index_elements=[choice_question])
+        )
+        _ = await self.connection.execute(statement)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1948,6 +2235,11 @@ class PostgresUnitOfWork(UnitOfWork):
     @override
     def unknown_words(self) -> UnknownWords:
         return PostgresUnknownWords(self.connection)
+
+    @property
+    @override
+    def challenges(self) -> Challenges:
+        return PostgresChallenges(self.connection)
 
 
 @dataclass(frozen=True, slots=True)

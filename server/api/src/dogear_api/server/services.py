@@ -429,6 +429,54 @@ class ReadingService(Protocol[PrincipalT_contra]):
         """
 
     @abstractmethod
+    async def ask_challenge(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        body: models.ChallengeDay,
+    ) -> (
+        models.ChallengeOfDay
+        | HTTPResult[models.ChallengeOfDay | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle POST /challenge.
+        """
+
+    @abstractmethod
+    async def answer_challenge(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        challengeId: UUID,
+        body: models.ChallengeAnswer,
+    ) -> (
+        models.ChallengeOfDay
+        | HTTPResult[models.ChallengeOfDay | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle PUT /challenges/{challengeId}/answer.
+        """
+
+    @abstractmethod
+    async def answer_challenge_question(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        challengeId: UUID,
+        questionId: UUID,
+        body: models.Answer,
+    ) -> (
+        models.ChallengeOfDay
+        | HTTPResult[models.ChallengeOfDay | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle PUT /challenges/{challengeId}/answers/{questionId}.
+        """
+
+    @abstractmethod
     async def list_finished_books(
         self,
         *,

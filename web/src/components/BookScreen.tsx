@@ -1,8 +1,9 @@
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 
 import type { Book, Logic, ShownBookmark } from "../logic";
 import { fill, messages } from "../messages";
 import { changeScreen } from "../motion";
+import { ChallengeNote } from "./ChallengeNote";
 import { DeleteBook } from "./DeleteBook";
 import { FinishBook } from "./FinishBook";
 import { ReadingTime } from "./ReadingTime";
@@ -99,12 +100,17 @@ function primaryOf(logic: Logic, title: string): PrimaryAction | undefined {
       };
 }
 
-function Parts({ logic, book }: BookProps): JSX.Element {
+interface PartsProps extends BookProps {
+  /** What the reader should know before they start a new reading session beside unfinished ones. */
+  readonly beforeStart: ComponentChildren;
+}
+
+function Parts({ logic, book, beforeStart }: PartsProps): JSX.Element {
   const last = logic.bookmarks.shown.value;
   return (
     <>
       <AboutBook logic={logic} book={book} />
-      <UnfinishedSessions logic={logic} />
+      <UnfinishedSessions logic={logic} beforeStart={beforeStart} />
       <SoFar logic={logic} />
       {last === null ? null : <LastTime logic={logic} shown={last} />}
       <OpenQuestions logic={logic} />
@@ -120,9 +126,11 @@ function Parts({ logic, book }: BookProps): JSX.Element {
 export function BookScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   const book = logic.books.current.value;
   const title = book?.title ?? messages.value.bookScreenTitle;
+  // Above the action to start, where it is in sight before the reader reads (SCREEN-079).
+  const note = <ChallengeNote line={logic.challenge.bookLine.value} />;
   return (
-    <ScreenFrame title={title} back={logic.navigation.back} primary={primaryOf(logic, title)}>
-      {book === null ? null : <Parts logic={logic} book={book} />}
+    <ScreenFrame title={title} back={logic.navigation.back} primary={primaryOf(logic, title)} warning={note}>
+      {book === null ? null : <Parts logic={logic} book={book} beforeStart={note} />}
     </ScreenFrame>
   );
 }

@@ -4,6 +4,7 @@ import { useId, useLayoutEffect } from "preact/hooks";
 import type { Book, Logic } from "../logic";
 import { fill, messages } from "../messages";
 import { changeScreen } from "../motion";
+import { ChallengeOnBooks } from "./ChallengeNote";
 import { Button } from "./ui/Button";
 import { Cover } from "./ui/Cover";
 import { Icon } from "./ui/Icon";
@@ -165,6 +166,7 @@ function Books({ logic }: { readonly logic: Logic }): JSX.Element {
   return (
     <ScreenFrame title={text.booksTitle} primary={primary}>
       <BalanceLines logic={logic} />
+      <ChallengeOnBooks logic={logic} />
       <Status message={logic.view.booksNotice.value} />
       <UnsavedSessions logic={logic} />
       {book === null ? <Placeholder /> : <CurrentBook logic={logic} book={book} />}

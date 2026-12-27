@@ -81,6 +81,9 @@ export const ProblemCode = {
   question_answered: 'question_answered',
   reading_time_too_long: 'reading_time_too_long',
   goals_empty: 'goals_empty',
+  challenge_unknown: 'challenge_unknown',
+  challenge_answered: 'challenge_answered',
+  challenge_replaced: 'challenge_replaced',
 } as const;
 
 /**
@@ -301,7 +304,7 @@ export interface UnknownWord {
   language: string;
   /** The identifier of the book that the word was named in. */
   bookId: string;
-  /** Whether the reader knew it when a later reading session asked it again. */
+  /** Whether the reader knew it when a later reading session or a challenge asked it again. */
   learned: boolean;
   /**
      * What the word means in its sentence, in the app language. Present once a model has written it.
@@ -1126,7 +1129,7 @@ export interface Streak {
  */
 export interface Balance {
   /**
-     * What all reading sessions of the account earned, less what it spent.
+     * What all reading sessions and met challenges of the account earned, less what it spent.
      * @minimum 0
      * @maximum 100000000
      */
@@ -1158,12 +1161,99 @@ export interface Answer {
 }
 
 /**
+ * The day for which a device asks for the challenge.
+ */
+export interface ChallengeDay {
+  /** The date where the reader is. */
+  day: string;
+}
+
+/**
+ * Something extra that a reader is asked. The unit of target, usual and progress follows from the kind: words a minute for reading_speed, minutes for weekly_reading_time and right answers for earlier_words.
+ */
+export interface Challenge {
+  /** The identifier of the challenge. */
+  id: string;
+  /** reading_speed, weekly_reading_time or earlier_words. An app shows no kind that it does not know. */
+  kind: string;
+  /** offered, accepted or met. An app shows no state that it does not know. */
+  state: string;
+  /**
+     * What the challenge earns once it is met.
+     * @minimum 0
+     * @maximum 100000000
+     */
+  points: number;
+  /**
+     * What the challenge asks, in the unit of its kind. The number of questions tells how many are asked.
+     * @minimum 0
+     * @maximum 100000000
+     */
+  target: number;
+  /**
+     * What the reader mostly does, in the unit of target. Absent for earlier words.
+     * @minimum 0
+     * @maximum 100000000
+     */
+  usual?: number;
+  /**
+     * The best speed, the minutes so far or the right answers, in the unit of target. Absent while no fact gives one.
+     * @minimum 0
+     * @maximum 100000000
+     */
+  progress?: number;
+  /** The last day of the offer while it is offered, and else the last day of the run. A met challenge is still told after that day. */
+  lastDay: string;
+  /** The identifier of the book of a challenge of a reading speed. Present for that kind, absent for the others. */
+  bookId?: string;
+  /**
+     * The word questions of a check of earlier words, in the order to ask them. Present once it is accepted.
+     * @maxItems 20
+     */
+  questions?: WordQuestion[];
+}
+
+/**
+ * The challenge of the account, where there is one to tell.
+ */
+export interface ChallengeOfDay {
+  challenge?: Challenge;
+}
+
+/**
+ * What the reader chose.
+ */
+export type ChallengeAnswerChoice = typeof ChallengeAnswerChoice[keyof typeof ChallengeAnswerChoice];
+
+
+export const ChallengeAnswerChoice = {
+  accepted: 'accepted',
+  postponed: 'postponed',
+  skipped: 'skipped',
+} as const;
+
+/**
+ * That a reader accepted, postponed or skipped an offered challenge.
+ */
+export interface ChallengeAnswer {
+  /** What the reader chose. */
+  choice: ChallengeAnswerChoice;
+  /** When the reader chose, with the offset of the device. */
+  answeredAt: string;
+}
+
+/**
  * That every photo of a reading session has its answer.
  */
 export interface AssessmentRequest {
   /** The app language of the questions, as a code of ISO 639-1. The core server holds the bound. */
   language: string;
 }
+
+/**
+ * The account that is signed in has no challenge with this identifier.
+ */
+export type ChallengeUnknownResponse = Problem;
 
 /**
  * The cover.

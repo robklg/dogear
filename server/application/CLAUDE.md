@@ -266,10 +266,45 @@ Rationale: a year of words does not fit one answer. An account sees its own
 words only.
 
 ### WORD-011 Word questions only where they can be shown
-The core server shall ask a word again only in a reading session whose hand-in
-told that the reader looked for words.
+The core server shall ask a word again in a reading session only where its
+hand-in told that the reader looked for words.
 Rationale: an older copy of the app shows no word question, and its findings and
 retelling would wait for an answer that cannot come.
+
+### CHAL-010 The challenge of a day
+When a device asks for the challenge of a day, the core server shall answer with
+the reader's offered, running or met challenge, make at most one offer on a day
+where one is due (CHAL-003), and else answer that there is none.
+Rationale: only a device that asks can show an offer. Two devices of a reader
+meet the same one.
+
+### CHAL-011 A postponed, lapsed or missed challenge is not told
+While a challenge without an acceptance was postponed on the day asked for or is
+past its seventh day, or a challenge was skipped or ended without being met, the
+core server shall answer a request for the day and an answer to the offer without
+it.
+Rationale: nobody is reminded of what they did not do. A postponed offer returns
+on the next day while it still stands.
+
+### CHAL-012 A challenge belongs to its reader
+If an account answers a challenge of another account, then the core server shall
+answer as for a challenge that does not exist. It shall tell the questions of a
+challenge only once it was accepted.
+Rationale: an identifier gives no access. Questions that show before the reader
+says yes are no choice.
+
+### CHAL-013 The date of a device that is wrong
+If the day that a device gives lies more than one day from the date of the core
+server in UTC, then the core server shall make no offer, and record an answer
+with the moment and the date of the core server.
+Rationale: a time zone moves a date by one day at most. A wrong clock would end a
+challenge at once or keep the next one away for years.
+
+### CHAL-014 A challenge in a book that is gone
+If an account does not see the book of its challenge of a reading speed
+(BOOK-016), then the core server shall answer without that challenge.
+Rationale: a deleted book takes its reading sessions along (BOOK-017), so the
+challenge cannot be met, and its text has no title.
 
 ### SYS-001 No request for a core server without its database
 While the database gives no answer, the core server shall answer a request

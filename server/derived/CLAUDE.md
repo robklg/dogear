@@ -61,11 +61,11 @@ does not grow, so a missed day costs little.
 
 ### SCORE-005 Balance
 The core server shall derive the total earned of an account as the sum of the
-scores of its handed-in reading sessions, and its balance as that total less what
-it spent, at least zero.
-Rationale: no missed day, wrong answer or skipped question takes points away.
-Only a corrected or deleted fact, a changed rule, or a later photo or reading
-session that shows a timer ran on (SPEED-003) lowers the sum.
+scores of its handed-in reading sessions and the points of its met challenges
+(CHAL-009), and its balance as that total less what it spent, at least zero.
+Rationale: no missed day, wrong answer, skipped question or missed challenge takes
+points away. Only a corrected or deleted fact, a changed rule, or a later photo or
+reading session that shows a timer ran on (SPEED-003) lowers the sum.
 
 ### SCORE-006 A reading session without a day
 If a reading session holds no day, then the core server shall derive no score
@@ -163,9 +163,10 @@ Rationale: another book changes how fast a reader reads. A book that is read
 again starts afresh (SES-009).
 
 ### WORD-003 Learned word
-The core server shall take a word as learned from the first reading session in
-which a word question about it was asked again and answered right. Words with
-the same letters in the same book language are one word.
+The core server shall take a word as learned from the first moment at which a
+word question about it, asked again in a later reading session or in a
+challenge, was answered right. Words with the same letters in the same book
+language are one word.
 Rationale: a word that is known on a later day has stayed. The question in its
 own reading session follows its explanation too closely to show that.
 
@@ -183,6 +184,60 @@ words of its book language that are learned up to and including it, and none
 while that number is zero.
 Rationale: a count that is whole for each reading session needs no other to be
 drawn.
+
+### CHAL-003 When a challenge is due
+The core server shall take a challenge as due on one day in three, drawn from the
+account and the date, once seven days have passed since the reader's first
+handed-in reading session with a day and since the last offer, and the last
+challenge was skipped or its last day is over.
+Rationale: a surprise comes on no fixed day. One challenge at a time stays
+something extra, and a draw from facts gives each device the same answer.
+
+### CHAL-004 Which challenge is offered
+The core server shall offer only a challenge whose goal the account has, or that
+has none, and for which the reader's reading gives its numbers, and one of another
+kind than the last where there is one. Among several it shall draw one from the
+account and the date, apart from the draw of CHAL-003.
+Rationale: a challenge practises what the reader chose to improve. More reading
+time serves every goal. One draw for both would choose the same kind each time.
+
+### CHAL-005 The challenge of a reading speed
+The core server shall ask for 15 % more than the median of the reader's last ten
+reading speeds (STAT-001) in the book since its last finish, once there are three
+and up to 300 words a minute, and take it as met by one reading session of the run
+in that book with that speed.
+Rationale: STAT-001 gives a speed only where the basic questions were passed. A
+smaller step lies within the noise of one reading session. More than 300 words a
+minute is skimming.
+
+### CHAL-006 The challenge of a reading time
+The core server shall ask for a quarter more than the minutes of the reader's
+usual week, rounded up to five minutes, from 30 to 210, only where that is more
+than usual, and take it as met once the reading times of the run reach it.
+Rationale: one number for everybody is out of reach for one reader and nothing for
+another. A usual week is the average of those with reading among the last four.
+
+### CHAL-007 The challenge of earlier words
+The core server shall ask the word questions of five words named or asked last a
+day or more ago in the book language of the last handed-in reading session, those
+not learned first, the longest ago first, and take it as met with four right
+answers.
+Rationale: days between two questions show what stayed. One slip still leaves it
+met.
+
+### CHAL-008 The run of a challenge
+The core server shall count for an accepted challenge the handed-in reading
+sessions that started at or after its acceptance and whose day is one of the seven
+from that of the acceptance on, also when they arrive later.
+Rationale: a challenge asks something of the reading that follows it. A reading
+session without a connection was read on its day.
+
+### CHAL-009 Points of a met challenge
+When a challenge is met, the core server shall derive its fixed points for it,
+apart from every score and beyond the limit of the day: 30 for a reading speed,
+40 for a reading time and 15 for earlier words.
+Rationale: a week or a check of words is no single reading session. A challenge a
+week earns far less than daily reading does.
 
 ### SCAN-002 Every page of a passage counts
 The core server shall count for a reading session the words of each page of its

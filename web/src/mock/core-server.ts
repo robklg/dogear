@@ -39,8 +39,19 @@ import type {
   UnknownWordPage,
   WordQuestion,
   WordSuggestions,
+  ChallengeAnswer,
+  ChallengeDay,
+  ChallengeOfDay,
 } from "../api/generated/client.schemas";
 import { wordKey } from "../logic/unknown-words";
+import {
+  answeredChallenge,
+  answeredQuestion,
+  challengeOfDay,
+  pointsOfChallenges,
+  type ChallengeStep,
+  type HeldChallenge,
+} from "./challenges";
 import { collectionOf, HARD, keptWords, learnedUpTo, UNDERLINED, wordQuestionsOf, type WithWords } from "./words";
 import {
   countedMinutes,
@@ -113,6 +124,8 @@ export interface Household {
   readonly booksAdded?: number;
   /** The books that a reader read to the end. Missing in a household that was stored without any. */
   readonly finishes?: readonly { readonly accountId: string; readonly bookId: string; readonly finishedAt: string }[];
+  /** The challenges that were put into the household, the one offered last at the end. */
+  readonly challenges?: readonly HeldChallenge[];
 }
 
 export const EMPTY_HOUSEHOLD: Household = {
@@ -512,13 +525,14 @@ function scoredOf(household: Household, found: RecordedReadingSession): Scored {
   };
 }
 
-/** What all handed-in reading sessions of the account earned. Nothing can be bought yet. */
+/** What all handed-in reading sessions and met challenges of the account earned. Nothing can be bought yet. */
 function balanceOf(household: Household, accountId: string): number {
-  return sumOf(
+  const ofSessions = sumOf(
     household.readingSessions
       .filter((found) => found.accountId === accountId && found.readingSession.state === "completed")
       .map((found) => earnedOf(scoredOf(household, found))?.points ?? 0),
   );
+  return ofSessions + pointsOfChallenges(household.challenges ?? [], accountId);
 }
 
 function readingTimeField(scored: Scored): Pick<Bookmark, "readingTime"> {
@@ -802,6 +816,19 @@ export interface CoreServer {
   readonly getBookProgress: (sender: Account | null, bookId: string) => Outcome<Statistic[]>;
   /** The books that the sender finished, the one finished last first. */
   readonly getBalance: (sender: Account | null) => Outcome<Balance>;
+  /** The challenge of a day that was put into the household, where it is told. It makes no offer. */
+  readonly askChallenge: (sender: Account | null, day: ChallengeDay) => Outcome<ChallengeOfDay>;
+  readonly answerChallenge: (
+    sender: Account | null,
+    challengeId: string,
+    answer: ChallengeAnswer,
+  ) => Outcome<ChallengeOfDay>;
+  readonly answerChallengeQuestion: (
+    sender: Account | null,
+    challengeId: string,
+    questionId: string,
+    answer: AnswerOfQuestion,
+  ) => Outcome<ChallengeOfDay>;
   readonly listFinishedBooks: (sender: Account | null) => Outcome<readonly FinishedBook[]>;
   readonly getStatistics: (sender: Account | null) => Outcome<ReadingSessionStatistics[]>;
   /** What happened in a handed-in reading session with photographed pages. */
@@ -907,6 +934,30 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
   /** Answer for the account whose sign-in the request carries. */
   function asSignedIn<Data>(sender: Account | null, answer: (account: Account) => Outcome<Data>): Outcome<Data> {
     return sender === null ? refused("not_signed_in") : answer(sender);
+  }
+
+  /** Take a challenge of the sender a step further, and answer with what is told of it. */
+  function stepChallenge(
+    sender: Account | null,
+    challengeId: string,
+    next: (held: HeldChallenge | undefined) => ChallengeStep,
+  ): Outcome<ChallengeOfDay> {
+    return asSignedIn(sender, (account) => {
+      const challenges = store.read().challenges ?? [];
+      const held = challenges.find((other) => other.accountId === account.id && other.challenge.id === challengeId);
+      const outcome = next(held);
+      if ("refused" in outcome) {
+        return refused(outcome.refused);
+      }
+      const changed = outcome.held;
+      if (changed !== undefined) {
+        change((household) => ({
+          ...household,
+          challenges: challenges.map((other) => (other === held ? changed : other)),
+        }));
+      }
+      return confirmed(outcome.told);
+    });
   }
 
   /** Take a reading session of the sender a step further, and answer with its state. */
@@ -1469,6 +1520,12 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         const points = balanceOf(store.read(), account.id);
         return confirmed(streak === undefined ? { points } : { points, streak });
       }),
+    askChallenge: (sender, day) =>
+      asSignedIn(sender, (account) => confirmed(challengeOfDay(store.read().challenges ?? [], account.id, day))),
+    answerChallenge: (sender, challengeId, answer) =>
+      stepChallenge(sender, challengeId, (held) => answeredChallenge(held, answer)),
+    answerChallengeQuestion: (sender, challengeId, questionId, answer) =>
+      stepChallenge(sender, challengeId, (held) => answeredQuestion(held, questionId, answer)),
     listFinishedBooks: (sender) =>
       asSignedIn(sender, (account) => confirmed(finishedBooksOf(store.read(), currentOf(account)))),
     getStatistics: (sender) =>

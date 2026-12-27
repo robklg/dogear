@@ -10,6 +10,8 @@ import type {
   BookmarkApi,
   BookProgressApi,
   BrowserHistory,
+  Challenge,
+  ChallengeApi,
   Clock,
   CoverApi,
   CoverPixels,
@@ -289,9 +291,12 @@ export interface FakeCoreServer
     BookProgressApi,
     FinishedBooksApi,
     BalanceApi,
+    ChallengeApi,
     StatisticsApi,
     ScanApi,
     WordsApi {
+  /** Put a challenge into the household for the account, with its questions, as if the core server had offered it. */
+  offerChallenge: (account: Account, challenge: Challenge) => void;
   /** Make every recorded reading session one without a day, as one that was stored before days were. */
   loseDays: () => void;
   /** The retellings that were asked for, as "reading session language". */
@@ -636,6 +641,15 @@ export function fakeCoreServer(
     listBookmarks: async () => answer(core.listBookmarks),
     listFinishedBooks: async () => answer(core.listFinishedBooks),
     getBalance: async () => answer(core.getBalance),
+    askChallenge: async (day) => answer((sender) => core.askChallenge(sender, { day })),
+    answerChallenge: async (challengeId, chosen) =>
+      answer((sender) => core.answerChallenge(sender, challengeId, { ...chosen })),
+    answerChallengeQuestion: async (challengeId, questionId, chosen) =>
+      answer((sender) => core.answerChallengeQuestion(sender, challengeId, questionId, { ...chosen })),
+    offerChallenge: (account, challenge) => {
+      const challenges = [...(household.challenges ?? []), { accountId: account.id, challenge }];
+      household = { ...household, challenges };
+    },
     getStatistics: async () => answer(core.getStatistics),
     suggestWords: async (readingSessionId) => answer((sender) => core.suggestWords(sender, readingSessionId)),
     listUnknownWords: async (page) => answer((sender) => core.listUnknownWords(sender, page)),

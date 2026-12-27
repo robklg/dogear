@@ -489,6 +489,47 @@ pages.
 Rationale: without a page nothing tells what a word means there, and the book
 is still at hand for a photo.
 
+### SCREEN-077 An offered challenge says what it is
+The browser app shall show an offered challenge with what it asks, what the
+reader mostly does where that is told, what it earns, its last day, that skipping
+it costs nothing, and the answers accept, postpone and skip, on its last day
+without postpone.
+Rationale: a reader decides with everything in view, and no answer looks like a
+failure. A postponed offer would not return after its last day.
+
+### SCREEN-078 The books screen leads to a challenge
+While a challenge is offered, runs, or is met and not yet opened, the books screen
+shall lead to it with one quiet line, except to a check of words whose questions
+all have an answer and that is not met.
+Rationale: the reader finds it before they start to read, and the current book
+stays the first thing to do. A line that leads to nothing to do would remind them
+of a miss.
+
+### SCREEN-079 A speed is named before reading
+While a challenge of a reading speed runs, the book screen of its book shall name
+it above the action to start.
+Rationale: nothing shows on the reading screen (SCREEN-008), so the reader needs
+to know it before.
+
+### SCREEN-080 A challenge is told after a reading session
+While a challenge of a reading speed or of a reading time runs, or is met and not
+yet opened, the submitted screen shall show how far it is, or that it is met, in
+one line.
+Rationale: the reader sees what their reading did for it. Reading does not move a
+check of words. A line that names no shortage blames nobody.
+
+### SCREEN-081 A challenge of a speed says how it counts
+The browser app shall say with each challenge of a reading speed that it counts
+with photos of the pages and with at least two of the three basic questions right.
+Rationale: reading faster without following the story is no progress, and the
+reader knows what decides.
+
+### SCREEN-082 A check of words asks one word at a time
+While a check of earlier words runs, the challenge screen shall ask its questions
+one at a time, show after each stored answer what SCREEN-073 shows, and at the end
+how many were right.
+Rationale: the reader learns from each word, also from one they did not know.
+
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, the browser app shall let the
 reader photograph pages and go on from the photos at any moment.

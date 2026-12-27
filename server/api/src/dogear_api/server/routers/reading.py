@@ -799,9 +799,186 @@ def _add_get_balance(
         operation_id="getBalance",
         tags=["reading"],
         summary="Return the balance of the account that is signed in",
-        description="What all its reading sessions earned, less what it spent, and at least zero. With it the streak that ends on the last day that counts.",
+        description="What all its reading sessions and met challenges earned, less what it spent, and at least zero. With it the streak that ends on the last day that counts.",
         response_description="The balance.",
         dependencies=wiring.dependencies.get("get_balance"),
+    )
+
+
+def _add_ask_challenge(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    ask_challenge_handler = checked(
+        reading.ask_challenge,
+        "The reading.ask_challenge method of POST /challenge",
+        ("principal", "body"),
+        asynchronous=True,
+    )
+
+    ask_challenge_authorize = wiring.authorizer()
+
+    async def ask_challenge_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            ask_challenge_authorize,
+            "APIKey",
+        )
+
+    async def ask_challenge(
+        *,
+        principal: Annotated[PrincipalT, Depends(ask_challenge_principal)],
+        body: Annotated[models.ChallengeDay, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await ask_challenge_handler(
+                principal=principal,
+                body=body,
+            ),
+            contract.AskChallenge.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/challenge",
+        ask_challenge,
+        methods=["POST"],
+        status_code=200,
+        response_model=models.ChallengeOfDay,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="askChallenge",
+        tags=["reading"],
+        summary="Return the challenge of a day of the account that is signed in",
+        description="The offered, running or met challenge. Where one is due and none stands, the core server makes an offer, at most one a day. A repeat answers with the same.",
+        response_description="The challenge, left out where there is none to tell.",
+        dependencies=wiring.dependencies.get("ask_challenge"),
+    )
+
+
+def _add_answer_challenge(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    answer_challenge_handler = checked(
+        reading.answer_challenge,
+        "The reading.answer_challenge method of PUT /challenges/{challengeId}/answer",
+        ("principal", "challengeId", "body"),
+        asynchronous=True,
+    )
+
+    answer_challenge_authorize = wiring.authorizer()
+
+    async def answer_challenge_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            answer_challenge_authorize,
+            "APIKey",
+        )
+
+    async def answer_challenge(
+        *,
+        principal: Annotated[PrincipalT, Depends(answer_challenge_principal)],
+        challengeId: Annotated[
+            UUID, Path(alias="challengeId", description="The identifier of a challenge.")
+        ],
+        body: Annotated[models.ChallengeAnswer, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await answer_challenge_handler(
+                principal=principal,
+                challengeId=challengeId,
+                body=body,
+            ),
+            contract.AnswerChallenge.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/challenges/{challengeId}/answer",
+        answer_challenge,
+        methods=["PUT"],
+        status_code=200,
+        response_model=models.ChallengeOfDay,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="answerChallenge",
+        tags=["reading"],
+        summary="Accept, postpone or skip an offered challenge",
+        description="A repeat returns the recorded state. A lapsed offer still takes an answer until a newer one was made. This operation makes no offer.",
+        response_description="The challenge after the answer, left out after a skip or a postponement.",
+        dependencies=wiring.dependencies.get("answer_challenge"),
+    )
+
+
+def _add_answer_challenge_question(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    answer_challenge_question_handler = checked(
+        reading.answer_challenge_question,
+        "The reading.answer_challenge_question method of PUT /challenges/{challengeId}/answers/{questionId}",
+        ("principal", "challengeId", "questionId", "body"),
+        asynchronous=True,
+    )
+
+    answer_challenge_question_authorize = wiring.authorizer()
+
+    async def answer_challenge_question_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            answer_challenge_question_authorize,
+            "APIKey",
+        )
+
+    async def answer_challenge_question(
+        *,
+        principal: Annotated[PrincipalT, Depends(answer_challenge_question_principal)],
+        challengeId: Annotated[
+            UUID, Path(alias="challengeId", description="The identifier of a challenge.")
+        ],
+        questionId: Annotated[
+            UUID, Path(alias="questionId", description="The identifier of the question.")
+        ],
+        body: Annotated[models.Answer, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await answer_challenge_question_handler(
+                principal=principal,
+                challengeId=challengeId,
+                questionId=questionId,
+                body=body,
+            ),
+            contract.AnswerChallengeQuestion.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/challenges/{challengeId}/answers/{questionId}",
+        answer_challenge_question,
+        methods=["PUT"],
+        status_code=200,
+        response_model=models.ChallengeOfDay,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="answerChallengeQuestion",
+        tags=["reading"],
+        summary="Answer one question of a challenge",
+        description="A repeat with the same option returns the recorded challenge. An app shows the right option once this operation has confirmed the answer.",
+        response_description="The challenge, with the answer.",
+        dependencies=wiring.dependencies.get("answer_challenge_question"),
     )
 
 
@@ -1298,6 +1475,7 @@ LITERAL_ROUTES: Final = (
     ("list_unfinished_reading_sessions", _add_list_unfinished_reading_sessions),
     ("list_bookmarks", _add_list_bookmarks),
     ("get_balance", _add_get_balance),
+    ("ask_challenge", _add_ask_challenge),
     ("list_finished_books", _add_list_finished_books),
     ("get_statistics", _add_get_statistics),
     ("list_unknown_words", _add_list_unknown_words),
@@ -1313,6 +1491,8 @@ TEMPLATED_ROUTES: Final = (
     ("finish_book", _add_finish_book),
     ("submit_summary", _add_submit_summary),
     ("complete_without_summary", _add_complete_without_summary),
+    ("answer_challenge", _add_answer_challenge),
+    ("answer_challenge_question", _add_answer_challenge_question),
     ("tell_again", _add_tell_again),
     ("request_assessment", _add_request_assessment),
     ("answer_question", _add_answer_question),

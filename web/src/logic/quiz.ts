@@ -216,6 +216,29 @@ function ofWord(
   };
 }
 
+/**
+ * A word question as a screen shows it at this place of so many, marked once it has its answer. The quiz and the check
+ * of earlier words both show one.
+ */
+export function shownWordQuestion(
+  question: WordQuestion,
+  chosen: number | undefined,
+  { place, count }: { readonly place: number; readonly count: number },
+  book: BookOf,
+): ShownQuestion {
+  const { text, options, rightOption, quote, page } = question;
+  return {
+    number: String(place + 1),
+    count: String(count),
+    text,
+    ...ofWord(question, chosen, book),
+    options: options.map((option, at) => ({ text: option, mark: markOf(at, rightOption, chosen) })),
+    result: resultOf(question, chosen),
+    source: sourceOf(SAID, page),
+    quote,
+  };
+}
+
 /** The question at this place of the list. Its kind follows from the list of the core server that holds it. */
 function shownOf(
   recorded: RecordedReadingSession | null,
@@ -226,13 +249,16 @@ function shownOf(
   const questions = questionsOf(recorded);
   const place = questions.findIndex(({ id }) => id === question.id);
   const ofWords = recorded?.wordQuestions?.find(({ id }) => id === question.id);
-  const isInferential = ofWords === undefined && place >= (recorded?.questions?.length ?? 0);
+  if (ofWords !== undefined) {
+    return shownWordQuestion(ofWords, chosen, { place, count: questions.length }, book);
+  }
+  const isInferential = place >= (recorded?.questions?.length ?? 0);
   const { text, options, rightOption, quote, page } = question;
   return {
     number: String(place + 1),
     count: String(questions.length),
     text,
-    ...(ofWords === undefined ? { hint: isInferential ? "inferentialHint" : null } : ofWord(ofWords, chosen, book)),
+    hint: isInferential ? "inferentialHint" : null,
     options: options.map((option, at) => ({ text: option, mark: markOf(at, rightOption, chosen) })),
     result: resultOf(question, chosen),
     source: sourceOf(isInferential ? SHOWN : SAID, page),

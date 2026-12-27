@@ -63,6 +63,61 @@ completeWithoutSummary,
 import { knownLanguage } from "../mock/language";
 import { withOffset } from "./moment";
 
+const challengeId = "00000000-0000-4000-8000-0000000000c1";
+const challenge = {
+  id: challengeId,
+  kind: "weekly_reading_time",
+  state: "offered",
+  points: 40,
+  target: 125,
+  lastDay: "2026-03-20",
+};
+
+describe("SCREEN-077 the operations of a challenge", () => {
+  test("the challenge of a day is asked for with that date", async () => {
+    let body: unknown;
+    mockApi.use(
+      http.post("*/challenge", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ challenge });
+      }),
+    );
+
+    expect(await api.askChallenge("2026-03-14")).toEqual({ kind: "confirmed", data: { challenge } });
+    expect(body).toEqual({ day: "2026-03-14" });
+  });
+
+  test("an answer to an offer carries the offset of the device", async () => {
+    let body: unknown;
+    mockApi.use(
+      http.put(`*/challenges/${challengeId}/answer`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({});
+      }),
+    );
+    const answeredAt = "2026-03-14T16:00:00.000Z";
+
+    const answer = await api.answerChallenge(challengeId, { choice: "skipped", answeredAt });
+
+    expect(answer).toEqual({ kind: "confirmed", data: {} });
+    expect(body).toEqual({
+      choice: "skipped",
+      answeredAt: withOffset(answeredAt, -new Date(answeredAt).getTimezoneOffset()),
+    });
+  });
+
+  test.each(["challenge_unknown", "challenge_answered", "challenge_replaced"])(
+    "the refusal %s is told by its code",
+    async (code) => {
+      mockApi.use(http.put("*/challenges/*", () => HttpResponse.json({ code }, { status: 409 })));
+
+      const answer = await api.answerChallengeQuestion(challengeId, challengeId, { option: 1 });
+
+      expect(answer).toEqual({ kind: "rejected", code });
+    },
+  );
+});
+
 const readingSessionId = "00000000-0000-4000-8000-000000000001";
 const bookId = "00000000-0000-4000-8000-00000000000b";
 const account = {
@@ -201,6 +256,19 @@ const requests = [
   ["deleteBook", "delete", "*/books/:id", async () => deleteBook(book.id)],
   ["listBookmarks", "get", "*/bookmarks", async () => listBookmarks()],
   ["getBalance", "get", "*/balance", async () => getBalance()],
+  ["askChallenge", "post", "*/challenge", async () => api.askChallenge("2026-03-14")],
+  [
+    "answerChallenge",
+    "put",
+    "*/challenges/:id/answer",
+    async () => api.answerChallenge(challengeId, { choice: "accepted", answeredAt: start.startedAt }),
+  ],
+  [
+    "answerChallengeQuestion",
+    "put",
+    "*/challenges/:id/answers/:question",
+    async () => api.answerChallengeQuestion(challengeId, bookId, { option: 1 }),
+  ],
   ["listFinishedBooks", "get", "*/finished-books", async () => listFinishedBooks()],
   ["getBookProgress", "get", "*/books/:id/progress", async () => getBookProgress(book.id)],
   ["getStatistics", "get", "*/statistics", async () => getStatistics()],

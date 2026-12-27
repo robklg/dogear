@@ -5,6 +5,7 @@ import { messages } from "../messages";
 import { AccountScreen } from "./AccountScreen";
 import { BookScreen } from "./BookScreen";
 import { BooksScreen } from "./BooksScreen";
+import { ChallengeScreen } from "./ChallengeScreen";
 import { CheckBookScreen } from "./CheckBookScreen";
 import { CheckingScreen } from "./CheckingScreen";
 import { CollectionScreen } from "./CollectionScreen";
@@ -39,6 +40,7 @@ const screens: Readonly<Record<Screen, (props: { readonly logic: Logic }) => JSX
   household: HouseholdScreen,
   statistics: StatisticsScreen,
   collection: CollectionScreen,
+  challenge: ChallengeScreen,
   reading: ReadingScreen,
   scan: ScanScreen,
   nameWords: WordsScreen,

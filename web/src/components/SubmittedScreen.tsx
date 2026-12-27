@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 
 import type { Logic } from "../logic";
 import { fill, messages } from "../messages";
+import { ChallengeNote } from "./ChallengeNote";
 import { Findings } from "./Findings";
 import { FinishBook } from "./FinishBook";
 import { PagePhotos } from "./PagePhotos";
@@ -70,6 +71,7 @@ export function SubmittedScreen({ logic }: { readonly logic: Logic }): JSX.Eleme
     <ScreenFrame title={text.submittedTitle} primary={{ label: text.doneAction, act: logic.view.showBooks }}>
       <Score score={logic.quiz.score.value} />
       <Streak logic={logic} />
+      <ChallengeNote line={logic.challenge.submittedLine.value} />
       <Questions logic={logic} />
       <div>
         <SessionBook logic={logic} />

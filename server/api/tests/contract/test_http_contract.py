@@ -17,7 +17,8 @@ operation never gave an answer that the contract documents as a success.
 import asyncio
 from collections.abc import Generator
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
+from itertools import count
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
@@ -48,8 +49,16 @@ from dogear_application.books import BookDetails
 from dogear_application.ports import Candidate, ReadPages
 from dogear_application.reading import ReadingSessionView
 from dogear_domain.accounts import Account
+from dogear_domain.assessment import Question
 from dogear_domain.books import Author, Book, BookTitle, Recognition, new_cover
-from dogear_domain.identifiers import BookId, ReadingSessionId, ScanId
+from dogear_domain.challenges import ChallengeAnswer, ChallengeOffer
+from dogear_domain.identifiers import (
+    BookId,
+    ChallengeId,
+    QuestionId,
+    ReadingSessionId,
+    ScanId,
+)
 from dogear_domain.language import Language
 from dogear_domain.reading import ReadPage
 from dogear_domain.rejection import Rejected
@@ -204,6 +213,12 @@ def is_odd(identifier: str) -> bool:
     return identifier.isascii() and identifier.isdecimal() and int(identifier) % 2 == 1
 
 
+ANSWER_CHALLENGE = "PUT /challenges/{challengeId}/answer"
+ANSWER_CHALLENGE_QUESTION = "PUT /challenges/{challengeId}/answers/{questionId}"
+# One offer a day, so each prepared offer gets a day of its own.
+DAYS_OF_OFFERS = count()
+
+
 @dataclass(frozen=True, slots=True)
 class Household:
     """A reader who can sign in, and a book."""
@@ -211,6 +226,42 @@ class Household:
     wiring: Wiring
     reader: Account
     book: Book
+
+    async def challenge(self, *, accepted: bool) -> tuple[str, str]:
+        """Store the newest offer of the reader, a check of words, and give one question."""
+        identifiers = self.wiring.identifiers
+        now = self.wiring.clock.now()
+        offer = ChallengeOffer(
+            ChallengeId(identifiers.new()),
+            self.reader.id,
+            "earlier_words",
+            now,
+            date(2000, 1, 1) + timedelta(days=next(DAYS_OF_OFFERS)),
+            target=4,
+        )
+        question = Question(
+            QuestionId(identifiers.new()), "Who?", ("a", "b", "c"), 0, "The fox.", None, "word"
+        )
+        async with self.wiring.database.begin() as work:
+            assert await work.challenges.add(offer, (question,))
+            if accepted:
+                answer = ChallengeAnswer("accepted", now, now.date())
+                await work.challenges.add_answer(offer.id, answer)
+        return str(offer.id), str(question.id)
+
+    async def prepare_challenge_path(self, case: schemathesis.Case) -> None:
+        """Point the path of an operation on a challenge at one that it succeeds with."""
+        label = label_of(case)
+        kind = kind_of(case.path_parameters.get("challengeId"))
+        if label not in {ANSWER_CHALLENGE, ANSWER_CHALLENGE_QUESTION} or kind == NOTHING:
+            return
+        challenge, question = await self.challenge(accepted=label == ANSWER_CHALLENGE_QUESTION)
+        case.path_parameters["challengeId"] = challenge
+        if (
+            label == ANSWER_CHALLENGE_QUESTION
+            and kind_of(case.path_parameters.get("questionId")) != NOTHING
+        ):
+            case.path_parameters["questionId"] = question
 
     async def sign_in(self, credentials: tuple[str, str] = CREDENTIALS) -> str:
         signed_in = await self.wiring.accounts.sign_in(*credentials)
@@ -273,6 +324,7 @@ class Household:
         if isinstance(case.body, dict) and kind_of(case.body.get("bookId")) != NOTHING:
             case.body["bookId"] = str(self.book.id)
         await self.prepare_book_path(case)
+        await self.prepare_challenge_path(case)
         if (
             label_of(case)
             in {

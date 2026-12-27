@@ -14,6 +14,7 @@ import {
   type Bookmark,
   type Retelling,
   type CandidatePage,
+  type ChallengeOfDay,
   type CodeOf,
   type FinishedBook,
   type NamedWord,
@@ -38,6 +39,7 @@ import type {
   Answer as AnswerOfQuestion,
   AssessmentRequest,
   BookFinished,
+  ChallengeAnswer,
   StatedReadingTime,
   Completion,
   Credentials,
@@ -601,6 +603,49 @@ export async function listBookmarks(): Promise<Answer<readonly Bookmark[]>> {
 /** The points and the streak of the signed-in account. */
 export async function getBalance(): Promise<Answer<AccountBalance>> {
   return answerTo("getBalance", async () => client.getBalance(inTime()), 200, shaped(contract.GetBalanceResponse));
+}
+
+// The three answers of a challenge hold one schema. It has no required property, so an answer of another kind
+// would pass it: "no challenge" is the empty object.
+function isChallengeOfDay(data: unknown): data is ChallengeOfDay {
+  return (
+    shaped(contract.AskChallengeResponse)(data) && (Object.keys(data).length === 0 || data.challenge !== undefined)
+  );
+}
+
+/** The challenge of the signed-in account on the date of the device. The core server makes an offer where one is due. */
+export async function askChallenge(day: string): Promise<Answer<ChallengeOfDay>> {
+  return answerTo("askChallenge", async () => client.askChallenge({ day }, inTime()), 200, isChallengeOfDay);
+}
+
+export async function answerChallenge(
+  challengeId: string,
+  { choice, answeredAt }: ChallengeAnswer,
+): Promise<Answer<ChallengeOfDay>> {
+  // The offset at that moment tells the core server the date of the answer.
+  const body: ChallengeAnswer = {
+    choice,
+    answeredAt: withOffset(answeredAt, -new Date(answeredAt).getTimezoneOffset()),
+  };
+  return answerTo(
+    "answerChallenge",
+    async () => client.answerChallenge(challengeId, body, inTime()),
+    200,
+    isChallengeOfDay,
+  );
+}
+
+export async function answerChallengeQuestion(
+  challengeId: string,
+  questionId: string,
+  answer: AnswerOfQuestion,
+): Promise<Answer<ChallengeOfDay>> {
+  return answerTo(
+    "answerChallengeQuestion",
+    async () => client.answerChallengeQuestion(challengeId, questionId, answer, inTime()),
+    200,
+    isChallengeOfDay,
+  );
 }
 
 /** The books that the signed-in account finished, the one finished last first. */

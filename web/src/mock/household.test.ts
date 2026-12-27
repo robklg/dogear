@@ -90,6 +90,9 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.discardReadingSession(first)).toEqual(notSignedIn);
   expect(await api.deleteBook(first)).toEqual(notSignedIn);
   expect(await api.getBalance()).toEqual(notSignedIn);
+  expect(await api.askChallenge("2026-03-14")).toEqual(notSignedIn);
+  expect(await api.answerChallenge(first, { choice: "skipped", answeredAt: startedAt })).toEqual(notSignedIn);
+  expect(await api.answerChallengeQuestion(first, first, { option: 0 })).toEqual(notSignedIn);
   expect(await api.getStatistics()).toEqual(notSignedIn);
   expect(await api.suggestWords(first)).toEqual(notSignedIn);
   expect(await api.listUnknownWords(1)).toEqual(notSignedIn);
@@ -110,6 +113,17 @@ test("nothing is answered before an account signs in", async () => {
     notAsked,
     "Ask a new handler of the mock household above, and test what it answers with a sign-in.",
   ).toEqual(["POST */sign-in", "POST */sign-out"]);
+});
+
+test("SCREEN-077 the household offers no challenge of its own, and knows none to answer", async () => {
+  loadPage();
+  await signIn("Bookworm");
+
+  expect(await api.askChallenge("2026-03-14")).toEqual({ kind: "confirmed", data: {} });
+  expect(await api.answerChallenge(first, { choice: "accepted", answeredAt: startedAt })).toEqual(
+    rejected("challenge_unknown"),
+  );
+  expect(await api.answerChallengeQuestion(first, first, { option: 0 })).toEqual(rejected("challenge_unknown"));
 });
 
 test("a page that is loaded again finds the sign-in, the books and the reading sessions", async () => {

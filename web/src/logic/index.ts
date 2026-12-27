@@ -12,6 +12,7 @@ import { createBookmarks, type Bookmarks } from "./bookmarks";
 import { createBookProgress, type BookProgress } from "./book-progress";
 import { createBooks, type Books } from "./books";
 import { createBalance, type Balance } from "./balance";
+import { createChallenge, type ChallengeState } from "./challenge";
 import { createFaultNotices, type FaultNotices } from "./faults";
 import { createFinishedBooks, type FinishedBooks } from "./finished-books";
 import { createSpines, type Spines } from "./spines";
@@ -55,6 +56,9 @@ export type { Quiz, QuizState, ShownFinding, ShownOption, ShownQuestion } from "
 export type { Line } from "./progress";
 export { scoreOf, type ShownScore } from "./score";
 export type { Balance } from "./balance";
+export type { ChallengeState } from "./challenge";
+export { bookLineOf, booksLineOf, submittedLineOf, viewOf } from "./challenge-view";
+export type { ChallengeView, KnownChallenge, UsualNumber } from "./challenge-view";
 export type { TimePanel, TimeShown } from "./reading-time";
 export type { Bookmarks, ShownBookmark } from "./bookmarks";
 export type { BookProgress } from "./book-progress";
@@ -96,6 +100,9 @@ export type {
   Book,
   BookApi,
   Candidate,
+  Challenge,
+  ChallengeChoice,
+  WordQuestion,
   CandidatePage,
   Clock,
   CoverPixels,
@@ -201,6 +208,8 @@ export interface Logic {
   readonly spines: Spines;
   /** What the account has earned and not spent, and its streak. */
   readonly balance: Balance;
+  /** The challenge of the account. */
+  readonly challenge: ChallengeState;
   /** The graphs of the account over a year. */
   readonly statisticsOverTime: StatisticsOverTime;
   /** The unknown words that a reader names after the photos. */
@@ -477,6 +486,8 @@ export function createLogic(ports: LogicPorts): Logic {
       // The reading speed comes from reading sessions of any book, so the statistics of others may change.
       void finishedBooks.refresh();
       void balance.refresh();
+      // A challenge of a reading speed goes with its book.
+      void challenge.refresh();
       // Where it was the last book, the screen has none and leaves by itself.
       if (isShown && !books.empty.peek()) {
         navigation.home();
@@ -516,6 +527,31 @@ export function createLogic(ports: LogicPorts): Logic {
     maySend: computed(() => owner.value?.maySend === true),
     signedOut: computed(() => signIn.state.value.kind === "signedOut"),
     onNotSignedIn: signIn.expire,
+  });
+  // Asked for only while a screen shows something of it.
+  const challenge = createChallenge({
+    api,
+    storage,
+    scheduler,
+    reading,
+    clock,
+    shown: computed(() => {
+      const screen = view.screen.value;
+      const isShown = screen === "books" || screen === "book" || screen === "challenge" || screen === "submitted";
+      return isShown ? screen : null;
+    }),
+    bookId: computed(() => books.current.value?.id ?? null),
+    titleOf: books.titleOf,
+    languageOf: books.languageOf,
+    maySend: sender,
+    signedOut: computed(() => signIn.state.value.kind === "signedOut"),
+    onNotSignedIn: signIn.expire,
+    onEarned: () => void balance.refresh(),
+    onSetAside: () => {
+      if (navigation.route.peek() === "challenge") {
+        navigation.home();
+      }
+    },
   });
   // Asked for only while the statistics screen shows.
   const statisticsOverTime = createStatisticsOverTime({
@@ -644,7 +680,7 @@ export function createLogic(ports: LogicPorts): Logic {
     await signIn.check();
     scanning.wake();
     spines.wake();
-    await Promise.all([reading.wake(), books.wake(), quiz.wake(), unfinished.wake(), bookmarks.wake(), bookProgress.wake(), finishedBooks.wake(), balance.wake(), statisticsOverTime.wake(), wordNaming.wake(), collection.wake()]);
+    await Promise.all([reading.wake(), books.wake(), quiz.wake(), unfinished.wake(), bookmarks.wake(), bookProgress.wake(), finishedBooks.wake(), balance.wake(), statisticsOverTime.wake(), wordNaming.wake(), collection.wake(), challenge.wake()]);
   }
 
   return {
@@ -675,6 +711,7 @@ export function createLogic(ports: LogicPorts): Logic {
     finishedBooks,
     spines,
     balance,
+    challenge,
     statisticsOverTime,
     wordNaming,
     collection,

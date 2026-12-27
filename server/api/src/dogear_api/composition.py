@@ -48,6 +48,7 @@ from dogear_application.accounts import AccountUseCases
 from dogear_application.assessment import ATTEMPT_TIME_LIMIT, AssessmentUseCases
 from dogear_application.bookmarks import BookmarkUseCases
 from dogear_application.books import BookUseCases
+from dogear_application.challenges import ChallengeUseCases
 from dogear_application.ports import (
     Assessor,
     Catalogue,
@@ -176,6 +177,12 @@ class Wiring:
         return RewardUseCases(database=self.database)
 
     @property
+    def challenges(self) -> ChallengeUseCases:
+        return ChallengeUseCases(
+            database=self.database, clock=self.clock, identifiers=self.identifiers
+        )
+
+    @property
     def story_notes(self) -> StoryNoteUseCases:
         return StoryNoteUseCases(
             database=self.database, writer=self.story_note_writer, clock=self.clock
@@ -239,7 +246,12 @@ def build_app(
         accounts=Accounts(accounts, SignInCookie(secure=secure_cookie)),
         books=Books(wiring.books),
         reading=ReadingSessions(
-            wiring.reading, wiring.bookmarks, wiring.statistics, wiring.rewards, wiring.words
+            wiring.reading,
+            wiring.bookmarks,
+            wiring.statistics,
+            wiring.rewards,
+            wiring.words,
+            wiring.challenges,
         ),
         authorize=Authorizer(accounts),
         prefix=API_PREFIX,

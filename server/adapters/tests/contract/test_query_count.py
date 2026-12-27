@@ -2,21 +2,23 @@
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from functools import partial
 from uuid import UUID
 
 import pytest
 from sqlalchemy import Engine, event
 
-from dogear_adapters.fakes import FixedClock, ScriptedHardWordFinder
+from dogear_adapters.fakes import FixedClock, ScriptedHardWordFinder, SequentialIdentifiers
 from dogear_adapters.postgres.storage import PostgresDatabase
 from dogear_application.bookmarks import BookmarkUseCases
+from dogear_application.challenges import ChallengeUseCases, ChallengeView
 from dogear_application.ports import PasswordHash, RetellerRejection
 from dogear_application.reading import ReadingSessionView, view_of
 from dogear_application.rewards import RewardUseCases
 from dogear_application.statistics import StatisticsUseCases
 from dogear_application.words import WordUseCases
+from dogear_derived.challenges import may_be_due
 from dogear_derived.streak import Streak
 from dogear_domain.accounts import Account, AccountName
 from dogear_domain.assessment import (
@@ -28,10 +30,12 @@ from dogear_domain.assessment import (
     RubricVersion,
 )
 from dogear_domain.books import Book, BookTitle, PageCount
+from dogear_domain.challenges import ChallengeAnswer, ChallengeKind, ChallengeOffer
 from dogear_domain.identifiers import (
     AccountId,
     AssessmentId,
     BookId,
+    ChallengeId,
     QuestionId,
     ReadingSessionId,
     ScanId,
@@ -290,6 +294,144 @@ async def test_the_words_of_thirty_reading_sessions_take_as_many_queries_as_thos
         await read_a_word(postgres, book, number)
 
     assert await queries() == few
+
+
+def drawn(after: int, *, is_drawn: bool = True) -> int:
+    """The first day from this one on, counted from 1 January 2026, that is drawn or is not."""
+    first = date(2026, 1, 1)
+    return next(
+        number
+        for number in range(after, after + 100)
+        if may_be_due(ACCOUNT.id, first + timedelta(days=number), None, ()) == is_drawn
+    )
+
+
+async def queries_of_the_day(
+    database: PostgresDatabase, number: int
+) -> tuple[list[str], ChallengeView | None]:
+    """The statements that the challenge of a day takes, and the challenge."""
+    day = date(2026, 1, 1) + timedelta(days=number)
+    use_cases = ChallengeUseCases(
+        database,
+        FixedClock(datetime.combine(day, time(12), UTC)),
+        # Each day has identifiers of its own.
+        SequentialIdentifiers(10**6 + number * 100),
+    )
+    statements: list[str] = []
+
+    def record(_connection: object, _cursor: object, statement: str, *_: object) -> None:
+        statements.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", record)
+    try:
+        found = await use_cases.of_day(ACCOUNT, day)
+    finally:
+        event.remove(Engine, "before_cursor_execute", record)
+    return statements, found
+
+
+def of_tables(statements: Sequence[str]) -> tuple[int, int]:
+    """How many of the statements read challenges, and how many read reading sessions."""
+    return (
+        sum("FROM challenges" in each for each in statements),
+        sum("FROM reading_sessions" in each for each in statements),
+    )
+
+
+@pytest.mark.requirement("CHAL-003")
+async def test_a_day_without_a_challenge_due_takes_one_query_and_reads_no_reading_session(
+    postgres: PostgresDatabase,
+) -> None:
+    async with postgres.begin() as work:
+        assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+    book = await add_book(postgres, 0)
+    await read_on_a_day(postgres, book, 0)
+
+    statements, found = await queries_of_the_day(postgres, drawn(10, is_drawn=False))
+    assert (len(statements), of_tables(statements), found) == (1, (1, 0), None)
+
+    offered_on = drawn(10)
+    async with postgres.begin() as work:
+        day = date(2026, 1, 1) + timedelta(days=offered_on)
+        offer = ChallengeOffer(
+            ChallengeId(UUID(int=9000)), ACCOUNT.id, "weekly_reading_time", NOW, day, 30
+        )
+        assert await work.challenges.add(offer, ())
+        await work.challenges.add_answer(offer.id, ChallengeAnswer("skipped", NOW, day))
+
+    # Also a drawn day, within seven of the last offer.
+    soon = next(
+        number
+        for number in range(offered_on + 1, offered_on + 7)
+        if may_be_due(ACCOUNT.id, date(2026, 1, 1) + timedelta(days=number), None, ())
+    )
+    statements, found = await queries_of_the_day(postgres, soon)
+    assert (len(statements), of_tables(statements), found) == (1, (1, 0), None)
+
+
+@pytest.mark.requirement("CHAL-010")
+async def test_an_offer_and_a_run_take_as_many_queries_for_thirty_reading_sessions_as_for_three(
+    postgres: PostgresDatabase,
+) -> None:
+    async with postgres.begin() as work:
+        assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+    book = await add_book(postgres, 0)
+
+    async def offer_and_run(on: int) -> tuple[int, int]:
+        offering, found = await queries_of_the_day(postgres, on)
+        assert found is not None
+        day = date(2026, 1, 1) + timedelta(days=on)
+        async with postgres.begin() as work:
+            await work.challenges.add_answer(
+                found.offer.id,
+                ChallengeAnswer("accepted", datetime.combine(day, time(12), UTC), day),
+            )
+        running, told = await queries_of_the_day(postgres, on + 1)
+        assert told is not None
+        assert told.state == "accepted"
+        return len(offering), len(running)
+
+    for number in range(3):
+        await read_on_a_day(postgres, book, number)
+    few = await offer_and_run(drawn(12))
+    async with postgres.begin() as work:
+        first = await work.challenges.newest(ACCOUNT.id)
+    for number in range(3, 30):
+        await read_on_a_day(postgres, book, number)
+
+    assert first is not None
+    assert await offer_and_run(drawn(31)) == few
+
+
+@pytest.mark.requirement("SCORE-005")
+async def test_the_balance_takes_as_many_queries_for_ten_challenges_as_for_one(
+    postgres: PostgresDatabase,
+) -> None:
+    async with postgres.begin() as work:
+        assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+    book = await add_book(postgres, 0)
+    for number in range(3):
+        await read_on_a_day(postgres, book, number)
+    balance = partial(RewardUseCases(postgres).balance, ACCOUNT)
+
+    async def challenge(number: int) -> None:
+        day = date(2026, 2, 1) + timedelta(days=number)
+        kind: ChallengeKind = "earlier_words" if number % 2 else "weekly_reading_time"
+        offer = ChallengeOffer(ChallengeId(UUID(int=9000 + number)), ACCOUNT.id, kind, NOW, day, 30)
+        question = Question(
+            QuestionId(UUID(int=9500 + number)), "What?", ("a", "b", "c"), 0, "A fox.", 12, "word"
+        )
+        async with postgres.begin() as work:
+            assert await work.challenges.add(offer, (question,))
+            await work.challenges.add_answer(offer.id, ChallengeAnswer("accepted", NOW, day))
+
+    await challenge(0)
+    few, _ = await queries_of(balance)
+    for number in range(1, 10):
+        await challenge(number)
+    many, _ = await queries_of(balance)
+
+    assert few == many
 
 
 @pytest.mark.requirement("WORD-005")

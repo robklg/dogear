@@ -8,7 +8,9 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from uuid import UUID
 
+from dogear_derived.challenges import WORDS_ASKED
 from dogear_domain.identifiers import ReadingSessionId, UnknownWordId
 from dogear_domain.language import Language
 from dogear_domain.reading import Words, quote_start, word_key
@@ -20,8 +22,9 @@ from dogear_domain.words import (
 )
 
 type WordKey = tuple[str, Language]
-# The start of the reading session in which a word became learned, and its identifier.
-type Learned = tuple[datetime, ReadingSessionId]
+# When a word became learned: the start of the reading session or the answer in the challenge
+# that asked it, and the identifier of that one.
+type Learned = tuple[datetime, UUID]
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,7 +56,7 @@ def held_by(passage: Sequence[Words], text: str) -> bool:
 def learned_at(
     words: Sequence[RecordedWord], askings: Sequence[Asking]
 ) -> Mapping[WordKey, Learned]:
-    """For each learned word, the first reading session that asked it again and got it right."""
+    """For each learned word, the first time that asking it again got it right."""
     named = {word.id: word for word in words}
     found: dict[WordKey, Learned] = {}
     for asking in sorted(askings, key=lambda each: (each.started_at, each.session)):
@@ -120,6 +123,52 @@ def to_ask_again(
         if with_question is not None and day - last >= timedelta(days=DAYS_BEFORE_ASKED_AGAIN):
             due.append((last, newest.named_at, with_question.id))
     return [word for _, _, word in sorted(due)[:MOST_ASKED_AGAIN]]
+
+
+def to_check(
+    words: Sequence[RecordedWord], askings: Sequence[Asking], language: Language, day: date
+) -> Sequence[UnknownWordId]:
+    """The named words whose questions a check of earlier words asks, or none.
+
+    A word is due a day or more after it was named or asked last, and has the question of a
+    reading session that named it. Those not learned come first, then the longest ago.
+    None where fewer words than a check takes are due.
+    """
+    learned = learned_at(words, askings)
+    asked: defaultdict[UnknownWordId, list[Asking]] = defaultdict(list)
+    for asking in askings:
+        asked[asking.word].append(asking)
+    namings: defaultdict[WordKey, list[RecordedWord]] = defaultdict(list)
+    for word in words:
+        if word.language == language:
+            namings[key_of(word)].append(word)
+    due: list[tuple[bool, date, datetime, UnknownWordId]] = []
+    for key, named in namings.items():
+        newest_first = sorted(named, key=lambda each: (each.started_at, each.session), reverse=True)
+        newest = newest_first[0]
+        with_question = next(
+            (
+                word
+                for word in newest_first
+                if any(asking.session == word.session for asking in asked[word.id])
+            ),
+            None,
+        )
+        last = max(
+            [
+                day_of(newest.day, newest.started_at),
+                *(
+                    day_of(asking.day, asking.started_at)
+                    for word in named
+                    for asking in asked[word.id]
+                ),
+            ]
+        )
+        if with_question is not None and day - last >= timedelta(days=DAYS_BEFORE_ASKED_AGAIN):
+            due.append((key in learned, last, newest.named_at, with_question.id))
+    if len(due) < WORDS_ASKED:
+        return []
+    return [word for *_, word in sorted(due)[:WORDS_ASKED]]
 
 
 def collection(words: Sequence[RecordedWord], askings: Sequence[Asking]) -> Sequence[CollectedWord]:

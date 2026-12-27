@@ -93,9 +93,9 @@ out, and take in at once what the reader hands in or finishes on the device.
 Rationale: a book opens where the reader left off also without a connection.
 
 ### DEVICE-014 Answers are kept
-The browser app shall keep each answer, each stated reading time and the
-message that the pages are complete on the device until the core server has
-answered.
+The browser app shall keep each answer to a question of a reading session, each
+stated reading time and the message that the pages are complete on the device
+until the core server has answered.
 Rationale: a reader answers without a connection, and the questions are made
 without the message only a day later.
 
@@ -129,6 +129,19 @@ they deselected and whether they are done, with the reading session on the
 device, and send the words with its hand-in.
 Rationale: a reload loses no typed word and selects no deselected one again. A
 hand-in can wait for a connection.
+
+### DEVICE-020 The challenge is kept on the device
+The browser app shall keep the challenge that the core server answered last, and
+which met one the reader opened, for the account that signed in last, until it is
+signed out, and show an offered or running one up to its last day.
+Rationale: a reader sees what they said yes to also without a connection.
+
+### DEVICE-021 A challenge is answered with a connection
+When a reader answers a challenge or one of its questions, the browser app shall
+show what follows from the answer only once the core server has stored it, and
+else say that it was not saved and let the reader answer again.
+Rationale: a kept yes can meet a newer offer or a skip of another device. A right
+option that shows before its answer is stored gives the answer away.
 
 ### STAT-006 Moving average
 While five or more reading sessions of the last 52 weeks count for a line of a

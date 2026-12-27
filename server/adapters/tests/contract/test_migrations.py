@@ -291,6 +291,39 @@ def test_a_stored_question_asks_about_no_word_and_a_stored_scan_has_no_underline
     assert (tuple(question), tuple(scan)) == ((None,), ([],))
 
 
+@pytest.mark.requirement("MIG-002")
+def test_a_database_from_before_challenges_keeps_its_facts_and_has_none(
+    alembic_runner: MigrationContext, alembic_engine: Engine
+) -> None:
+    _ = alembic_runner.migrate_up_before("0025")
+    with alembic_engine.begin() as connection:
+        for statement in (
+            (
+                "INSERT INTO accounts (id, name, name_key, role, password_hash) "
+                "VALUES (gen_random_uuid(), 'Bookworm', 'bookworm', 'reader', 'a hash')"
+            ),
+            (
+                "INSERT INTO books (id, title, language, added_at) "
+                "VALUES (gen_random_uuid(), 'Read', 'en', now())"
+            ),
+            (
+                "INSERT INTO reading_sessions (id, reader_id, book_id, started_at) "
+                "SELECT gen_random_uuid(), accounts.id, books.id, now() FROM accounts, books"
+            ),
+        ):
+            _ = connection.execute(text(statement))
+
+    _ = alembic_runner.migrate_up_to("heads")
+
+    with alembic_engine.connect() as connection:
+        counts = connection.execute(
+            text(
+                "SELECT (SELECT count(*) FROM reading_sessions), (SELECT count(*) FROM challenges)"
+            )
+        ).one()
+    assert tuple(counts) == (1, 0)
+
+
 @pytest.mark.requirement("BOOK-016")
 def test_a_stored_book_goes_to_who_read_it_and_an_unread_one_to_everyone(
     alembic_runner: MigrationContext, alembic_engine: Engine

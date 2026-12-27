@@ -194,3 +194,18 @@ The core server shall store with each question whether it is basic, inferential
 or a word question.
 Rationale: understanding counts one kind, and the right answers of each kind are
 a statistic of their own.
+
+### CHAL-001 An offer keeps its numbers
+When the core server offers a challenge, the core server shall store its kind,
+its day, the number that it asks, the reader's usual number that it names, and
+its book, and keep them whatever the reader reads later.
+Rationale: the reader said yes to these numbers. A number that moves with each
+reading session cannot be reached with trust.
+
+### CHAL-002 The answer to a challenge
+When a reader accepts, postpones or skips a challenge, the core server shall
+record the answer with its moment and its day, also after the offer lapsed, and
+answer a repeat with the recorded state. It shall refuse another answer after an
+acceptance or a skip, and a first one after a newer offer.
+Rationale: an answer is a fact, and its response can be lost. A yes just after
+midnight still counts, and one challenge at a time stays something extra.

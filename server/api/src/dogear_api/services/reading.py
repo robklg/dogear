@@ -1,6 +1,6 @@
-"""Reading sessions, their summaries, questions and scores."""
+"""Reading sessions, their summaries, questions and scores, and the challenges."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import assert_never, override
@@ -14,6 +14,8 @@ from dogear_api.server.services import ReadingService
 from dogear_api.services.photos import decoded
 from dogear_api.services.problems import NOT_FOUND, UNPROCESSABLE, ProblemCode, refused
 from dogear_application.bookmarks import BookmarkUseCases, BookmarkView
+from dogear_application.challenges import ChallengeUseCases, ChallengeView
+from dogear_application.ports import AskedWord
 from dogear_application.quiz import QuestionState, QuizView
 from dogear_application.reading import ReadingSessionView, ReadingUseCases, Retake
 from dogear_application.rewards import RewardUseCases
@@ -24,7 +26,14 @@ from dogear_derived.speed import ReadingTime
 from dogear_derived.statistics import Statistic
 from dogear_domain.accounts import Account
 from dogear_domain.assessment import Finding
-from dogear_domain.identifiers import BookId, QuestionId, ReadingSessionId, ScanId
+from dogear_domain.identifiers import (
+    BookId,
+    ChallengeId,
+    QuestionId,
+    ReadingSessionId,
+    ScanId,
+    UnknownWordId,
+)
 from dogear_domain.reading import (
     AwaitingSummary,
     Completed,
@@ -122,20 +131,25 @@ def time_model(time: ReadingTime) -> models.ReadingTime:
     return models.ReadingTime(minutes=time.counted // timedelta(minutes=1), asked=time.asked)
 
 
-def word_question_model(state: QuestionState, view: ReadingSessionView) -> models.WordQuestion:
+def word_question_model(
+    state: QuestionState,
+    words: Mapping[UnknownWordId, AskedWord],
+    session: ReadingSessionId | None,
+) -> models.WordQuestion:
     """A word question, with what is stored about its word.
 
-    A word that is no longer stored went with its book, and was one of an earlier reading session.
+    `session` is the reading session that asks, or None for a challenge. A word that is no
+    longer stored went with its book, and was one of an earlier reading session.
     """
     question = state.question
-    asked = None if question.word is None else view.words.get(question.word)
+    asked = None if question.word is None else words.get(question.word)
     model = models.WordQuestion(
         id=question.id,
         text=question.text,
         options=[models.Option(root=option) for option in question.options],
         rightOption=question.right,
         quote=question.quote,
-        askedAgain=asked is None or asked.session != view.session.id,
+        askedAgain=asked is None or asked.session != session,
     )
     if question.page is not None:
         model.page = question.page
@@ -154,7 +168,9 @@ def add_word_questions(model: models.ReadingSession, view: ReadingSessionView) -
         return
     words = [state for state in view.quiz.questions if state.question.kind == "word"]
     if words:
-        model.wordQuestions = [word_question_model(state, view) for state in words]
+        model.wordQuestions = [
+            word_question_model(state, view.words, view.session.id) for state in words
+        ]
 
 
 def given_words(words: list[models.NamedWord] | None) -> list[tuple[str, Way]] | None:
@@ -298,6 +314,35 @@ def bare_state_model(session: ReadingSession) -> models.ReadingSession:
             assert_never(session)
 
 
+def challenge_model(view: ChallengeView) -> models.Challenge:
+    """A field without a value is left out of the answer, as the HTTP contract says."""
+    offer = view.offer
+    model = models.Challenge(
+        id=offer.id,
+        kind=offer.kind,
+        state=view.state,
+        points=view.points,
+        target=offer.target,
+        lastDay=view.last_day,
+    )
+    if offer.usual is not None:
+        model.usual = offer.usual
+    if offer.book is not None:
+        model.bookId = offer.book
+    if view.progress is not None:
+        model.progress = view.progress
+    if view.questions:
+        model.questions = [word_question_model(state, view.words, None) for state in view.questions]
+    return model
+
+
+def challenge_of_day(view: ChallengeView | None) -> models.ChallengeOfDay:
+    model = models.ChallengeOfDay()
+    if view is not None:
+        model.challenge = challenge_model(view)
+    return model
+
+
 def answer(result: ReadingSessionView | Rejected[ProblemCode]) -> Answer:
     if isinstance(result, Rejected):
         return refused(result.code)
@@ -311,6 +356,35 @@ class ReadingSessions(ReadingService[Account]):
     statistics: StatisticsUseCases
     rewards: RewardUseCases
     words: WordUseCases
+    challenges: ChallengeUseCases
+
+    @override
+    async def ask_challenge(
+        self, *, principal: Account, body: models.ChallengeDay
+    ) -> models.ChallengeOfDay:
+        return challenge_of_day(await self.challenges.of_day(principal, body.day))
+
+    @override
+    async def answer_challenge(
+        self, *, principal: Account, challengeId: UUID, body: models.ChallengeAnswer
+    ) -> models.ChallengeOfDay | HTTPResult[models.ChallengeOfDay | models.Problem]:
+        found = await self.challenges.answer(
+            principal, ChallengeId(challengeId), body.choice, body.answeredAt
+        )
+        if isinstance(found, Rejected):
+            return refused(found.code)
+        return challenge_of_day(found)
+
+    @override
+    async def answer_challenge_question(
+        self, *, principal: Account, challengeId: UUID, questionId: UUID, body: models.Answer
+    ) -> models.ChallengeOfDay | HTTPResult[models.ChallengeOfDay | models.Problem]:
+        found = await self.challenges.answer_question(
+            principal, ChallengeId(challengeId), QuestionId(questionId), body.option
+        )
+        if isinstance(found, Rejected):
+            return refused(found.code)
+        return challenge_of_day(found)
 
     @override
     async def suggest_words(

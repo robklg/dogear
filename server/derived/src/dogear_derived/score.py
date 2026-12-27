@@ -162,8 +162,9 @@ def score(done: Done) -> Score:
     return Score(tuple(parts))
 
 
-def total_earned(scores: Iterable[Score]) -> int:
-    return sum(each.points for each in scores)
+def total_earned(scores: Iterable[Score], of_challenges: int = 0) -> int:
+    """The points of the scores and of the met challenges."""
+    return sum(each.points for each in scores) + of_challenges
 
 
 def balance(earned: int, spent: int = 0) -> int:

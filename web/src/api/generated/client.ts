@@ -22,6 +22,10 @@ import type {
   BookmarkList,
   CandidateList,
   CatalogueUnavailableResponse,
+  ChallengeAnswer,
+  ChallengeDay,
+  ChallengeOfDay,
+  ChallengeUnknownResponse,
   Completion,
   CoverResponse,
   CoverUnknownResponse,
@@ -2092,7 +2096,7 @@ export const getGetBalanceUrl = () => {
 }
 
 /**
- * What all its reading sessions earned, less what it spent, and at least zero. With it the streak that ends on the last day that counts.
+ * What all its reading sessions and met challenges earned, less what it spent, and at least zero. With it the streak that ends on the last day that counts.
  * @summary Return the balance of the account that is signed in
  */
 export const getBalance = async ( options?: RequestInit): Promise<getBalanceResponse> => {
@@ -2111,6 +2115,207 @@ export const getBalance = async ( options?: RequestInit): Promise<getBalanceResp
 
   const data: getBalanceResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getBalanceResponse
+}
+
+
+
+export type askChallengeResponse200 = {
+  data: ChallengeOfDay
+  status: 200
+}
+
+export type askChallengeResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type askChallengeResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type askChallengeResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type askChallengeResponseSuccess = (askChallengeResponse200) & {
+  headers: Headers;
+};
+export type askChallengeResponseError = (askChallengeResponse401 | askChallengeResponse422 | askChallengeResponse500) & {
+  headers: Headers;
+};
+
+export type askChallengeResponse = (askChallengeResponseSuccess | askChallengeResponseError)
+
+export const getAskChallengeUrl = () => {
+
+
+
+
+  return `/api/challenge`
+}
+
+/**
+ * The offered, running or met challenge. Where one is due and none stands, the core server makes an offer, at most one a day. A repeat answers with the same.
+ * @summary Return the challenge of a day of the account that is signed in
+ */
+export const askChallenge = async (challengeDay: ChallengeDay, options?: RequestInit): Promise<askChallengeResponse> => {
+
+  const res = await fetch(getAskChallengeUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', challengeDay, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: askChallengeResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as askChallengeResponse
+}
+
+
+
+export type answerChallengeResponse200 = {
+  data: ChallengeOfDay
+  status: 200
+}
+
+export type answerChallengeResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type answerChallengeResponse404 = {
+  data: ChallengeUnknownResponse
+  status: 404
+}
+
+export type answerChallengeResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type answerChallengeResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type answerChallengeResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type answerChallengeResponseSuccess = (answerChallengeResponse200) & {
+  headers: Headers;
+};
+export type answerChallengeResponseError = (answerChallengeResponse401 | answerChallengeResponse404 | answerChallengeResponse409 | answerChallengeResponse422 | answerChallengeResponse500) & {
+  headers: Headers;
+};
+
+export type answerChallengeResponse = (answerChallengeResponseSuccess | answerChallengeResponseError)
+
+export const getAnswerChallengeUrl = (challengeId: string,) => {
+
+
+
+
+  return `/api/challenges/${challengeId}/answer`
+}
+
+/**
+ * A repeat returns the recorded state. A lapsed offer still takes an answer until a newer one was made. This operation makes no offer.
+ * @summary Accept, postpone or skip an offered challenge
+ */
+export const answerChallenge = async (challengeId: string,
+    challengeAnswer: ChallengeAnswer, options?: RequestInit): Promise<answerChallengeResponse> => {
+
+  const res = await fetch(getAnswerChallengeUrl(challengeId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', challengeAnswer, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: answerChallengeResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as answerChallengeResponse
+}
+
+
+
+export type answerChallengeQuestionResponse200 = {
+  data: ChallengeOfDay
+  status: 200
+}
+
+export type answerChallengeQuestionResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type answerChallengeQuestionResponse404 = {
+  data: Problem
+  status: 404
+}
+
+export type answerChallengeQuestionResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type answerChallengeQuestionResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type answerChallengeQuestionResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type answerChallengeQuestionResponseSuccess = (answerChallengeQuestionResponse200) & {
+  headers: Headers;
+};
+export type answerChallengeQuestionResponseError = (answerChallengeQuestionResponse401 | answerChallengeQuestionResponse404 | answerChallengeQuestionResponse409 | answerChallengeQuestionResponse422 | answerChallengeQuestionResponse500) & {
+  headers: Headers;
+};
+
+export type answerChallengeQuestionResponse = (answerChallengeQuestionResponseSuccess | answerChallengeQuestionResponseError)
+
+export const getAnswerChallengeQuestionUrl = (challengeId: string,
+    questionId: string,) => {
+
+
+
+
+  return `/api/challenges/${challengeId}/answers/${questionId}`
+}
+
+/**
+ * A repeat with the same option returns the recorded challenge. An app shows the right option once this operation has confirmed the answer.
+ * @summary Answer one question of a challenge
+ */
+export const answerChallengeQuestion = async (challengeId: string,
+    questionId: string,
+    answer: Answer, options?: RequestInit): Promise<answerChallengeQuestionResponse> => {
+
+  const res = await fetch(getAnswerChallengeQuestionUrl(challengeId,questionId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', answer, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: answerChallengeQuestionResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as answerChallengeQuestionResponse
 }
 
 

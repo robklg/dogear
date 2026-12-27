@@ -52,14 +52,6 @@ Three rules hold for all of them:
 
 The entries:
 
-- **Challenges.** A challenge asks something extra, now and then and as a
-  surprise. The reader accepts it, postpones it or skips it, and a missed
-  one costs nothing. An entry states what it asks, when it is met, what it
-  earns and the goal it belongs to. The offer and the answer are stored. The
-  first ones: a reading speed a clear step above the reader's speed in the
-  book so far, met only with the basic questions passed; a reading time for
-  the week; a check of earlier words. Later: one that the household takes on
-  together, without a ranking of its readers.
 - **Themes.** The app has a light and a dark theme. A reader buys further
   themes with dog-ears, and the purchase stores the price paid. Some themes
   are only earned: by a streak of 30 days, a fifth finished book or a rare
@@ -75,6 +67,11 @@ The entries:
 
 ## Later
 
+- **A challenge of the household.** The household takes on one challenge
+  together, such as a reading time for the week. It shows what all did
+  together and no ranking of its readers. Decide who accepts it, what each
+  earns, and what a reader sees of the others, because a reader sees no other
+  account today (ACC-007).
 - **Dog-ears keep a streak.** A reader spends dog-ears to keep a streak over a
   missed day. Decide the price, and what is stored of it.
 - **Read on in an unfinished reading session.** After "Finish later", "Go on"
@@ -135,6 +132,7 @@ The entries:
   `GET /statistics` reads every reading session of the account too.
   `GET /balance` derives the score of every reading session of the account,
   and the browser app asks for it on the screen of a submitted reading session
-  too. A stored sum would have to follow every corrected fact.
+  too. `POST /challenge` derives the same facts while a challenge runs or one
+  is due. A stored sum would have to follow every corrected fact.
 - **A code for each refusal of the assessment worker.** A refusal by the web
   framework other than 404 and 405 gets the code `request_malformed`.

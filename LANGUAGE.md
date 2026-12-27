@@ -118,7 +118,7 @@ _Avoid_: grade, verdict, marking
 
 **Explanation**: What an unknown word means in its sentence, in the app language, as a model writes it.
 
-**Word question**: A question about what an unknown word means in its sentence. It is asked in the reading session of the word and asked again in later ones.
+**Word question**: A question about what an unknown word means in its sentence. It is asked in the reading session of the word and asked again in later ones and in a challenge.
 
 **Understanding**: How well a reader understood a passage, from 0 to 100, derived from their answers to the basic questions.
 
@@ -157,12 +157,23 @@ _Avoid_: chart, diagram
 
 **Start of a book**: The first reading session that a reader handed in of a book, or the first since they finished it.
 
-**Learned word**: An unknown word whose word question was answered right when a later reading session asked it again. It is a derived value.
+**Learned word**: An unknown word whose word question was answered right when a later reading session or a challenge asked it again. It is a derived value.
 
 **Collection**: The unknown words of a reader, each once, with its explanation and whether it is learned.
 _Avoid_: glossary
 
-**Balance**: The points that an account has: what all its reading sessions earned, less what it spent.
+**Balance**: The points that an account has: what all its reading sessions and met challenges earned, less what it spent.
+
+**Challenge**: Something extra that the app offers a reader now and then, with what it asks, when it is met, what it earns and the goal it belongs to, if any.
+_Avoid_: quest, mission
+
+**Challenge offer**: A challenge as the app put it to a reader on a day, with the numbers that it asks and its book, if any. It shows for seven days, until the reader accepts or skips it.
+
+**Challenge answer**: That a reader accepted, postponed or skipped a challenge offer. What they choose for a question of the challenge is an answer to a question, as in a quiz.
+
+**Run**: The seven days in which an accepted challenge can be met, from the day of the acceptance on.
+
+**Met challenge**: An accepted challenge whose condition the facts of its run fulfil. It is a derived value.
 
 **Reward**: Something a reader earns from derived values, such as points or a badge.
 _Avoid_: prize, achievement, trophy

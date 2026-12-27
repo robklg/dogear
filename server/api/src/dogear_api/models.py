@@ -74,6 +74,9 @@ class Problem(ContractModel):
             "question_answered",
             "reading_time_too_long",
             "goals_empty",
+            "challenge_unknown",
+            "challenge_answered",
+            "challenge_replaced",
         ],
         Field(description="The reason of the refusal.", examples=["book_title_blank"]),
     ]
@@ -252,7 +255,7 @@ class UnknownWord(ContractModel):
     learned: Annotated[
         bool,
         Field(
-            description="Whether the reader knew it when a later reading session asked it again.",
+            description="Whether the reader knew it when a later reading session or a challenge asked it again.",
             examples=[False],
         ),
     ]
@@ -1135,6 +1138,116 @@ class Answer(ContractModel):
     ]
 
 
+class ChallengeDay(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    day: Annotated[
+        date, Field(description="The date where the reader is.", examples=["2026-03-14"])
+    ]
+
+
+class ChallengeAnswer(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    choice: Annotated[
+        Literal["accepted", "postponed", "skipped"],
+        Field(description="What the reader chose.", examples=["accepted"]),
+    ]
+    answeredAt: Annotated[
+        AwareDatetime,
+        Field(
+            description="When the reader chose, with the offset of the device.",
+            examples=["2026-03-14T17:00:00+01:00"],
+        ),
+    ]
+
+
+class Challenge(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the challenge.",
+            examples=["018f4ea3-8b9c-7d0e-8f1a-2b3c4d5e6f7a"],
+        ),
+    ]
+    kind: Annotated[
+        str,
+        Field(
+            description="reading_speed, weekly_reading_time or earlier_words. An app shows no kind that it does not know.",
+            examples=["reading_speed"],
+        ),
+    ]
+    state: Annotated[
+        str,
+        Field(
+            description="offered, accepted or met. An app shows no state that it does not know.",
+            examples=["offered"],
+        ),
+    ]
+    points: Annotated[
+        int,
+        Field(
+            description="What the challenge earns once it is met.",
+            examples=[30],
+            ge=0,
+            le=100000000,
+        ),
+    ]
+    target: Annotated[
+        int,
+        Field(
+            description="What the challenge asks, in the unit of its kind. The number of questions tells how many are asked.",
+            examples=[115],
+            ge=0,
+            le=100000000,
+        ),
+    ]
+    usual: Annotated[
+        int | None,
+        Field(
+            description="What the reader mostly does, in the unit of target. Absent for earlier words.",
+            examples=[100],
+            ge=0,
+            le=100000000,
+        ),
+    ] = None
+    progress: Annotated[
+        int | None,
+        Field(
+            description="The best speed, the minutes so far or the right answers, in the unit of target. Absent while no fact gives one.",
+            examples=[108],
+            ge=0,
+            le=100000000,
+        ),
+    ] = None
+    lastDay: Annotated[
+        date,
+        Field(
+            description="The last day of the offer while it is offered, and else the last day of the run. A met challenge is still told after that day.",
+            examples=["2026-03-20"],
+        ),
+    ]
+    bookId: Annotated[
+        UUID | None,
+        Field(
+            description="The identifier of the book of a challenge of a reading speed. Present for that kind, absent for the others.",
+            examples=["018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"],
+        ),
+    ] = None
+    questions: Annotated[
+        list[WordQuestion] | None,
+        Field(
+            description="The word questions of a check of earlier words, in the order to ask them. Present once it is accepted.",
+            max_length=20,
+        ),
+    ] = None
+
+
 class AssessmentRequest(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -1163,6 +1276,9 @@ type BookIdParameter = UUID
 type CoverIdParameter = Annotated[str, Field(pattern="^([0-9]{1,12}|gb-[A-Za-z0-9_-]{1,32})$")]
 
 
+type ChallengeIdParameter = UUID
+
+
 class CoverResponse(RootModel[bytes]):
     root: bytes
 
@@ -1182,6 +1298,9 @@ class SignInPostResponse200SetCookieHeader(RootModel[str]):
 
 
 type SignOutPostCookieDogearSignInParameter = str
+
+
+type ChallengesChallengeIdAnswersQuestionIdPutPathQuestionIdParameter = UUID
 
 
 type ReadingSessionsReadingSessionIdRetellingsLanguagePutPathLanguageParameter = str
@@ -1453,7 +1572,7 @@ class Balance(ContractModel):
     points: Annotated[
         int,
         Field(
-            description="What all reading sessions of the account earned, less what it spent.",
+            description="What all reading sessions and met challenges of the account earned, less what it spent.",
             examples=[240],
             ge=0,
             le=100000000,
@@ -1474,6 +1593,13 @@ class StatisticList(ContractModel):
             max_length=50,
         ),
     ]
+
+
+class ChallengeOfDay(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    challenge: Challenge | None = None
 
 
 class ReadingSession(ContractModel):

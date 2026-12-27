@@ -16,6 +16,7 @@ import {
   getGetAccountMockHandler,
   getGetAccountResponseMock,
   getGetBalanceMockHandler,
+  getAskChallengeMockHandler,
   getGetBookProgressMockHandler,
   getGetReadingSessionMockHandler,
   getGetReadingSessionResponseMock,
@@ -110,6 +111,8 @@ export function mockApiHandlers(): RequestHandler[] {
     getGetReadingSessionMockHandler(() => withEarned(getGetReadingSessionResponseMock())),
     // A random balance is in the hundred millions.
     getGetBalanceMockHandler({ points: 240 }),
+    // A random challenge is of no kind that the app knows: there is none.
+    getAskChallengeMockHandler({}),
     // Random words are no words, and no page of a random collection ends.
     getSuggestWordsMockHandler({ underlined: ["beak"], suggested: ["flattery"] }),
     getListUnknownWordsMockHandler({ words: [], total: 0, learned: 0 }),

@@ -58,6 +58,9 @@ export const problemCodes = [
   "question_answered",
   "reading_time_too_long",
   "goals_empty",
+  "challenge_unknown",
+  "challenge_answered",
+  "challenge_replaced",
 ] as const;
 
 export type ProblemCode = (typeof problemCodes)[number];
@@ -697,6 +700,50 @@ export interface BalanceApi {
   getBalance: () => Promise<Answer<AccountBalance>>;
 }
 
+/** Something extra that the app offers a reader. The unit of its numbers follows from its kind. */
+export interface Challenge {
+  readonly id: string;
+  /** A kind can be unknown to the app. */
+  readonly kind: string;
+  /** `offered`, `accepted` or `met`. A state can be unknown to the app. */
+  readonly state: string;
+  /** What it earns once it is met. */
+  readonly points: number;
+  readonly target: number;
+  /** What the reader mostly does, in the unit of the target. */
+  readonly usual?: number;
+  /** How far the reader is, in the unit of the target. */
+  readonly progress?: number;
+  /** The last day of the offer while it is offered, and else of the run, as `YYYY-MM-DD`. */
+  readonly lastDay: string;
+  /** The book of a challenge of a reading speed. */
+  readonly bookId?: string;
+  /** The word questions of a check of earlier words, once it is accepted. */
+  readonly questions?: readonly WordQuestion[];
+}
+
+/** The challenge of the account, where there is one to tell. */
+export interface ChallengeOfDay {
+  readonly challenge?: Challenge;
+}
+
+/** The answers of a reader to an offered challenge. */
+export type ChallengeChoice = "accepted" | "postponed" | "skipped";
+
+export interface ChallengeApi {
+  /** The challenge of the date where the reader is. It makes an offer where one is due. */
+  askChallenge: (day: string) => Promise<Answer<ChallengeOfDay>>;
+  answerChallenge: (
+    challengeId: string,
+    answer: { readonly choice: ChallengeChoice; readonly answeredAt: string },
+  ) => Promise<Answer<ChallengeOfDay>>;
+  answerChallengeQuestion: (
+    challengeId: string,
+    questionId: string,
+    answer: { readonly option: number },
+  ) => Promise<Answer<ChallengeOfDay>>;
+}
+
 /** A book that the reader read to the end, with the statistics of that reading. */
 export interface FinishedBook {
   readonly bookId: string;
@@ -728,6 +775,7 @@ export type Api = AccountApi &
   BookProgressApi &
   FinishedBooksApi &
   BalanceApi &
+  ChallengeApi &
   StatisticsApi &
   ScanApi &
   WordsApi;

@@ -877,16 +877,112 @@ export const ListBookmarksResponse = v.pipe(v.object({
 
 
 /**
- * What all its reading sessions earned, less what it spent, and at least zero. With it the streak that ends on the last day that counts.
+ * What all its reading sessions and met challenges earned, less what it spent, and at least zero. With it the streak that ends on the last day that counts.
  * @summary Return the balance of the account that is signed in
  */
 export const GetBalanceResponse = v.pipe(v.object({
-  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('What all reading sessions of the account earned, less what it spent.')),
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('What all reading sessions and met challenges of the account earned, less what it spent.')),
   streak: v.exactOptional(v.pipe(v.object({
   days: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of days.')),
   lastDay: v.pipe(v.string(), v.isoDate(), v.description('The last of them, as a date where the reader was. A client that knows the date of today takes the streak as broken once this day is before yesterday.'))
 }), v.description('A run of days without a gap on each of which the account read long enough. Present once a day counts.')))
 }), v.description('The points that an account has.'))
+
+
+/**
+ * The offered, running or met challenge. Where one is due and none stands, the core server makes an offer, at most one a day. A repeat answers with the same.
+ * @summary Return the challenge of a day of the account that is signed in
+ */
+export const AskChallengeResponse = v.pipe(v.object({
+  challenge: v.exactOptional(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the challenge.')),
+  kind: v.pipe(v.string(), v.description('reading_speed, weekly_reading_time or earlier_words. An app shows no kind that it does not know.')),
+  state: v.pipe(v.string(), v.description('offered, accepted or met. An app shows no state that it does not know.')),
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('What the challenge earns once it is met.')),
+  target: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('What the challenge asks, in the unit of its kind. The number of questions tells how many are asked.')),
+  usual: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('What the reader mostly does, in the unit of target. Absent for earlier words.'))),
+  progress: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The best speed, the minutes so far or the right answers, in the unit of target. Absent while no fact gives one.'))),
+  lastDay: v.pipe(v.string(), v.isoDate(), v.description('The last day of the offer while it is offered, and else the last day of the run. A met challenge is still told after that day.')),
+  bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book of a challenge of a reading speed. Present for that kind, absent for the others.'))),
+  questions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
+  askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
+  word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
+}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The word questions of a check of earlier words, in the order to ask them. Present once it is accepted.')))
+}), v.description('Something extra that a reader is asked. The unit of target, usual and progress follows from the kind: words a minute for reading_speed, minutes for weekly_reading_time and right answers for earlier_words.')))
+}), v.description('The challenge of the account, where there is one to tell.'))
+
+
+/**
+ * A repeat returns the recorded state. A lapsed offer still takes an answer until a newer one was made. This operation makes no offer.
+ * @summary Accept, postpone or skip an offered challenge
+ */
+export const AnswerChallengeResponse = v.pipe(v.object({
+  challenge: v.exactOptional(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the challenge.')),
+  kind: v.pipe(v.string(), v.description('reading_speed, weekly_reading_time or earlier_words. An app shows no kind that it does not know.')),
+  state: v.pipe(v.string(), v.description('offered, accepted or met. An app shows no state that it does not know.')),
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('What the challenge earns once it is met.')),
+  target: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('What the challenge asks, in the unit of its kind. The number of questions tells how many are asked.')),
+  usual: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('What the reader mostly does, in the unit of target. Absent for earlier words.'))),
+  progress: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The best speed, the minutes so far or the right answers, in the unit of target. Absent while no fact gives one.'))),
+  lastDay: v.pipe(v.string(), v.isoDate(), v.description('The last day of the offer while it is offered, and else the last day of the run. A met challenge is still told after that day.')),
+  bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book of a challenge of a reading speed. Present for that kind, absent for the others.'))),
+  questions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
+  askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
+  word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
+}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The word questions of a check of earlier words, in the order to ask them. Present once it is accepted.')))
+}), v.description('Something extra that a reader is asked. The unit of target, usual and progress follows from the kind: words a minute for reading_speed, minutes for weekly_reading_time and right answers for earlier_words.')))
+}), v.description('The challenge of the account, where there is one to tell.'))
+
+
+/**
+ * A repeat with the same option returns the recorded challenge. An app shows the right option once this operation has confirmed the answer.
+ * @summary Answer one question of a challenge
+ */
+export const AnswerChallengeQuestionResponse = v.pipe(v.object({
+  challenge: v.exactOptional(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the challenge.')),
+  kind: v.pipe(v.string(), v.description('reading_speed, weekly_reading_time or earlier_words. An app shows no kind that it does not know.')),
+  state: v.pipe(v.string(), v.description('offered, accepted or met. An app shows no state that it does not know.')),
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('What the challenge earns once it is met.')),
+  target: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('What the challenge asks, in the unit of its kind. The number of questions tells how many are asked.')),
+  usual: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('What the reader mostly does, in the unit of target. Absent for earlier words.'))),
+  progress: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The best speed, the minutes so far or the right answers, in the unit of target. Absent while no fact gives one.'))),
+  lastDay: v.pipe(v.string(), v.isoDate(), v.description('The last day of the offer while it is offered, and else the last day of the run. A met challenge is still told after that day.')),
+  bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book of a challenge of a reading speed. Present for that kind, absent for the others.'))),
+  questions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
+  askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
+  word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
+}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The word questions of a check of earlier words, in the order to ask them. Present once it is accepted.')))
+}), v.description('Something extra that a reader is asked. The unit of target, usual and progress follows from the kind: words a minute for reading_speed, minutes for weekly_reading_time and right answers for earlier_words.')))
+}), v.description('The challenge of the account, where there is one to tell.'))
 
 
 /**
@@ -1047,7 +1143,7 @@ export const ListUnknownWordsResponse = v.pipe(v.object({
   text: v.pipe(v.string(), v.description('The word, as the reader named it.')),
   language: v.pipe(v.string(), v.description('The book language of the word, as a code of ISO 639-1.')),
   bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in.')),
-  learned: v.pipe(v.boolean(), v.description('Whether the reader knew it when a later reading session asked it again.')),
+  learned: v.pipe(v.boolean(), v.description('Whether the reader knew it when a later reading session or a challenge asked it again.')),
   explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. Present once a model has written it.'))),
   quote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Present with the explanation.'))),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))

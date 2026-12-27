@@ -33,9 +33,11 @@ from dogear_domain.books import (
     Search,
     SearchText,
 )
+from dogear_domain.challenges import ChallengeAnswer, ChallengeOffer
 from dogear_domain.identifiers import (
     AccountId,
     BookId,
+    ChallengeId,
     ReadingSessionId,
     ScanId,
     UnknownWordId,
@@ -723,6 +725,67 @@ class UnknownWords(Protocol):
         """The words that the word questions of a reading session ask about, if stored."""
         ...
 
+    async def named(self, words: Sequence[UnknownWordId]) -> Mapping[UnknownWordId, AskedWord]:
+        """Those of these words that are stored, with what is stored about each."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class StoredChallenge:
+    """An offer with its answers, in the order of their moments."""
+
+    offer: ChallengeOffer
+    answers: Sequence[ChallengeAnswer] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ChallengeQuestion:
+    question: Question
+    # None while the reader has not answered it.
+    answer: Answer | None = None
+
+
+@runtime_checkable
+class Challenges(Protocol):
+    """The offers of challenges, their questions, and what a reader answered."""
+
+    async def add(self, offer: ChallengeOffer, questions: Sequence[Question]) -> bool:
+        """Store the offer and its questions, in their order.
+
+        Return False, and store nothing, when the account has an offer of that day.
+        """
+        ...
+
+    async def newest(self, account: AccountId) -> StoredChallenge | None:
+        """The offer that was made to the account last."""
+        ...
+
+    async def of_reader(self, account: AccountId) -> Sequence[StoredChallenge]:
+        """Every offer to the account, the earliest first."""
+        ...
+
+    async def get(self, challenge: ChallengeId) -> StoredChallenge | None:
+        """Return the challenge for an answer and hold it until the unit of work ends.
+
+        A second unit of work that asks for the same one waits, so two answers of
+        one challenge never interleave.
+        """
+        ...
+
+    async def questions_of(
+        self, challenges: Sequence[ChallengeId]
+    ) -> Mapping[ChallengeId, Sequence[ChallengeQuestion]]:
+        """The questions of those challenges that have any, in their order."""
+        ...
+
+    async def add_answer(self, challenge: ChallengeId, answer: ChallengeAnswer) -> None:
+        """Store what the reader answered to a stored offer."""
+        ...
+
+    async def add_question_answer(self, answer: Answer) -> None:
+        """Store the answer to a stored question of a challenge. The first one is kept."""
+        ...
+
 
 @runtime_checkable
 class UnitOfWork(Protocol):
@@ -752,6 +815,9 @@ class UnitOfWork(Protocol):
 
     @property
     def unknown_words(self) -> UnknownWords: ...
+
+    @property
+    def challenges(self) -> Challenges: ...
 
 
 @runtime_checkable
