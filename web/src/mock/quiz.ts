@@ -81,6 +81,9 @@ const MOST_MINUTES_A_DAY = 30;
 const SUMMARY_POINTS = 15;
 const INFERENTIAL_POINTS = 5;
 const POINTS_OF_A_RIGHT_ANSWER = 1;
+const POINTS_OF_A_DAY_IN_A_STREAK = 5;
+// That of server/derived/src/dogear_derived/streak.py.
+const MINUTES_OF_A_STREAK_DAY = 15;
 
 export interface Scored {
   readonly readingSession: ReadingSession;
@@ -90,6 +93,8 @@ export interface Scored {
   readonly isUntold: boolean;
   /** The full minutes of the earlier reading sessions of its day, or undefined where it has no day. */
   readonly minutesBefore?: number | undefined;
+  /** Whether the day before is a streak day, and no earlier reading session made its own day one. */
+  readonly canContinueStreak?: boolean | undefined;
   /** The basic questions. Missing until the assessment worker answered. */
   readonly questions?: readonly Question[] | undefined;
   readonly inferentialQuestions?: readonly Question[] | undefined;
@@ -144,6 +149,11 @@ export function countedMinutes(scored: Scored): number {
   return countedTime(scored).minutes;
 }
 
+/** Whether a reading session is long enough to make its day a streak day. */
+export function makesStreakDay(scored: Scored): boolean {
+  return countedMinutes(scored) >= MINUTES_OF_A_STREAK_DAY;
+}
+
 /** The reading time that is told: none while a photo can still come and the reader stated none. */
 export function readingTimeOf(scored: Scored): ReadingTime | undefined {
   return scored.isUntold && scored.stated === undefined ? undefined : countedTime(scored);
@@ -165,6 +175,12 @@ function readingPart(scored: Scored, before: number): readonly ScorePart[] {
   return [{ key: "reading", points, ...(limited ? { limited } : {}) }];
 }
 
+/** The extra of a day in a streak, for the first reading session that makes its day a streak day. */
+function streakPart(scored: Scored): readonly ScorePart[] {
+  const continues = scored.canContinueStreak === true && makesStreakDay(scored);
+  return continues ? [{ key: "streak", points: POINTS_OF_A_DAY_IN_A_STREAK }] : [];
+}
+
 /** What a handed-in reading session earned, or undefined where it has no day. */
 export function earnedOf(scored: Scored): EarnedScore | undefined {
   const { minutesBefore, readingSession, questions = [], inferentialQuestions = [] } = scored;
@@ -180,7 +196,11 @@ export function earnedOf(scored: Scored): EarnedScore | undefined {
     { key: "inferential_questions", points: isThoughtThrough ? INFERENTIAL_POINTS : 0 },
     { key: "right_answers", points: right * POINTS_OF_A_RIGHT_ANSWER },
   ];
-  const parts = [...readingPart(scored, minutesBefore), ...others.filter((part) => part.points > 0)];
+  const parts = [
+    ...readingPart(scored, minutesBefore),
+    ...streakPart(scored),
+    ...others.filter((part) => part.points > 0),
+  ];
   return { points: parts.reduce((sum, part) => sum + part.points, 0), parts };
 }
 

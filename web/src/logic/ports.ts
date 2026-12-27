@@ -607,9 +607,22 @@ export interface BookProgressApi {
   getBookProgress: (bookId: string) => Promise<Answer<readonly Statistic[]>>;
 }
 
+/** A run of days without a gap on each of which the account read long enough. */
+export interface Streak {
+  readonly days: number;
+  /** The last of them, as `YYYY-MM-DD` where the reader was. */
+  readonly lastDay: string;
+}
+
+export interface AccountBalance {
+  readonly points: number;
+  /** The streak that ends on the last day that counts. Missing until a day counts. */
+  readonly streak?: Streak | undefined;
+}
+
 export interface BalanceApi {
-  /** The points that the signed-in account has. */
-  getBalance: () => Promise<Answer<number>>;
+  /** The points and the streak of the signed-in account. */
+  getBalance: () => Promise<Answer<AccountBalance>>;
 }
 
 /** A book that the reader read to the end, with the statistics of that reading. */

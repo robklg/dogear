@@ -8,6 +8,7 @@ import {
   isCodeOf,
   isRejectionCode,
   type Account,
+  type AccountBalance,
   type Answer,
   type Book,
   type Bookmark,
@@ -553,15 +554,9 @@ export async function listBookmarks(): Promise<Answer<readonly Bookmark[]>> {
   return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.bookmarks } : answer;
 }
 
-/** The points that the signed-in account has. */
-export async function getBalance(): Promise<Answer<number>> {
-  const answer = await answerTo(
-    "getBalance",
-    async () => client.getBalance(inTime()),
-    200,
-    shaped(contract.GetBalanceResponse),
-  );
-  return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.points } : answer;
+/** The points and the streak of the signed-in account. */
+export async function getBalance(): Promise<Answer<AccountBalance>> {
+  return answerTo("getBalance", async () => client.getBalance(inTime()), 200, shaped(contract.GetBalanceResponse));
 }
 
 /** The books that the signed-in account finished, the one finished last first. */

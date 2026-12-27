@@ -25,6 +25,12 @@ test("SCREEN-058 a score is one sentence and each part as a number with its name
   });
 });
 
+test("SCREEN-058 the part of a day in a streak has its own name", () => {
+  const earned = { points: 25, parts: [{ key: "reading", points: 20 }, { key: "streak", points: 5 }] };
+
+  expect(scoreOf(earned, "en")?.parts[1]).toEqual({ key: "streak", value: "5", name: "scorePartStreak" });
+});
+
 test("SCREEN-058 the limit of the day is told only where it cut a part", () => {
   const cut = { points: 20, parts: [{ key: "reading", points: 20, limited: true }] };
 

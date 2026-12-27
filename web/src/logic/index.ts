@@ -189,7 +189,7 @@ export interface Logic {
   readonly finishedBooks: FinishedBooks;
   /** How the spine of each book looks. */
   readonly spines: Spines;
-  /** What the account has earned and not spent. */
+  /** What the account has earned and not spent, and its streak. */
   readonly balance: Balance;
   /** What to tell the person about the faults of this page. */
   readonly faults: FaultNotices;
@@ -478,13 +478,22 @@ export function createLogic(ports: LogicPorts): Logic {
     isOnboarding: onboarding.isOpen,
     recordedTime: computed(() => quiz.recorded.value?.readingTime),
   });
-  // Asked for only while the books screen shows it: the core server derives it from every reading session.
+  // Asked for only while the books screen or the screen of the submitted reading session shows it:
+  // the core server derives it from every reading session.
   const balance = createBalance({
     api,
     storage,
     scheduler,
     reading,
-    shown: computed(() => view.screen.value === "books"),
+    clock,
+    shown: computed(() => {
+      const screen = view.screen.value;
+      return screen === "books" || screen === "submitted" ? screen : null;
+    }),
+    submittedStart: computed(() => {
+      const session = reading.session.value;
+      return session.kind === "submitted" ? session.startedAt : null;
+    }),
     maySend: computed(() => owner.value?.maySend === true),
     signedOut: computed(() => signIn.state.value.kind === "signedOut"),
     onNotSignedIn: signIn.expire,

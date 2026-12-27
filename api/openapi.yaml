@@ -1151,7 +1151,9 @@ paths:
     get:
       operationId: getBalance
       summary: Return the balance of the account that is signed in
-      description: What all its reading sessions earned, less what it spent, and at least zero.
+      description: >-
+        What all its reading sessions earned, less what it spent, and at least
+        zero. With it the streak that ends on the last day that counts.
       tags: [reading]
       responses:
         "200":
@@ -1162,6 +1164,9 @@ paths:
                 $ref: "#/components/schemas/Balance"
               example:
                 points: 240
+                streak:
+                  days: 4
+                  lastDay: "2026-03-14"
         "401":
           $ref: "#/components/responses/NotSignedIn"
         "500":
@@ -2759,8 +2764,8 @@ components:
           type: string
           pattern: ^[a-z][a-z_]{0,39}$
           description: >-
-            reading, summary, inferential_questions or right_answers. An app
-            shows a key that it does not know as something extra.
+            reading, streak, summary, inferential_questions or right_answers.
+            An app shows a key that it does not know as something extra.
           example: reading
         points:
           type: integer
@@ -2786,6 +2791,31 @@ components:
           maximum: 100000000
           description: What all reading sessions of the account earned, less what it spent.
           example: 240
+        streak:
+          $ref: "#/components/schemas/Streak"
+    Streak:
+      type: object
+      description: >-
+        A run of days without a gap on each of which the account read long
+        enough. Present once a day counts.
+      additionalProperties: false
+      required: [days, lastDay]
+      properties:
+        days:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100000
+          description: The number of days.
+          example: 4
+        lastDay:
+          type: string
+          format: date
+          description: >-
+            The last of them, as a date where the reader was. A client that
+            knows the date of today takes the streak as broken once this day is
+            before yesterday.
+          example: "2026-03-14"
     StatisticList:
       type: object
       description: >-

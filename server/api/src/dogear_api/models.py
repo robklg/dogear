@@ -887,7 +887,7 @@ class ScorePart(ContractModel):
     key: Annotated[
         str,
         Field(
-            description="reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.",
+            description="reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.",
             examples=["reading"],
             pattern="^[a-z][a-z_]{0,39}$",
         ),
@@ -904,17 +904,16 @@ class ScorePart(ContractModel):
     ] = None
 
 
-class Balance(ContractModel):
+class Streak(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    points: Annotated[
-        int,
+    days: Annotated[int, Field(description="The number of days.", examples=[4], ge=1, le=100000)]
+    lastDay: Annotated[
+        date,
         Field(
-            description="What all reading sessions of the account earned, less what it spent.",
-            examples=[240],
-            ge=0,
-            le=100000000,
+            description="The last of them, as a date where the reader was. A client that knows the date of today takes the streak as broken once this day is before yesterday.",
+            examples=["2026-03-14"],
         ),
     ]
 
@@ -1158,6 +1157,22 @@ class EarnedScore(ContractModel):
             max_length=50,
         ),
     ]
+
+
+class Balance(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    points: Annotated[
+        int,
+        Field(
+            description="What all reading sessions of the account earned, less what it spent.",
+            examples=[240],
+            ge=0,
+            le=100000000,
+        ),
+    ]
+    streak: Streak | None = None
 
 
 class StatisticList(ContractModel):

@@ -268,6 +268,18 @@ While the balance that the browser app knows is above zero, the books screen
 shall show it.
 Rationale: a reader sees what they earned grow each time they open the app.
 
+### SCREEN-061 The books screen shows the streak
+While a streak stands (STREAK-002), the books screen shall show its number of
+days, and else nothing about it.
+Rationale: a reader sees it grow each time they open the app, and a missed day
+is no fault.
+
+### SCREEN-062 A streak is told after the reading session
+While the day of a submitted reading session is the last day of a streak that
+stands, the screen of the submitted reading session shall show the number of
+days of the streak.
+Rationale: a reader sees that today counts at the moment they made it count.
+
 ### SCREEN-040 A time can be made shorter
 The browser app shall let the reader change the reading time of a reading
 session that they handed in, up to the minutes of its timer.

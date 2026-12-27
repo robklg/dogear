@@ -631,10 +631,7 @@ export function fakeCoreServer(
     listUnfinishedReadingSessions: async () => answer(core.listUnfinishedReadingSessions),
     listBookmarks: async () => answer(core.listBookmarks),
     listFinishedBooks: async () => answer(core.listFinishedBooks),
-    getBalance: async () => {
-      const balance = await answer(core.getBalance);
-      return balance.kind === "confirmed" ? { kind: "confirmed", data: balance.data.points } : balance;
-    },
+    getBalance: async () => answer(core.getBalance),
     loseDays: () => {
       const readingSessions = household.readingSessions.map(({ accountId, readingSession, ...rest }) => {
         const held = { ...rest, accountId, readingSession };

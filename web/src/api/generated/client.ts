@@ -2088,7 +2088,7 @@ export const getGetBalanceUrl = () => {
 }
 
 /**
- * What all its reading sessions earned, less what it spent, and at least zero.
+ * What all its reading sessions earned, less what it spent, and at least zero. With it the streak that ends on the last day that counts.
  * @summary Return the balance of the account that is signed in
  */
 export const getBalance = async ( options?: RequestInit): Promise<getBalanceResponse> => {

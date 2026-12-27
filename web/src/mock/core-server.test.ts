@@ -179,12 +179,13 @@ describe.each(standIns)("$name", ({ open }) => {
       ],
     });
     expect((await dataOf(server.listBookmarks()))[0]?.earned).toEqual(earned);
-    expect(await server.getBalance()).toEqual({ kind: "confirmed", data: 64 });
+    const streak = { days: 1, lastDay: "2026-03-14" };
+    expect(await server.getBalance()).toEqual({ kind: "confirmed", data: { points: 64, streak } });
   });
 
   test("SCORE-003 two reading sessions of one day share the limit, the earlier start first", async () => {
     const { server, bookId } = await signedInWithBook();
-    expect(await server.getBalance()).toEqual({ kind: "confirmed", data: 0 });
+    expect(await server.getBalance()).toEqual({ kind: "confirmed", data: { points: 0 } });
     const read = async (id: string, from: string, to: string): Promise<void> => {
       await dataOf(server.startReadingSession(id, { bookId, startedAt: from }));
       await dataOf(server.stopReading(id, { stoppedAt: to }));
@@ -201,7 +202,8 @@ describe.each(standIns)("$name", ({ open }) => {
       points: 40,
       parts: [{ key: "reading", points: 40 }],
     });
-    expect(await server.getBalance()).toEqual({ kind: "confirmed", data: 60 });
+    const streak = { days: 1, lastDay: "2026-03-14" };
+    expect(await server.getBalance()).toEqual({ kind: "confirmed", data: { points: 60, streak } });
   });
 
   test("SCORE-003 a reading session under a minute after the limit of the day is not marked as limited", async () => {
@@ -219,6 +221,88 @@ describe.each(standIns)("$name", ({ open }) => {
     expect((await dataOf(server.getReadingSession(second))).earned).toEqual({
       points: 0,
       parts: [{ key: "reading", points: 0 }],
+    });
+  });
+
+  /** Read and hand in without a summary, from 16:00 UTC on the day of March unless a time is given. */
+  async function readOn(server: Api, bookId: string, id: string, day: number, minutes: number, at = "16:00"): Promise<void> {
+    const from = `2026-03-${String(day)}T${at}:00.000Z`;
+    const to = new Date(Date.parse(from) + minutes * 60_000).toISOString();
+    await dataOf(server.startReadingSession(id, { bookId, startedAt: from }));
+    await dataOf(server.stopReading(id, { stoppedAt: to }));
+    await dataOf(server.completeWithoutSummary(id, { completedAt: to }));
+  }
+
+  async function earnedBy(server: Api, id: string): Promise<unknown> {
+    return (await dataOf(server.getReadingSession(id))).earned;
+  }
+
+  const third = "00000000-0000-4000-8000-000000000003";
+
+  const fourth = "00000000-0000-4000-8000-000000000004";
+
+  test("STREAK-001 two reading sessions under 15 minutes make no streak day together", async () => {
+    const { server, bookId } = await signedInWithBook();
+    await readOn(server, bookId, first, 13, 20);
+    await readOn(server, bookId, second, 14, 8, "12:00");
+    await readOn(server, bookId, third, 14, 8);
+
+    expect(await earnedBy(server, third)).toEqual({ points: 16, parts: [{ key: "reading", points: 16 }] });
+    expect(await server.getBalance()).toEqual({
+      kind: "confirmed",
+      data: { points: 72, streak: { days: 1, lastDay: "2026-03-13" } },
+    });
+  });
+
+  test("SCORE-007 the first reading session of 15 minutes on a second day earns five more", async () => {
+    const { server, bookId } = await signedInWithBook();
+    await readOn(server, bookId, first, 13, 20);
+    await readOn(server, bookId, second, 14, 8, "12:00");
+    await readOn(server, bookId, third, 14, 15);
+    await readOn(server, bookId, fourth, 14, 15, "18:00");
+
+    expect(await earnedBy(server, first)).toEqual({ points: 40, parts: [{ key: "reading", points: 40 }] });
+    expect(await earnedBy(server, second)).toEqual({ points: 16, parts: [{ key: "reading", points: 16 }] });
+    expect(await earnedBy(server, third)).toEqual({
+      points: 35,
+      parts: [{ key: "reading", points: 30 }, { key: "streak", points: 5 }],
+    });
+    expect(await earnedBy(server, fourth)).toEqual({
+      points: 14,
+      parts: [{ key: "reading", points: 14, limited: true }],
+    });
+    expect(await server.getBalance()).toEqual({
+      kind: "confirmed",
+      data: { points: 105,streak: { days: 2, lastDay: "2026-03-14" } },
+    });
+  });
+
+  test("STREAK-001 a day under 15 minutes ends a streak, and the day after a gap earns no extra", async () => {
+    const { server, bookId } = await signedInWithBook();
+    await readOn(server, bookId, first, 12, 20);
+    await readOn(server, bookId, second, 13, 14);
+    await readOn(server, bookId, third, 14, 20);
+
+    expect(await earnedBy(server, third)).toEqual({ points: 40, parts: [{ key: "reading", points: 40 }] });
+    expect(await server.getBalance()).toEqual({
+      kind: "confirmed",
+      data: { points: 108, streak: { days: 1, lastDay: "2026-03-14" } },
+    });
+  });
+
+  test("SCORE-007 a reading session that arrives late joins two streaks", async () => {
+    const { server, bookId } = await signedInWithBook();
+    await readOn(server, bookId, first, 12, 20);
+    await readOn(server, bookId, third, 14, 20);
+    await readOn(server, bookId, second, 13, 20);
+
+    expect(await earnedBy(server, third)).toEqual({
+      points: 45,
+      parts: [{ key: "reading", points: 40 }, { key: "streak", points: 5 }],
+    });
+    expect(await server.getBalance()).toEqual({
+      kind: "confirmed",
+      data: { points: 130, streak: { days: 3, lastDay: "2026-03-14" } },
     });
   });
 

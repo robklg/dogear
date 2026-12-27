@@ -242,7 +242,13 @@ class ReadingSessions(ReadingService[Account]):
 
     @override
     async def get_balance(self, *, principal: Account) -> models.Balance:
-        return models.Balance(points=await self.rewards.balance(principal))
+        standing = await self.rewards.standing(principal)
+        model = models.Balance(points=standing.balance)
+        if standing.streak is not None:
+            model.streak = models.Streak(
+                days=standing.streak.days, lastDay=standing.streak.last_day
+            )
+        return model
 
     @override
     async def get_book_progress(

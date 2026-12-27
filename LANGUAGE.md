@@ -112,7 +112,7 @@ _Avoid_: grade, verdict, marking
 
 **Understanding**: How well a reader understood a passage, from 0 to 100, derived from their answers to the basic questions.
 
-**Score**: What one reading session earned, in points, with its parts: the reading time, each practice that was done and the right answers.
+**Score**: What one reading session earned, in points, with its parts: the reading time, a day in a streak, each practice that was done and the right answers.
 
 **Point**: The unit in which a score and a balance count. The texts of the app call it a dog-ear.
 
@@ -128,7 +128,9 @@ _Avoid_: objective
 **Derived value**: A value computed from facts and never stored as a source of truth, such as reading speed or a streak.
 _Avoid_: cached value, aggregate
 
-**Streak**: The number of consecutive days on which a reader completed a reading session.
+**Streak day**: A day with a reading session of a reader whose reading time is 15 minutes or more.
+
+**Streak**: The number of streak days that follow each other without a gap. It stands until a whole day passes that is none.
 _Avoid_: chain
 
 **Statistic**: A derived value that the app shows as a number with its name, such as the reading time in a book.

@@ -42,6 +42,12 @@ function Unread({ logic }: { readonly logic: Logic }): JSX.Element | null {
   return failed.length === 0 ? null : <PagePhotos logic={logic} photos={failed} />;
 }
 
+/** The streak, once the day of this reading session counts for it. */
+function Streak({ logic }: { readonly logic: Logic }): JSX.Element | null {
+  const line = logic.balance.streakOfSession.value;
+  return line === null ? null : <p class="hint">{fill(messages.value[line.message], line.values)}</p>;
+}
+
 /** The questions on what was read: that they are made, and the way to answer them. */
 function Questions({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
@@ -63,6 +69,7 @@ export function SubmittedScreen({ logic }: { readonly logic: Logic }): JSX.Eleme
   return (
     <ScreenFrame title={text.submittedTitle} primary={{ label: text.doneAction, act: logic.view.showBooks }}>
       <Score score={logic.quiz.score.value} />
+      <Streak logic={logic} />
       <Questions logic={logic} />
       <div>
         <SessionBook logic={logic} />

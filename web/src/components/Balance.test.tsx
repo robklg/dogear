@@ -1,5 +1,5 @@
 import { screen, waitFor } from "@testing-library/preact";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { settled } from "../test/fakes";
 import {
@@ -54,6 +54,87 @@ test("SCREEN-060 the screen of a household without books shows no balance", asyn
   await settled();
 
   expect(main()).not.toContain("dog-ear");
+});
+
+const day = 24 * 60 * minutes;
+
+test("SCREEN-061 the screen of a household without books shows no streak", async () => {
+  const made = device([]);
+  made.server.holdSignIn(bookworm);
+  const streak = { days: 4, lastDay: "2026-03-14" };
+  vi.spyOn(made.server, "getBalance").mockResolvedValue({ kind: "confirmed", data: { points: 240, streak } });
+  await made.open();
+  await heading("Books");
+  await settled();
+
+  expect(main()).not.toContain("streak");
+});
+
+/** Read for so long on the books screen, hand in, and stay on the screen of the submitted reading session. */
+async function readFor(made: Device & OpenApp, length: number): Promise<void> {
+  await startReading();
+  made.clock.advance(length * minutes);
+  await stopReading();
+  enter(summaryLabel, "A fox outwits a crow.");
+  press("Hand in");
+  await heading("Well done!");
+  await settled();
+}
+
+async function done(): Promise<void> {
+  press("Done");
+  await heading("Books");
+  await settled();
+}
+
+test("SCREEN-062 twenty minutes show the streak on the submitted screen, and SCREEN-061 on the books screen", async () => {
+  const made = await deviceOfBookworm();
+  await readFor(made, 20);
+
+  await waitFor(() => {
+    expect(main()).toContain("Your reading streak: 1 day.");
+  });
+  await done();
+  expect(main()).toContain("Your reading streak: 1 day.");
+});
+
+test("SCREEN-062 ten minutes twice show none, and fifteen more on the same day show it", async () => {
+  const made = await deviceOfBookworm();
+  for (const length of [10, 10]) {
+    await readFor(made, length);
+    expect(main()).not.toContain("streak");
+    await done();
+    expect(main()).not.toContain("streak");
+  }
+
+  await readFor(made, 15);
+
+  await waitFor(() => {
+    expect(main()).toContain("Your reading streak: 1 day.");
+  });
+});
+
+test("SCREEN-061 the streak counts its days, and after a missed day only the balance shows", async () => {
+  const made = await deviceOfBookworm();
+  for (const passed of [0, day, day, day]) {
+    made.clock.advance(passed);
+    await readFor(made, 20);
+    await done();
+  }
+  expect(main()).toContain("Your reading streak: 4 days.");
+
+  made.clock.advance(day);
+  await readFor(made, 5);
+  expect(main()).not.toContain("Your reading streak");
+  await done();
+  expect(main()).toContain("Your reading streak: 4 days.");
+
+  made.clock.advance(day);
+  await made.logic.wake();
+  await settled();
+
+  expect(main()).not.toContain("streak");
+  expect(main()).toContain("dog-ears");
 });
 
 test("SCREEN-058 the submitted screen and the book screen tell the score, SCREEN-039", async () => {

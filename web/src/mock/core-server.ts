@@ -43,6 +43,7 @@ import {
   INFERENTIAL_QUESTIONS,
   isAwaited,
   isOpen,
+  makesStreakDay,
   QUESTIONS,
   quizOf,
   readingTimeOf,
@@ -405,19 +406,57 @@ function isEarlier(one: ReadingSession, other: ReadingSession): boolean {
   return apart < 0 || (apart === 0 && one.id < other.id);
 }
 
-/** As `factsOf`, with the minutes of the day that the earlier reading sessions of its reader took. */
+/** The handed-in reading sessions of the account with this day. */
+function handedInOn(household: Household, accountId: string, day: string): readonly RecordedReadingSession[] {
+  return household.readingSessions.filter(
+    (found) => found.accountId === accountId && found.day === day && found.readingSession.state === "completed",
+  );
+}
+
+/** Whether one of these reading sessions of a day makes it a streak day. */
+function isStreakDay(found: readonly RecordedReadingSession[]): boolean {
+  return found.some((each) => makesStreakDay(factsOf(each)));
+}
+
+/** The day this many days from a day of the calendar. */
+function daysFrom(day: string, days: number): string {
+  const date = new Date(`${day}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/** The streak that ends on the last streak day of the account, or undefined where no day counts. */
+function streakOf(household: Household, accountId: string): Balance["streak"] {
+  const counted = new Set(
+    household.readingSessions
+      .flatMap((found) => (found.accountId === accountId ? (found.day ?? []) : []))
+      .filter((day) => isStreakDay(handedInOn(household, accountId, day))),
+  );
+  const lastDay = [...counted].sort().at(-1);
+  if (lastDay === undefined) {
+    return undefined;
+  }
+  let days = 1;
+  while (counted.has(daysFrom(lastDay, -days))) {
+    days += 1;
+  }
+  return { days, lastDay };
+}
+
+/** As `factsOf`, with what the other reading sessions of its reader tell of its day and the day before. */
 function scoredOf(household: Household, found: RecordedReadingSession): Scored {
-  if (found.day === undefined) {
+  const { accountId, day } = found;
+  if (day === undefined) {
     return factsOf(found);
   }
-  const earlier = household.readingSessions.filter(
-    (other) =>
-      other.accountId === found.accountId &&
-      other.day === found.day &&
-      other.readingSession.state === "completed" &&
-      isEarlier(other.readingSession, found.readingSession),
+  const earlier = handedInOn(household, accountId, day).filter((other) =>
+    isEarlier(other.readingSession, found.readingSession),
   );
-  return { ...factsOf(found), minutesBefore: sumOf(earlier.map((other) => countedMinutes(factsOf(other)))) };
+  return {
+    ...factsOf(found),
+    minutesBefore: sumOf(earlier.map((other) => countedMinutes(factsOf(other)))),
+    canContinueStreak: !isStreakDay(earlier) && isStreakDay(handedInOn(household, accountId, daysFrom(day, -1))),
+  };
 }
 
 /** What all handed-in reading sessions of the account earned. Nothing can be bought yet. */
@@ -1248,7 +1287,11 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
     listBookmarks: (sender) =>
       asSignedIn(sender, (account) => confirmed(bookmarksOf(store.read(), currentOf(account)))),
     getBalance: (sender) =>
-      asSignedIn(sender, (account) => confirmed({ points: balanceOf(store.read(), account.id) })),
+      asSignedIn(sender, (account) => {
+        const streak = streakOf(store.read(), account.id);
+        const points = balanceOf(store.read(), account.id);
+        return confirmed(streak === undefined ? { points } : { points, streak });
+      }),
     listFinishedBooks: (sender) =>
       asSignedIn(sender, (account) => confirmed(finishedBooksOf(store.read(), currentOf(account)))),
     getBookProgress: (sender, bookId) =>

@@ -179,7 +179,7 @@ async def test_the_next_day_starts_again(reading: ReadingUseCases, books: BookUs
     await read(reading, book, Read(1, at(14, 10), timer=30))
     await read(reading, book, Read(2, at(15, 10), timer=30))
 
-    assert await parts(reading, 2) == (Part("reading", 60),)
+    assert await parts(reading, 2) == (Part("reading", 60), Part("streak", 5))
 
 
 @pytest.mark.requirement("SCORE-003")
@@ -192,7 +192,7 @@ async def test_two_reading_sessions_of_one_utc_date_with_two_days_share_no_limit
     await read(reading, book, Read(1, at(14, 10), timer=30))
     await read(reading, book, Read(2, at(15, 2, offset=12), timer=30))
 
-    assert await parts(reading, 2) == (Part("reading", 60),)
+    assert await parts(reading, 2) == (Part("reading", 60), Part("streak", 5))
 
 
 @pytest.mark.requirement("SCORE-003")

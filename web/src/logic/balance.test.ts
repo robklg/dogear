@@ -111,13 +111,13 @@ describe("SCREEN-060 the balance on the books screen", () => {
 
   test("one has its own sentence, and a parent sees their own", async () => {
     const made = device(parent);
-    made.asked.mockResolvedValue({ kind: "confirmed", data: 1 });
+    made.asked.mockResolvedValue({ kind: "confirmed", data: { points: 1 } });
     const app = await made.open();
 
     expect(app.logic.balance.line.value).toEqual({ message: "balanceOne", values: { count: "1" } });
   });
 
-  test("it is asked for on each opening of the books screen, and on no other", async () => {
+  test("it is asked for on each opening of the books screen, and not on the book screen", async () => {
     const made = device();
     const app = await made.open();
     const atStart = made.asked.mock.calls.length;
@@ -162,7 +162,7 @@ describe("SCREEN-060 the balance on the books screen", () => {
     await settled();
     expect(made.asked.mock.calls.length).toBeGreaterThan(before);
 
-    made.asked.mockResolvedValue({ kind: "confirmed", data: 7 });
+    made.asked.mockResolvedValue({ kind: "confirmed", data: { points: 7 } });
     await app.logic.wake();
     await settled();
     expect(app.logic.balance.line.value?.values).toEqual({ count: "7" });
@@ -171,7 +171,7 @@ describe("SCREEN-060 the balance on the books screen", () => {
 
 describe("DEVICE-017 the balance is kept on the device", () => {
   async function kept(made: Device): Promise<void> {
-    made.asked.mockResolvedValue({ kind: "confirmed", data: 240 });
+    made.asked.mockResolvedValue({ kind: "confirmed", data: { points: 240 } });
     const app = await made.open();
     expect(app.logic.balance.line.value?.values).toEqual({ count: "240" });
     // Every later request goes unanswered, unless a test says otherwise.
@@ -191,7 +191,7 @@ describe("DEVICE-017 the balance is kept on the device", () => {
   test("a lower balance of the core server replaces the kept one", async () => {
     const made = device();
     await kept(made);
-    made.asked.mockResolvedValue({ kind: "confirmed", data: 12 });
+    made.asked.mockResolvedValue({ kind: "confirmed", data: { points: 12 } });
 
     const app = await made.open();
 
@@ -223,7 +223,7 @@ describe("DEVICE-017 the balance is kept on the device", () => {
       async () =>
         new Promise((resolve) => {
           answer = () => {
-            resolve({ kind: "confirmed", data: 99 });
+            resolve({ kind: "confirmed", data: { points: 99 } });
           };
         }),
     );
@@ -249,5 +249,259 @@ describe("DEVICE-017 the balance is kept on the device", () => {
 
     expect(app.logic.balance.line.value).toBeNull();
     expect(takeFaults()).toContainEqual(expect.objectContaining({ kind: "unreadableStoredValue" }));
+  });
+});
+
+const day = 24 * 60 * minutes;
+const streakKey = `dogear.streak.${bookworm.id}`;
+// The clock of the tests starts on 14 March.
+const threeDays = { days: 3, lastDay: "2026-03-13" };
+const threeDaysLine = { message: "streakMany", values: { count: "3" } };
+
+/** The core server answers this once, and then nothing. */
+async function answeredOnce(made: Device, streak: { readonly days: number; readonly lastDay: string }): Promise<Opened> {
+  made.asked.mockResolvedValue({ kind: "confirmed", data: { points: 240, streak } });
+  const app = await made.open();
+  made.asked.mockResolvedValue({ kind: "unreachable" });
+  return app;
+}
+
+describe("STREAK-002 the streak that the app shows", () => {
+  test("a kept streak that ended yesterday shows without a connection, and two days later it does not", async () => {
+    const made = device();
+    await answeredOnce(made, threeDays);
+    made.server.goDown();
+
+    expect((await made.open()).logic.balance.streak.value).toEqual(threeDaysLine);
+    made.clock.advance(day);
+    const later = await made.open();
+
+    expect(later.logic.balance.streak.value).toBeNull();
+    expect(later.logic.balance.line.value?.values).toEqual({ count: "240" });
+  });
+
+  test("an app that is open over two midnights shows it no more after wake", async () => {
+    const made = device();
+    const app = await answeredOnce(made, { days: 3, lastDay: "2026-03-14" });
+
+    made.clock.advance(day);
+    await app.logic.wake();
+    await settled();
+    expect(app.logic.balance.streak.value).toEqual(threeDaysLine);
+    made.clock.advance(day);
+    await app.logic.wake();
+    await settled();
+
+    expect(app.logic.balance.streak.value).toBeNull();
+  });
+});
+
+describe("SCREEN-061 the streak on the books screen", () => {
+  test("without a streak nothing shows", async () => {
+    const made = device();
+    made.asked.mockResolvedValue({ kind: "confirmed", data: { points: 240 } });
+    const app = await made.open();
+
+    expect(app.logic.balance.streak.value).toBeNull();
+  });
+
+  test("a parent sees their own", async () => {
+    const made = device(parent);
+    const app = await made.open();
+    await handIn(made, app);
+    await backToBooks(app);
+
+    expect(app.logic.balance.streak.value).toEqual({ message: "streakOne", values: { count: "1" } });
+  });
+});
+
+describe("SCREEN-062 the streak on the screen of the submitted reading session", () => {
+  test("a kept streak that ended yesterday does not show there before the day counts", async () => {
+    const made = device();
+    const app = await answeredOnce(made, threeDays);
+
+    await handIn(made, app);
+
+    expect(app.logic.view.screen.value).toBe("submitted");
+    expect(app.logic.balance.streak.value).toEqual(threeDaysLine);
+    expect(app.logic.balance.streakOfSession.value).toBeNull();
+  });
+
+  test("a reading session of a day that is not the last day of the streak shows none", async () => {
+    const made = device();
+    const app = await made.open();
+    await handIn(made, app);
+    expect(app.logic.balance.streakOfSession.value).toEqual({ message: "streakOne", values: { count: "1" } });
+
+    made.asked.mockResolvedValue({ kind: "confirmed", data: { points: 55, streak: { days: 1, lastDay: "2026-03-15" } } });
+    await app.logic.balance.refresh();
+    await settled();
+
+    expect(app.logic.balance.streakOfSession.value).toBeNull();
+  });
+});
+
+describe("SCREEN-062 when the balance is asked for", () => {
+  test("on each opening of the submitted screen", async () => {
+    const made = device();
+    const app = await made.open();
+    await handIn(made, app);
+    const before = made.asked.mock.calls.length;
+
+    app.logic.view.showQuestions();
+    await app.history.moved();
+    await settled();
+    expect(app.logic.view.screen.value).toBe("questions");
+    expect(made.asked).toHaveBeenCalledTimes(before);
+    app.logic.navigation.back();
+    await app.history.moved();
+    await settled();
+
+    expect(app.logic.view.screen.value).toBe("submitted");
+    expect(made.asked).toHaveBeenCalledTimes(before + 1);
+  });
+
+  test("once more on the step from the submitted screen directly to the books screen", async () => {
+    const made = device();
+    const app = await made.open();
+    await handIn(made, app);
+    expect(app.logic.view.screen.value).toBe("submitted");
+    const before = made.asked.mock.calls.length;
+    const screens: string[] = [];
+    app.logic.view.screen.subscribe((screen) => screens.push(screen));
+
+    await backToBooks(app);
+
+    expect(screens).toEqual(["submitted", "books"]);
+    expect(made.asked).toHaveBeenCalledTimes(before + 1);
+  });
+
+  test("after a hand-in that is answered late, and after a stated time", async () => {
+    const made = device();
+    const app = await made.open();
+    made.server.goDown();
+    await handIn(made, app);
+    expect(app.logic.view.screen.value).toBe("submitted");
+    let before = made.asked.mock.calls.length;
+
+    made.server.comeUp();
+    await app.logic.reading.wake();
+    await settled();
+    expect(made.asked.mock.calls.length).toBeGreaterThan(before);
+
+    before = made.asked.mock.calls.length;
+    app.logic.reading.stateTime(app.logic.reading.sessions.value[0]?.id ?? "", 10);
+    await settled();
+    expect(made.asked.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  test("after a message that the pages are complete that is answered late", async () => {
+    const made = device();
+    const unanswered = vi.spyOn(made.server, "requestAssessment").mockResolvedValue({ kind: "unreachable" });
+    const app = await made.open();
+    await handIn(made, app);
+    expect(app.logic.reading.pendingWrites.value.map((write) => write.kind)).toEqual(["pagesComplete"]);
+    const before = made.asked.mock.calls.length;
+
+    unanswered.mockRestore();
+    await app.logic.reading.flush();
+    await settled();
+
+    expect(app.logic.view.screen.value).toBe("submitted");
+    expect(made.asked.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  test("not while reading", async () => {
+    const made = device();
+    const app = await made.open();
+    app.logic.books.choose(fox.id);
+    app.logic.unfinished.open();
+    await app.history.moved();
+    await settled();
+    const before = made.asked.mock.calls.length;
+
+    app.logic.bookmarks.start();
+    await settled();
+    await app.logic.wake();
+
+    expect(app.logic.view.screen.value).toBe("reading");
+    expect(made.asked).toHaveBeenCalledTimes(before);
+  });
+});
+
+describe("DEVICE-017 the streak is kept on the device", () => {
+  const streak = { days: 3, lastDay: "2026-03-13" };
+
+  test("it is kept beside the balance, which stays a plain number", async () => {
+    const made = device();
+    await answeredOnce(made, streak);
+
+    expect(made.storage.getItem(key)).toBe("240");
+    expect(JSON.parse(made.storage.getItem(streakKey) ?? "null")).toEqual(streak);
+  });
+
+  test("a device that holds only the number shows the balance and no streak, without a fault", async () => {
+    const made = device();
+    await made.open();
+    made.storage.setItem(key, "240");
+    made.storage.removeItem(streakKey);
+    made.server.goDown();
+    takeFaults();
+
+    const app = await made.open();
+
+    expect(app.logic.balance.line.value?.values).toEqual({ count: "240" });
+    expect(app.logic.balance.streak.value).toBeNull();
+    expect(takeFaults()).toEqual([]);
+  });
+
+  test("an answer without a streak removes the kept one", async () => {
+    const made = device();
+    await answeredOnce(made, streak);
+    made.asked.mockResolvedValue({ kind: "confirmed", data: { points: 240 } });
+
+    const app = await made.open();
+
+    expect(app.logic.balance.streak.value).toBeNull();
+    expect(made.storage.getItem(streakKey)).toBeNull();
+  });
+
+  test("a sign-out removes both, and another account sees neither", async () => {
+    const made = device();
+    await answeredOnce(made, streak);
+    const app = await made.open();
+
+    await app.logic.signOut.signOut();
+    await settled();
+
+    expect(made.storage.getItem(key)).toBeNull();
+    expect(made.storage.getItem(streakKey)).toBeNull();
+    app.logic.signInForm.changeName(storyteller.name);
+    app.logic.signInForm.changePassword(PASSWORD);
+    await app.logic.signInForm.submit();
+    await settled();
+    expect(app.logic.balance.line.value).toBeNull();
+    expect(app.logic.balance.streak.value).toBeNull();
+  });
+
+  test.each([
+    ["a number of days of 0", { days: 0, lastDay: "2026-03-13" }],
+    ["a number of days that is not whole", { days: 1.5, lastDay: "2026-03-13" }],
+    ["a last day that is no date", { days: 3, lastDay: "yesterday" }],
+    ["a last day that is no day of the calendar", { days: 3, lastDay: "2026-02-30" }],
+    ["no object", 3],
+  ])("FAULT-001 a kept streak with %s records a fault, and the balance still shows", async (_, value) => {
+    const made = device();
+    await made.open();
+    made.storage.setItem(key, "240");
+    made.storage.setItem(streakKey, JSON.stringify(value));
+    made.server.goDown();
+    takeFaults();
+
+    const app = await made.open();
+
+    expect(app.logic.balance.line.value?.values).toEqual({ count: "240" });
+    expect(app.logic.balance.streak.value).toBeNull();
+    expect(takeFaults()).toContainEqual({ kind: "unreadableStoredValue", value: "streak" });
   });
 });

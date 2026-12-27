@@ -20,11 +20,19 @@ question has its answer.
 Rationale: every reader gets the same three basic questions of a passage, so the
 figure compares. An assessment without a question left nothing to ask.
 
+### STREAK-001 Streak
+The core server shall take a day as a streak day of an account where one of its
+handed-in reading sessions with that day (SES-015) has a reading time (SPEED-003)
+of 15 minutes or more, and derive a streak from each run of consecutive streak
+days.
+Rationale: a streak is a habit of reading for a while each day. Shorter reading
+sessions still earn their reading time (SCORE-003).
+
 ### SCORE-002 Score
 The core server shall derive the score of a handed-in reading session that has a
-day (SES-015) as the points of its reading time (SCORE-003), of each practice
-that was done (SCORE-004) and one for each right answer, each part apart,
-whatever the tier.
+day (SES-015) as the points of its reading time (SCORE-003), of a day in a streak
+(SCORE-007), of each practice that was done (SCORE-004) and one for each right
+answer, each part apart, whatever the tier.
 Rationale: effort earns, and a right answer adds a little. A score is computed
 from facts, so a corrected fact or a changed rule corrects it.
 
@@ -42,6 +50,13 @@ its result and beyond the limit of the day: 15 for a summary that was handed in,
 and 5 once every inferential question of the reading session has its answer.
 Rationale: practice is effort beside reading, and earns about what the same
 minutes of reading earn.
+
+### SCORE-007 Points for a day in a streak
+When a reading session is the first of its day that makes it a streak day
+(STREAK-001), in the order of SCORE-003, and the day before is a streak day, the
+core server shall derive five points for it, beyond the limit of the day.
+Rationale: reading each day is effort. The amount is small beside reading time and
+does not grow, so a missed day costs little.
 
 ### SCORE-005 Balance
 The core server shall derive the total earned of an account as the sum of the

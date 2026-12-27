@@ -173,7 +173,47 @@ async def test_a_reader_asks_for_their_balance(
     after = await reader.get("/balance")
 
     assert (before.status_code, before.json()) == (200, {"points": 0})
-    assert (after.status_code, after.json()) == (200, {"points": 55})
+    streak = {"days": 1, "lastDay": "2026-03-14"}
+    assert (after.status_code, after.json()) == (200, {"points": 55, "streak": streak})
+
+
+async def read_twenty_minutes(client: httpx.AsyncClient, book: UUID, day: int) -> str:
+    """A handed-in reading session of this day of March 2026, with its time told. Its path."""
+    path = f"/reading-sessions/018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e{day:02}"
+    start = f"2026-03-{day}T16:00:00Z"
+    stop = f"2026-03-{day}T16:20:00Z"
+    _ = await client.put(path, json={"bookId": str(book), "startedAt": start})
+    _ = await client.put(f"{path}/stop", json={"stoppedAt": stop})
+    _ = await client.put(f"{path}/summary", json={"text": SUMMARY["text"], "writtenAt": stop})
+    requested = await client.put(f"{path}/assessment-request", json={"language": "en"})
+    assert requested.status_code == httpx.codes.NO_CONTENT
+    return path
+
+
+@pytest.mark.requirement("STREAK-001")
+async def test_the_balance_holds_the_streak_once_a_day_counts(reader: httpx.AsyncClient) -> None:
+    book = await added_book(reader)
+    before = models.Balance.model_validate_json((await reader.get("/balance")).content)
+
+    _ = await read_twenty_minutes(reader, book, 13)
+    _ = await read_twenty_minutes(reader, book, 14)
+    after = models.Balance.model_validate_json((await reader.get("/balance")).content)
+
+    assert before.streak is None
+    assert after.streak == models.Streak(days=2, lastDay=date(2026, 3, 14))
+
+
+@pytest.mark.requirement("SCORE-007")
+async def test_the_second_day_of_a_streak_shows_its_part(reader: httpx.AsyncClient) -> None:
+    book = await added_book(reader)
+    _ = await read_twenty_minutes(reader, book, 13)
+
+    path = await read_twenty_minutes(reader, book, 14)
+
+    expected = earned(reading=40, streak=5, summary=15)
+    assert session(await reader.get(path)).earned == expected
+    bookmarks = models.BookmarkList.model_validate_json((await reader.get("/bookmarks")).content)
+    assert [each.earned for each in bookmarks.bookmarks] == [expected]
 
 
 @pytest.mark.requirement("SCORE-005")

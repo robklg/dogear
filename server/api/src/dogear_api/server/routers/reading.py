@@ -798,7 +798,7 @@ def _add_get_balance(
         operation_id="getBalance",
         tags=["reading"],
         summary="Return the balance of the account that is signed in",
-        description="What all its reading sessions earned, less what it spent, and at least zero.",
+        description="What all its reading sessions earned, less what it spent, and at least zero. With it the streak that ends on the last day that counts.",
         response_description="The balance.",
         dependencies=wiring.dependencies.get("get_balance"),
     )

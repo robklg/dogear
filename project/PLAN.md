@@ -52,9 +52,6 @@ Three rules hold for all of them:
 
 The entries:
 
-- **Streak.** The consecutive days with a reading session of 15 minutes or
-  more, shown to the reader. A day in a streak earns more than a day alone;
-  decide how much. Later: dog-ears keep a streak over a missed day.
 - **Statistics over time.** A graph for each skill over a year, as the moving
   average over 30 reading sessions, a number that the reader can change,
   with a mark where a book starts: the reading speed, drawn with the
@@ -94,6 +91,8 @@ The entries:
 
 ## Later
 
+- **Dog-ears keep a streak.** A reader spends dog-ears to keep a streak over a
+  missed day. Decide the price, and what is stored of it.
 - **Read on in an unfinished reading session.** After "Finish later", "Go on"
   leads to the photos or the summary only, so a reader who wants to read
   further in the same reading session cannot start the timer again. Offer
@@ -149,7 +148,8 @@ The entries:
   every finished book, and the browser app asks again after each hand-in,
   stated reading time and message that the pages are complete, also of a book
   that is not finished. Ask again after these only for a finished book.
-  `GET /balance` derives the score of every reading session of the account. A
-  stored sum would have to follow every corrected fact.
+  `GET /balance` derives the score of every reading session of the account,
+  and the browser app asks for it on the screen of a submitted reading session
+  too. A stored sum would have to follow every corrected fact.
 - **A code for each refusal of the assessment worker.** A refusal by the web
   framework other than 404 and 405 gets the code `request_malformed`.

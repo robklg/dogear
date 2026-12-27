@@ -31,6 +31,7 @@ from dogear_derived.speed import (
     reading_time,
     speed_of,
 )
+from dogear_derived.streak import makes_streak_day
 from dogear_domain.accounts import Account
 from dogear_domain.assessment import Answer, Assessment, Finding, Question, findings_told
 from dogear_domain.identifiers import BookId, ReadingSessionId
@@ -76,6 +77,25 @@ class ReaderHistory:
     # The reading times that were judged.
     times: dict[ReadingSessionId, ReadingTime] = field(default_factory=dict)
 
+    async def prepare(self, work: UnitOfWork, sessions: Iterable[HandedInReadingSession]) -> None:
+        """Load what the quizzes of these reading sessions take, all together.
+
+        That is their facts, those of the earlier ones of their days and of all of the days
+        before, and the pages that tell the speed of each.
+        """
+        wanted = {
+            each.id: each
+            for session in sessions
+            for each in (session, *self.earlier_that_day(session), *self.of_the_day_before(session))
+        }
+        await self.gather(work, wanted.values())
+        telling = {
+            each.id: each
+            for session in wanted.values()
+            for each in self.earlier_in_language(session)[:MOST_READS]
+        }
+        await self._load(work, list(telling.values()))
+
     async def gather(self, work: UnitOfWork, sessions: Iterable[HandedInReadingSession]) -> None:
         """Load the facts of those that are not held, all together."""
         wanted = [each.id for each in sessions if each.id not in self.facts]
@@ -118,6 +138,16 @@ class ReaderHistory:
             key=lambda each: (each.started_at, each.id),
         )
 
+    def of_the_day_before(
+        self, session: HandedInReadingSession
+    ) -> Sequence[HandedInReadingSession]:
+        day = session.day
+        if day is None:
+            return ()
+        return [
+            each for each in self.sessions if each.day is not None and (day - each.day).days == 1
+        ]
+
     async def minutes_before(self, work: UnitOfWork, session: HandedInReadingSession) -> int:
         """The full minutes read earlier that day, counted no further than the limit."""
         minutes = 0
@@ -127,15 +157,26 @@ class ReaderHistory:
             minutes += (await self.time_for(work, each)).counted // MINUTE
         return minutes
 
-    async def speed_for(self, work: UnitOfWork, session: HandedInReadingSession) -> Speed:
-        """The speed to judge this reading session by.
+    async def of_streak_days(
+        self, work: UnitOfWork, sessions: Iterable[HandedInReadingSession]
+    ) -> Sequence[HandedInReadingSession]:
+        """Those that make their day a streak day, of reading sessions whose facts were gathered."""
+        return [
+            each for each in sessions if makes_streak_day((await self.time_for(work, each)).counted)
+        ]
 
-        The pages of earlier reading sessions are loaded newest first, until
-        enough of them tell a speed.
-        """
+    async def can_continue_streak(self, work: UnitOfWork, session: HandedInReadingSession) -> bool:
+        """Whether the day before is a streak day, and no earlier one made its own day one."""
+        if await self.of_streak_days(work, self.earlier_that_day(session)):
+            return False
+        return bool(await self.of_streak_days(work, self.of_the_day_before(session)))
+
+    def earlier_in_language(
+        self, session: HandedInReadingSession
+    ) -> Sequence[HandedInReadingSession]:
+        """Those in the language of its book that stopped before it, the newest first."""
         language = self.languages[session.book]
-        born = self.account.birth_date
-        earlier = sorted(
+        return sorted(
             (
                 each
                 for each in self.sessions
@@ -144,9 +185,18 @@ class ReaderHistory:
             key=lambda each: each.stopped_at,
             reverse=True,
         )
+
+    async def speed_for(self, work: UnitOfWork, session: HandedInReadingSession) -> Speed:
+        """The speed to judge this reading session by.
+
+        The pages of earlier reading sessions are loaded newest first, until
+        enough of them tell a speed.
+        """
+        language = self.languages[session.book]
+        born = self.account.birth_date
         reads: list[EarlierRead] = []
         telling = 0
-        for batch in batched(earlier, MOST_READS, strict=False):
+        for batch in batched(self.earlier_in_language(session), MOST_READS, strict=False):
             await self._load(work, batch)
             found = [self.loaded[each.id] for each in batch]
             reads.extend(found)
@@ -253,7 +303,7 @@ async def quiz_of(
     work: UnitOfWork, history: ReaderHistory, session: HandedInReadingSession
 ) -> QuizView:
     """The quiz of a reading session of this history."""
-    await history.gather(work, [session, *history.earlier_that_day(session)])
+    await history.prepare(work, [session])
     facts = history.facts[session.id]
     assessment = facts.assessment
     scanned = any(scan.pages for scan in facts.scans)
@@ -275,6 +325,7 @@ async def quiz_of(
                 summary=isinstance(session, Completed),
                 questions=questions,
                 answers=facts.answers,
+                can_continue_streak=await history.can_continue_streak(work, session),
             )
         )
     return QuizView(

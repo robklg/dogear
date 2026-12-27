@@ -556,7 +556,22 @@ describe("a confirmed request", () => {
   test("getBalance gives the points of the account", async () => {
     mockApi.use(http.get("*/balance", () => HttpResponse.json({ points: 240 })));
 
-    expect(await getBalance()).toEqual({ kind: "confirmed", data: 240 });
+    expect(await getBalance()).toEqual({ kind: "confirmed", data: { points: 240 } });
+  });
+
+  test("getBalance gives the streak with the points", async () => {
+    const balance = { points: 240, streak: { days: 4, lastDay: "2026-03-14" } };
+    mockApi.use(http.get("*/balance", () => HttpResponse.json(balance)));
+
+    expect(await getBalance()).toEqual({ kind: "confirmed", data: balance });
+  });
+
+  test("getBalance takes a streak outside the contract as a failure", async () => {
+    mockApi.use(http.get("*/balance", () => HttpResponse.json({ points: 240, streak: { days: 0, lastDay: "2026-03-14" } })));
+    takeFaults();
+
+    expect(await getBalance()).toEqual({ kind: "failed" });
+    expect(takeFaults()).toMatchObject([{ kind: "outsideContract", operation: "getBalance" }]);
   });
 
   test("getBalance takes an answer outside the contract as a failure", async () => {

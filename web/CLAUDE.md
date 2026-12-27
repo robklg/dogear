@@ -111,10 +111,17 @@ that the device holds of the account with it, and send them with its start.
 Rationale: a reading session can start without a connection, and the goals can
 have changed before it is sent.
 
-### DEVICE-017 The balance is kept on the device
-The browser app shall keep the balance that the core server answered last, for
-the account that signed in last, until it is signed out.
+### DEVICE-017 The balance and the streak are kept on the device
+The browser app shall keep the balance and the streak that the core server
+answered last, for the account that signed in last, until it is signed out.
 Rationale: a reader sees what they earned also without a connection.
+
+### STREAK-002 A streak stands until a day is missed
+While the last day of the streak that the core server answered is yesterday or
+later by the date of the device, the browser app shall take the streak as
+standing, and else as none.
+Rationale: a reader who has not read yet today has missed nothing. The device
+knows the date where the reader is, also without a connection.
 
 ### FAULT-001 A fault is recorded and told
 If the browser app meets an error that no code handles, an answer outside

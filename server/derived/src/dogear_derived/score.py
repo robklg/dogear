@@ -8,14 +8,17 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Literal
 
+from dogear_derived.streak import makes_streak_day
 from dogear_domain.assessment import BASIC_QUESTIONS, Answer, Assessment, Question
 
-type PartKey = Literal["reading", "summary", "inferential_questions", "right_answers"]
+type PartKey = Literal["reading", "streak", "summary", "inferential_questions", "right_answers"]
 
 READING_POINTS = 10
 READING_TIME_FOR_THEM = timedelta(minutes=5)
 # For all reading sessions of one day together.
 MOST_READING_TIME_A_DAY = timedelta(minutes=30)
+# Once a day, beyond that limit.
+POINTS_OF_A_DAY_IN_A_STREAK = 5
 POINTS_OF_A_RIGHT_ANSWER = 1
 MINUTE = timedelta(minutes=1)
 # The understanding of a passage without a wrong answer.
@@ -34,6 +37,8 @@ class Done:
     summary: bool
     questions: Sequence[Question]
     answers: Sequence[Answer]
+    # Whether the day before is a streak day, and no earlier reading session made its own day one.
+    can_continue_streak: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +124,8 @@ def score(done: Done) -> Score:
         most = MOST_READING_TIME_A_DAY // MINUTE
         limited = own > 0 and done.minutes_before + own > most
         parts.append(Part("reading", points, limited))
+    if done.can_continue_streak and makes_streak_day(done.reading_time):
+        parts.append(Part("streak", POINTS_OF_A_DAY_IN_A_STREAK))
     parts.extend(Part(each.key, each.points) for each in PRACTICES if each.is_done(done))
     chosen = {answer.question: answer.option for answer in done.answers}
     right = sum(chosen.get(question.id) == question.right for question in done.questions)

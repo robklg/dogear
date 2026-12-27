@@ -121,7 +121,33 @@ function scoreWith(...parts: readonly (readonly [string, number, boolean?])[]): 
   );
 }
 
-const allParts = scoreWith(["reading", 40], ["summary", 15], ["inferential_questions", 5], ["right_answers", 4]);
+const allParts = scoreWith(
+  ["reading", 40],
+  ["streak", 5],
+  ["summary", 15],
+  ["inferential_questions", 5],
+  ["right_answers", 4],
+);
+
+/** A books screen with these lines above the current book. */
+function BooksSample({ title, lines }: { readonly title: string; readonly lines: readonly string[] }): JSX.Element {
+  return (
+    <Window>
+      <ScreenFrame title={title} primary={{ label: "Open the book", act: nothing }}>
+        <div>
+          {lines.map((line) => (
+            <p key={line} class="hint">
+              {line}
+            </p>
+          ))}
+        </div>
+        <section class="current-book">
+          <Cover url={picture} title="The Fox and the Crow" size="large" />
+        </section>
+      </ScreenFrame>
+    </Window>
+  );
+}
 const limitReached = scoreWith(["reading", 20, true], ["summary", 15], ["challenge", 10]);
 
 /** The screens before the hand-in without a field and with held text, and those of the questions and findings. */
@@ -164,6 +190,7 @@ function PracticeScreens(): JSX.Element {
       <Window>
         <ScreenFrame title="Well done!" primary={{ label: "Done", act: nothing }}>
           <Score score={allParts} />
+          <p class="hint">Your reading streak: 4 days.</p>
           <p>Your summary is saved.</p>
           <div>
             <p class="hint">Your summary</p>
@@ -172,14 +199,9 @@ function PracticeScreens(): JSX.Element {
           <Findings findings={findings} heading="h3" />
         </ScreenFrame>
       </Window>
-      <Window>
-        <ScreenFrame title="Books" primary={{ label: "Open the book", act: nothing }}>
-          <p class="hint">You have 240 dog-ears.</p>
-          <section class="current-book">
-            <Cover url={picture} title="The Fox and the Crow" size="large" />
-          </section>
-        </ScreenFrame>
-      </Window>
+      <BooksSample title="Books with a streak" lines={["You have 240 dog-ears.", "Your reading streak: 4 days."]} />
+      <BooksSample title="Books without a streak" lines={["You have 240 dog-ears."]} />
+      <BooksSample title="Books with a streak of one day" lines={["You have 45 dog-ears.", "Your reading streak: 1 day."]} />
     </>
   );
 }

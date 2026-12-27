@@ -100,7 +100,7 @@ class BookmarkUseCases:
             if account is None:
                 raise LookupError(f"account {reader} is not stored")
             history = await history_of(work, account)
-            await history.gather(work, found.values())
+            await history.prepare(work, found.values())
             views: list[BookmarkView] = []
             for session in found.values():
                 own = history.facts[session.id].scans

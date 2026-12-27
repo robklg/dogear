@@ -16,6 +16,7 @@ export interface ShownScore {
 
 const partNames: ReadonlyMap<string, MessageKey> = new Map([
   ["reading", "scorePartReading"],
+  ["streak", "scorePartStreak"],
   ["summary", "scorePartSummary"],
   ["inferential_questions", "scorePartInferential"],
   ["right_answers", "scorePartRightAnswers"],

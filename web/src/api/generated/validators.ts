@@ -318,7 +318,7 @@ export const ListUnfinishedReadingSessionsResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
@@ -400,7 +400,7 @@ export const StartReadingSessionResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
@@ -480,7 +480,7 @@ export const GetReadingSessionResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
@@ -561,7 +561,7 @@ export const StopReadingResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
@@ -654,7 +654,7 @@ export const SubmitSummaryResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
@@ -735,7 +735,7 @@ export const CompleteWithoutSummaryResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
@@ -784,7 +784,7 @@ export const ListBookmarksResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
@@ -799,11 +799,15 @@ export const ListBookmarksResponse = v.pipe(v.object({
 
 
 /**
- * What all its reading sessions earned, less what it spent, and at least zero.
+ * What all its reading sessions earned, less what it spent, and at least zero. With it the streak that ends on the last day that counts.
  * @summary Return the balance of the account that is signed in
  */
 export const GetBalanceResponse = v.pipe(v.object({
-  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('What all reading sessions of the account earned, less what it spent.'))
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('What all reading sessions of the account earned, less what it spent.')),
+  streak: v.exactOptional(v.pipe(v.object({
+  days: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of days.')),
+  lastDay: v.pipe(v.string(), v.isoDate(), v.description('The last of them, as a date where the reader was. A client that knows the date of today takes the streak as broken once this day is before yesterday.'))
+}), v.description('A run of days without a gap on each of which the account read long enough. Present once a day counts.')))
 }), v.description('The points that an account has.'))
 
 
@@ -885,7 +889,7 @@ export const AnswerQuestionResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
@@ -966,7 +970,7 @@ export const StateReadingTimeResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))

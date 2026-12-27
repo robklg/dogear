@@ -1,21 +1,27 @@
-// What the signed-in account has earned and not spent. The core server derives
-// it from every reading session, so it is asked for only where it shows.
-import { computed, type ReadonlySignal } from "@preact/signals";
+// What the signed-in account has earned and not spent, and its streak. The core
+// server derives both from every reading session, so they are asked for only
+// where they show.
+import { computed, signal, type ReadonlySignal } from "@preact/signals";
 
 import { locale } from "../messages";
 import { onAnswered } from "./answered-writes";
 import type { PendingWrite } from "./device-record";
 import { numberAsFigure } from "./format";
-import type { BalanceApi, KeyValueStorage, Scheduler } from "./ports";
+import type { AccountBalance, BalanceApi, Clock, KeyValueStorage, Scheduler } from "./ports";
 import type { Line } from "./progress";
 import { createRead } from "./read";
 import type { Reading } from "./reading";
 import { forgetBalance, keepBalance, storedBalance } from "./stored-balance";
+import { dayOf, stands, streakLine } from "./streak";
 
 // The functions are properties, so a component can pass one on as a handler.
 export interface Balance {
   /** The balance in a sentence, or null while it is zero or unknown. */
   readonly line: ReadonlySignal<Line | null>;
+  /** The streak that stands in a sentence, or null while there is none or it is unknown. */
+  readonly streak: ReadonlySignal<Line | null>;
+  /** The same sentence where the day of the submitted reading session is the last of the streak, or null. */
+  readonly streakOfSession: ReadonlySignal<Line | null>;
   /** Ask the core server again: a change may have changed it. */
   readonly refresh: () => Promise<void>;
   /** Ask once more: when the network returns. */
@@ -27,8 +33,11 @@ export interface BalancePorts {
   readonly storage: KeyValueStorage;
   readonly scheduler: Scheduler;
   readonly reading: Pick<Reading, "accountId" | "pendingWrites">;
-  /** Whether a screen shows the balance. */
-  readonly shown: ReadonlySignal<boolean>;
+  readonly clock: Clock;
+  /** The screen that shows the balance, or null. */
+  readonly shown: ReadonlySignal<"books" | "submitted" | null>;
+  /** The start of the submitted reading session, or null where none is shown. */
+  readonly submittedStart: ReadonlySignal<string | null>;
   /** Whether the core server confirmed the sign-in of the account whose record the device shows. */
   readonly maySend: ReadonlySignal<boolean>;
   readonly signedOut: ReadonlySignal<boolean>;
@@ -39,13 +48,22 @@ export interface BalancePorts {
 const CHANGING: readonly PendingWrite["kind"][] = ["summary", "answer", "readingTime", "pagesComplete"];
 
 export function createBalance(ports: BalancePorts): Balance {
-  const { api, storage, reading, signedOut } = ports;
+  const { api, storage, reading, signedOut, clock } = ports;
+  // The date of the device. No timer watches it: it is read anew at each moment at which the app looks again.
+  const today = signal(dayOf(clock.now()));
+  function lookUpDay(): void {
+    today.value = dayOf(clock.now());
+  }
 
-  const points = createRead<string, number>({
+  const read = createRead<string, AccountBalance>({
     scheduler: ports.scheduler,
     key: reading.accountId,
-    maySend: computed(() => ports.maySend.value && ports.shown.value),
-    request: async () => api.getBalance(),
+    maySend: computed(() => ports.maySend.value && ports.shown.value !== null),
+    request: async () => {
+      const answer = await api.getBalance();
+      lookUpDay();
+      return answer;
+    },
     onNotSignedIn: ports.onNotSignedIn,
     kept: {
       read: (account) => storedBalance(storage, account),
@@ -58,9 +76,28 @@ export function createBalance(ports: BalancePorts): Balance {
     },
   });
 
+  async function refresh(): Promise<void> {
+    lookUpDay();
+    return read.refresh();
+  }
+
   onAnswered(reading, (answered) => {
     if (answered.some(({ kind }) => CHANGING.includes(kind))) {
-      void points.refresh();
+      void refresh();
+    }
+  });
+
+  // The read asks by itself when a screen starts to show the balance. From one such screen directly
+  // to the other it stays on, so that opening asks here: pages read meanwhile can have changed it.
+  let shownBefore = ports.shown.peek();
+  ports.shown.subscribe((shown) => {
+    const before = shownBefore;
+    shownBefore = shown;
+    if (shown !== null) {
+      lookUpDay();
+      if (before !== null && before !== shown) {
+        void read.refresh();
+      }
     }
   });
 
@@ -75,9 +112,14 @@ export function createBalance(ports: BalancePorts): Balance {
     }
   });
 
+  const streak = computed(() => {
+    const kept = read.value.value?.streak;
+    return kept !== undefined && stands(kept, today.value) ? streakLine(kept, locale.value) : null;
+  });
+
   return {
     line: computed(() => {
-      const balance = points.value.value ?? 0;
+      const balance = read.value.value?.points ?? 0;
       return balance === 0
         ? null
         : {
@@ -85,7 +127,15 @@ export function createBalance(ports: BalancePorts): Balance {
             values: { count: numberAsFigure(balance, locale.value) },
           };
     }),
-    refresh: points.refresh,
-    wake: async () => (points.state.peek().kind === "loaded" ? points.refresh() : points.wake()),
+    streak,
+    streakOfSession: computed(() => {
+      const start = ports.submittedStart.value;
+      return start !== null && read.value.value?.streak?.lastDay === dayOf(Date.parse(start)) ? streak.value : null;
+    }),
+    refresh,
+    wake: async () => {
+      lookUpDay();
+      return read.state.peek().kind === "loaded" ? read.refresh() : read.wake();
+    },
   };
 }

@@ -32,7 +32,7 @@ async def statistics_of(
 async def statistics_together(
     work: UnitOfWork, history: ReaderHistory, sessions: Sequence[HandedInReadingSession]
 ) -> Sequence[Statistic]:
-    """The statistics of reading sessions of one book, whose facts were gathered."""
+    """The statistics of reading sessions of one book, which were prepared."""
     each = [await statistics_of(work, history, session) for session in sessions]
     scans = [scan for session in sessions for scan in history.facts[session.id].scans]
     selected = [session.id for session in sessions]
@@ -65,7 +65,7 @@ class StatisticsUseCases:
             sessions = since_last_finish(
                 history.sessions, await work.pages.all_finishes(principal.id), book_id
             )
-            await history.gather(work, sessions)
+            await history.prepare(work, sessions)
             return await statistics_together(work, history, sessions)
 
     async def finished_books(self, principal: Account) -> Sequence[FinishedBookView]:
@@ -75,7 +75,7 @@ class StatisticsUseCases:
             found = finished_book_sessions(
                 history.sessions, await work.pages.all_finishes(principal.id)
             )
-            await history.gather(work, [session for each in found for session in each.sessions])
+            await history.prepare(work, [session for each in found for session in each.sessions])
             views: list[FinishedBookView] = []
             for each in found:
                 statistics = (

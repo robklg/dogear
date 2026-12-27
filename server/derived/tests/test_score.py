@@ -318,3 +318,56 @@ def test_the_balance_is_never_below_zero(earned: int, spent: int, left: int) -> 
 )
 def test_each_tier_has_its_ages(tier: Tier, ages: tuple[int, int | None]) -> None:
     assert ages_of(tier) == ages
+
+
+def after_a_streak_day(of: Done) -> Done:
+    return replace(of, can_continue_streak=True)
+
+
+@pytest.mark.requirement("SCORE-007")
+@pytest.mark.parametrize(
+    ("before", "own", "earns"),
+    [
+        (0, 14, False),
+        (0, 15, True),
+        (0, 20, True),
+        (10, 5, False),
+        (14, 14, False),
+        (28, 15, True),
+    ],
+)
+def test_the_reading_session_that_makes_a_streak_day_earns_five_points(
+    before: int, own: int, *, earns: bool
+) -> None:
+    found = score(after_a_streak_day(done(minutes(own), before=before)))
+
+    assert part_of(found, "streak") == (Part("streak", 5) if earns else None)
+
+
+@pytest.mark.requirement("SCORE-007")
+def test_a_day_without_a_streak_day_before_it_earns_nothing_extra() -> None:
+    assert part_of(score(done(minutes(20))), "streak") is None
+
+
+@pytest.mark.requirement("SCORE-007")
+def test_the_extra_of_a_streak_is_beyond_the_limit_of_the_day() -> None:
+    found = score(after_a_streak_day(done(minutes(40))))
+
+    assert found.parts == (Part("reading", 60, limited=True), Part("streak", 5))
+
+
+@pytest.mark.requirement("SCORE-007")
+@pytest.mark.requirement("SCORE-002")
+def test_the_extra_of_a_streak_is_a_part_of_its_own_after_the_reading() -> None:
+    written = after_a_streak_day(done(minutes(20), summary=True))
+
+    found = score(answered(of_both_kinds(), RIGHT, RIGHT, RIGHT, RIGHT, WRONG, of=written))
+
+    assert [(part.key, part.points) for part in found.parts] == [
+        ("reading", 40),
+        ("streak", 5),
+        ("summary", 15),
+        ("inferential_questions", 5),
+        ("right_answers", 4),
+    ]
+    assert found.points == 69

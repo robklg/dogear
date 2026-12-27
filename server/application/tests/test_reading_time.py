@@ -256,7 +256,8 @@ async def test_the_own_speed_counts_the_pages_named_as_missing(
 
     await hand_in(reading, book, nth=4, timer=75)
 
-    assert await told(reading, 4) == (40, counted(20, asked=True))
+    # 40 for the time, and 5 for a day in a streak.
+    assert await told(reading, 4) == (45, counted(20, asked=True))
 
 
 @pytest.mark.requirement("SPEED-003")
@@ -301,6 +302,7 @@ async def test_after_three_reading_sessions_the_reader_is_judged_by_their_own_sp
     await hand_in(reading, book, nth=4, timer=81)
     await hand_in(reading, await add_book(books, "nl"), nth=5, timer=60)
 
-    assert await told(reading, 4) == (60, counted(40, asked=True))
+    # 60 for the time, and 5 for a day in a streak.
+    assert await told(reading, 4) == (65, counted(40, asked=True))
     # In another language the speed for the age holds: 60 minutes are 3 times 20, no more.
-    assert await told(reading, 5) == (60, counted(60, asked=False))
+    assert await told(reading, 5) == (65, counted(60, asked=False))

@@ -567,7 +567,7 @@ export interface Score {
  */
 export interface ScorePart {
   /**
-     * reading, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.
+     * reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.
      * @pattern ^[a-z][a-z_]{0,39}$
      */
   key: string;
@@ -922,6 +922,20 @@ export interface NewSummary {
 }
 
 /**
+ * A run of days without a gap on each of which the account read long enough. Present once a day counts.
+ */
+export interface Streak {
+  /**
+     * The number of days.
+     * @minimum 1
+     * @maximum 100000
+     */
+  days: number;
+  /** The last of them, as a date where the reader was. A client that knows the date of today takes the streak as broken once this day is before yesterday. */
+  lastDay: string;
+}
+
+/**
  * The points that an account has.
  */
 export interface Balance {
@@ -931,6 +945,7 @@ export interface Balance {
      * @maximum 100000000
      */
   points: number;
+  streak?: Streak;
 }
 
 /**
