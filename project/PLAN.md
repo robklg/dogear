@@ -57,6 +57,16 @@ nothing about people.
   after, and asks about the same passages with and without a summary, to see
   whether the questions follow the summary. A wrong option that gives itself
   away, such as one that starts with "only", is a fault too.
+- **A retelling that fits the text and the reader.** The instructions for a
+  retelling speak of a child, of what happened, of words that a child knows
+  and of the order in which it happened. They know neither the tier of the
+  reader nor the kind of text, so a parent who reads an essay gets a line of
+  thought back as a list of events in simple words. The story notes have the
+  kinds event, character and open question, and an argument has no place in
+  them. The retelling fits the text and the tier of the reader, and the
+  instructions name no kind of text. Decide whether a story note gets more
+  freedom where a text tells no story. An evaluation rates the retellings of
+  a story and of an informative text, before and after.
 - **Language modes.** A parent sets a mode per reader and book language, and a
   reader may choose a harder one: Own (the summary, the quiz and the feedback
   in the app language), Mixed (answer options in the language of the book) or
@@ -125,6 +135,11 @@ nothing about people.
   a page of poor legibility joins another by its number alone or only by
   text that matches, and measure on real photos how often a number is
   misread as that of a nearby page.
+- **The PostgreSQL image of the tests by digest.** `compose.yaml` names the
+  image of the database for the contract tests and the flow tests by a tag.
+  A tag can be moved to another image, so two runs of the tests of one
+  commit can use different images. Name the image by its digest, with the
+  tag beside it for a person who reads it, and say how the digest is raised.
 
 - **A reader disputes a mistake.** A reader who does not agree with the right
   answer of a question asks for a second look.
