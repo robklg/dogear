@@ -7,6 +7,79 @@ nothing about people.
 
 ## Next
 
+- **Pause and read on.** A reader who is interrupted cannot pause the timer,
+  and after "Finish later", "Go on" leads to the photos or the summary only.
+  On the reading screen a reader pauses the timer and starts it again. In an
+  unfinished reading session a reader reads on, from the photos, the summary
+  and the book screen, until they hand it in, and the app opens it where they
+  left it. A reading session has one start and one stop and moves on in one
+  order (SES-001), so the time of its timer (SES-005) becomes the sum of
+  several stretches, without the time in between. Time counts on the day it
+  was read: a reading session over two days gives two days read, a streak day
+  is a day with 15 minutes or more of reading time in all, and a stretch that
+  ended counts for its day at once, not only at the hand-in. Decide what a
+  stated reading time (SES-010), a likely reading time, a score and a
+  challenge take from several stretches and from two days, what a discarded
+  reading session takes back, and the term for a stretch.
+- **The camera for pages.** The viewfinder cuts the picture of the camera to
+  fill its space, while the photo holds the whole picture, so a reader
+  photographs text that they did not see and did not read. The viewfinder
+  shows what the photo holds. The scan screen offers the camera and the
+  photos of the device side by side, several files at once; today the choice
+  of a file shows only where the camera cannot start. After a close the
+  camera starts again: in an installed app on a phone it was seen not to, and
+  the screen then offered a file only. Find the cause. The scan screen tells
+  on which page the reading session likely started, from the bookmark.
+- **A region of a photo, and text that stands sideways.** A reader selects
+  the part of a photo that they read before it is sent, and the rest is not
+  read. A photo of a spread that was taken with the book turned a quarter
+  lost lines and mixed their order, and the same pages upright were read
+  whole. Text that stands sideways or upside down is read as well as upright
+  text: the photo is turned before it is read, or the reader is told at once.
+  An evaluation with the same pages upright and turned measures it and
+  decides which.
+- **Photos while reading.** A reader who reads for long photographs pages
+  along the way. A small camera button on the reading screen opens the camera
+  for pages. The timer pauses while the camera is open and starts again when
+  it closes. The reader takes several photos, sees each one at once and that
+  it was taken, and does not wait for what the page reader makes of it. The
+  camera says which page likely comes next, from the pages read so far. A
+  photo to take again is asked for only when the camera opens the next time,
+  and once; what is open after that shows on the scan screen after the stop,
+  as today. The scan screen shows the photos taken while reading with what
+  became of them. It is optional and takes no attention from reading. It
+  builds on "Pause and read on" and on both entries about the camera.
+- **Photos and answers kept for a while.** A photo of pages is not stored, so
+  a page that was read wrongly cannot be looked into afterwards. An instance
+  can keep each photo and each raw answer of a model for a number of days,
+  seven unless set, and deletes them after that. It is off unless the
+  configuration of the instance switches it on. The worker keeps photos in
+  development already (`kept_photos.py`). Decide where they are kept so that
+  one value switches it on, who is told that photos are kept, what else of a
+  reading session helps to look into a complaint, and how a maintainer gets
+  at what was kept for one photo with one command.
+- **A dictionary for unknown words.** An explanation is what a model writes,
+  and nobody notices a wrong one. An unknown word is looked up in a
+  dictionary outside the instance, and what it says goes to the model, which
+  still decides what the word means in its sentence. Only the word and its
+  language leave the instance, and without an answer of the dictionary the
+  model explains as today. A word that the stored text does not hold gets no
+  explanation and no word question (WORD-005), stays in the collection and
+  can never be learned: it gets a general explanation, marked as general.
+  Decide the dictionary by its licence and its coverage of Dutch and English,
+  whether a general explanation has a word question, and what an evaluation
+  measures.
+- **Basic questions that a reader answers from memory.** The rubric asks for
+  basic questions "whose answer the passage states: what happened, to whom,
+  where", spread over the passage. It gets questions about one sentence each,
+  which a reader who followed the passage has to look up. A basic question
+  shows whether the reader followed the passage. The model decides what
+  matters in this text, whatever kind of text it is, and the rubric names no
+  type of question. The test: a reader who followed the passage answers from
+  memory. An evaluation rates each basic question by that test, before and
+  after, and asks about the same passages with and without a summary, to see
+  whether the questions follow the summary. A wrong option that gives itself
+  away, such as one that starts with "only", is a fault too.
 - **Language modes.** A parent sets a mode per reader and book language, and a
   reader may choose a harder one: Own (the summary, the quiz and the feedback
   in the app language), Mixed (answer options in the language of the book) or
@@ -56,14 +129,16 @@ nothing about people.
 - **Looks of the shelf and of the spines.** A reader buys them with dog-ears, as
   a theme. Decide what a look changes, because the colour and the thickness of a
   spine tell its book (SCREEN-046).
-- **Read on in an unfinished reading session.** After "Finish later", "Go on"
-  leads to the photos or the summary only, so a reader who wants to read
-  further in the same reading session cannot start the timer again. Offer
-  that beside finishing it. A reading session has one start and one stop, and
-  moves on in one order (SES-001), so the time of its timer (SES-005) then has to
-  be the sum of several stretches, without the time in between. Decide what
-  happens to the photos and the text that are there already, and whether a
-  stop by mistake is undone the same way.
+- **The summary steers an inferential question.** Where a summary leaves out
+  a reason or gets something wrong, one inferential question goes there, so
+  that the reader finds it before the finding is told. A model that is
+  steered may turn around the summary and miss the rest of the passage.
+  Decide by an evaluation of the same passages with and without a summary.
+- **A summary in place of basic questions.** A summary that shows that the
+  reader followed the passage could take the place of some or all basic
+  questions. Understanding is derived from the answers to the basic
+  questions, and a right answer earns a point, so decide what stands in for
+  them, and how often a model takes a summary for more than it shows.
 
 - **A reader disputes a mistake.** A reader who does not agree with the right
   answer of a question asks for a second look.
