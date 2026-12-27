@@ -490,7 +490,7 @@ export const en = {
   wordAgainHint: "You met this word before, in {title}.",
   wordAgainHintOther: "You met this word before.",
   wordMeans: "{word} means:",
-  scorePartWords: "new words",
+  scorePartWords: "looking for words",
   collectionTitle: "My words",
   collectionCount: "{learned} of {total} learned",
   collectionLearned: "learned",

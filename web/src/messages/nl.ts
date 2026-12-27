@@ -492,7 +492,7 @@ export const nl: Messages = {
   wordAgainHint: "Je kwam dit woord eerder tegen, in {title}.",
   wordAgainHintOther: "Je kwam dit woord eerder tegen.",
   wordMeans: "{word} betekent:",
-  scorePartWords: "nieuwe woorden",
+  scorePartWords: "woorden zoeken",
   collectionTitle: "Mijn woorden",
   collectionCount: "{learned} van de {total} geleerd",
   collectionLearned: "geleerd",

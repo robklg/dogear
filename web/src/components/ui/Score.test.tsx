@@ -28,6 +28,16 @@ test("SCREEN-058 a score is one sentence with its figure set apart, each part, a
   expect(container.textContent).toContain("You have all the dog-ears that reading can earn in one day.");
 });
 
+test("SCREEN-058 the part of the unknown words names what the reader did, so that its points are not read as a number of words", () => {
+  const { container } = render(
+    <Score score={scoreOf({ points: 5, parts: [{ key: "unknown_words", points: 5 }] }, "en")} />,
+  );
+
+  expect(Array.from(container.querySelectorAll("dl > div")).map((part) => part.textContent)).toEqual([
+    "looking for words5",
+  ]);
+});
+
 test("SCREEN-058 nothing earned is told in words", () => {
   render(<Score score={scoreOf({ points: 0, parts: [{ key: "reading", points: 0 }] }, "en")} />);
 
