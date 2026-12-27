@@ -16,8 +16,10 @@ import {
   type CandidatePage,
   type ChallengeOfDay,
   type CodeOf,
+  type DayRead,
   type FinishedBook,
   type NamedWord,
+  type ReadingInterval,
   type UnknownWordPage,
   type WordSuggestions,
   type Operation,
@@ -117,6 +119,15 @@ const sessionStatisticsSchema = v.object({
 const statisticsSchema = v.object({
   readingSessions: v.pipe(v.array(sessionStatisticsSchema), v.maxLength(statisticsOfContract.pipe[1].requirement)),
 });
+
+/** Each start with the offset of the device at that moment, which tells the core server its day (SES-015). */
+function withOffsets(intervals: readonly ReadingInterval[]): ReadingInterval[] {
+  return intervals.map((interval) => ({ ...interval, startedAt: atDevice(interval.startedAt) }));
+}
+
+function atDevice(moment: string): string {
+  return withOffset(moment, -new Date(moment).getTimezoneOffset());
+}
 
 function isNoContent(data: unknown): data is undefined {
   return data === undefined;
@@ -427,7 +438,7 @@ export async function startReadingSession(
   // The offset at that moment tells the core server the day of the reading session (SES-015).
   const body: ReadingStart = {
     ...rest,
-    startedAt: withOffset(startedAt, -new Date(startedAt).getTimezoneOffset()),
+    startedAt: atDevice(startedAt),
     ...(goals === undefined ? {} : { goals: [...goals] }),
   };
   return answerToSession(
@@ -450,20 +461,40 @@ export async function stopReading(
   );
 }
 
-type WithWords<Body> = Omit<Body, "unknownWords"> & { readonly unknownWords?: readonly NamedWord[] };
+/** Record the whole list of reading intervals of a reading session. A repeat changes nothing. */
+export async function recordTimer(
+  readingSessionId: string,
+  intervals: readonly ReadingInterval[],
+): Promise<Answer<WrittenReadingSession, CodeOf<"recordTimer">>> {
+  return answerToSession(
+    "recordTimer",
+    async () => client.recordTimer(readingSessionId, { intervals: withOffsets(intervals) }, inTime()),
+    200,
+    names(readingSessionId),
+  );
+}
 
-/** The body of a hand-in, with a list of words of its own. A hand-in without one carries none. */
-function withWords<Body>({ unknownWords, ...body }: WithWords<Body>) {
-  return { ...body, ...(unknownWords === undefined ? {} : { unknownWords: [...unknownWords] }) };
+type WithLists<Body> = Omit<Body, "unknownWords" | "intervals"> & {
+  readonly unknownWords?: readonly NamedWord[];
+  readonly intervals?: readonly ReadingInterval[];
+};
+
+/** The body of a hand-in, with lists of its own. A hand-in without one carries none. */
+function withLists<Body>({ unknownWords, intervals, ...body }: WithLists<Body>) {
+  return {
+    ...body,
+    ...(intervals === undefined ? {} : { intervals: withOffsets(intervals) }),
+    ...(unknownWords === undefined ? {} : { unknownWords: [...unknownWords] }),
+  };
 }
 
 export async function submitSummary(
   readingSessionId: string,
-  summary: WithWords<NewSummary>,
+  summary: WithLists<NewSummary>,
 ): Promise<Answer<WrittenReadingSession, CodeOf<"submitSummary">>> {
   return answerToSession(
     "submitSummary",
-    async () => client.submitSummary(readingSessionId, withWords<NewSummary>(summary), inTime()),
+    async () => client.submitSummary(readingSessionId, withLists<NewSummary>(summary), inTime()),
     200,
     names(readingSessionId),
   );
@@ -472,12 +503,12 @@ export async function submitSummary(
 /** Hand in a stopped reading session without a summary. */
 export async function completeWithoutSummary(
   readingSessionId: string,
-  completion: WithWords<Completion>,
+  completion: WithLists<Completion>,
 ): Promise<Answer<WrittenReadingSession, CodeOf<"completeWithoutSummary">>> {
   return answerToSession(
     "completeWithoutSummary",
     async () =>
-      client.completeWithoutSummary(readingSessionId, withWords<Completion>(completion), inTime()),
+      client.completeWithoutSummary(readingSessionId, withLists<Completion>(completion), inTime()),
     200,
     names(readingSessionId),
   );
@@ -684,6 +715,17 @@ export async function getStatistics(): Promise<Answer<readonly ReadingSessionSta
     shaped(statisticsSchema),
   );
   return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.readingSessions } : answer;
+}
+
+/** The days read of the account, the oldest first. */
+export async function listDaysRead(): Promise<Answer<readonly DayRead[]>> {
+  const answer = await answerTo(
+    "listDaysRead",
+    async () => client.listDaysRead(inTime()),
+    200,
+    shaped(contract.ListDaysReadResponse),
+  );
+  return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.days } : answer;
 }
 
 /** The statistics of the account in a book. A key that the app has no name for is no fault. */

@@ -29,6 +29,7 @@ import type {
   ReadingStart,
   ReadingStop,
   RecognitionText,
+  Timer,
 } from "../api/generated/client.schemas";
 import type { Account, Book } from "../logic/ports";
 import { createCoreServer, EMPTY_HOUSEHOLD, type Household, type Outcome } from "./core-server";
@@ -329,6 +330,13 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
       const listed = server.getStatistics(server.signedIn());
       return respond(listed.kind === "confirmed" ? { ...listed, data: { readingSessions: [...listed.data] } } : listed);
     }),
+    http.get("*/statistics/days", () => {
+      const listed = server.listDaysRead(server.signedIn());
+      return respond(listed.kind === "confirmed" ? { ...listed, data: { days: [...listed.data] } } : listed);
+    }),
+    http.put<ReadingSessionPath, Timer>("*/reading-sessions/:readingSessionId/timer", async ({ params, request }) =>
+      respond(server.recordTimer(server.signedIn(), params.readingSessionId, await request.json())),
+    ),
     http.get("*/finished-books", () => {
       const listed = server.listFinishedBooks(server.signedIn());
       return respond(

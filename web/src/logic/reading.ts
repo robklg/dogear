@@ -8,6 +8,8 @@ import {
   answerQuestion,
   completePages,
   untoldOf,
+  canPause,
+  canReadOn,
   canStart,
   changeDraft,
   changeWords,
@@ -22,10 +24,13 @@ import {
   finishedWith,
   forget,
   isEnded,
+  lacksTime,
   laneOf,
   leaveSubmitted,
   markScanned,
   parseStoredRecord,
+  pauseReading,
+  readOn,
   pendingWritesOf,
   readingSessionOf,
   rejectionsOf,
@@ -115,6 +120,13 @@ export interface Reading {
   /** Go on with an unfinished reading session, of this device or as the core server holds it. */
   readonly goOn: (session: UnfinishedReadingSession) => void;
   readonly stop: () => void;
+  /** Whether the timer of the shown reading session can be paused, and can run again (SCREEN-092). */
+  readonly canPause: ReadonlySignal<boolean>;
+  readonly canReadOn: ReadonlySignal<boolean>;
+  readonly pause: () => void;
+  readonly readOn: () => void;
+  /** Go on with an unfinished reading session with its timer running. */
+  readonly readOnIn: (session: UnfinishedReadingSession) => void;
   readonly changeDraft: (text: string) => void;
   readonly submit: () => void;
   /** The reader goes on from the photos of the pages to the summary, or back to them. */
@@ -141,10 +153,10 @@ export interface Reading {
    */
   readonly sendAgain: (readingSessionId: string, from: Step) => boolean;
   /**
-   * Take in the state in which the core server holds a reading session: send again what it lacks. One that it holds
-   * as completed and the device as unfinished was handed in on another device.
+   * Take in a reading session as the core server holds it: send again what it lacks. One that it holds as completed
+   * and the device as unfinished was handed in on another device.
    */
-  readonly compare: (readingSessionId: string, state: RecordedReadingSession["state"]) => void;
+  readonly compare: (readingSessionId: string, recorded: RecordedReadingSession) => void;
   /**
    * The reading sessions that are confirmed and not shown, or ended on another device without a text here: the device
    * needs them only for photos that wait.
@@ -220,7 +232,7 @@ function discardAny(record: DeviceRecord, id: string): DeviceRecord {
 }
 
 function isFact(write: PendingWrite): boolean {
-  return write.kind === "start" || write.kind === "stop" || write.kind === "summary" || write.kind === "finish";
+  return ["start", "stop", "timer", "summary", "finish"].includes(write.kind);
 }
 
 export function createReading(ports: ReadingPorts): Reading {
@@ -332,16 +344,21 @@ export function createReading(ports: ReadingPorts): Reading {
         });
       case "stop":
         return writes.stopReading(write.readingSessionId, { stoppedAt: write.stoppedAt });
+      case "timer":
+        return writes.recordTimer(write.readingSessionId, write.intervals);
       case "summary": {
-        const words = write.unknownWords === undefined ? {} : { unknownWords: write.unknownWords };
+        const lists = {
+          ...(write.unknownWords === undefined ? {} : { unknownWords: write.unknownWords }),
+          ...(write.intervals === undefined ? {} : { intervals: write.intervals }),
+        };
         // An empty text stands for a reading session that is handed in without a summary.
         if (write.text === "") {
-          return writes.completeWithoutSummary(write.readingSessionId, { completedAt: write.writtenAt, ...words });
+          return writes.completeWithoutSummary(write.readingSessionId, { completedAt: write.writtenAt, ...lists });
         }
         return writes.submitSummary(write.readingSessionId, {
           text: write.text,
           writtenAt: write.writtenAt,
-          ...words,
+          ...lists,
         });
       }
       case "finish":
@@ -546,6 +563,20 @@ export function createReading(ports: ReadingPorts): Reading {
     stop: () => {
       act((current) => stopReading(current, now.peek()));
     },
+    canPause: computed(() => canPause(session.value)),
+    canReadOn: computed(() => canReadOn(session.value)),
+    pause: () => {
+      act((current) => pauseReading(current, now.peek()));
+    },
+    readOn: () => {
+      const shown = session.peek();
+      if (shown.kind !== "none") {
+        act((current) => readOn(current, shown.id, now.peek()));
+      }
+    },
+    readOnIn: (unfinished) => {
+      act((current) => readOn(adopt(current, unfinished), unfinished.id, now.peek()));
+    },
     changeDraft: (text) => {
       update((current) => changeDraft(current, text));
     },
@@ -590,21 +621,20 @@ export function createReading(ports: ReadingPorts): Reading {
       repairFrom(id, from);
       return true;
     },
-    compare: (id, state) => {
+    compare: (id, recorded) => {
+      const { state } = recorded;
       const held = sessionOfLane(id);
       if (held?.refusal !== null) {
         return;
       }
-      if (state === "completed" && held.summary === null) {
-        update((current) => endedElsewhere(current, id));
+      if (state === "completed") {
+        if (held.summary === null) {
+          update((current) => endedElsewhere(current, id));
+        }
         return;
       }
-      const lacks: Step | null =
-        state === "reading" && (held.confirmed === "stop" || held.confirmed === "summary")
-          ? "stop"
-          : state === "awaiting_summary" && held.confirmed === "summary"
-            ? "summary"
-            : null;
+      // The state reading alone lacks nothing: the reader may read on, here or on another device.
+      const lacks: Step | null = lacksTime(held, recorded) ? "stop" : held.confirmed === "summary" ? "summary" : null;
       if (lacks !== null) {
         repairFrom(id, lacks);
       }

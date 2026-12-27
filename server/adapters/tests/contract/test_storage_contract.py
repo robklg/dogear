@@ -49,6 +49,7 @@ from dogear_domain.reading import (
     Page,
     PageDigest,
     PageText,
+    Pause,
     Reading,
     ReadingSession,
     Scan,
@@ -129,6 +130,8 @@ ASSESSMENT = Assessment(
     assessed_at=NOW + 26 * MINUTE,
 )
 
+
+PAUSE = Pause(NOW + 10 * MINUTE, NOW + 15 * MINUTE, date(2026, 3, 14))
 
 SCANNED = Scan(
     id=ScanId(UUID(int=7)),
@@ -990,6 +993,94 @@ class PageContract:
     """The tests of scans and finished books. A subclass supplies the ``database`` fixture."""
 
     @pytest.mark.requirement("SCAN-001")
+    async def test_reading_intervals_are_stored_replaced_and_read_in_each_list(
+        self, database: Database
+    ) -> None:
+        paused = replace(AWAITING, stopped_at=NOW + 30 * MINUTE, pauses=(PAUSE,))
+        running = replace(
+            READING, pauses=(PAUSE, Pause(NOW + 30 * MINUTE, NOW + 40 * MINUTE, date(2026, 3, 14)))
+        )
+        async with database.begin() as work:
+            assert await work.accounts.add(ACCOUNT, HASH)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
+            assert await work.reading_sessions.add(READING)
+            await work.reading_sessions.record_timer(paused)
+        async with database.begin() as work:
+            stopped = await work.reading_sessions.get(READING.id)
+            await work.reading_sessions.record_timer(running)
+
+        async with database.begin() as work:
+            found = [
+                await work.reading_sessions.get(READING.id),
+                await work.reading_sessions.read(READING.id),
+                *await work.reading_sessions.unfinished(ACCOUNT.id),
+            ]
+
+        assert (stopped, found) == (paused, [running] * 3)
+
+    @pytest.mark.parametrize(
+        "handed_in",
+        [replace(COMPLETED, pauses=(PAUSE,)), replace(HANDED_IN, pauses=(PAUSE,))],
+        ids=["with a summary", "without one"],
+    )
+    async def test_a_hand_in_keeps_the_reading_intervals_that_it_ends_with(
+        self, database: Database, handed_in: Completed | CompletedWithoutSummary
+    ) -> None:
+        stored = replace(handed_in, stopped_at=NOW + 30 * MINUTE)
+        async with database.begin() as work:
+            assert await work.accounts.add(ACCOUNT, HASH)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
+            assert await work.reading_sessions.add(READING)
+            if isinstance(stored, Completed):
+                await work.reading_sessions.record_summary(stored)
+            else:
+                await work.reading_sessions.record_completion(stored)
+
+        async with database.begin() as work:
+            found = await work.reading_sessions.read(READING.id)
+            listed = await work.reading_sessions.handed_in(ACCOUNT.id)
+
+        assert (found, list(listed)) == (stored, [stored])
+
+    async def test_the_scans_of_a_running_reading_session_take_its_last_stop(
+        self, database: Database
+    ) -> None:
+        running = replace(READING, pauses=(PAUSE,))
+        scan = replace(SCANNED, stopped_at=PAUSE.stopped_at, handed_in_at=None)
+        async with database.begin() as work:
+            assert await work.accounts.add(ACCOUNT, HASH)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
+            assert await work.reading_sessions.add(READING)
+            await work.reading_sessions.record_timer(running)
+            assert await work.pages.add(scan)
+
+        async with database.begin() as work:
+            found = [
+                await work.pages.scan(scan.id),
+                *await work.pages.of_sessions([READING.id]),
+                *await work.pages.history(ACCOUNT.id, BOOK.id),
+            ]
+
+        assert found == [scan] * 3
+
+    @pytest.mark.parametrize("by_book", [False, True], ids=["discarded", "deleted with its book"])
+    async def test_a_discard_and_a_deleted_book_leave_no_reading_interval(
+        self, database: Database, *, by_book: bool
+    ) -> None:
+        async with database.begin() as work:
+            assert await work.accounts.add(ACCOUNT, HASH)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
+            assert await work.reading_sessions.add(READING)
+            await work.reading_sessions.record_timer(replace(READING, pauses=(PAUSE,)))
+
+        async with database.begin() as work:
+            await work.reading_sessions.discard(READING.id)
+            if by_book:
+                await work.books.remove(BOOK.id)
+
+        async with database.begin() as work:
+            assert await work.reading_sessions.read(READING.id) is None
+
     async def test_a_scan_is_read_back_with_its_pages_in_order(self, database: Database) -> None:
         await store_completed_session(database)
         async with database.begin() as work:

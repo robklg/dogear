@@ -33,15 +33,15 @@ started, or that a browser lost.
 
 ### SES-007 A discarded reading session is deleted
 When a reader discards a reading session that is not handed in, the core server
-shall delete it with its scans, pages, page breaks and story notes, and refuse a
-later start with its identifier.
+shall delete it with its reading intervals, scans, pages, page breaks and story
+notes, and refuse a later start with its identifier.
 Rationale: the reader decides that it is gone, and another device that still
 holds it sends it again (DEVICE-006).
 
 ### SCAN-001 What a photo of pages shows is stored
-When a reader sends a photo of pages of a stopped reading session, the core
-server shall store the number, the text, the word count, the framing and the
-legibility of each page that is read on it, with the model that read it.
+When a reader sends a photo of pages of a reading session, the core server shall
+store the number, the text, the word count, the framing and the legibility of
+each page that is read on it, with the model that read it.
 Rationale: statistics count the words, the app follows the book by its text,
 and the framing and the legibility tell which pages need a new photo.
 
@@ -228,6 +228,14 @@ each with its day, its book, its language, whether it starts the book, and the
 statistics that it has.
 Rationale: the app averages over a number that the reader changes, so it needs
 each value. The bound keeps the answer small and holds more than a year.
+
+### STAT-012 The days read of an account
+When an account asks for its days read, the core server shall answer with the
+newest 400, the oldest first, each with the full minutes of each reading session
+on it (SES-019) added up, those of ended reading intervals that are not handed
+in included (SES-020).
+Rationale: reading counts for its day at once. The bound keeps the answer small
+and holds more than a year.
 
 ### STAT-005 A reading session without a day in the statistics
 If a reading session holds no day (SES-015), then the core server shall give the

@@ -2,8 +2,8 @@
 // Monday (STAT-008), in every book language.
 import { messages, type MessageKey } from "../messages";
 import { minutesAsFigure, numberAsFigure } from "./format";
-import type { ReadingSessionStatistics } from "./ports";
-import { statisticsOf, valueIn, type ShownStatistic } from "./statistics";
+import type { DayRead } from "./ports";
+import { statisticsOf, type ShownStatistic } from "./statistics";
 import type { Line } from "./progress";
 import { dayInWords, DAYS_IN_A_WEEK, daysBetween, placeOf, WEEKS, yearUpTo } from "./year";
 
@@ -55,19 +55,19 @@ function barsOf({ title, values, end, format, from, to, locale }: BarsOf): Bars 
   };
 }
 
-export function weeksOf(sessions: readonly ReadingSessionStatistics[], today: string, locale: string): ShownWeeks {
+/** The core server lists each day read once, with its minutes (STAT-012). */
+export function weeksOf(days: readonly DayRead[], today: string, locale: string): ShownWeeks {
   const year = yearUpTo(today);
   const minutes = Array.from({ length: WEEKS }, () => 0);
-  const days = Array.from({ length: WEEKS }, () => new Set<string>());
-  for (const { day, statistics } of sessions) {
+  const daysRead = Array.from({ length: WEEKS }, () => 0);
+  for (const { day, minutes: read } of days) {
     if (placeOf(day, year) === null) {
       continue;
     }
     const week = Math.floor(daysBetween(year.first, day) / DAYS_IN_A_WEEK);
-    days[week]?.add(day);
-    minutes[week] = (minutes[week] ?? 0) + (valueIn(statistics, "reading_minutes") ?? 0);
+    daysRead[week] = (daysRead[week] ?? 0) + 1;
+    minutes[week] = (minutes[week] ?? 0) + read;
   }
-  const daysRead = days.map((found) => found.size);
   const span = { from: year.first, to: today, locale };
   return {
     now: statisticsOf(

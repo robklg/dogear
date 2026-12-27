@@ -60,11 +60,13 @@ from dogear_domain.reading import (
     CompletionRejection,
     DiscardRejection,
     FinishedBook,
+    GivenInterval,
     HandedInReadingSession,
     Page,
     PageBreak,
     PageRejection,
     Reading,
+    ReadingIntervalsRejection,
     ReadingSession,
     ReadingTimeRejection,
     Scan,
@@ -74,9 +76,11 @@ from dogear_domain.reading import (
     complete_with_summary,
     complete_without_summary,
     dated,
+    last_stop_of,
     may_discard,
     may_scan,
     new_scan,
+    record_timer,
     start_reading,
     state_reading_time,
     stop_reading,
@@ -160,8 +164,18 @@ async def sees(work: UnitOfWork, reader: AccountId, book: BookId) -> bool:
     return await work.books.is_seen(book, reader, every_book=sees_every_book(account))
 
 
+def with_intervals(
+    session: ReadingSession, given: Sequence[GivenInterval] | None
+) -> ReadingSession | Rejected[ReadingIntervalsRejection]:
+    """The session with the intervals of a hand-in. A completed one keeps what it has."""
+    if given is None or isinstance(session, Completed | CompletedWithoutSummary):
+        return session
+    return record_timer(session, given)
+
+
 async def view_of(work: UnitOfWork, session: ReadingSession) -> ReadingSessionView:
-    if isinstance(session, Reading):
+    # Before the first stop no photo can show anything.
+    if isinstance(session, Reading) and not session.pauses:
         return ReadingSessionView(session)
     scans = await work.pages.history(session.reader, session.book)
     quiz = None
@@ -215,6 +229,22 @@ def page_photo_rejection(fault: PhotoFault) -> PagePhotoRejection:
 def recorded_scan(scan: Scan, session_id: ReadingSessionId) -> Scan | Rejected[NewScanRejection]:
     """A repeat gets the recorded scan; an identifier of another session is a conflict."""
     return scan if scan.session == session_id else Rejected("scan_conflict")
+
+
+@dataclass(frozen=True, slots=True)
+class Timed:
+    """The reading session that is handed in, with the reading intervals that its device sends."""
+
+    session: ReadingSessionId
+    intervals: Sequence[GivenInterval]
+
+
+def session_and_intervals(
+    handed_in: ReadingSessionId | Timed,
+) -> tuple[ReadingSessionId, Sequence[GivenInterval] | None]:
+    if isinstance(handed_in, Timed):
+        return handed_in.session, handed_in.intervals
+    return handed_in, None
 
 
 @dataclass(frozen=True, slots=True)
@@ -307,23 +337,46 @@ class ReadingUseCases:
             stopped = stop_reading(session, at)
             if isinstance(stopped, Rejected):
                 return stopped
-            if stopped != session:
+            # A repeat of an earlier stop, while the reader reads on, records nothing.
+            if stopped != session and isinstance(stopped, AwaitingSummary):
                 await work.reading_sessions.record_stop(stopped)
             return ReadingSessionView(stopped)
 
-    async def submit_summary(
+    async def record_timer(
         self,
         reader: AccountId,
         session_id: ReadingSessionId,
-        text: str,
-        at: datetime,
-        words: GivenWords | None = None,
-    ) -> ReadingSessionView | Rejected[SummaryRejection | Unknown]:
+        given: Sequence[GivenInterval],
+    ) -> ReadingSessionView | Rejected[ReadingIntervalsRejection | Unknown]:
+        """Record the reading intervals that a device sends, with those recorded."""
         async with self.database.begin() as work:
             session = await owned_session(work, reader, session_id)
             if isinstance(session, Rejected):
                 return session
-            completed = complete_with_summary(session, SummaryId(self.identifiers.new()), text, at)
+            recorded = record_timer(session, given)
+            if isinstance(recorded, Rejected):
+                return recorded
+            if recorded != session:
+                await work.reading_sessions.record_timer(recorded)
+            return await view_of(work, recorded)
+
+    async def submit_summary(
+        self,
+        reader: AccountId,
+        handed_in: ReadingSessionId | Timed,
+        text: str,
+        at: datetime,
+        words: GivenWords | None = None,
+    ) -> ReadingSessionView | Rejected[SummaryRejection | ReadingIntervalsRejection | Unknown]:
+        session_id, intervals = session_and_intervals(handed_in)
+        async with self.database.begin() as work:
+            session = await owned_session(work, reader, session_id)
+            if isinstance(session, Rejected):
+                return session
+            timed = with_intervals(session, intervals)
+            if isinstance(timed, Rejected):
+                return timed
+            completed = complete_with_summary(timed, SummaryId(self.identifiers.new()), text, at)
             if isinstance(completed, Rejected):
                 return completed
             if completed != session:
@@ -338,16 +391,20 @@ class ReadingUseCases:
     async def complete_without_summary(
         self,
         reader: AccountId,
-        session_id: ReadingSessionId,
+        handed_in: ReadingSessionId | Timed,
         at: datetime,
         words: GivenWords | None = None,
-    ) -> ReadingSessionView | Rejected[CompletionRejection | Unknown]:
+    ) -> ReadingSessionView | Rejected[CompletionRejection | ReadingIntervalsRejection | Unknown]:
         """Hand in a reading session without a summary. Who may do so, the app decides."""
+        session_id, intervals = session_and_intervals(handed_in)
         async with self.database.begin() as work:
             session = await owned_session(work, reader, session_id)
             if isinstance(session, Rejected):
                 return session
-            completed = complete_without_summary(session, at)
+            timed = with_intervals(session, intervals)
+            if isinstance(timed, Rejected):
+                return timed
+            completed = complete_without_summary(timed, at)
             if isinstance(completed, Rejected):
                 return completed
             if completed != session:
@@ -520,7 +577,7 @@ class ReadingUseCases:
         photo: Photo,
         language: Language,
         scan_id: ScanId,
-        session: AwaitingSummary | HandedInReadingSession,
+        session: ReadingSession,
         taken_at: datetime,
     ) -> Scan | Rejected[NewScanRejection]:
         search = None
@@ -583,11 +640,12 @@ class ReadingUseCases:
                 # The photo may still be read. A recorded scan without pages keeps them out. Past
                 # the bound of SCAN-003 no page of it is stored anyway.
                 stopped = may_scan(session, await work.pages.count(session_id))
-                if not isinstance(stopped, Rejected):
+                stopped_at = last_stop_of(session)
+                if not isinstance(stopped, Rejected) and stopped_at is not None:
                     removed = Scan(
                         id=scan_id,
                         session=session_id,
-                        stopped_at=stopped.stopped_at,
+                        stopped_at=stopped_at,
                         handed_in_at=None,
                         taken_at=self.clock.now(),
                         model="",

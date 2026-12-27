@@ -14,6 +14,7 @@ function sessionScreen(session: DeviceReadingSession): "reading" | "scan" | "nam
     case "none":
       return null;
     case "reading":
+    case "paused":
       return "reading";
     case "awaitingSummary":
       if (!session.scanned) {

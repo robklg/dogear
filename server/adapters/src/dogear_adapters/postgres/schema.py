@@ -152,6 +152,24 @@ reading_sessions = Table(
     CheckConstraint("stopped_at >= started_at", name="moments_in_order"),
 )
 
+# The pauses between the reading intervals of a reading session, in the order of their places.
+pause_session: Column[UUID] = Column("reading_session_id", ForeignKey(session_id), primary_key=True)
+pause_place: Column[int] = Column("place", Integer, primary_key=True, autoincrement=False)
+pause_stopped_at: Column[datetime] = Column("stopped_at", DateTime(timezone=True), nullable=False)
+pause_resumed_at: Column[datetime] = Column("resumed_at", DateTime(timezone=True), nullable=False)
+# The day of the reading interval that starts at the resume.
+pause_day: Column[date | None] = Column("day", Date, nullable=True)
+reading_pauses = Table(
+    "reading_pauses",
+    metadata,
+    pause_session,
+    pause_place,
+    pause_stopped_at,
+    pause_resumed_at,
+    pause_day,
+    CheckConstraint("resumed_at >= stopped_at", name="moments_in_order"),
+)
+
 # The identifiers of reading sessions that their readers discarded: none of them starts again.
 discarded_session: Column[UUID] = Column("reading_session_id", Uuid, primary_key=True)
 discarded_reading_sessions = Table("discarded_reading_sessions", metadata, discarded_session)

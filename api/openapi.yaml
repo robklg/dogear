@@ -989,13 +989,72 @@ paths:
           $ref: "#/components/responses/Refused"
         "500":
           $ref: "#/components/responses/Fault"
+  /reading-sessions/{readingSessionId}/timer:
+    parameters:
+      - $ref: "#/components/parameters/ReadingSessionId"
+    put:
+      operationId: recordTimer
+      summary: Record the reading intervals of a reading session
+      description: >-
+        The body is the whole list of reading intervals, in order. Only the
+        last one may lack a stop, and the first starts at the start of the
+        reading session. The core server keeps the union of the list and what
+        it has, so the request can be repeated.
+      tags: [reading]
+      requestBody:
+        description: The reading intervals of the reading session.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Timer"
+            example:
+              intervals:
+                - startedAt: "2026-03-14T16:00:00Z"
+                  stoppedAt: "2026-03-14T16:10:00Z"
+                - startedAt: "2026-03-14T16:15:00Z"
+                  stoppedAt: "2026-03-14T16:20:00Z"
+      responses:
+        "200":
+          description: The reading intervals are recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadingSession"
+              example:
+                id: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+                bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                state: awaiting_summary
+                startedAt: "2026-03-14T16:00:00Z"
+                stoppedAt: "2026-03-14T16:20:00Z"
+                intervals:
+                  - startedAt: "2026-03-14T16:00:00Z"
+                    stoppedAt: "2026-03-14T16:10:00Z"
+                  - startedAt: "2026-03-14T16:15:00Z"
+                    stoppedAt: "2026-03-14T16:20:00Z"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/ReadingSessionUnknown"
+        "409":
+          description: The reading session is handed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: reading_session_completed
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
   /reading-sessions/{readingSessionId}/scans/{scanId}:
     parameters:
       - $ref: "#/components/parameters/ReadingSessionId"
       - $ref: "#/components/parameters/ScanId"
     put:
       operationId: scanPages
-      summary: Read the pages on a photo of a stopped reading session
+      summary: Read the pages on a photo of a reading session
       description: >-
         The photo is a JPEG, a PNG or a WebP of at most 2 MiB, in base64. The
         core server sends it to a model, stores the text and the number of each
@@ -1027,7 +1086,9 @@ paths:
         "404":
           $ref: "#/components/responses/ReadingSessionUnknown"
         "409":
-          description: The reading session is not stopped, or the identifier belongs to another.
+          description: >-
+            In the reading session no reading interval has ended, or the
+            identifier belongs to another.
           content:
             application/json:
               schema:
@@ -1522,6 +1583,31 @@ paths:
                     statistics:
                       - key: reading_minutes
                         value: 12
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "500":
+          $ref: "#/components/responses/Fault"
+  /statistics/days:
+    get:
+      operationId: listDaysRead
+      summary: List the days read of the account that is signed in
+      description: >-
+        The newest 400, the oldest first. A reading interval that ended counts
+        for its day, also while its reading session is not handed in.
+      tags: [reading]
+      responses:
+        "200":
+          description: The days read, the oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DayReadList"
+              example:
+                days:
+                  - day: "2026-03-14"
+                    minutes: 20
+                  - day: "2026-03-15"
+                    minutes: 12
         "401":
           $ref: "#/components/responses/NotSignedIn"
         "500":
@@ -2050,6 +2136,7 @@ components:
             - summary_written_before_stop
             - reading_session_completed_before_stop
             - reading_session_not_stopped
+            - reading_intervals_out_of_order
             - scan_conflict
             - scans_too_many
             - page_photo_too_large
@@ -2328,6 +2415,21 @@ components:
           format: date-time
           description: The moment the reader handed in.
           example: "2026-03-14T16:25:00Z"
+        intervals:
+          type: array
+          description: >-
+            The reading intervals, as in Timer. Present where the reader paused.
+            The core server records them before it completes the reading
+            session.
+          minItems: 1
+          maxItems: 1000
+          example:
+            - startedAt: "2026-03-14T16:00:00Z"
+              stoppedAt: "2026-03-14T16:10:00Z"
+            - startedAt: "2026-03-14T16:15:00Z"
+              stoppedAt: "2026-03-14T16:20:00Z"
+          items:
+            $ref: "#/components/schemas/ReadingInterval"
         unknownWords:
           type: array
           description: >-
@@ -2747,9 +2849,48 @@ components:
           format: date-time
           description: The moment the reader stopped reading.
           example: "2026-03-14T16:20:00Z"
+    ReadingInterval:
+      type: object
+      description: The time from one start of the timer of a reading session to the next stop.
+      additionalProperties: false
+      required: [startedAt]
+      properties:
+        startedAt:
+          type: string
+          format: date-time
+          description: >-
+            The moment the timer started, with the offset of the place where the
+            reader is. Its date in that offset is the day of the reading
+            interval.
+          example: "2026-03-14T17:00:00+01:00"
+        stoppedAt:
+          type: string
+          format: date-time
+          description: The moment the timer stopped. Absent while the timer runs.
+          example: "2026-03-14T17:10:00+01:00"
+    Timer:
+      type: object
+      description: The reading intervals of a reading session, as the device of the reader recorded them.
+      additionalProperties: false
+      required: [intervals]
+      properties:
+        intervals:
+          type: array
+          description: >-
+            The whole list, in order. Only the last one may lack a stop, and the
+            first starts at the start of the reading session.
+          minItems: 1
+          maxItems: 1000
+          example:
+            - startedAt: "2026-03-14T16:00:00Z"
+              stoppedAt: "2026-03-14T16:10:00Z"
+            - startedAt: "2026-03-14T16:15:00Z"
+              stoppedAt: "2026-03-14T16:20:00Z"
+          items:
+            $ref: "#/components/schemas/ReadingInterval"
     ReadingSession:
       type: object
-      description: A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.
+      description: A period in which a reader reads one book, in one or more reading intervals. It ends when the reader hands it in, with a summary or without.
       additionalProperties: false
       required: [id, bookId, state, startedAt]
       properties:
@@ -2771,13 +2912,24 @@ components:
         startedAt:
           type: string
           format: date-time
-          description: The moment the reader started to read.
+          description: The moment the reader started to read, which is the first start.
           example: "2026-03-14T16:00:00Z"
         stoppedAt:
           type: string
           format: date-time
-          description: The moment the reader stopped reading. Present after the state reading.
+          description: The moment of the last stop. Present after the state reading, absent in it.
           example: "2026-03-14T16:20:00Z"
+        intervals:
+          type: array
+          description: The reading intervals, in order. Present where there is more than one.
+          maxItems: 1000
+          example:
+            - startedAt: "2026-03-14T16:00:00Z"
+              stoppedAt: "2026-03-14T16:10:00Z"
+            - startedAt: "2026-03-14T16:15:00Z"
+              stoppedAt: "2026-03-14T16:20:00Z"
+          items:
+            $ref: "#/components/schemas/ReadingInterval"
         goals:
           type: array
           description: The goals in effect at the start, each as Skill lists it. Present while there is one.
@@ -3104,6 +3256,41 @@ components:
                   value: 20
           items:
             $ref: "#/components/schemas/ReadingSessionStatistics"
+    DayReadList:
+      type: object
+      description: The days read of an account.
+      additionalProperties: false
+      required: [days]
+      properties:
+        days:
+          type: array
+          maxItems: 400
+          description: The newest days read, the oldest first.
+          example:
+            - day: "2026-03-14"
+              minutes: 20
+          items:
+            $ref: "#/components/schemas/DayRead"
+    DayRead:
+      type: object
+      description: A day on which the reader read, with its minutes.
+      additionalProperties: false
+      required: [day, minutes]
+      properties:
+        day:
+          type: string
+          format: date
+          description: >-
+            The day where the reader was. For a reading session that was
+            recorded without a day, the date of its start in UTC.
+          example: "2026-03-14"
+        minutes:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000000
+          description: The full minutes of each reading session on that day, added up.
+          example: 20
     ReadingSessionStatistics:
       type: object
       description: What one handed-in reading session tells for a graph.
@@ -3187,6 +3374,13 @@ components:
           maximum: 1000000
           description: The words of the pages of the reading session. Present once a page is read.
           example: 412
+        timerMinutes:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000000
+          description: The full minutes of the timer. Present where the reading session has more than one reading interval.
+          example: 15
         hasStory:
           type: boolean
           description: Whether there is something to retell, or story notes are pending, so a retelling can be asked for.
@@ -3337,6 +3531,21 @@ components:
           format: date-time
           description: The moment the reader finished the summary.
           example: "2026-03-14T16:25:00Z"
+        intervals:
+          type: array
+          description: >-
+            The reading intervals, as in Timer. Present where the reader paused.
+            The core server records them before it completes the reading
+            session.
+          minItems: 1
+          maxItems: 1000
+          example:
+            - startedAt: "2026-03-14T16:00:00Z"
+              stoppedAt: "2026-03-14T16:10:00Z"
+            - startedAt: "2026-03-14T16:15:00Z"
+              stoppedAt: "2026-03-14T16:20:00Z"
+          items:
+            $ref: "#/components/schemas/ReadingInterval"
         unknownWords:
           type: array
           description: >-

@@ -50,15 +50,20 @@ _Avoid_: wizard, tutorial
 
 **Recognition**: The title, the author, the translator, the ISBN and the language of a book, as an LLM reads them from a photo of its cover or from a search text. A part it cannot read is missing. It is not stored.
 
-**Reading session**: A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or, where none is asked, without.
+**Reading session**: A period in which a reader reads one book, in one or more reading intervals. It ends when the reader hands it in, with a summary or, where none is asked, without.
 _Avoid_: sitting, reading block
 
-**Day of a reading session**: The date on which it started, where the reader was. One recorded before days were has none.
+**Reading interval**: The time from one start of the timer of a reading session to the next stop. A reading session has one or more. Its day is the date on which it started, where the reader was.
+_Avoid_: stretch, lap
 
-**Unfinished reading session**: A reading session that is not handed in. It plays no part in a derived value of another one. A reader goes on with it or discards it.
+**Pause**: The time between two reading intervals of one reading session. It counts nowhere.
+
+**Day of a reading session**: The day of its first reading interval. One recorded before days were has none.
+
+**Unfinished reading session**: A reading session that is not handed in. Of it, only the reading intervals that ended count, for the streak and the statistics over time. A reader goes on with it, reads on or discards it.
 _Avoid_: open reading session, abandon
 
-**Reading time**: How long a reader read in a reading session: as they stated it, else the likely reading time where the timer ran far longer, else the time between start and stop.
+**Reading time**: How long a reader read in a reading session: as they stated it, else the likely reading time where the timer ran far longer, else the time of the timer, which is the sum of its reading intervals.
 
 **Likely reading time**: The words of a passage divided by a reading speed.
 
@@ -143,7 +148,7 @@ _Avoid_: objective
 **Derived value**: A value computed from facts and never stored as a source of truth, such as reading speed or a streak.
 _Avoid_: cached value, aggregate
 
-**Streak day**: A day with a reading session of a reader whose reading time is 15 minutes or more.
+**Streak day**: A day with 15 minutes or more of reading time of a reader in all.
 
 **Streak**: The number of streak days that follow each other without a gap. It stands until a whole day passes that is none.
 _Avoid_: chain
@@ -158,7 +163,7 @@ _Avoid_: metric, KPI
 **Graph**: A line or bars that show a statistic over time. That of a skill shows moving averages over reading sessions; that of the weeks shows a sum for each week.
 _Avoid_: chart, diagram
 
-**Day read**: A day on which a reader started a reading session that they handed in, however short. A streak day needs more.
+**Day read**: A day on which a reader started a reading interval that ended, however short. A streak day needs more.
 
 **Start of a book**: The first reading session that a reader handed in of a book, or the first since they finished it.
 

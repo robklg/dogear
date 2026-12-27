@@ -327,6 +327,13 @@ const requests = [
   ["listFinishedBooks", "get", "*/finished-books", async () => listFinishedBooks()],
   ["getBookProgress", "get", "*/books/:id/progress", async () => getBookProgress(book.id)],
   ["getStatistics", "get", "*/statistics", async () => getStatistics()],
+  ["listDaysRead", "get", "*/statistics/days", async () => api.listDaysRead()],
+  [
+    "recordTimer",
+    "put",
+    "*/reading-sessions/:id/timer",
+    async () => api.recordTimer(readingSessionId, [{ startedAt: start.startedAt }]),
+  ],
   ["suggestWords", "get", "*/reading-sessions/:id/word-suggestions", async () => suggestWords(readingSessionId)],
   ["listUnknownWords", "get", "*/unknown-words", async () => listUnknownWords(1)],
   [
@@ -768,6 +775,51 @@ describe("a confirmed request", () => {
 
     expect(answer).toEqual({ kind: "confirmed", data: awaitingSummary });
     expect(sent).toEqual({ id: readingSessionId, body: stop });
+  });
+
+  const intervals = [
+    { startedAt: "2026-03-14T16:00:00.000Z", stoppedAt: "2026-03-14T16:10:00.000Z" },
+    { startedAt: "2026-03-14T16:15:00.000Z" },
+  ];
+  const offset = (moment: string): string => withOffset(moment, -new Date(moment).getTimezoneOffset());
+  const sentIntervals = intervals.map((interval) => ({ ...interval, startedAt: offset(interval.startedAt) }));
+
+  test("SES-017 recordTimer sends each start with the offset of the device", async () => {
+    let sent: unknown;
+    mockApi.use(
+      http.put("*/reading-sessions/:id/timer", async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ id: readingSessionId });
+      }),
+    );
+
+    expect(await api.recordTimer(readingSessionId, intervals)).toMatchObject({ kind: "confirmed" });
+    expect(sent).toEqual({ intervals: sentIntervals });
+  });
+
+  test("SES-017 both hand-ins send the intervals with the offset of each start", async () => {
+    const sent: unknown[] = [];
+    mockApi.use(
+      http.put("*/reading-sessions/:id/:handIn", async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ id: readingSessionId });
+      }),
+    );
+
+    await submitSummary(readingSessionId, { ...summary, intervals });
+    await completeWithoutSummary(readingSessionId, { completedAt: summary.writtenAt, intervals });
+
+    expect(sent).toEqual([
+      { ...summary, intervals: sentIntervals },
+      { completedAt: summary.writtenAt, intervals: sentIntervals },
+    ]);
+  });
+
+  test("STAT-012 listDaysRead gives the list of days", async () => {
+    const days = [{ day: "2026-03-14", minutes: 20 }];
+    mockApi.use(http.get("*/statistics/days", () => HttpResponse.json({ days })));
+
+    expect(await api.listDaysRead()).toEqual({ kind: "confirmed", data: days });
   });
 
   test("submitSummary sends the identifier and the summary", async () => {

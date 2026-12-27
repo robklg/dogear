@@ -118,6 +118,7 @@ from dogear_domain.reading import (
     StoryNoteSet,
     UnfinishedReadingSession,
     holds,
+    last_stop_of,
 )
 from dogear_domain.rejection import Rejected
 from dogear_domain.skills import Skill
@@ -622,6 +623,10 @@ class MemoryReadingSessions(ReadingSessions):
         self.state.sessions[session.id] = session
 
     @override
+    async def record_timer(self, session: Reading | AwaitingSummary) -> None:
+        self.state.sessions[session.id] = session
+
+    @override
     async def record_summary(self, session: Completed) -> None:
         self.state.sessions[session.id] = session
 
@@ -802,9 +807,16 @@ class MemoryPages(Pages):
         self.state.scans[scan.id] = scan
         return True
 
+    def placed(self, scan: Scan) -> Scan:
+        """The scan with the last stop of its reading session, as it is now."""
+        session = self.state.sessions.get(scan.session)
+        stopped_at = None if session is None else last_stop_of(session)
+        return scan if stopped_at is None else replace(scan, stopped_at=stopped_at)
+
     @override
     async def scan(self, scan_id: ScanId) -> Scan | None:
-        return self.state.scans.get(scan_id)
+        found = self.state.scans.get(scan_id)
+        return None if found is None else self.placed(found)
 
     @override
     async def hand_in(self, session_id: ReadingSessionId, at: datetime) -> None:
@@ -832,7 +844,9 @@ class MemoryPages(Pages):
     @override
     async def history(self, reader: AccountId, book: BookId) -> Sequence[Scan]:
         sessions = self.of(reader, book)
-        scans = (scan for scan in self.state.scans.values() if scan.session in sessions)
+        scans = (
+            self.placed(scan) for scan in self.state.scans.values() if scan.session in sessions
+        )
         return sorted(scans, key=lambda scan: (scan.taken_at, scan.id))
 
     @override
@@ -861,7 +875,9 @@ class MemoryPages(Pages):
 
     @override
     async def of_sessions(self, sessions: Sequence[ReadingSessionId]) -> Sequence[Scan]:
-        scans = (scan for scan in self.state.scans.values() if scan.session in sessions)
+        scans = (
+            self.placed(scan) for scan in self.state.scans.values() if scan.session in sessions
+        )
         return sorted(scans, key=lambda scan: (scan.taken_at, scan.id))
 
 

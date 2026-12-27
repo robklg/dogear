@@ -350,6 +350,35 @@ function Components(): JSX.Element {
             <p>Every other button is a quiet button or a text button.</p>
           </ScreenFrame>
         </Window>
+        <Window>
+          <ScreenFrame
+            title="The three ways at the top"
+            back={nothing}
+            readOn={nothing}
+            later={nothing}
+            primary={{ label: "Hand in", act: nothing }}
+          >
+            <p>The row wraps where it is narrower than the three.</p>
+          </ScreenFrame>
+        </Window>
+        <Window>
+          <ScreenFrame title="An unfinished reading session">
+            <section class="part">
+              <h3>Go on reading?</h3>
+              <ul class="unsaved-sessions">
+                <li class="unsaved-session">
+                  <div>
+                    <p>Started on Saturday, March 14 at 4:00 PM.</p>
+                    <p class="hint">You read for 20 minutes.</p>
+                  </div>
+                  <div class="choices">
+                    <Button>Read on</Button>
+                  </div>
+                </li>
+              </ul>
+            </section>
+          </ScreenFrame>
+        </Window>
         <PracticeScreens />
         <WordScreens />
         <ProgressScreens />
@@ -360,6 +389,24 @@ function Components(): JSX.Element {
         <Window>
           <ScreenFrame title="A screen that keeps the dark theme" theme="dark" primary={{ label: "Stop reading", act: nothing }}>
             <p>The reading screen is dark whatever the device prefers.</p>
+          </ScreenFrame>
+        </Window>
+        <Window>
+          <ScreenFrame title="You are reading" theme="dark" primary={{ label: "Stop reading", act: nothing }}>
+            <div class="timer">
+              <Figure value="10:00" />
+              <p class="hint">Put your phone down. The time keeps counting.</p>
+              <Button>Pause</Button>
+            </div>
+          </ScreenFrame>
+        </Window>
+        <Window>
+          <ScreenFrame title="Paused" theme="dark" later={nothing} primary={{ label: "Read on", act: nothing }}>
+            <div class="timer">
+              <Figure value="10:00" />
+              <p class="hint">The time stands still until you read on.</p>
+              <Button>Stop reading</Button>
+            </div>
           </ScreenFrame>
         </Window>
       </Samples>

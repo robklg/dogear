@@ -17,10 +17,12 @@ from dogear_derived.reading import (
 from dogear_derived.score import right_inferential_share, understanding, understanding_held
 from dogear_derived.speed import measured_speed
 from dogear_derived.statistics import (
+    DayRead,
     Statistic,
     Statistics,
     as_statistics,
     days_read,
+    minutes_of_days,
     of_reading_session,
     of_session,
     total,
@@ -170,6 +172,17 @@ class StatisticsUseCases:
                 )
                 for each in newest
             ]
+
+    async def days_over_time(self, principal: Account) -> Sequence[DayRead]:
+        """The newest days read of the account, also of reading sessions not handed in."""
+        async with self.database.begin() as work:
+            history = await history_of(work, principal)
+            await history.prepare(work, history.sessions)
+            read = [
+                (each, await history.streak_time(work, each))
+                for each in (*history.sessions, *history.unfinished)
+            ]
+        return minutes_of_days(read)
 
     async def finished_books(self, principal: Account) -> Sequence[FinishedBookView]:
         """The finished books of the account, the one finished last first."""

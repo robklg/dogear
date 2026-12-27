@@ -49,6 +49,9 @@ export interface BalancePorts {
 /** The writes whose answer changes what a reading session earned. */
 export const CHANGING: readonly PendingWrite["kind"][] = ["summary", "answer", "readingTime", "pagesComplete"];
 
+/** A reading interval that ended can make a streak day before the hand-in, and a discard takes it back. */
+const CHANGING_BALANCE: readonly PendingWrite["kind"][] = [...CHANGING, "stop", "timer", "discard"];
+
 export function createBalance(ports: BalancePorts): Balance {
   const { api, storage, reading, signedOut, clock } = ports;
   // The date of the device. No timer watches it: it is read anew at each moment at which the app looks again.
@@ -84,7 +87,7 @@ export function createBalance(ports: BalancePorts): Balance {
   }
 
   onAnswered(reading, (answered) => {
-    if (answered.some(({ kind }) => CHANGING.includes(kind))) {
+    if (answered.some(({ kind }) => CHANGING_BALANCE.includes(kind))) {
       void refresh();
     }
   });

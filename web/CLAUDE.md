@@ -14,8 +14,8 @@ loses no reading time and no typed text, and a tab that holds an older state
 undoes no change of another tab.
 
 ### DEVICE-002 Elapsed reading time is a derived value
-The browser app shall compute the elapsed reading time from the stored start,
-the stored stop and the clock of the device.
+The browser app shall compute the elapsed reading time as the sum of the stored
+reading intervals, the running one up to the clock of the device.
 Rationale: a timer that counts stops with the page, and a stored moment does
 not.
 
@@ -42,11 +42,12 @@ server has answered.
 Rationale: a reload loses no photo, and brings no removed one back.
 
 ### DEVICE-006 What the core server lacks is sent again
-If the core server answers that it does not know a reading session or its
-stop, then the browser app shall send the facts that it holds of that reading
-session again.
+If an answer of the core server lacks a reading session, an ended reading
+interval or a hand-in that it had confirmed, then the browser app shall send the
+facts that it holds of that reading session again.
 Rationale: a core server that was restored from a backup lacks what the
-device still holds.
+device still holds. A timer that runs, here or on another device, lacks
+nothing.
 
 ### DEVICE-007 Refused work stays on the device
 The browser app shall keep the moments, the summary and the undelivered photos
@@ -156,6 +157,12 @@ bought and ask for the themes again.
 Rationale: another device can have spent the dog-ears. An answer that was lost
 shows at the next one.
 
+### DEVICE-024 Reading on keeps the work
+When a reader reads on, the browser app shall keep the photos, the summary draft
+and the words of the reading session, and show the photos again after the next
+stop.
+Rationale: reading on adds to a reading session and takes nothing back.
+
 ### STAT-006 Moving average
 While five or more reading sessions of the last 52 weeks count for a line of a
 graph other than the words learned (STAT-010), the browser app shall draw it as
@@ -173,10 +180,11 @@ Rationale: a reader who is told of every up and down learns nothing from it,
 and a new book alone moves the average.
 
 ### STAT-008 Weeks
-The browser app shall count for each week from Monday the days with a
-handed-in reading session and the full minutes of their reading times.
-Rationale: a short reading session is reading too. One first day of the week
-gives the same weeks on every device.
+The browser app shall count for each week from Monday the days read of the
+account and their minutes, as the core server gives them (STAT-012).
+Rationale: a short time of reading is reading too, and it counts on its day
+before the hand-in. One first day of the week gives the same weeks on every
+device.
 
 ### STAT-010 The words learned are drawn as a count
 The browser app shall draw the words learned as the count after the last

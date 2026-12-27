@@ -17,7 +17,7 @@ from dogear_application.bookmarks import BookmarkUseCases, BookmarkView
 from dogear_application.challenges import ChallengeUseCases, ChallengeView
 from dogear_application.ports import AskedWord
 from dogear_application.quiz import QuestionState, QuizView
-from dogear_application.reading import ReadingSessionView, ReadingUseCases, Retake
+from dogear_application.reading import ReadingSessionView, ReadingUseCases, Retake, Timed
 from dogear_application.rewards import RewardUseCases
 from dogear_application.statistics import FinishedBookView, SessionOverTime, StatisticsUseCases
 from dogear_application.words import CollectionWord, WordUseCases
@@ -38,9 +38,11 @@ from dogear_domain.reading import (
     AwaitingSummary,
     Completed,
     CompletedWithoutSummary,
+    GivenInterval,
     Reading,
     ReadingSession,
     Scan,
+    intervals_of,
 )
 from dogear_domain.rejection import Rejected
 from dogear_domain.words import Way
@@ -49,6 +51,8 @@ type Answer = models.ReadingSession | HTTPResult[models.ReadingSession | models.
 
 # The largest number of the int32 format of the HTTP contract.
 LAST_PAGE = 2**31 - 1
+# The most minutes that the HTTP contract holds. A device with a wrong clock can send more.
+MOST_MINUTES = 100_000_000
 
 
 def session_model(view: ReadingSessionView) -> models.ReadingSession:
@@ -229,6 +233,8 @@ def bookmark_model(view: BookmarkView) -> models.Bookmark:
         model.wordsRead = view.words_read
     if view.quiz.reading_time is not None:
         model.readingTime = time_model(view.quiz.reading_time)
+    if view.timer_minutes is not None:
+        model.timerMinutes = min(view.timer_minutes, MOST_MINUTES)
     return model
 
 
@@ -276,7 +282,49 @@ def state_model(view: ReadingSessionView) -> models.ReadingSession:
     return model
 
 
+def interval_models(session: ReadingSession) -> list[models.ReadingInterval]:
+    """The reading intervals in order, the running one last and without a stop."""
+    found = [
+        models.ReadingInterval(startedAt=each.started_at, stoppedAt=each.stopped_at)
+        for each in intervals_of(session)
+    ]
+    if isinstance(session, Reading):
+        started_at = session.pauses[-1].resumed_at if session.pauses else session.started_at
+        # A stop that is not given is left out of the answer.
+        found.append(models.ReadingInterval(startedAt=started_at))
+    return found
+
+
+def given_intervals(intervals: list[models.ReadingInterval]) -> list[GivenInterval]:
+    return [GivenInterval(each.startedAt, each.stoppedAt) for each in intervals]
+
+
+def handed_in(
+    session: UUID, intervals: list[models.ReadingInterval] | None
+) -> ReadingSessionId | Timed:
+    identifier = ReadingSessionId(session)
+    return identifier if intervals is None else Timed(identifier, given_intervals(intervals))
+
+
+def holds_null(body: models.Timer | models.NewSummary | models.Completion) -> bool:
+    """Whether a field of the reading intervals is null, which the HTTP contract does not allow."""
+    if "intervals" in body.model_fields_set and body.intervals is None:
+        return True
+    return any(
+        "stoppedAt" in each.model_fields_set and each.stoppedAt is None
+        for each in body.intervals or ()
+    )
+
+
 def bare_state_model(session: ReadingSession) -> models.ReadingSession:
+    model = bounds_model(session)
+    if session.pauses:
+        model.intervals = interval_models(session)
+    return model
+
+
+def bounds_model(session: ReadingSession) -> models.ReadingSession:
+    """What a reading session holds by its state, from its first start to its last stop."""
     match session:
         case Reading():
             return models.ReadingSession(
@@ -449,6 +497,30 @@ class ReadingSessions(ReadingService[Account]):
         )
 
     @override
+    async def list_days_read(self, *, principal: Account) -> models.DayReadList:
+        found = await self.statistics.days_over_time(principal)
+        return models.DayReadList(
+            days=[
+                models.DayRead(day=each.day, minutes=min(each.minutes, MOST_MINUTES))
+                for each in found
+            ]
+        )
+
+    @override
+    async def record_timer(
+        self, *, principal: Account, readingSessionId: UUID, body: models.Timer
+    ) -> Answer:
+        if holds_null(body):
+            return refused("request_malformed")
+        return answer(
+            await self.use_cases.record_timer(
+                principal.id,
+                ReadingSessionId(readingSessionId),
+                given_intervals(body.intervals),
+            )
+        )
+
+    @override
     async def tell_again(
         self, *, principal: Account, readingSessionId: UUID, language: str
     ) -> models.Retelling | HTTPResult[models.Retelling | models.Problem] | Response:
@@ -549,10 +621,12 @@ class ReadingSessions(ReadingService[Account]):
     ) -> Answer:
         if "unknownWords" in body.model_fields_set and body.unknownWords is None:
             return refused("request_malformed")
+        if holds_null(body):
+            return refused("request_malformed")
         return answer(
             await self.use_cases.complete_without_summary(
                 principal.id,
-                ReadingSessionId(readingSessionId),
+                handed_in(readingSessionId, body.intervals),
                 body.completedAt,
                 given_words(body.unknownWords),
             )
@@ -603,10 +677,12 @@ class ReadingSessions(ReadingService[Account]):
     ) -> Answer:
         if "unknownWords" in body.model_fields_set and body.unknownWords is None:
             return refused("request_malformed")
+        if holds_null(body):
+            return refused("request_malformed")
         return answer(
             await self.use_cases.submit_summary(
                 principal.id,
-                ReadingSessionId(readingSessionId),
+                handed_in(readingSessionId, body.intervals),
                 body.text,
                 body.writtenAt,
                 given_words(body.unknownWords),

@@ -89,18 +89,17 @@ async def earnings_of(work: UnitOfWork, principal: Account) -> Earnings:
         if acceptance(each.answers) is not None
     ]
     attempts = await attempts_of(work, accepted)
-    if all(session.day is None for session in history.sessions):
+    if all(session.day is None for session in (*history.sessions, *history.unfinished)):
         # Only a check of words is met without a reading session.
         met = met_challenges(attempts, [])
         return Earnings(total_earned([], points_of(met)), [], met, purchases)
     # Also those without a day: they tell the speed of the reader.
     await history.prepare(work, history.sessions)
     scores = [(await quiz_of(work, history, each)).score for each in history.sessions]
-    counting = await history.of_streak_days(work, history.sessions)
+    days = await history.streak_days(work)
     reads = await history.reads(work, history.sessions) if attempts else ()
     met = met_challenges(attempts, reads)
     earned = total_earned((score for score in scores if score is not None), points_of(met))
-    days = [session.day for session in counting if session.day is not None]
     return Earnings(earned, days, met, purchases)
 
 

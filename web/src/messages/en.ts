@@ -222,6 +222,10 @@ export const en = {
   readingTime: "Reading time",
   readingPutDown: "Put your phone down. The time keeps counting.",
   stopReadingAction: "Stop reading",
+  pauseAction: "Pause",
+  readOnAction: "Read on",
+  pausedTitle: "Paused",
+  pausedHint: "The time stands still until you read on.",
 
   summaryTitle: "What did you read?",
   handInTitle: "Ready to hand in?",
@@ -448,6 +452,7 @@ export const en = {
   rejectionAccountNotAReader: "Only a reader has a tier.",
   rejectionBirthDate: "That birth date cannot be right. Check it.",
   rejectionCompletedBeforeStop: "The clock of this device is wrong, so your reading session is not saved.",
+  rejectionReadingIntervalsOutOfOrder: "The times of this reading session are not in order, so it cannot be saved.",
   rejectionReadingSessionNotStopped:"Stop reading before you take photos of the pages.",
   rejectionScanConflict: "This photo was saved before. Take it again.",
   rejectionScansTooMany: "That is enough photos for one time.",

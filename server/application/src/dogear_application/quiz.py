@@ -6,16 +6,17 @@ The reading time depends on how fast the reader read before, so it takes their h
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from itertools import batched
 
 from dogear_application.ports import PendingAssessment, UnitOfWork
-from dogear_derived.challenges import SessionRead
+from dogear_derived.challenges import IntervalRead, SessionRead
 from dogear_derived.missing import missing_between_photos, missing_pages
-from dogear_derived.reading import read_count
+from dogear_derived.reading import read_count, time_of_days, time_of_intervals, timer_time
 from dogear_derived.score import (
     MINUTE,
     MOST_READING_TIME_A_DAY,
+    DayDone,
     Done,
     Score,
     score,
@@ -34,12 +35,22 @@ from dogear_derived.speed import (
     reading_time,
     speed_of,
 )
-from dogear_derived.streak import makes_streak_day
+from dogear_derived.streak import brings_to_streak_day, makes_streak_day
 from dogear_domain.accounts import Account
 from dogear_domain.assessment import Answer, Assessment, Finding, Question, findings_told
 from dogear_domain.identifiers import BookId, ReadingSessionId
 from dogear_domain.language import Language
-from dogear_domain.reading import Completed, HandedInReadingSession, PageBreak, Scan
+from dogear_domain.reading import (
+    AwaitingSummary,
+    Completed,
+    HandedInReadingSession,
+    PageBreak,
+    Reading,
+    ReadingSession,
+    Scan,
+    UnfinishedReadingSession,
+    intervals_of,
+)
 from dogear_domain.words import NamedWords
 
 
@@ -69,14 +80,42 @@ class SessionFacts:
         return self.pending is not None and self.pending.language is None
 
 
+def days_of(session: ReadingSession) -> frozenset[date]:
+    """The days of the reading intervals that ended, of a reading session with a day."""
+    if session.day is None:
+        return frozenset()
+    return frozenset(each.day for each in intervals_of(session) if each.day is not None)
+
+
+def by_day[Session: ReadingSession](
+    sessions: Sequence[Session],
+) -> Mapping[date, Sequence[Session]]:
+    found: defaultdict[date, list[Session]] = defaultdict(list)
+    for session in sessions:
+        for day in days_of(session):
+            found[day].append(session)
+    return found
+
+
+def place_on(day: date, session: ReadingSession) -> tuple[datetime, ReadingSessionId]:
+    """What orders the reading sessions of a day: the first start on it, then the identifier."""
+    starts = [each.started_at for each in intervals_of(session) if each.day == day]
+    return min(starts), session.id
+
+
 @dataclass(frozen=True, slots=True)
 class ReaderHistory:
-    """The handed-in reading sessions of one reader, for the length of one unit of work."""
+    """The reading sessions of one reader, for the length of one unit of work."""
 
     account: Account
+    # The handed-in ones.
     sessions: Sequence[HandedInReadingSession]
+    # Those not handed in count for the streak and the days read only.
+    unfinished: Sequence[UnfinishedReadingSession]
     languages: Mapping[BookId, Language]
     stated: Mapping[ReadingSessionId, int]
+    handed_in_on: Mapping[date, Sequence[HandedInReadingSession]]
+    unfinished_on: Mapping[date, Sequence[UnfinishedReadingSession]]
     # The reading sessions whose pages were loaded.
     loaded: dict[ReadingSessionId, EarlierRead] = field(default_factory=dict)
     facts: dict[ReadingSessionId, SessionFacts] = field(default_factory=dict)
@@ -86,14 +125,13 @@ class ReaderHistory:
     async def prepare(self, work: UnitOfWork, sessions: Iterable[HandedInReadingSession]) -> None:
         """Load what the quizzes of these reading sessions take, all together.
 
-        That is their facts, those of the earlier ones of their days and of all of the days
-        before, and the pages that tell the speed of each.
+        That is their facts, those of all of their days and of the days before, and the pages
+        that tell the speed of each.
         """
-        wanted = {
-            each.id: each
-            for session in sessions
-            for each in (session, *self.earlier_that_day(session), *self.of_the_day_before(session))
-        }
+        wanted = {each.id: each for each in sessions}
+        days = {day for each in wanted.values() for day in days_of(each)}
+        near = days | {day - timedelta(days=1) for day in days if day > date.min}
+        wanted |= {each.id: each for day in near for each in self.handed_in_on.get(day, ())}
         await self.gather(work, wanted.values())
         telling = {
             each.id: each
@@ -154,58 +192,85 @@ class ReaderHistory:
                     book=session.book,
                     started_at=session.started_at,
                     day=session.day,
-                    minutes=time.counted // MINUTE,
+                    intervals=tuple(
+                        IntervalRead(interval.started_at, interval.day, part)
+                        for interval, part in time_of_intervals(session, time.counted)
+                    ),
                     speed=measured_speed(read, born, understood=understood),
                 )
             )
         return found
 
-    def earlier_that_day(self, session: HandedInReadingSession) -> Sequence[HandedInReadingSession]:
-        """Those of the same day that started first, so they use the limit of the day first."""
-        if session.day is None:
-            return ()
-        start = (session.started_at, session.id)
+    def earlier_on(
+        self, day: date, session: HandedInReadingSession
+    ) -> Sequence[HandedInReadingSession]:
+        """Those handed in that started before it on that day, the first one first."""
+        place = place_on(day, session)
         return sorted(
-            (
-                each
-                for each in self.sessions
-                if each.day == session.day and (each.started_at, each.id) < start
-            ),
-            key=lambda each: (each.started_at, each.id),
+            (each for each in self.handed_in_on.get(day, ()) if place_on(day, each) < place),
+            key=lambda each: place_on(day, each),
         )
 
-    def of_the_day_before(
-        self, session: HandedInReadingSession
-    ) -> Sequence[HandedInReadingSession]:
-        day = session.day
-        if day is None:
-            return ()
-        return [
-            each for each in self.sessions if each.day is not None and (day - each.day).days == 1
-        ]
+    async def time_on(self, work: UnitOfWork, session: HandedInReadingSession, day: date) -> int:
+        """The full minutes of the reading time that counts on that day."""
+        time = await self.time_for(work, session)
+        return time_of_days(session, time.counted)[day] // MINUTE
 
-    async def minutes_before(self, work: UnitOfWork, session: HandedInReadingSession) -> int:
+    async def minutes_before(
+        self, work: UnitOfWork, session: HandedInReadingSession, day: date
+    ) -> int:
         """The full minutes read earlier that day, counted no further than the limit."""
         minutes = 0
-        for each in self.earlier_that_day(session):
+        for each in self.earlier_on(day, session):
             if minutes >= MOST_READING_TIME_A_DAY // MINUTE:
                 break
-            minutes += (await self.time_for(work, each)).counted // MINUTE
+            minutes += await self.time_on(work, each, day)
         return minutes
 
-    async def of_streak_days(
-        self, work: UnitOfWork, sessions: Iterable[HandedInReadingSession]
-    ) -> Sequence[HandedInReadingSession]:
-        """Those that make their day a streak day, of reading sessions whose facts were gathered."""
-        return [
-            each for each in sessions if makes_streak_day((await self.time_for(work, each)).counted)
-        ]
+    def is_told(self, session: HandedInReadingSession) -> bool:
+        """Whether its reading time is told. The facts of the reading session were gathered.
 
-    async def can_continue_streak(self, work: UnitOfWork, session: HandedInReadingSession) -> bool:
-        """Whether the day before is a streak day, and no earlier one made its own day one."""
-        if await self.of_streak_days(work, self.earlier_that_day(session)):
+        A stated time depends on no photo, so it is told at once.
+        """
+        return not self.facts[session.id].untold or session.id in self.stated
+
+    async def streak_time(self, work: UnitOfWork, session: ReadingSession) -> timedelta:
+        """The reading time for a streak day and the days read (SES-020).
+
+        That is the timer until the reading time is told. The facts of a handed-in reading
+        session were gathered.
+        """
+        if isinstance(session, Reading | AwaitingSummary) or not self.is_told(session):
+            return timer_time(session)
+        return (await self.time_for(work, session)).counted
+
+    async def streak_time_on(
+        self, work: UnitOfWork, sessions: Iterable[ReadingSession], day: date
+    ) -> timedelta:
+        total = timedelta(0)
+        for each in sessions:
+            total += time_of_days(each, await self.streak_time(work, each))[day]
+        return total
+
+    async def is_streak_day(self, work: UnitOfWork, day: date) -> bool:
+        sessions = (*self.handed_in_on.get(day, ()), *self.unfinished_on.get(day, ()))
+        return makes_streak_day(await self.streak_time_on(work, sessions, day))
+
+    async def streak_days(self, work: UnitOfWork) -> Sequence[date]:
+        """Every streak day of the reader, once the facts of all reading sessions are gathered."""
+        days = sorted(self.handed_in_on.keys() | self.unfinished_on.keys())
+        return [day for day in days if await self.is_streak_day(work, day)]
+
+    async def earns_streak(
+        self, work: UnitOfWork, session: HandedInReadingSession, day: date, own: timedelta
+    ) -> bool:
+        """Whether it brings the day to a streak day, after a streak day (SCORE-007)."""
+        if day == date.min or not await self.is_streak_day(work, day - timedelta(days=1)):
             return False
-        return bool(await self.of_streak_days(work, self.of_the_day_before(session)))
+        # One whose time is not told earns no extra yet, so it takes it from no other (SCORE-005).
+        earlier = [each for each in self.earlier_on(day, session) if self.is_told(each)]
+        before = await self.streak_time_on(work, earlier, day)
+        return brings_to_streak_day(before, own)
 
     def earlier_in_language(
         self, session: HandedInReadingSession
@@ -271,12 +336,16 @@ class ReaderHistory:
 
 async def history_of(work: UnitOfWork, reader: Account) -> ReaderHistory:
     sessions = await work.reading_sessions.handed_in(reader.id)
+    unfinished = await work.reading_sessions.unfinished(reader.id)
     stated = await work.reading_sessions.reading_times([each.id for each in sessions])
     return ReaderHistory(
         account=reader,
         sessions=sessions,
+        unfinished=unfinished,
         languages={book.id: book.language for book in await work.books.list_all()},
         stated={each.session: each.minutes for each in stated},
+        handed_in_on=by_day(sessions),
+        unfinished_on=by_day(unfinished),
     )
 
 
@@ -346,22 +415,28 @@ async def quiz_of(
     chosen = {answer.question: answer.option for answer in facts.answers}
     questions = () if assessment is None else assessment.questions
     time = await history.time_for(work, session)
-    # A stated time depends on no photo, so it is told at once.
-    told = None if facts.untold and session.id not in history.stated else time
+    told = time if history.is_told(session) else None
     findings: Sequence[Finding] = ()
     if assessment is not None and all(each.id in chosen for each in questions):
         findings = findings_told(assessment)
     earned = None
     if session.day is not None:
+        parts = time_of_days(session, time.counted)
+        days = [
+            DayDone(
+                await history.minutes_before(work, session, day),
+                parts[day],
+                told is not None and await history.earns_streak(work, session, day, parts[day]),
+            )
+            for day in sorted(days_of(session))
+        ]
         earned = score(
             Done(
-                reading_time=time.counted,
+                days=days,
                 told=told is not None,
-                minutes_before=await history.minutes_before(work, session),
                 summary=isinstance(session, Completed),
                 questions=questions,
                 answers=facts.answers,
-                can_continue_streak=await history.can_continue_streak(work, session),
                 looked_for_words=facts.named is not None,
             )
         )

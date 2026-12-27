@@ -32,7 +32,7 @@ export interface BehindPorts {
 }
 
 /** The writes of a reading session without which the core server lacks something of its book. */
-const LACKED: readonly PendingWrite["kind"][] = ["start", "stop", "summary", "pagesComplete"];
+const LACKED: readonly PendingWrite["kind"][] = ["start", "stop", "timer", "summary", "pagesComplete"];
 
 interface Lack {
   readonly books: ReadonlySet<string>;

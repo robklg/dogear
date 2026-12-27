@@ -223,6 +223,10 @@ export const nl: Messages = {
   readingTime: "Leestijd",
   readingPutDown: "Leg je telefoon neer. De tijd loopt door.",
   stopReadingAction: "Stop met lezen",
+  pauseAction: "Pauze",
+  readOnAction: "Verder lezen",
+  pausedTitle: "Pauze",
+  pausedHint: "De tijd staat stil tot je verder leest.",
 
   summaryTitle: "Wat heb je gelezen?",
   handInTitle: "Klaar om in te leveren?",
@@ -450,6 +454,7 @@ export const nl: Messages = {
   rejectionAccountNotAReader: "Alleen een lezer heeft een niveau.",
   rejectionBirthDate: "Die geboortedatum kan niet kloppen. Kijk hem na.",
   rejectionCompletedBeforeStop: "De klok van dit apparaat staat verkeerd. Je leessessie is daarom niet opgeslagen.",
+  rejectionReadingIntervalsOutOfOrder: "De tijden van deze leessessie kloppen niet, dus hij kan niet worden bewaard.",
   rejectionReadingSessionNotStopped:"Stop eerst met lezen voordat je foto's van de bladzijden maakt.",
   rejectionScanConflict: "Deze foto was al opgeslagen. Maak de foto opnieuw.",
   rejectionScansTooMany: "Dat zijn genoeg foto's voor één keer.",

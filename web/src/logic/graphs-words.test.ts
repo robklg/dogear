@@ -91,7 +91,7 @@ test("SCREEN-075 without a learned word the line lies at zero and says so", () =
   expect(line(sessions).plot?.name.values).toMatchObject({ name: "Words learned", first: "0", last: "0" });
 });
 
-const input = { today, language: null, locale: "en" as const, titleOf: (): null => null, count: 30 };
+const input = { today, days: [], language: null, locale: "en" as const, titleOf: (): null => null, count: 30 };
 
 function words(goals: readonly string[], sessions: readonly ReadingSessionStatistics[], count = 30) {
   const shown = shownOverTime({ ...input, goals, sessions, count });

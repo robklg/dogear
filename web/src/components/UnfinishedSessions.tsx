@@ -23,6 +23,44 @@ interface ItemProps {
   readonly only: boolean;
 }
 
+/**
+ * The ways on with one of them: "Go on" where the screen has no primary action for it, and "Read on" where its
+ * timer stands.
+ */
+function WaysOn({ logic, session, only, describedBy }: ItemProps & { readonly describedBy: string }): JSX.Element | null {
+  const text = messages.value;
+  if (only && !session.canReadOn) {
+    return null;
+  }
+  return (
+    <div class="choices">
+      {only ? null : (
+        <Button describedBy={describedBy} press={goOn(logic, session)}>
+          {text.goOnAction}
+        </Button>
+      )}
+      <ReadOn logic={logic} session={session} describedBy={describedBy} />
+    </div>
+  );
+}
+
+type ReadOnProps = Pick<ItemProps, "logic" | "session"> & { readonly describedBy: string };
+
+function ReadOn({ logic, session, describedBy }: ReadOnProps): JSX.Element | null {
+  return session.canReadOn ? (
+    <Button
+      describedBy={describedBy}
+      press={() => {
+        changeScreen(() => {
+          logic.unfinished.readOn(session.id);
+        });
+      }}
+    >
+      {messages.value.readOnAction}
+    </Button>
+  ) : null;
+}
+
 function Item({ logic, session, only }: ItemProps): JSX.Element {
   const text = messages.value;
   const id = useId();
@@ -35,13 +73,7 @@ function Item({ logic, session, only }: ItemProps): JSX.Element {
       </div>
       {written === "" ? null : <blockquote>{written}</blockquote>}
       {isElsewhere ? <p class="hint">{text.unfinishedElsewhere}</p> : null}
-      {only ? null : (
-        <div class="choices">
-          <Button describedBy={id} press={goOn(logic, session)}>
-            {text.goOnAction}
-          </Button>
-        </div>
-      )}
+      <WaysOn logic={logic} session={session} only={only} describedBy={id} />
     </li>
   );
 }

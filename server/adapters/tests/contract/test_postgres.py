@@ -344,6 +344,28 @@ async def test_a_database_that_refuses_the_connection_is_not_reachable(
     assert line_of(record)["level"] == "warning"
 
 
+@pytest.mark.requirement("SES-002")
+async def test_the_database_refuses_a_pause_that_ends_before_it_starts(
+    postgres: PostgresDatabase,
+) -> None:
+    session = ReadingSessionId(UUID(int=3))
+    async with postgres.begin() as work:
+        assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+        await work.books.add(BOOK, NOW, ACCOUNT.id)
+        assert await work.reading_sessions.add(Reading(session, ACCOUNT.id, BOOK.id, NOW))
+
+    with pytest.raises(IntegrityError):
+        async with postgres.engine.begin() as connection:
+            _ = await connection.execute(
+                text(
+                    "INSERT INTO reading_pauses "
+                    "(reading_session_id, place, stopped_at, resumed_at) "
+                    "VALUES (:session, 0, now(), now() - interval '1 second')"
+                ),
+                {"session": session},
+            )
+
+
 @pytest.mark.requirement("BOOK-007")
 @pytest.mark.parametrize("language", ["dut", "NL", "n1", "n", ""])
 async def test_the_database_refuses_a_language_of_a_book_that_is_no_code(

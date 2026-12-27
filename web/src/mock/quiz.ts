@@ -12,6 +12,7 @@ import type {
   SummaryFinding,
   WordQuestion,
 } from "../api/generated/client.schemas";
+import { timerMilliseconds } from "./intervals";
 
 export const QUESTIONS: readonly Question[] = [
   {
@@ -88,16 +89,23 @@ const POINTS_OF_A_DAY_IN_A_STREAK = 5;
 // That of server/derived/src/dogear_derived/streak.py.
 const MINUTES_OF_A_STREAK_DAY = 15;
 
+export interface ScoredDay {
+  /** The full minutes that handed-in reading sessions count before it on that day. */
+  readonly minutesBefore: number;
+  /** Its part of the reading time. */
+  readonly milliseconds: number;
+  /** Whether it brings the day to a streak day, the day before being one (SCORE-007). */
+  readonly earnsStreak: boolean;
+}
+
 export interface Scored {
   readonly readingSession: ReadingSession;
   /** Whether a page of it was read. */
   readonly hasPages: boolean;
   /** Whether the device has not told that the pages are complete, so a photo can still come. */
   readonly isUntold: boolean;
-  /** The full minutes of the earlier reading sessions of its day, or undefined where it has no day. */
-  readonly minutesBefore?: number | undefined;
-  /** Whether the day before is a streak day, and no earlier reading session made its own day one. */
-  readonly canContinueStreak?: boolean | undefined;
+  /** What it has on each of its days, or undefined where it has none. */
+  readonly days?: readonly ScoredDay[] | undefined;
   /** The basic questions. Missing until the assessment worker answered. */
   readonly questions?: readonly Question[] | undefined;
   readonly inferentialQuestions?: readonly Question[] | undefined;
@@ -133,36 +141,58 @@ export function isAwaited({ hasPages, isUntold, questions }: Scored): boolean {
 const WORDS_PER_MINUTE = 100;
 const LONG_TIMER_MINUTES = 60;
 
-function timerMinutes({ startedAt, stoppedAt = startedAt }: ReadingSession): number {
-  return (Date.parse(stoppedAt) - Date.parse(startedAt)) / 60_000;
+const MINUTE = 60_000;
+
+function timerMinutes(readingSession: ReadingSession): number {
+  return timerMilliseconds(readingSession) / MINUTE;
 }
 
 /** The reading time that the score counts, from the words that are read so far. */
-function countedTime({ readingSession, isUntold, words, stated }: Scored): ReadingTime {
+function countedTime({ readingSession, isUntold, words, stated }: Scored): {
+  readonly milliseconds: number;
+  readonly asked: boolean;
+} {
   if (stated !== undefined) {
-    return { minutes: stated, asked: false };
+    return { milliseconds: stated * MINUTE, asked: false };
   }
   const timer = Math.floor(timerMinutes(readingSession));
   const likely = Math.ceil(words / WORDS_PER_MINUTE);
   // While the words of a long timer are still to come, they count as none, so the points only go up.
   const isJudged = words > 0 || isUntold;
   const ranFarLonger = isJudged && timer > LONG_TIMER_MINUTES && timer > 3 * likely;
-  return { minutes: ranFarLonger ? likely : timer, asked: ranFarLonger };
+  return { milliseconds: ranFarLonger ? likely * MINUTE : timerMilliseconds(readingSession), asked: ranFarLonger };
+}
+
+export function countedMilliseconds(scored: Scored): number {
+  return countedTime(scored).milliseconds;
 }
 
 /** The minutes that the score counts, also while a photo can still come. */
 export function countedMinutes(scored: Scored): number {
-  return countedTime(scored).minutes;
+  return Math.floor(countedMilliseconds(scored) / MINUTE);
 }
 
-/** Whether a reading session is long enough to make its day a streak day. */
-export function makesStreakDay(scored: Scored): boolean {
-  return countedMinutes(scored) >= MINUTES_OF_A_STREAK_DAY;
+/**
+ * The reading time for a streak day and the days read: the timer while the reading session is not handed in, or
+ * a photo of it can still come and no time is stated (SES-020), and else the time that counts.
+ */
+export function streakMilliseconds(scored: Scored): number {
+  const { readingSession, isUntold, stated } = scored;
+  return readingSession.state !== "completed" || (isUntold && stated === undefined)
+    ? timerMilliseconds(readingSession)
+    : countedMilliseconds(scored);
+}
+
+/** Whether this reading time of one day makes it a streak day. */
+export function makesStreakDay(milliseconds: number): boolean {
+  return milliseconds >= MINUTES_OF_A_STREAK_DAY * MINUTE;
 }
 
 /** The reading time that is told: none while a photo can still come and the reader stated none. */
 export function readingTimeOf(scored: Scored): ReadingTime | undefined {
-  return scored.isUntold && scored.stated === undefined ? undefined : countedTime(scored);
+  return scored.isUntold && scored.stated === undefined
+    ? undefined
+    : { minutes: countedMinutes(scored), asked: countedTime(scored).asked };
 }
 
 /** The points of the reading minutes of a day so far, rounded down. */
@@ -171,26 +201,32 @@ function pointsOfDay(minutes: number): number {
 }
 
 /** The part of the reading time, or none while the time is not told and earns nothing yet. */
-function readingPart(scored: Scored, before: number): readonly ScorePart[] {
-  const own = countedMinutes(scored);
-  const points = pointsOfDay(before + own) - pointsOfDay(before);
+function readingPart(scored: Scored, days: readonly ScoredDay[]): readonly ScorePart[] {
+  const minutes = days.map(({ minutesBefore, milliseconds }) => ({
+    before: minutesBefore,
+    own: Math.floor(milliseconds / MINUTE),
+  }));
+  const points = minutes.reduce((sum, { before, own }) => sum + pointsOfDay(before + own) - pointsOfDay(before), 0);
   if (points === 0 && readingTimeOf(scored) === undefined) {
     return [];
   }
-  const limited = own > 0 && before + own > MOST_MINUTES_A_DAY;
+  const limited = minutes.some(({ before, own }) => own > 0 && before + own > MOST_MINUTES_A_DAY);
   return [{ key: "reading", points, ...(limited ? { limited } : {}) }];
 }
 
-/** The extra of a day in a streak, for the first reading session that makes its day a streak day. */
-function streakPart(scored: Scored): readonly ScorePart[] {
-  const continues = scored.canContinueStreak === true && makesStreakDay(scored);
-  return continues ? [{ key: "streak", points: POINTS_OF_A_DAY_IN_A_STREAK }] : [];
+/** The extra of a day in a streak, for each day that the reading session brings to one. */
+function streakPart(scored: Scored, days: readonly ScoredDay[]): readonly ScorePart[] {
+  const earned = days.filter((day) => day.earnsStreak).length;
+  // A reading time that can still change earns no extra.
+  return earned > 0 && readingTimeOf(scored) !== undefined
+    ? [{ key: "streak", points: earned * POINTS_OF_A_DAY_IN_A_STREAK }]
+    : [];
 }
 
 /** What a handed-in reading session earned, or undefined where it has no day. */
 export function earnedOf(scored: Scored): EarnedScore | undefined {
-  const { minutesBefore, readingSession, questions = [], inferentialQuestions = [] } = scored;
-  if (minutesBefore === undefined) {
+  const { days, readingSession, questions = [], inferentialQuestions = [] } = scored;
+  if (days === undefined) {
     return undefined;
   }
   const isThoughtThrough = inferentialQuestions.length > 0 && !isOpen(inferentialQuestions);
@@ -204,8 +240,8 @@ export function earnedOf(scored: Scored): EarnedScore | undefined {
     { key: "right_answers", points: right * POINTS_OF_A_RIGHT_ANSWER },
   ];
   const parts = [
-    ...readingPart(scored, minutesBefore),
-    ...streakPart(scored),
+    ...readingPart(scored, days),
+    ...streakPart(scored, days),
     ...others.filter((part) => part.points > 0),
   ];
   return { points: parts.reduce((sum, part) => sum + part.points, 0), parts };

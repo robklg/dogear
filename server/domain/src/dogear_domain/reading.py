@@ -1,9 +1,10 @@
 """Reading sessions and the summaries that complete them.
 
-A reading session has three states, ``Reading``, then ``AwaitingSummary``,
-then completed, which is ``Completed`` with a summary or
-``CompletedWithoutSummary``. A transition returns the next state and leaves
-its input unchanged.
+A reading session is ``Reading`` while its timer runs and ``AwaitingSummary``
+while it stands, until it is completed, which is ``Completed`` with a summary
+or ``CompletedWithoutSummary``. A transition returns the next state and leaves
+its input unchanged. Each pause of the timer divides the session into reading
+intervals.
 
 The device of the reader records each moment and sends it, repeatedly when
 an answer is lost. A transition therefore takes the moment as ``at``, refuses
@@ -62,6 +63,19 @@ type SummaryRejection = (
     | SummaryTextRejection
 )
 type ReadingTimeRejection = Literal["reading_session_not_completed", "reading_time_too_long"]
+type ReadingIntervalsRejection = Literal[
+    "reading_session_completed", "reading_intervals_out_of_order"
+]
+
+
+@dataclass(frozen=True, slots=True)
+class Pause:
+    """The time between two reading intervals of one reading session."""
+
+    stopped_at: datetime
+    resumed_at: datetime
+    # The day of the reading interval that starts at `resumed_at`.
+    day: date | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +95,8 @@ class Reading:
     goals: tuple[Skill, ...] = ()
     # The date of the start where the reader was, in every state. None from before days were kept.
     day: date | None = None
+    # In order, in every state. None of them without a pause.
+    pauses: tuple[Pause, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,9 +105,11 @@ class AwaitingSummary:
     reader: AccountId
     book: BookId
     started_at: datetime
+    # The last stop.
     stopped_at: datetime
     goals: tuple[Skill, ...] = ()
     day: date | None = None
+    pauses: tuple[Pause, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +122,7 @@ class Completed:
     summary: Summary
     goals: tuple[Skill, ...] = ()
     day: date | None = None
+    pauses: tuple[Pause, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,12 +135,193 @@ class CompletedWithoutSummary:
     completed_at: datetime
     goals: tuple[Skill, ...] = ()
     day: date | None = None
+    pauses: tuple[Pause, ...] = ()
 
 
 type UnfinishedReadingSession = Reading | AwaitingSummary
 # A completed reading session is one that was handed in.
 type HandedInReadingSession = Completed | CompletedWithoutSummary
 type ReadingSession = UnfinishedReadingSession | HandedInReadingSession
+
+
+@dataclass(frozen=True, slots=True)
+class ReadingInterval:
+    """The time from one start of the timer to the next stop."""
+
+    started_at: datetime
+    stopped_at: datetime
+    day: date | None
+
+
+@dataclass(frozen=True, slots=True)
+class GivenInterval:
+    """A reading interval as a device sends it. One without a stop still runs."""
+
+    started_at: datetime
+    stopped_at: datetime | None
+
+
+def intervals_of(session: ReadingSession) -> tuple[ReadingInterval, ...]:
+    """The reading intervals that ended, in order."""
+    starts = [(session.started_at, session.day)]
+    starts.extend((pause.resumed_at, pause.day) for pause in session.pauses)
+    stops = [pause.stopped_at for pause in session.pauses]
+    if not isinstance(session, Reading):
+        stops.append(session.stopped_at)
+    # A running interval has no stop, so it is left out.
+    return tuple(
+        ReadingInterval(started_at, stopped_at, day)
+        for (started_at, day), stopped_at in zip(starts, stops, strict=False)
+    )
+
+
+def last_stop_of(session: ReadingSession) -> datetime | None:
+    intervals = intervals_of(session)
+    return intervals[-1].stopped_at if intervals else None
+
+
+def moment(at: datetime) -> datetime:
+    """By UTC: two moments of one time zone compare and subtract as a clock on the wall shows."""
+    return at.astimezone(UTC)
+
+
+def in_order(started_at: datetime, given: Sequence[GivenInterval]) -> bool:
+    """Whether a list starts at the start of the session and its moments follow each other."""
+    if not given or moment(given[0].started_at) != moment(started_at):
+        return False
+    before: datetime | None = None
+    for place, interval in enumerate(given):
+        start = moment(interval.started_at)
+        if before is not None and start < before:
+            return False
+        if interval.stopped_at is None:
+            return place == len(given) - 1
+        before = moment(interval.stopped_at)
+        if before < start:
+            return False
+    return True
+
+
+def union_of(
+    recorded: Sequence[ReadingInterval], given: Sequence[ReadingInterval]
+) -> Sequence[ReadingInterval]:
+    """The time of both lists, each moment once. Those that only touch stay two.
+
+    For an equal start the day of the recorded interval holds.
+    """
+    found: list[ReadingInterval] = []
+    # One of no length comes first among those of its start, and a recorded one before a given one.
+    ordered = sorted(
+        [(each, 0) for each in recorded] + [(each, 1) for each in given],
+        key=lambda each: (
+            moment(each[0].started_at),
+            moment(each[0].stopped_at) > moment(each[0].started_at),
+            each[1],
+        ),
+    )
+    for interval, _ in ordered:
+        last = found[-1] if found else None
+        same = last is not None and (
+            moment(last.started_at),
+            moment(last.stopped_at),
+        ) == (moment(interval.started_at), moment(interval.stopped_at))
+        if last is None or not (same or moment(interval.started_at) < moment(last.stopped_at)):
+            found.append(interval)
+        elif moment(interval.stopped_at) > moment(last.stopped_at):
+            found[-1] = replace(last, stopped_at=interval.stopped_at)
+    return found
+
+
+def running_interval(
+    session: UnfinishedReadingSession, given: Sequence[GivenInterval]
+) -> Sequence[tuple[datetime, date | None]]:
+    """The starts that run, of the recorded state and of a given list, each with its day."""
+    found: list[tuple[datetime, date | None]] = []
+    if isinstance(session, Reading):
+        found.append(running_since(session))
+    if given[-1].stopped_at is None:
+        found.append((given[-1].started_at, day_of(given[-1].started_at)))
+    return found
+
+
+def running_since(session: Reading) -> tuple[datetime, date | None]:
+    """The start of the running interval of the recorded state, with its day."""
+    last = session.pauses[-1] if session.pauses else None
+    return (session.started_at, session.day) if last is None else (last.resumed_at, last.day)
+
+
+def record_timer(
+    session: ReadingSession, given: Sequence[GivenInterval]
+) -> Reading | AwaitingSummary | Rejected[ReadingIntervalsRejection]:
+    """The union of the recorded reading intervals and those that a device sends.
+
+    Where nothing is new, the session itself is returned.
+    """
+    match session:
+        case Completed() | CompletedWithoutSummary():
+            return Rejected("reading_session_completed")
+        case Reading() | AwaitingSummary():
+            if not in_order(session.started_at, given):
+                return Rejected("reading_intervals_out_of_order")
+        case _:
+            assert_never(session)
+    # A running interval keeps its day when its stop arrives, also with another offset (SES-015).
+    days: dict[datetime, date | None] = {}
+    if isinstance(session, Reading):
+        start, day = running_since(session)
+        days[moment(start)] = day
+    ended = union_of(
+        intervals_of(session),
+        [
+            ReadingInterval(
+                each.started_at,
+                each.stopped_at,
+                days.get(moment(each.started_at), day_of(each.started_at)),
+            )
+            for each in given
+            if each.stopped_at is not None
+        ],
+    )
+    # A running start before the last stop, or of an interval that ended, is from an older list.
+    runs = [
+        (start, day)
+        for start, day in running_interval(session, given)
+        if not ended
+        or (
+            moment(start) >= moment(ended[-1].stopped_at)
+            and all(moment(each.started_at) != moment(start) for each in ended)
+        )
+    ]
+    resumed = [(each.started_at, each.day) for each in ended[1:]]
+    pauses: list[Pause] = [
+        Pause(before.stopped_at, start, day)
+        for before, (start, day) in zip(ended, resumed, strict=False)
+    ]
+    if runs:
+        running = min(runs, key=lambda each: moment(each[0]))
+        if ended:
+            pauses.append(Pause(ended[-1].stopped_at, *running))
+        result: Reading | AwaitingSummary = Reading(
+            id=session.id,
+            reader=session.reader,
+            book=session.book,
+            started_at=session.started_at,
+            goals=session.goals,
+            day=session.day,
+            pauses=tuple(pauses),
+        )
+    else:
+        result = AwaitingSummary(
+            id=session.id,
+            reader=session.reader,
+            book=session.book,
+            started_at=session.started_at,
+            stopped_at=ended[-1].stopped_at,
+            goals=session.goals,
+            day=session.day,
+            pauses=tuple(pauses),
+        )
+    return session if result == session else result
 
 
 @dataclass(frozen=True, slots=True)
@@ -393,8 +593,13 @@ def state_reading_time(
         case Reading() | AwaitingSummary():
             return Rejected("reading_session_not_completed")
         case Completed() | CompletedWithoutSummary():
-            # By UTC: two moments of one time zone subtract as the clock on the wall shows them.
-            timer = session.stopped_at.astimezone(UTC) - session.started_at.astimezone(UTC)
+            timer = sum(
+                (
+                    moment(each.stopped_at) - moment(each.started_at)
+                    for each in intervals_of(session)
+                ),
+                timedelta(0),
+            )
             if minutes > timer // timedelta(minutes=1):
                 return Rejected("reading_time_too_long")
             return StatedReadingTime(session.id, minutes, at)
@@ -404,11 +609,11 @@ def state_reading_time(
 
 def may_scan(
     session: ReadingSession, scans_so_far: int
-) -> AwaitingSummary | HandedInReadingSession | Rejected[ScanRejection]:
+) -> ReadingSession | Rejected[ScanRejection]:
     match session:
-        case Reading():
+        case Reading() if not session.pauses:
             return Rejected("reading_session_not_stopped")
-        case AwaitingSummary() | Completed() | CompletedWithoutSummary():
+        case Reading() | AwaitingSummary() | Completed() | CompletedWithoutSummary():
             if scans_so_far >= SCAN_LIMIT:
                 return Rejected("scans_too_many")
             return session
@@ -453,19 +658,22 @@ def new_page(read: ReadPage) -> Page | None:
 
 def new_scan(
     scan_id: ScanId,
-    session: AwaitingSummary | HandedInReadingSession,
+    session: ReadingSession,
     read: Sequence[ReadPage],
     model: str,
     taken_at: datetime,
 ) -> Scan | Rejected[PageRejection]:
     """The scan of the pages that a model read, before it is handed in."""
+    stopped_at = last_stop_of(session)
+    if stopped_at is None:
+        raise ValueError(f"reading session {session.id} has no stop for a scan")
     pages = tuple(page for each in read if (page := new_page(each)) is not None)
     if not pages:
         return Rejected("page_not_recognised")
     return Scan(
         id=scan_id,
         session=session.id,
-        stopped_at=session.stopped_at,
+        stopped_at=stopped_at,
         handed_in_at=None,
         taken_at=taken_at,
         model=model,
@@ -504,55 +712,83 @@ def dated(session: Reading) -> Reading:
 
 def stop_reading(
     session: ReadingSession, at: datetime
-) -> AwaitingSummary | Rejected[StopRejection]:
+) -> Reading | AwaitingSummary | Rejected[StopRejection]:
     match session:
-        case Reading():
-            if at < session.started_at:
-                return Rejected("reading_session_stopped_before_start")
-            return AwaitingSummary(
-                id=session.id,
-                reader=session.reader,
-                book=session.book,
-                started_at=session.started_at,
-                stopped_at=at,
-                goals=session.goals,
-                day=session.day,
-            )
-        case AwaitingSummary():
-            if at == session.stopped_at:
+        case Reading() | AwaitingSummary():
+            # A repeat of an earlier stop, also while the reader reads on.
+            if any(at == each.stopped_at for each in intervals_of(session)):
                 return session
-            return Rejected("reading_session_not_reading")
         case Completed() | CompletedWithoutSummary():
             return Rejected("reading_session_not_reading")
         case _:
             assert_never(session)
+    if isinstance(session, AwaitingSummary):
+        return Rejected("reading_session_not_reading")
+    if at < running_since(session)[0]:
+        # Where the timer was started again, an earlier stop is of an interval that another device
+        # ended since. It is outdated, not wrong, and the app takes this answer as done.
+        if session.pauses and at >= session.started_at:
+            return Rejected("reading_session_not_reading")
+        return Rejected("reading_session_stopped_before_start")
+    return AwaitingSummary(
+        id=session.id,
+        reader=session.reader,
+        book=session.book,
+        started_at=session.started_at,
+        stopped_at=at,
+        goals=session.goals,
+        day=session.day,
+        pauses=session.pauses,
+    )
+
+
+def without_running(session: Reading | AwaitingSummary) -> AwaitingSummary | None:
+    """The session without its running interval, or None where no reading interval ended."""
+    if isinstance(session, AwaitingSummary):
+        return session
+    if not session.pauses:
+        return None
+    return AwaitingSummary(
+        id=session.id,
+        reader=session.reader,
+        book=session.book,
+        started_at=session.started_at,
+        stopped_at=session.pauses[-1].stopped_at,
+        goals=session.goals,
+        day=session.day,
+        pauses=session.pauses[:-1],
+    )
 
 
 def complete_with_summary(
     session: ReadingSession, summary_id: SummaryId, text: str, at: datetime
 ) -> Completed | Rejected[SummaryRejection]:
     match session:
-        case AwaitingSummary():
+        case Reading() | AwaitingSummary():
+            stopped = without_running(session)
+            if stopped is None:
+                return Rejected("reading_session_not_awaiting_summary")
             parsed = parse_summary_text(text)
             if isinstance(parsed, Rejected):
                 return parsed
-            if at < session.stopped_at:
+            if at < stopped.stopped_at:
                 return Rejected("summary_written_before_stop")
             return Completed(
-                id=session.id,
-                reader=session.reader,
-                book=session.book,
-                started_at=session.started_at,
-                stopped_at=session.stopped_at,
+                id=stopped.id,
+                reader=stopped.reader,
+                book=stopped.book,
+                started_at=stopped.started_at,
+                stopped_at=stopped.stopped_at,
                 summary=Summary(id=summary_id, text=parsed, written_at=at),
-                goals=session.goals,
-                day=session.day,
+                goals=stopped.goals,
+                day=stopped.day,
+                pauses=stopped.pauses,
             )
-        case Completed():
-            if text.strip() == session.summary.text and at == session.summary.written_at:
-                return session
-            return Rejected("reading_session_not_awaiting_summary")
-        case Reading() | CompletedWithoutSummary():
+        case Completed() if (
+            text.strip() == session.summary.text and at == session.summary.written_at
+        ):
+            return session
+        case Completed() | CompletedWithoutSummary():
             return Rejected("reading_session_not_awaiting_summary")
         case _:
             assert_never(session)
@@ -562,24 +798,28 @@ def complete_without_summary(
     session: ReadingSession, at: datetime
 ) -> CompletedWithoutSummary | Rejected[CompletionRejection]:
     match session:
-        case AwaitingSummary():
-            if at < session.stopped_at:
+        case Reading() | AwaitingSummary():
+            stopped = without_running(session)
+            if stopped is None:
+                return Rejected("reading_session_not_awaiting_summary")
+            if at < stopped.stopped_at:
                 return Rejected("reading_session_completed_before_stop")
             return CompletedWithoutSummary(
-                id=session.id,
-                reader=session.reader,
-                book=session.book,
-                started_at=session.started_at,
-                stopped_at=session.stopped_at,
+                id=stopped.id,
+                reader=stopped.reader,
+                book=stopped.book,
+                started_at=stopped.started_at,
+                stopped_at=stopped.stopped_at,
                 completed_at=at,
-                goals=session.goals,
-                day=session.day,
+                goals=stopped.goals,
+                day=stopped.day,
+                pauses=stopped.pauses,
             )
         case CompletedWithoutSummary():
             if at == session.completed_at:
                 return session
             return Rejected("reading_session_not_awaiting_summary")
-        case Reading() | Completed():
+        case Completed():
             return Rejected("reading_session_not_awaiting_summary")
         case _:
             assert_never(session)

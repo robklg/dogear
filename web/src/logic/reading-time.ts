@@ -5,6 +5,7 @@ import { signal, type ReadonlySignal } from "@preact/signals";
 import { MINUTE, readingTimeInWords } from "./format";
 import type { RecordedReadingTime } from "./ports";
 import type { Line } from "./progress";
+import { timerMilliseconds, type Pause } from "./timer";
 
 export interface TimeShown {
   readonly readingSessionId: string;
@@ -24,6 +25,10 @@ interface Timed {
   readonly id: string;
   readonly startedAt: string;
   readonly stoppedAt: string;
+  /** The pauses of a reading session of the device. */
+  readonly pauses?: readonly Pause[];
+  /** The full minutes of the timer, where the core server told them for a reading session with a pause. */
+  readonly timerMinutes?: number;
 }
 
 /**
@@ -31,12 +36,12 @@ interface Timed {
  * under a minute, so there is nothing to change.
  */
 export function timeShown(
-  { id, startedAt, stoppedAt }: Timed,
+  { id, timerMinutes, ...moments }: Timed,
   recorded: RecordedReadingTime | undefined,
   stated: ReadonlyMap<string, number>,
   locale: string,
 ): TimeShown | null {
-  const timer = Math.floor((Date.parse(stoppedAt) - Date.parse(startedAt)) / MINUTE);
+  const timer = timerMinutes ?? Math.floor(timerMilliseconds(moments) / MINUTE);
   if (timer < 1) {
     return null;
   }

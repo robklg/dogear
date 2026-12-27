@@ -122,7 +122,7 @@ const SLOW_AFTER_MILLISECONDS = 30_000;
 export function isHandedIn(readingSessionId: string, outbox: readonly PendingWrite[]): boolean {
   return !outbox.some(
     (write) =>
-      (write.kind === "start" || write.kind === "stop" || write.kind === "summary") &&
+      (write.kind === "start" || write.kind === "stop" || write.kind === "timer" || write.kind === "summary") &&
       write.readingSessionId === readingSessionId,
   );
 }

@@ -16,8 +16,10 @@ from typing import Literal, assert_never, override
 from uuid import UUID
 
 from sqlalchemy import (
+    Column,
     ColumnElement,
     NullPool,
+    ScalarSelect,
     Text,
     case,
     collate,
@@ -147,6 +149,11 @@ from dogear_adapters.postgres.schema import (
     page_text,
     page_words,
     pages,
+    pause_day,
+    pause_place,
+    pause_resumed_at,
+    pause_session,
+    pause_stopped_at,
     pending_assessments,
     pending_reading_session_assessments,
     pending_story_notes,
@@ -178,6 +185,7 @@ from dogear_adapters.postgres.schema import (
     quizzed_text,
     quizzed_third,
     quizzed_word,
+    reading_pauses,
     reading_session_assessments,
     reading_sessions,
     reply_answered_at,
@@ -317,6 +325,7 @@ from dogear_domain.reading import (
     PageBreak,
     PageDigest,
     PageText,
+    Pause,
     Reading,
     ReadingSession,
     Retelling,
@@ -711,9 +720,30 @@ def scan_id_if_any(identifier: UUID | None) -> ScanId | None:
 
 
 type StoredSession = tuple[UUID, UUID, UUID, datetime, datetime | None, list[str], date | None]
+# The stops, resumes and days of the pauses of a reading session, in order. None without a pause.
+type StoredPauses = tuple[list[datetime] | None, list[datetime] | None, list[date | None] | None]
 
 
-def without_summary(stored: StoredSession) -> UnfinishedReadingSession:
+def of_pauses[Value](column: Column[Value]) -> ScalarSelect[list[Value] | None]:
+    """A column of the pauses of the session of the query, read in the same statement as its row."""
+    return (
+        select(func.array_agg(aggregate_order_by(column, pause_place)))
+        .where(pause_session == session_key)
+        .scalar_subquery()
+    )
+
+
+def pauses_stored(stored: StoredPauses) -> tuple[Pause, ...]:
+    stops, resumes, days = stored
+    if stops is None or resumes is None or days is None:
+        return ()
+    return tuple(
+        Pause(utc(stopped_at), utc(resumed_at), day)
+        for stopped_at, resumed_at, day in zip(stops, resumes, days, strict=True)
+    )
+
+
+def without_summary(stored: StoredSession, pauses: StoredPauses) -> UnfinishedReadingSession:
     """The session of a row, as it is without a summary."""
     identifier, reader, book, started_at, stopped_at, goals, day = stored
     reading = Reading(
@@ -723,6 +753,7 @@ def without_summary(stored: StoredSession) -> UnfinishedReadingSession:
         started_at=utc(started_at),
         goals=goals_stored(goals),
         day=day,
+        pauses=pauses_stored(pauses),
     )
     if stopped_at is None:
         return reading
@@ -734,6 +765,7 @@ def without_summary(stored: StoredSession) -> UnfinishedReadingSession:
         stopped_at=utc(stopped_at),
         goals=reading.goals,
         day=reading.day,
+        pauses=reading.pauses,
     )
 
 
@@ -770,6 +802,10 @@ class PostgresReadingSessions(ReadingSessions):
 
     async def stored(self, session_id: ReadingSessionId, *, held: bool) -> ReadingSession | None:
         """Return the session, with a lock on its row when it is held for a transition."""
+        if held:
+            # A statement of its own: the read below then sees what the holder before stored.
+            lock = select(session_key).where(session_key == session_id).with_for_update()
+            _ = await self.connection.execute(lock)
         started = select(
             session_reader,
             session_book,
@@ -778,14 +814,17 @@ class PostgresReadingSessions(ReadingSessions):
             session_completed_at,
             session_goals,
             session_day,
+            of_pauses(pause_stopped_at),
+            of_pauses(pause_resumed_at),
+            of_pauses(pause_day),
         ).where(session_key == session_id)
-        if held:
-            started = started.with_for_update()
         row = (await self.connection.execute(started)).one_or_none()
         if row is None:
             return None
-        reader, book, started_at, stopped_at, completed_at, goals, day = row
-        awaiting = without_summary((session_id, reader, book, started_at, stopped_at, goals, day))
+        reader, book, started_at, stopped_at, completed_at, goals, day, stops, resumes, days = row
+        awaiting = without_summary(
+            (session_id, reader, book, started_at, stopped_at, goals, day), (stops, resumes, days)
+        )
         if isinstance(awaiting, Reading):
             return awaiting
         if completed_at is not None:
@@ -798,6 +837,7 @@ class PostgresReadingSessions(ReadingSessions):
                 completed_at=utc(completed_at),
                 goals=awaiting.goals,
                 day=awaiting.day,
+                pauses=awaiting.pauses,
             )
         written = select(summary_id, summary_text, summary_written_at).where(
             summary_session == session_id
@@ -817,7 +857,34 @@ class PostgresReadingSessions(ReadingSessions):
             ),
             goals=awaiting.goals,
             day=awaiting.day,
+            pauses=awaiting.pauses,
         )
+
+    @override
+    async def record_timer(self, session: Reading | AwaitingSummary) -> None:
+        stopped_at = None if isinstance(session, Reading) else session.stopped_at
+        await self._record_intervals(session, stopped_at)
+
+    async def _record_intervals(self, session: ReadingSession, stopped_at: datetime | None) -> None:
+        statement = (
+            update(reading_sessions)
+            .where(session_key == session.id)
+            .values({session_stopped_at: stopped_at})
+        )
+        _ = await self.connection.execute(statement)
+        _ = await self.connection.execute(delete(reading_pauses).where(pause_session == session.id))
+        rows = [
+            {
+                pause_session.name: session.id,
+                pause_place.name: place,
+                pause_stopped_at.name: pause.stopped_at,
+                pause_resumed_at.name: pause.resumed_at,
+                pause_day.name: pause.day,
+            }
+            for place, pause in enumerate(session.pauses)
+        ]
+        if rows:
+            _ = await self.connection.execute(insert(reading_pauses), rows)
 
     @override
     async def record_stop(self, session: AwaitingSummary) -> None:
@@ -830,6 +897,7 @@ class PostgresReadingSessions(ReadingSessions):
 
     @override
     async def record_summary(self, session: Completed) -> None:
+        await self._record_intervals(session, session.stopped_at)
         statement = insert(summaries).values(
             {
                 summary_id: session.summary.id,
@@ -842,6 +910,7 @@ class PostgresReadingSessions(ReadingSessions):
 
     @override
     async def record_completion(self, session: CompletedWithoutSummary) -> None:
+        await self._record_intervals(session, session.stopped_at)
         statement = (
             update(reading_sessions)
             .where(session_key == session.id)
@@ -860,6 +929,9 @@ class PostgresReadingSessions(ReadingSessions):
                 session_stopped_at,
                 session_goals,
                 session_day,
+                of_pauses(pause_stopped_at),
+                of_pauses(pause_resumed_at),
+                of_pauses(pause_day),
             )
             .where(
                 session_reader == reader,
@@ -869,7 +941,24 @@ class PostgresReadingSessions(ReadingSessions):
             .order_by(session_started_at, session_key)
         )
         rows = (await self.connection.execute(statement)).all()
-        return [without_summary((*row,)) for row in rows]
+        return [
+            without_summary(
+                (identifier, of_reader, book, started_at, stopped_at, goals, day),
+                (stops, resumes, days),
+            )
+            for (
+                identifier,
+                of_reader,
+                book,
+                started_at,
+                stopped_at,
+                goals,
+                day,
+                stops,
+                resumes,
+                days,
+            ) in rows
+        ]
 
     @override
     async def handed_in(self, reader: AccountId) -> Sequence[HandedInReadingSession]:
@@ -892,11 +981,14 @@ class PostgresReadingSessions(ReadingSessions):
                 or_(session_completed_at.is_not(None), summary_id.is_not(None)),
             )
         )
+        rows = (await self.connection.execute(statement)).all()
+        paused = await self._pauses_of_reader(reader)
         found: list[HandedInReadingSession] = []
-        for row in (await self.connection.execute(statement)).all():
+        for row in rows:
             session, book, started_at, stopped_at, completed_at, summary, text, written_at = row[:8]
             goals = goals_stored(row[8])
             day = row[9]
+            pauses = tuple(paused.get(session, ()))
             if stopped_at is None:
                 raise LookupError(f"reading session {session} is handed in and still runs")
             values = (
@@ -909,12 +1001,31 @@ class PostgresReadingSessions(ReadingSessions):
             if completed_at is not None:
                 found.append(
                     CompletedWithoutSummary(
-                        *values, completed_at=utc(completed_at), goals=goals, day=day
+                        *values,
+                        completed_at=utc(completed_at),
+                        goals=goals,
+                        day=day,
+                        pauses=pauses,
                     )
                 )
             else:
                 written = Summary(SummaryId(summary), SummaryText(text), utc(written_at))
-                found.append(Completed(*values, summary=written, goals=goals, day=day))
+                found.append(
+                    Completed(*values, summary=written, goals=goals, day=day, pauses=pauses)
+                )
+        return found
+
+    async def _pauses_of_reader(self, reader: AccountId) -> Mapping[UUID, Sequence[Pause]]:
+        """The pauses of each reading session of the reader that has one, in one query."""
+        statement = (
+            select(pause_session, pause_stopped_at, pause_resumed_at, pause_day)
+            .join_from(reading_pauses, reading_sessions, pause_session == session_key)
+            .where(session_reader == reader)
+            .order_by(pause_session, pause_place)
+        )
+        found: defaultdict[UUID, list[Pause]] = defaultdict(list)
+        for session, stopped_at, resumed_at, day in await self.connection.execute(statement):
+            found[session].append(Pause(utc(stopped_at), utc(resumed_at), day))
         return found
 
     @override
@@ -962,6 +1073,7 @@ class PostgresReadingSessions(ReadingSessions):
         of_session = select(scan_key).where(scan_session == session_id)
         _ = await self.connection.execute(delete(pages).where(page_scan.in_(of_session)))
         _ = await self.connection.execute(delete(scans).where(scan_session == session_id))
+        _ = await self.connection.execute(delete(reading_pauses).where(pause_session == session_id))
         _ = await self.connection.execute(delete(reading_sessions).where(session_key == session_id))
 
     @override
@@ -1289,11 +1401,15 @@ class PostgresPages(Pages):
         """The scans that meet the conditions, with their pages, in one query."""
         # An earlier version recorded no moment, and counted pages in the order of the stops.
         with_summary = case((summary_session.is_not(None), session_stopped_at))
+        # A reading session that runs again has its last stop in its last pause.
+        last_pause = (
+            select(func.max(pause_stopped_at)).where(pause_session == session_key).scalar_subquery()
+        )
         statement = (
             select(
                 scan_key,
                 scan_session,
-                session_stopped_at,
+                func.coalesce(session_stopped_at, last_pause),
                 func.coalesce(scan_handed_in_at, with_summary),
                 scan_taken_at,
                 scan_model,
@@ -1317,12 +1433,14 @@ class PostgresPages(Pages):
             identifier, session, stopped_at, handed_in_at, taken_at, model, retake_of = row[:7]
             underlined: Sequence[str] = row[7]
             stored: StoredPage = row[8:]
-            if stopped_at is None:
-                raise LookupError(f"scan {identifier} belongs to a reading session that runs")
+            # A session that has no stop gives none, whatever the type of the column says.
+            stop = utc_if_any(stopped_at)
+            if stop is None:
+                raise LookupError(f"scan {identifier} belongs to a reading session without a stop")
             scan = found.get(ScanId(identifier)) or Scan(
                 id=ScanId(identifier),
                 session=ReadingSessionId(session),
-                stopped_at=utc(stopped_at),
+                stopped_at=stop,
                 handed_in_at=utc_if_any(handed_in_at),
                 taken_at=utc(taken_at),
                 model=model,

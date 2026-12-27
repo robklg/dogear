@@ -42,6 +42,7 @@ export const rejectionMessage: Readonly<Record<RejectionCode, MessageKey>> = {
   summary_too_long: "rejectionSummaryTooLong",
   summary_written_before_stop: "rejectionSummaryBeforeStop",
   reading_session_not_stopped: "rejectionReadingSessionNotStopped",
+  reading_intervals_out_of_order: "rejectionReadingIntervalsOutOfOrder",
   scan_conflict: "rejectionScanConflict",
   scans_too_many: "rejectionScansTooMany",
   page_photo_too_large: "rejectionPagePhotoTooLarge",

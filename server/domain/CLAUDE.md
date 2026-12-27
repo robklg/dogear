@@ -6,22 +6,38 @@ functions.
 ## Requirements
 
 ### SES-001 States of a reading session
-The core server shall move a reading session through its states in one
-order: reading, awaiting summary, completed.
-Rationale: reading time and the summary are facts, and a fact is recorded
-once.
+While a reading session is not completed, the core server shall hold it in the
+state reading while its timer runs and in the state awaiting summary while its
+timer stands, and shall complete it once.
+Rationale: a reader who is interrupted reads on in the same reading session, and
+what was handed in is a fact that is recorded once.
 
 ### SES-002 Moments in order
-If a reading session would stop before it started, or be handed in before the
-stop, then the core server shall refuse the moment.
+If a reading interval would stop before it started or start before the one before
+it stopped, or a reading session would be handed in before its last stop, then
+the core server shall refuse the moment.
 Rationale: the device of the reader records the moments, its clock can be
 wrong, and derived values need a reading time of zero or more.
 
 ### SES-003 A repeated request
-When a stop, a summary or a hand-in without a summary is repeated with the same
-content, the core server shall answer with the recorded state.
+When a stop, the reading intervals, a summary or a hand-in without a summary are
+repeated with the same content, the core server shall answer with the recorded
+state.
 Rationale: the browser app repeats a request until the core server confirms
 it, so a lost answer neither loses nor duplicates a fact.
+
+### SES-017 Reading intervals that several devices send
+When a device sends the reading intervals of a reading session that is not
+completed, the core server shall record the time that lies in them or in the
+recorded ones, each moment once.
+Rationale: a repeat, a late older list, two devices and a core server that was
+restored from a backup all end with what was read, and nothing counts twice.
+
+### SES-018 A hand-in ends the timer
+When a reading session in which a reading interval has ended is handed in while
+its timer runs, the core server shall complete it without the running one.
+Rationale: the timer runs on another device that nobody stopped. A refusal would
+leave the reading session stuck.
 
 ### SUM-001 Bounds of a summary
 The core server shall refuse a summary that is blank or longer than 4000
@@ -30,9 +46,10 @@ Rationale: an assessment needs text to judge, and a bound keeps the cost of
 one assessment predictable.
 
 ### SCAN-003 Photos of a reading session
-The core server shall refuse a photo of pages for a reading session that is
-not stopped, and for one that has 60 recorded photos.
-Rationale: pages are read after reading, and a bound keeps the cost of one
+The core server shall refuse a photo of pages for a reading session in which no
+reading interval has ended, and for one that has 60 recorded photos.
+Rationale: pages are read after reading, a photo that waited for a connection
+still arrives while the reader reads on, and a bound keeps the cost of one
 reading session predictable.
 
 ### SCAN-032 A page without text
@@ -108,10 +125,11 @@ device gives with the start, and keep them whatever the reader chooses later.
 Rationale: a later goal changes nothing about what was practised, and only the
 device knows which goals held for a start without a connection.
 
-### SES-015 Day of a reading session
-When a reading session starts, the core server shall record as its day the date
-of that moment in the time zone that the device gives with it, and keep it
-whatever is sent later.
+### SES-015 Day of a reading interval
+When a reading interval is recorded, the core server shall record as its day the
+date of its start in the time zone that the device gives with it, keep it
+whatever is sent later, and take the day of the first one as that of the reading
+session.
 Rationale: a day ends at midnight where the reader is, and a moment in UTC does
 not tell when that is.
 

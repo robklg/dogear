@@ -33,6 +33,8 @@ interface ScreenFrameProps {
   readonly back?: () => void;
   /** Leave the reading session for the books, and finish it later. The frame shows it at the top too. */
   readonly later?: () => void;
+  /** Let the timer of the reading session run again. The frame shows it at the top, beside `later`. */
+  readonly readOn?: (() => void) | undefined;
   /** The frame shows it at the bottom of the window, where a thumb reaches it. */
   readonly primary?: PrimaryAction | undefined;
   /** What a person should know before the primary action. The frame shows it above that action, always in sight. */
@@ -67,19 +69,20 @@ function Action({ action, warning }: ActionProps): JSX.Element {
 interface WaysProps {
   readonly back: (() => void) | undefined;
   readonly later: (() => void) | undefined;
+  readonly readOn: (() => void) | undefined;
 }
 
-function Later({ later }: Pick<WaysProps, "later">): JSX.Element | null {
-  return later === undefined ? null : (
-    <Button variant="text" press={later}>
-      {messages.value.finishLaterAction}
+function Way({ label, press }: { readonly label: string; readonly press: (() => void) | undefined }): JSX.Element | null {
+  return press === undefined ? null : (
+    <Button variant="text" press={press}>
+      {label}
     </Button>
   );
 }
 
 /** The ways out of the screen that are not its primary action. */
-function Ways({ back, later }: WaysProps): JSX.Element | null {
-  return back === undefined && later === undefined ? null : (
+function Ways({ back, later, readOn }: WaysProps): JSX.Element | null {
+  return [back, later, readOn].every((way) => way === undefined) ? null : (
     <div class="ways">
       {back === undefined ? null : (
         <Button variant="text" press={back}>
@@ -87,7 +90,8 @@ function Ways({ back, later }: WaysProps): JSX.Element | null {
           {messages.value.backAction}
         </Button>
       )}
-      <Later later={later} />
+      <Way label={messages.value.readOnAction} press={readOn} />
+      <Way label={messages.value.finishLaterAction} press={later} />
     </div>
   );
 }
@@ -135,6 +139,7 @@ export function ScreenFrame({
   title,
   back,
   later,
+  readOn,
   primary,
   warning,
   theme,
@@ -145,7 +150,7 @@ export function ScreenFrame({
   useLayoutEffect(focusScreenHeading, []);
   return (
     <main data-theme={theme}>
-      <Ways back={back} later={later} />
+      <Ways back={back} later={later} readOn={readOn} />
       <h1 id={titleId} ref={heading} tabIndex={-1}>
         {title}
       </h1>

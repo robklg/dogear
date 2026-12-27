@@ -6,7 +6,7 @@ The values of pages take every scan that one reader made of one book.
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from functools import cache
 from itertools import pairwise
 from typing import Literal
@@ -17,7 +17,10 @@ from dogear_domain.reading import (
     FinishedBook,
     HandedInReadingSession,
     Page,
+    ReadingInterval,
+    ReadingSession,
     Scan,
+    intervals_of,
     word_runs,
 )
 
@@ -36,21 +39,56 @@ SHORT_PAGE = 30
 MOST_MISSING = 2
 
 
-def timer_time(session: StoppedReadingSession) -> timedelta:
-    """Return how long the timer ran.
+def timer_time(session: ReadingSession) -> timedelta:
+    """Return how long the timer ran: the sum of the reading intervals that ended."""
+    return sum((length_of(session, interval) for interval in intervals_of(session)), timedelta(0))
 
-    A stop before the start is a fault (SES-002), and so is a moment without
-    a time zone: it would be read in the time zone of the machine.
+
+def length_of(session: ReadingSession, interval: ReadingInterval) -> timedelta:
+    """A stop before the start is a fault (SES-002), and so is a moment without a time zone.
+
+    Such a moment would be read in the time zone of the machine.
     """
-    moments = (session.started_at, session.stopped_at)
+    moments = (interval.started_at, interval.stopped_at)
     if any(moment.utcoffset() is None for moment in moments):
         raise ValueError(f"reading session {session.id} has a moment without a time zone")
     # Two moments of one time zone subtract as the clock on the wall shows
     # them, which is an hour off across a change of daylight saving time.
-    read = session.stopped_at.astimezone(UTC) - session.started_at.astimezone(UTC)
+    read = interval.stopped_at.astimezone(UTC) - interval.started_at.astimezone(UTC)
     if read < timedelta(0):
         raise ValueError(f"reading session {session.id} stopped before it started")
     return read
+
+
+def time_of_intervals(
+    session: ReadingSession, reading_time: timedelta
+) -> Sequence[tuple[ReadingInterval, timedelta]]:
+    """The part of a reading time on each reading interval.
+
+    A reading time that is shorter than the timer is taken from the longest intervals first, as
+    a timer that ran on is the longest one.
+    """
+    by_length = sorted(intervals_of(session), key=lambda each: length_of(session, each))
+    parts: list[tuple[ReadingInterval, timedelta]] = []
+    left = reading_time
+    for place, interval in enumerate(by_length):
+        part = min(length_of(session, interval), left // (len(by_length) - place))
+        left -= part
+        parts.append((interval, part))
+    return parts
+
+
+def time_of_days(
+    session: ReadingSession, reading_time: timedelta
+) -> Mapping[date | None, timedelta]:
+    """The part of a reading time on each day of the reading intervals (SES-019).
+
+    The day is None where the first interval has none.
+    """
+    days: dict[date | None, timedelta] = {}
+    for interval, part in time_of_intervals(session, reading_time):
+        days[interval.day] = days.get(interval.day, timedelta(0)) + part
+    return days
 
 
 def bookmarks(

@@ -3,6 +3,7 @@ import { useId, useRef } from "preact/hooks";
 
 import { LONGEST_WORD, MOST_WORDS_NAMED, type Logic, type WordChip, type WordChips, type WordNaming } from "../logic";
 import { fill, messages } from "../messages";
+import { readOnOf } from "./read-on";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
 import { TextField } from "./ui/Field";
@@ -137,6 +138,7 @@ export function WordsScreen({ logic }: { readonly logic: Logic }): JSX.Element {
       title={text.wordsTitle}
       back={naming.back}
       later={logic.view.finishLater}
+      readOn={readOnOf(logic)}
       primary={{ label: text[naming.primaryLabel.value], act: naming.finish }}
     >
       <Words naming={naming} />

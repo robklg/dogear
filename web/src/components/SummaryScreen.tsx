@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 
 import type { CameraNote, Logic } from "../logic";
 import { fill, messages } from "../messages";
+import { readOnOf } from "./read-on";
 import { ReadFor, SessionBook } from "./SessionBook";
 import { Button } from "./ui/Button";
 import { TextArea } from "./ui/Field";
@@ -83,6 +84,7 @@ export function SummaryScreen({ logic }: { readonly logic: Logic }): JSX.Element
       // photographed until the summary is handed in.
       back={wordsOf(logic) ?? toPhotos}
       later={logic.view.finishLater}
+      readOn={readOnOf(logic)}
       primary={{
         label: text.submitSummaryAction,
         act: logic.reading.submit,

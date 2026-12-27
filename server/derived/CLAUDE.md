@@ -21,12 +21,12 @@ Rationale: every reader gets the same three basic questions of a passage, so the
 figure compares. An assessment without a question left nothing to ask.
 
 ### STREAK-001 Streak
-The core server shall take a day as a streak day of an account where one of its
-handed-in reading sessions with that day (SES-015) has a reading time (SPEED-003)
-of 15 minutes or more, and derive a streak from each run of consecutive streak
-days.
-Rationale: a streak is a habit of reading for a while each day. Shorter reading
-sessions still earn their reading time (SCORE-003).
+The core server shall take a day as a streak day of an account where the reading
+times that its reading sessions have on that day (SES-019) are 15 minutes or more
+together, those that are not handed in included (SES-020), and derive a streak
+from each run of consecutive streak days.
+Rationale: a streak is a habit of reading for a while each day, however the time
+is divided, and reading of today counts today.
 
 ### SCORE-002 Score
 The core server shall derive the score of a handed-in reading session that has a
@@ -37,10 +37,10 @@ Rationale: effort earns, and a right answer adds a little. A score is computed
 from facts, so a corrected fact or a changed rule corrects it.
 
 ### SCORE-003 Points for reading time
-The core server shall derive ten points for each five minutes of the reading time
-(SPEED-003), counting every full minute and rounding down the points of the day
-so far, up to 30 minutes for all handed-in reading sessions of the reader on one
-day, the one that started first counted first.
+The core server shall derive ten points for each five minutes that a handed-in
+reading session has on a day (SES-019), counting every full minute and rounding
+down the points of the day so far, up to 30 minutes a day for all handed-in ones
+of the reader, the one that started first on that day counted first.
 Rationale: reading time is what counts, no minute is lost, and a longer day does
 not have to be the goal. The limit also bounds a timer that ran on.
 
@@ -53,9 +53,10 @@ Rationale: practice is effort beside reading, and earns about what the same
 minutes of reading earn.
 
 ### SCORE-007 Points for a day in a streak
-When a reading session is the first of its day that makes it a streak day
-(STREAK-001), in the order of SCORE-003, and the day before is a streak day, the
-core server shall derive five points for it, beyond the limit of the day.
+When a handed-in reading session whose reading time is told brings one of its days
+to 15 minutes, after all such ones that started before it on that day
+(STREAK-001), and the day before is a streak day, the core server shall derive
+five points for that day, beyond the limit of the day.
 Rationale: reading each day is effort. The amount is small beside reading time and
 does not grow, so a missed day costs little.
 
@@ -64,8 +65,8 @@ The core server shall derive the total earned of an account as the sum of the
 scores of its handed-in reading sessions and the points of its met challenges
 (CHAL-009), and its balance as that total less what it spent, at least zero.
 Rationale: no missed day, wrong answer, skipped question or missed challenge takes
-points away. Only a corrected or deleted fact, a changed rule, or a later photo or
-reading session that shows a timer ran on (SPEED-003) lowers the sum.
+points away. Only a corrected, discarded or deleted fact, a changed rule, or a
+later photo or reading session showing a timer ran on (SPEED-003) lowers the sum.
 
 ### SCORE-006 A reading session without a day
 If a reading session holds no day, then the core server shall derive no score
@@ -74,11 +75,26 @@ Rationale: a reading session that was stored before this rule existed has none,
 and earns nothing.
 
 ### SES-005 Time of the timer
-The core server shall compute the time of the timer of a reading session that has
-stopped as the time between the moment of its start and the moment of its
-stop.
+The core server shall compute the time of the timer of a reading session as the
+sum of the times between the start and the stop of each of its reading intervals
+that ended.
 Rationale: every derived value that counts time read gets it from one
-calculation, and the time zone of a device does not change it.
+calculation, a pause is not reading, and the time zone of a device does not change
+it.
+
+### SES-019 Reading time of a day
+The core server shall count the reading time of a reading session on the day of
+each reading interval, and where the reading time is shorter than the timer, take
+the difference from the longest reading intervals first.
+Rationale: time counts on the day it was read. A timer that ran on is the longest
+reading interval, and the reading of another day is not made shorter for it.
+
+### SES-020 A day counts before the reading time is told
+While a reading session is not handed in, or a photo of it can still come and no
+reading time is stated, the core server shall count the time of its timer
+(SES-005) as its reading time for a streak day and for the days read.
+Rationale: a day that counted before the hand-in does not disappear at the hand-in
+and come back with the last photo.
 
 ### SPEED-001 A reader's own reading speed
 The core server shall derive the reading speed for a reading session as the
@@ -144,8 +160,9 @@ is recorded twice does not empty them.
 ### SES-016 What the reading of a book amounts to
 The core server shall derive for the book progress and for a finished book, over
 its reading sessions: their number, their reading times and scores together, the
-days read, the average pages of those with pages, and how many of the unknown
-words named in them are learned (WORD-003), also later.
+different days of their reading intervals, the average pages of those with pages,
+and how many of the unknown words named in them are learned (WORD-003), also
+later.
 Rationale: one calculation gives the same numbers before and after a finish. A
 reading session without a photo tells no number of pages. A challenge is of a
 week or of a check, and earns apart from the book.
@@ -235,11 +252,12 @@ Rationale: days between two questions show what stayed. One slip still leaves it
 met.
 
 ### CHAL-008 The run of a challenge
-The core server shall count for an accepted challenge the handed-in reading
-sessions that started at or after its acceptance and whose day is one of the seven
-from that of the acceptance on, also when they arrive later.
-Rationale: a challenge asks something of the reading that follows it. A reading
-session without a connection was read on its day.
+The core server shall count for an accepted challenge the reading intervals of
+handed-in reading sessions that started at or after its acceptance on one of the
+seven days from that of the acceptance on, and for a reading speed the reading
+sessions that started so, also when they arrive later.
+Rationale: a challenge asks something of the reading that follows it, and a speed
+is measured over a whole passage.
 
 ### CHAL-009 Points of a met challenge
 When a challenge is met, the core server shall derive its fixed points for it,

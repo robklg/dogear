@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Literal
 
-from dogear_derived.streak import makes_streak_day
 from dogear_domain.assessment import BASIC_QUESTIONS, Answer, Assessment, Question
 
 type PartKey = Literal[
@@ -30,19 +29,27 @@ LEAST_UNDERSTANDING_HELD = 60
 
 
 @dataclass(frozen=True, slots=True)
+class DayDone:
+    """What a reading session has on one of its days."""
+
+    # The full minutes that handed-in reading sessions count before it on that day.
+    minutes_before: int
+    # Its part of the reading time.
+    reading_time: timedelta
+    # Whether it brings the day to a streak day, the day before being one (SCORE-007).
+    earns_streak: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class Done:
     """What a reader did in a handed-in reading session, as far as the rule looks at it."""
 
-    reading_time: timedelta
+    days: Sequence[DayDone]
     # Whether the reader is told the reading time. Until then it can still grow.
     told: bool
-    # The full minutes of the earlier reading sessions of the same day.
-    minutes_before: int
     summary: bool
     questions: Sequence[Question]
     answers: Sequence[Answer]
-    # Whether the day before is a streak day, and no earlier reading session made its own day one.
-    can_continue_streak: bool = False
     # Whether the reader looked for unknown words, also where they named none.
     looked_for_words: bool = False
 
@@ -146,14 +153,16 @@ def score(done: Done) -> Score:
     The reading stays at zero where its time is told.
     """
     parts: list[Part] = []
-    own = done.reading_time // MINUTE
-    points = reading_points(done.minutes_before, own)
+    minutes = [(day.minutes_before, day.reading_time // MINUTE) for day in done.days]
+    points = sum(reading_points(before, own) for before, own in minutes)
     if points or done.told:
         most = MOST_READING_TIME_A_DAY // MINUTE
-        limited = own > 0 and done.minutes_before + own > most
+        limited = any(own > 0 and before + own > most for before, own in minutes)
         parts.append(Part("reading", points, limited))
-    if done.can_continue_streak and makes_streak_day(done.reading_time):
-        parts.append(Part("streak", POINTS_OF_A_DAY_IN_A_STREAK))
+    streak_days = sum(day.earns_streak for day in done.days)
+    # A reading time that can still change earns no extra.
+    if done.told and streak_days:
+        parts.append(Part("streak", streak_days * POINTS_OF_A_DAY_IN_A_STREAK))
     parts.extend(Part(each.key, each.points) for each in PRACTICES if each.is_done(done))
     chosen = {answer.question: answer.option for answer in done.answers}
     right = sum(chosen.get(question.id) == question.right for question in done.questions)

@@ -6,6 +6,7 @@ import pytest
 
 from dogear_derived.score import (
     PRACTICES,
+    DayDone,
     Done,
     Part,
     PartKey,
@@ -18,6 +19,7 @@ from dogear_derived.score import (
     understanding,
     understanding_held,
 )
+from dogear_derived.streak import brings_to_streak_day
 from dogear_derived.tiers import ages_of
 from dogear_domain.accounts import Tier
 from dogear_domain.assessment import (
@@ -184,9 +186,8 @@ def done(
     summary: bool = False,
 ) -> Done:
     return Done(
-        reading_time=reading_time,
+        days=(DayDone(before, reading_time),),
         told=told,
-        minutes_before=before,
         summary=summary,
         questions=(),
         answers=(),
@@ -394,7 +395,17 @@ def test_each_tier_has_its_ages(tier: Tier, ages: tuple[int, int | None]) -> Non
 
 
 def after_a_streak_day(of: Done) -> Done:
-    return replace(of, can_continue_streak=True)
+    """Each day earns the extra where it is the one that brings the day to a streak day."""
+    return replace(
+        of,
+        days=tuple(
+            replace(
+                day,
+                earns_streak=brings_to_streak_day(minutes(day.minutes_before), day.reading_time),
+            )
+            for day in of.days
+        ),
+    )
 
 
 @pytest.mark.requirement("SCORE-007")
@@ -404,9 +415,9 @@ def after_a_streak_day(of: Done) -> Done:
         (0, 14, False),
         (0, 15, True),
         (0, 20, True),
-        (10, 5, False),
-        (14, 14, False),
-        (28, 15, True),
+        (10, 5, True),
+        (14, 14, True),
+        (28, 15, False),
     ],
 )
 def test_the_reading_session_that_makes_a_streak_day_earns_five_points(

@@ -6,6 +6,7 @@ import { fill, messages } from "../messages";
 import { ChoosePhoto, useCamera, Viewfinder, type Camera } from "./CoverCamera";
 import { GapDetails, PageDetails } from "./PageDetails";
 import { PageStrip } from "./PageStrip";
+import { readOnOf } from "./read-on";
 import { Button } from "./ui/Button";
 import { ScreenFrame } from "./ui/ScreenFrame";
 
@@ -115,6 +116,7 @@ export function ScanScreen({ logic }: { readonly logic: Logic }): JSX.Element {
     <ScreenFrame
       title={text.scanTitle}
       later={logic.view.finishLater}
+      readOn={readOnOf(logic)}
       primary={{
         label: text[logic.scanning.leaveLabel.value],
         act: () => {

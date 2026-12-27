@@ -6,14 +6,16 @@ entry in web/src/logic/statistics.ts and its name in web/src/messages/en.ts and
 nl.ts.
 """
 
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Literal
 
+from dogear_derived.reading import time_of_days
 from dogear_derived.score import Score
 from dogear_derived.words import day_of
-from dogear_domain.reading import HandedInReadingSession
+from dogear_domain.reading import HandedInReadingSession, ReadingSession, intervals_of
 
 type StatisticKey = Literal[
     "reading_sessions",
@@ -49,8 +51,41 @@ class Statistics:
 
 
 def days_read(sessions: Sequence[HandedInReadingSession]) -> int:
-    """The different days of these reading sessions."""
-    return len({day_of(session.day, session.started_at) for session in sessions})
+    """The different days of the reading intervals of these reading sessions."""
+    return len(
+        {
+            day_of(interval.day, interval.started_at)
+            for session in sessions
+            for interval in intervals_of(session)
+        }
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class DayRead:
+    """A day on which an account read, and its full minutes."""
+
+    day: date
+    minutes: int
+
+
+# The newest days read. It holds more than a year.
+MOST_DAYS_READ = 400
+
+
+def minutes_of_days(read: Iterable[tuple[ReadingSession, timedelta]]) -> Sequence[DayRead]:
+    """The days of these reading sessions, each with its reading time, the oldest first.
+
+    The full minutes of each reading session on a day are added up.
+    """
+    minutes: defaultdict[date, int] = defaultdict(int)
+    for session, reading_time in read:
+        own: defaultdict[date, timedelta] = defaultdict(timedelta)
+        for day, part in time_of_days(session, reading_time).items():
+            own[day_of(day, session.started_at)] += part
+        for day, time in own.items():
+            minutes[day] += time // timedelta(minutes=1)
+    return [DayRead(day, minutes[day]) for day in sorted(minutes)][-MOST_DAYS_READ:]
 
 
 def of_session(reading_time: timedelta, pages: int, score: Score | None) -> Statistics:

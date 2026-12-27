@@ -41,6 +41,7 @@ OperationDependencies = TypedDict(
         "get_reading_session": Sequence[params.Depends],
         "discard_reading_session": Sequence[params.Depends],
         "stop_reading": Sequence[params.Depends],
+        "record_timer": Sequence[params.Depends],
         "scan_pages": Sequence[params.Depends],
         "remove_scan": Sequence[params.Depends],
         "finish_book": Sequence[params.Depends],
@@ -53,6 +54,7 @@ OperationDependencies = TypedDict(
         "answer_challenge_question": Sequence[params.Depends],
         "list_finished_books": Sequence[params.Depends],
         "get_statistics": Sequence[params.Depends],
+        "list_days_read": Sequence[params.Depends],
         "tell_again": Sequence[params.Depends],
         "request_assessment": Sequence[params.Depends],
         "answer_question": Sequence[params.Depends],
@@ -435,6 +437,21 @@ class StopReading:
     )
 
 
+class RecordTimer:
+    """Plans of the record_timer operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.ReadingSession),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "409": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
 class ScanPages:
     """Plans of the scan_pages operation."""
 
@@ -596,6 +613,18 @@ class GetStatistics:
     RESPONSES: Final = OperationResponses(
         responses={
             "200": Declared(media_type="application/json", model=models.StatisticsOverTime),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class ListDaysRead:
+    """Plans of the list_days_read operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.DayReadList),
             "401": Declared(media_type="application/json", model=models.Problem),
             "500": Declared(media_type="application/json", model=models.Fault),
         },

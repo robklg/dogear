@@ -130,16 +130,14 @@ test("SCREEN-062 twenty minutes show the streak on the submitted screen, and SCR
   expect(main()).toContain("Your reading streak: 1 day.");
 });
 
-test("SCREEN-062 ten minutes twice show none, and fifteen more on the same day show it", async () => {
+test("SCREEN-062 the first ten minutes show none, and ten more on the same day show the streak", async () => {
   const made = await deviceOfBookworm();
-  for (const length of [10, 10]) {
-    await readFor(made, length);
-    expect(main()).not.toContain("streak");
-    await done();
-    expect(main()).not.toContain("streak");
-  }
+  await readFor(made, 10);
+  expect(main()).not.toContain("streak");
+  await done();
+  expect(main()).not.toContain("streak");
 
-  await readFor(made, 15);
+  await readFor(made, 10);
 
   await waitFor(() => {
     expect(main()).toContain("Your reading streak: 1 day.");

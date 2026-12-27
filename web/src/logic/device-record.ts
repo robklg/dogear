@@ -9,10 +9,13 @@ import {
   type MissingPages,
   type MissingPlace,
   type NamedWord,
+  type ReadingInterval,
+  type RecordedReadingSession,
   type RejectionCode,
   type SessionOperation,
   type UnfinishedReadingSession,
 } from "./ports";
+import { intervalsOf, pausesOf, timerMilliseconds, type Pause } from "./timer";
 import type { LanguageCode } from "./languages";
 import {
   answerOf,
@@ -34,7 +37,14 @@ interface Started {
   readonly id: string;
   readonly bookId: string;
   readonly startedAt: string;
+  /** Present once the reader read on. */
+  readonly pauses?: readonly Pause[];
 }
+
+type Mutable<Value> = { -readonly [Property in keyof Value]: Value[Property] };
+
+/** The most reading intervals of one reading session: the bound of the HTTP contract. */
+export const MOST_INTERVALS = 1000;
 
 interface Stopped extends Started {
   readonly stoppedAt: string;
@@ -44,6 +54,8 @@ interface Stopped extends Started {
 export type DeviceReadingSession =
   | { readonly kind: "none" }
   | ({ readonly kind: "reading" } & Started)
+  /** The timer stands and the reader is on the reading screen. */
+  | ({ readonly kind: "paused" } & Stopped)
   | ({
       readonly kind: "awaitingSummary";
       readonly draft: string;
@@ -70,11 +82,14 @@ export type PendingWrite =
       readonly goals?: readonly Skill[];
     }
   | { readonly kind: "stop"; readonly readingSessionId: string; readonly stoppedAt: string }
+  /** The whole list of reading intervals. It takes the place of the stop where the reader paused. */
+  | { readonly kind: "timer"; readonly readingSessionId: string; readonly intervals: readonly ReadingInterval[] }
   | {
       readonly kind: "summary";
       readonly readingSessionId: string;
       readonly text: string;
       readonly writtenAt: string;
+      readonly intervals?: readonly ReadingInterval[];
       readonly unknownWords?: readonly NamedWord[];
     }
   | { readonly kind: "finish"; readonly bookId: string; readonly finishedAt: string }
@@ -87,6 +102,7 @@ export type PendingWrite =
 const operationOf = {
   start: "startReadingSession",
   stop: "stopReading",
+  timer: "recordTimer",
   summary: "submitSummary",
   finish: "finishBook",
   discard: "discardReadingSession",
@@ -125,8 +141,17 @@ export interface HeldSession {
   /** The book and the start are missing only where an earlier version of the record had dropped them. */
   readonly bookId: string | null;
   readonly startedAt: string | null;
-  /** Missing while the reader reads. */
+  /** The last stop. Missing while the reader reads. */
   readonly stoppedAt: string | null;
+  /** The pauses between its reading intervals. Missing while there is one interval. */
+  readonly pauses?: readonly Pause[];
+  /** Set while the timer stands and the reader is on the reading screen. */
+  readonly paused?: true;
+  /**
+   * How many moments of the timer the core server confirmed: each start and each stop. Missing where
+   * `confirmed` alone tells it.
+   */
+  readonly confirmedMoments?: number;
   /** The goals in effect at its start. Missing while there are none. */
   readonly goals?: readonly Skill[];
   readonly draft: string;
@@ -222,13 +247,17 @@ function asShown(session: HeldSession): Exclude<DeviceReadingSession, { readonly
   if (bookId === null || startedAt === null) {
     return null;
   }
-  const started = { id, bookId, startedAt };
+  const { pauses, paused } = session;
+  const started = { id, bookId, startedAt, ...(pauses === undefined ? {} : { pauses }) };
   if (stoppedAt === null) {
     return summary === null ? { kind: "reading", ...started } : null;
   }
-  return summary === null
-    ? awaitingSummary(session, { ...started, stoppedAt })
-    : { kind: "submitted", ...started, stoppedAt, summary: summary.text, left };
+  if (summary !== null) {
+    return { kind: "submitted", ...started, stoppedAt, summary: summary.text, left };
+  }
+  return paused === true
+    ? { kind: "paused", ...started, stoppedAt }
+    : awaitingSummary(session, { ...started, stoppedAt });
 }
 
 /** Whether the reader of the reading session is asked for unknown words. */
@@ -340,7 +369,7 @@ function asksForEdit({ step, code }: Refusal): boolean {
 /** The reader finishes the stopped reading session later. All that the device holds of it stays. */
 export function setAside(record: DeviceRecord): DeviceRecord {
   const shown = readingSessionOf(record);
-  return shown.kind === "awaitingSummary"
+  return shown.kind === "awaitingSummary" || shown.kind === "paused"
     ? changeSession({ ...record, shownId: null }, shown.id, (session) => ({
         ...session,
         setAside: true,
@@ -360,7 +389,13 @@ export function resume(record: DeviceRecord, id: string): DeviceRecord {
 
 /** The reader goes on with an unfinished reading session that the core server holds: the device takes it over. */
 export function adopt(record: DeviceRecord, recorded: UnfinishedReadingSession): DeviceRecord {
-  const { id, bookId, startedAt, stoppedAt = null } = recorded;
+  const { id, bookId, startedAt } = recorded;
+  const intervals = recorded.intervals ?? [
+    { startedAt, ...(recorded.stoppedAt === undefined ? {} : { stoppedAt: recorded.stoppedAt }) },
+  ];
+  const stoppedAt = intervals.at(-1)?.stoppedAt ?? null;
+  const pauses = pausesOf(intervals);
+  const hasEnded = stoppedAt !== null || pauses.length > 0;
   if (record.sessions.some((session) => session.id === id)) {
     return resume(record, id);
   }
@@ -378,19 +413,87 @@ export function adopt(record: DeviceRecord, recorded: UnfinishedReadingSession):
     summary: null,
     left: false,
     setAside: false,
-    confirmed: stoppedAt === null ? "start" : "stop",
+    confirmed: hasEnded ? "stop" : "start",
     stopPassed: false,
     refusal: null,
   };
-  return { ...record, shownId: id, sessions: [...record.sessions, session] };
+  const held = pauses.length === 0 ? session : allConfirmed({ ...session, pauses });
+  return { ...record, shownId: id, sessions: [...record.sessions, held] };
+}
+
+/** When the timer of a running reading session started last. */
+function lastStartOf({ startedAt, pauses }: Pick<Started, "startedAt" | "pauses">): string {
+  return pauses?.at(-1)?.resumedAt ?? startedAt;
+}
+
+function intervalCountOf(session: DeviceReadingSession): number {
+  return session.kind === "none" ? 0 : (session.pauses?.length ?? 0) + 1;
+}
+
+/** Whether the reader can pause the running timer. */
+export function canPause(session: DeviceReadingSession): boolean {
+  return session.kind === "reading" && intervalCountOf(session) < MOST_INTERVALS;
+}
+
+/** Whether the reader can read on in the reading session, whose timer stands. */
+export function canReadOn(session: DeviceReadingSession): boolean {
+  return (
+    (session.kind === "paused" || session.kind === "awaitingSummary") && intervalCountOf(session) < MOST_INTERVALS
+  );
+}
+
+export function pauseReading(record: DeviceRecord, now: number): DeviceRecord {
+  const shown = readingSessionOf(record);
+  if (shown.kind !== "reading" || !canPause(shown)) {
+    return record;
+  }
+  const stoppedAt = momentNotBefore(lastStartOf(shown), now);
+  return changeSession(record, shown.id, (session) => ({ ...session, stoppedAt, paused: true }));
+}
+
+/** The session without the mark of the paused reading screen. */
+function unpaused(session: HeldSession): HeldSession {
+  const rest: Mutable<HeldSession> = { ...session };
+  delete rest.paused;
+  return rest;
+}
+
+/**
+ * The reader reads on in the shown reading session, if it is this one: the timer runs at once. Photos, draft
+ * and words stay, and the next stop leads to the photos again (DEVICE-024).
+ */
+export function readOn(record: DeviceRecord, id: string, now: number): DeviceRecord {
+  const shown = readingSessionOf(record);
+  if (shown.kind === "none" || shown.id !== id || !canReadOn(shown)) {
+    return record;
+  }
+  return changeSession(record, id, (session) => {
+    const { stoppedAt, refusal } = session;
+    if (stoppedAt === null) {
+      return session;
+    }
+    const rest: Mutable<HeldSession> = { ...unpaused(session) };
+    delete rest.wordsDone;
+    return {
+      ...rest,
+      stoppedAt: null,
+      pauses: [...(session.pauses ?? []), { stoppedAt, resumedAt: momentNotBefore(stoppedAt, now) }],
+      scanned: false,
+      // The refused text is a draft again, and that is all the refusal asked.
+      refusal: refusal !== null && asksForEdit(refusal) ? null : refusal,
+    };
+  });
 }
 
 export function stopReading(record: DeviceRecord, now: number): DeviceRecord {
   const shown = readingSessionOf(record);
+  if (shown.kind === "paused") {
+    return changeSession(record, shown.id, unpaused);
+  }
   if (shown.kind !== "reading") {
     return record;
   }
-  const stoppedAt = momentNotBefore(shown.startedAt, now);
+  const stoppedAt = momentNotBefore(lastStartOf(shown), now);
   return changeSession(record, shown.id, (session) => ({ ...session, stoppedAt }));
 }
 
@@ -405,7 +508,7 @@ export function markScanned(record: DeviceRecord, scanned: boolean): DeviceRecor
 
 /** The choice of words of a reading session, with a property only for a list that holds something. */
 function withChoice(session: HeldSession, { words, leftOut }: Choice): HeldSession {
-  const rest: { -readonly [Property in keyof HeldSession]: HeldSession[Property] } = { ...session };
+  const rest: Mutable<HeldSession> = { ...session };
   delete rest.words;
   delete rest.wordsLeftOut;
   return {
@@ -506,9 +609,74 @@ export function leaveSubmitted(record: DeviceRecord): DeviceRecord {
   return changeSession(record, shown.id, (session) => ({ ...session, left: true }));
 }
 
+/** The reading intervals that the device holds of the reading session. */
+function heldIntervals({ startedAt, stoppedAt, pauses }: HeldSession): readonly ReadingInterval[] {
+  return startedAt === null
+    ? []
+    : intervalsOf({ startedAt, stoppedAt, ...(pauses === undefined ? {} : { pauses }) });
+}
+
+/** Each start and each stop of these intervals. */
+function momentsOf(intervals: readonly ReadingInterval[]): number {
+  return intervals.reduce((count, { stoppedAt }) => count + (stoppedAt === undefined ? 1 : 2), 0);
+}
+
+const MOMENTS_OF_A_STEP: Readonly<Record<Confirmed, number>> = { none: 0, start: 1, stop: 2, summary: 2 };
+
+/** How many moments of the timer the core server confirmed. */
+export function confirmedMomentsOf(session: HeldSession): number {
+  return session.confirmed === "summary"
+    ? momentsOf(heldIntervals(session))
+    : (session.confirmedMoments ?? MOMENTS_OF_A_STEP[session.confirmed]);
+}
+
+/** The session with every moment of its timer confirmed. */
+function allConfirmed(session: HeldSession): HeldSession {
+  return session.pauses === undefined
+    ? session
+    : { ...session, confirmedMoments: momentsOf(heldIntervals(session)) };
+}
+
+/** Whether a reading interval of the reading session has ended: the core server can be told of it. */
+function hasEndedInterval({ stoppedAt, pauses }: HeldSession): boolean {
+  return stoppedAt !== null || pauses !== undefined;
+}
+
+/**
+ * Whether an answer of the core server lacks reading time that it had confirmed (DEVICE-006). A running
+ * reading interval is never judged.
+ */
+export function lacksTime(
+  held: HeldSession,
+  recorded: Pick<RecordedReadingSession, "stoppedAt" | "intervals">,
+): boolean {
+  const ended =
+    recorded.intervals?.filter(({ stoppedAt }) => stoppedAt !== undefined) ??
+    (recorded.stoppedAt === undefined || held.startedAt === null
+      ? []
+      : [{ startedAt: held.startedAt, stoppedAt: recorded.stoppedAt }]);
+  if (held.pauses === undefined) {
+    // A stop at another moment is no loss: the core server refuses a second stop.
+    const isConfirmed = held.stoppedAt !== null && rankOf(held.confirmed) >= rankOf("stop");
+    return isConfirmed && ended.length === 0 && recorded.stoppedAt === undefined;
+  }
+  const confirmed = confirmedMomentsOf(held);
+  // An interval that the union with another list made longer still holds the one of the device.
+  return heldIntervals(held).some(
+    ({ startedAt, stoppedAt }, nth) =>
+      stoppedAt !== undefined &&
+      confirmed >= 2 * nth + 2 &&
+      !ended.some(
+        (other) =>
+          Date.parse(other.startedAt) <= Date.parse(startedAt) &&
+          Date.parse(other.stoppedAt ?? other.startedAt) >= Date.parse(stoppedAt),
+      ),
+  );
+}
+
 /** What of a reading session is still to send, in order. Nothing while the reader decides on a refusal. */
 export function writesOf(session: HeldSession): readonly PendingWrite[] {
-  const { id, bookId, startedAt, stoppedAt, summary, confirmed, refusal } = session;
+  const { id, bookId, startedAt, stoppedAt, summary, confirmed, refusal, pauses } = session;
   if (refusal?.final === true) {
     return [];
   }
@@ -517,8 +685,13 @@ export function writesOf(session: HeldSession): readonly PendingWrite[] {
   if (rank < rankOf("start") && bookId !== null && startedAt !== null) {
     writes.push({ kind: "start", readingSessionId: id, bookId, startedAt, ...goalsOf(session.goals) });
   }
-  if (rank < rankOf("stop") && stoppedAt !== null) {
-    writes.push({ kind: "stop", readingSessionId: id, stoppedAt });
+  const intervals = pauses === undefined ? undefined : heldIntervals(session);
+  if (intervals === undefined) {
+    if (rank < rankOf("stop") && stoppedAt !== null) {
+      writes.push({ kind: "stop", readingSessionId: id, stoppedAt });
+    }
+  } else if (confirmedMomentsOf(session) < momentsOf(intervals)) {
+    writes.push({ kind: "timer", readingSessionId: id, intervals });
   }
   if (rank < rankOf("summary") && summary !== null) {
     // Without a list the core server takes the reader as not asked.
@@ -527,6 +700,7 @@ export function writesOf(session: HeldSession): readonly PendingWrite[] {
       kind: "summary",
       readingSessionId: id,
       ...summary,
+      ...(intervals === undefined ? {} : { intervals }),
       ...(unknownWords === undefined ? {} : { unknownWords }),
     });
   }
@@ -656,10 +830,17 @@ function refused(session: HeldSession, step: Step, code: RejectionCode, final: b
 function sendFrom(session: HeldSession, from: "start" | "stop", step: Step, code: RejectionCode): HeldSession {
   const last: Confirmed = from === "start" ? "none" : "start";
   const confirmed = rankOf(last) < rankOf(session.confirmed) ? last : session.confirmed;
-  const again = { ...session, confirmed, stopPassed: false, refusal: null };
+  const again = { ...withoutMoments(session), confirmed, stopPassed: false, refusal: null };
   const lacksStart = session.bookId === null || session.startedAt === null;
-  const isLacking = from === "start" ? lacksStart : session.stoppedAt === null;
+  const isLacking = from === "start" ? lacksStart : !hasEndedInterval(session);
   return isLacking ? refused(again, step, code, true) : again;
+}
+
+/** The session with no count of its own of the confirmed moments, so `confirmed` alone tells it. */
+function withoutMoments(session: HeldSession): HeldSession {
+  const rest: Mutable<HeldSession> = { ...session };
+  delete rest.confirmedMoments;
+  return rest;
 }
 
 function withDraftOfSummary(session: HeldSession): HeldSession {
@@ -671,6 +852,9 @@ function withDraftOfSummary(session: HeldSession): HeldSession {
 
 /** The operation that sends this step of the reading session. */
 function operationFor(session: HeldSession, step: Step): SessionOperation {
+  if (step === "stop" && session.pauses !== undefined) {
+    return operationOf.timer;
+  }
   return step === "summary" && session.summary?.text === "" ? "completeWithoutSummary" : operationOf[step];
 }
 
@@ -690,8 +874,40 @@ function afterRefusal(session: HeldSession, step: Step, code: RejectionCode, isS
     case "keep":
       return refused(session, step, code, true);
     case "done":
-      return { ...session, confirmed: step, stopPassed: step === "stop", refusal: null };
+      return allConfirmed({ ...session, confirmed: step, stopPassed: step === "stop", refusal: null });
   }
+}
+
+/** Whether these reading intervals are the first ones that the device holds: it can have recorded more since. */
+function isPartOf(carried: readonly ReadingInterval[], held: readonly ReadingInterval[]): boolean {
+  return carried.every(({ startedAt, stoppedAt }, nth) => {
+    const other = held[nth];
+    return other?.startedAt === startedAt && (stoppedAt === undefined || other.stoppedAt === stoppedAt);
+  });
+}
+
+/**
+ * The core server answered a list of reading intervals. It confirms the moments that the list carried, also
+ * where the reader has paused or read on since. A refusal of an outdated list says nothing of the next one.
+ */
+function settleTimer(
+  record: DeviceRecord,
+  write: Extract<PendingWrite, { readonly kind: "timer" }>,
+  settlement: Settlement,
+): DeviceRecord {
+  const isShown = record.shownId === write.readingSessionId;
+  return changeSession(record, write.readingSessionId, (session) => {
+    const next = writesOf(session)[0];
+    if (next?.kind !== "timer" || !isPartOf(write.intervals, next.intervals)) {
+      return session;
+    }
+    if (settlement.kind === "confirmed") {
+      const confirmed: Confirmed = rankOf(session.confirmed) < rankOf("stop") ? "stop" : session.confirmed;
+      const confirmedMoments = momentsOf(write.intervals);
+      return { ...session, confirmed, confirmedMoments, stopPassed: false, refusal: null };
+    }
+    return isSameWrite(next, write) ? afterRefusal(session, "stop", settlement.code, isShown) : session;
+  });
 }
 
 function settleFinish(record: DeviceRecord, write: PendingWrite, settlement: Settlement): DeviceRecord {
@@ -732,6 +948,9 @@ export function settle(record: DeviceRecord, write: PendingWrite, settlement: Se
   if (write.kind === "pagesComplete" || write.kind === "answer" || write.kind === "readingTime") {
     return settleAfterHandIn(record, write, settlement);
   }
+  if (write.kind === "timer") {
+    return settleTimer(record, write, settlement);
+  }
   const step = write.kind;
   const isShown = record.shownId === write.readingSessionId;
   return changeSession(record, write.readingSessionId, (session) => {
@@ -739,9 +958,12 @@ export function settle(record: DeviceRecord, write: PendingWrite, settlement: Se
     if (next === undefined || !isSameWrite(next, write)) {
       return session;
     }
-    return settlement.kind === "confirmed"
-      ? { ...session, confirmed: step, refusal: null }
-      : afterRefusal(session, step, settlement.code, isShown);
+    if (settlement.kind !== "confirmed") {
+      return afterRefusal(session, step, settlement.code, isShown);
+    }
+    const answered = { ...session, confirmed: step, refusal: null };
+    // The hand-in carried the whole list, so no moment is left to send.
+    return step === "summary" ? allConfirmed(answered) : answered;
   });
 }
 
@@ -773,8 +995,8 @@ export function tryAgain(record: DeviceRecord, id: string): DeviceRecord {
       return session;
     }
     const hasStart = session.bookId !== null && session.startedAt !== null;
-    const confirmed: Confirmed = hasStart ? "none" : session.stoppedAt !== null ? "start" : "stop";
-    return { ...session, confirmed, stopPassed: false, refusal: null };
+    const confirmed: Confirmed = hasStart ? "none" : hasEndedInterval(session) ? "start" : "stop";
+    return { ...withoutMoments(session), confirmed, stopPassed: false, refusal: null };
   });
 }
 
@@ -838,12 +1060,12 @@ export function isEnded({ refusal, summary }: HeldSession): boolean {
 export function endedElsewhere(record: DeviceRecord, id: string): DeviceRecord {
   return changeSession(record, id, (session) =>
     isUnfinished(session)
-      ? {
+      ? allConfirmed({
           ...refused(session, "summary", "reading_session_not_awaiting_summary", true),
           // It has a stop, so it still takes the photos that wait.
           confirmed: "stop",
           stopPassed: true,
-        }
+        })
       : session,
   );
 }
@@ -905,8 +1127,7 @@ export function elapsedMilliseconds(session: DeviceReadingSession, now: number):
   if (session.kind === "none") {
     return 0;
   }
-  const end = session.kind === "reading" ? now : Date.parse(session.stoppedAt);
-  return Math.max(0, end - Date.parse(session.startedAt));
+  return timerMilliseconds(session, session.kind === "reading" ? now : undefined);
 }
 
 export function isMoment(value: unknown): value is string {
@@ -964,7 +1185,13 @@ function sessionOf(value: unknown): HeldSession | null {
   const fineMissing = "fineMissing" in value ? everyItemOf(value["fineMissing"], missingOf) : undefined;
   const fineBetweenPhotos =
     "fineBetweenPhotos" in value ? everyItemOf(value["fineBetweenPhotos"], betweenOf) : undefined;
+  const pauses = "pauses" in value ? everyItemOf(value["pauses"], pauseOf) : undefined;
+  const paused = "paused" in value ? value["paused"] : undefined;
+  const confirmedMoments = "confirmedMoments" in value ? value["confirmedMoments"] : undefined;
   if (
+    pauses === null ||
+    !(paused === undefined || paused === true) ||
+    !(confirmedMoments === undefined || isCount(confirmedMoments)) ||
     fineMissing === null ||
     fineBetweenPhotos === null ||
     !isString(id) ||
@@ -987,6 +1214,9 @@ function sessionOf(value: unknown): HeldSession | null {
     bookId,
     startedAt,
     stoppedAt,
+    ...(pauses === undefined ? {} : { pauses }),
+    ...(paused === undefined ? {} : { paused }),
+    ...(confirmedMoments === undefined ? {} : { confirmedMoments }),
     // Goals that cannot be read are left out: they never cost a reading session.
     ...goalsOf(value["goals"]),
     draft,
@@ -1002,6 +1232,18 @@ function sessionOf(value: unknown): HeldSession | null {
     ...(value["pagesTold"] === true ? { pagesTold: true } : {}),
     ...wordsOf(value),
   };
+}
+
+function pauseOf(value: unknown): Pause | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { stoppedAt, resumedAt } = value;
+  return isMoment(stoppedAt) && isMoment(resumedAt) ? { stoppedAt, resumedAt } : null;
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
 function wordOf(value: unknown): NamedWord | null {

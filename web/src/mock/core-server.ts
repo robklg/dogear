@@ -20,6 +20,8 @@ import type {
   ReadingSession,
   ReadingStart,
   ReadingStop,
+  ReadingInterval,
+  DayRead,
   Recognition,
   RecognitionText,
   Scan,
@@ -64,6 +66,7 @@ import {
   type WithWords,
 } from "./words";
 import {
+  countedMilliseconds,
   countedMinutes,
   earnedField,
   earnedOf,
@@ -76,8 +79,19 @@ import {
   readingTimeOf,
   scoreOf,
   statisticsOverTimeOf,
+  streakMilliseconds,
   type Scored,
+  type ScoredDay,
 } from "./quiz";
+import {
+  endedTimer,
+  recordedIntervals,
+  recordTimer,
+  timeOfDays,
+  timerMilliseconds,
+  withIntervals,
+  type DayTime,
+} from "./intervals";
 import { languageCodeOf, type LanguageCode } from "../logic/languages";
 import type { Account, Book, CandidatePage, FinishedBook, ReadingSessionStatistics, ThemeList } from "../logic/ports";
 import { isOwned, offeredThemes, purchaseRefusal, type Reached } from "./themes";
@@ -86,8 +100,11 @@ import { tiers, type Tier } from "../logic/tiers";
 import { candidatesFor, knowsCover } from "./catalogue";
 import { coverBytes } from "./cover";
 
-/** The body of a hand-in, whose list of words is only read. */
-type WithWordsBody<Body> = Omit<Body, "unknownWords"> & { readonly unknownWords?: readonly NamedWord[] };
+/** The body of a hand-in, whose lists are only read. */
+type WithWordsBody<Body> = Omit<Body, "unknownWords" | "intervals"> & {
+  readonly unknownWords?: readonly NamedWord[];
+  readonly intervals?: readonly ReadingInterval[];
+};
 
 export interface RecordedReadingSession {
   /** The account that started the reading session. */
@@ -487,16 +504,22 @@ function isEarlier(one: ReadingSession, other: ReadingSession): boolean {
   return apart < 0 || (apart === 0 && one.id < other.id);
 }
 
-/** The handed-in reading sessions of the account with this day. */
-function handedInOn(household: Household, accountId: string, day: string): readonly RecordedReadingSession[] {
-  return household.readingSessions.filter(
-    (found) => found.accountId === accountId && found.day === day && found.readingSession.state === "completed",
-  );
+/** What a reading session has on each day, for the streak and the days read (SES-020). */
+function streakTimes(found: RecordedReadingSession): readonly DayTime[] {
+  return timeOfDays(found.readingSession, found.day, streakMilliseconds(factsOf(found)));
 }
 
-/** Whether one of these reading sessions of a day makes it a streak day. */
-function isStreakDay(found: readonly RecordedReadingSession[]): boolean {
-  return found.some((each) => makesStreakDay(factsOf(each)));
+/** The reading time of the account on each day, those of unfinished reading sessions included. */
+function timeByDay(household: Household, accountId: string): ReadonlyMap<string, number> {
+  const times = new Map<string, number>();
+  for (const found of household.readingSessions.filter((each) => each.accountId === accountId)) {
+    for (const { day, milliseconds } of streakTimes(found)) {
+      if (day !== undefined) {
+        times.set(day, (times.get(day) ?? 0) + milliseconds);
+      }
+    }
+  }
+  return times;
 }
 
 /** The day this many days from a day of the calendar. */
@@ -508,11 +531,8 @@ function daysFrom(day: string, days: number): string {
 
 /** The streak days of the account. */
 function streakDaysOf(household: Household, accountId: string): ReadonlySet<string> {
-  return new Set(
-    household.readingSessions
-      .flatMap((found) => (found.accountId === accountId ? (found.day ?? []) : []))
-      .filter((day) => isStreakDay(handedInOn(household, accountId, day))),
-  );
+  const times = [...timeByDay(household, accountId)];
+  return new Set(times.filter(([, milliseconds]) => makesStreakDay(milliseconds)).map(([day]) => day));
 }
 
 /** The most streak days that followed each other. */
@@ -565,20 +585,48 @@ function streakOf(household: Household, accountId: string): Balance["streak"] {
   return { days, lastDay };
 }
 
-/** As `factsOf`, with what the other reading sessions of its reader tell of its day and the day before. */
+/** As `factsOf`, with what the other reading sessions of its reader tell of its days and the days before. */
 function scoredOf(household: Household, found: RecordedReadingSession): Scored {
-  const { accountId, day } = found;
+  const { accountId, day, readingSession } = found;
+  const facts = factsOf(found);
   if (day === undefined) {
-    return factsOf(found);
+    return facts;
   }
-  const earlier = handedInOn(household, accountId, day).filter((other) =>
-    isEarlier(other.readingSession, found.readingSession),
-  );
-  return {
-    ...factsOf(found),
-    minutesBefore: sumOf(earlier.map((other) => countedMinutes(factsOf(other)))),
-    canContinueStreak: !isStreakDay(earlier) && isStreakDay(handedInOn(household, accountId, daysFrom(day, -1))),
-  };
+  const others = handedInOf(household, accountId).filter((other) => other.readingSession.id !== readingSession.id);
+  // Only one whose reading time is told takes the five points of a day from a later one (SCORE-007).
+  const isTold = (other: RecordedReadingSession): boolean => readingTimeOf(factsOf(other)) !== undefined;
+  const streakDays = streakDaysOf(household, accountId);
+  const ownStreak = streakTimes(found);
+  /** The parts that handed-in ones have on this day and started on it before this one. */
+  function before(own: DayTime, partsOf: (other: RecordedReadingSession) => readonly DayTime[]): readonly DayTime[] {
+    return others.flatMap((other) =>
+      partsOf(other).filter(
+        (part) =>
+          part.day === own.day &&
+          isEarlier(
+            { ...other.readingSession, startedAt: part.startedAt },
+            { ...readingSession, startedAt: own.startedAt },
+          ),
+      ),
+    );
+  }
+  const counted = (other: RecordedReadingSession): readonly DayTime[] =>
+    timeOfDays(other.readingSession, other.day, countedMilliseconds(factsOf(other)));
+  const days = timeOfDays(readingSession, day, countedMilliseconds(facts)).map((own): ScoredDay => {
+    const toldStreak = (other: RecordedReadingSession): readonly DayTime[] => (isTold(other) ? streakTimes(other) : []);
+    const earlierStreak = sumOf(before(own, toldStreak).map((part) => part.milliseconds));
+    const streakOwn = ownStreak.find((part) => part.day === own.day)?.milliseconds ?? 0;
+    return {
+      minutesBefore: sumOf(before(own, counted).map((part) => Math.floor(part.milliseconds / 60_000))),
+      milliseconds: own.milliseconds,
+      earnsStreak:
+        own.day !== undefined &&
+        streakDays.has(daysFrom(own.day, -1)) &&
+        !makesStreakDay(earlierStreak) &&
+        makesStreakDay(earlierStreak + streakOwn),
+    };
+  });
+  return { ...facts, days };
 }
 
 /** What all handed-in reading sessions and met challenges of the account earned, less what it spent, at least zero. */
@@ -611,6 +659,9 @@ function bookmarkOf(household: Household, found: RecordedReadingSession): Bookma
     stoppedAt,
     ...(lastPage === undefined ? {} : { lastPage }),
     ...(wordsRead === undefined ? {} : { wordsRead }),
+    ...(found.readingSession.intervals === undefined
+      ? {}
+      : { timerMinutes: Math.floor(timerMilliseconds(found.readingSession) / 60_000) }),
     hasStory: hasPages(found),
     score: scoreOf(scored),
     ...earnedField(scored),
@@ -707,7 +758,7 @@ function totalsOf(household: Household, counted: readonly RecordedReadingSession
     { key: "reading_minutes", value: sumOf(scored.map(countedMinutes)) },
     { key: "pages", value: eachPageOnce(counted.flatMap(pagesOf)).size },
     ...aboveZero("points", points),
-    ...aboveZero("days_read", new Set(counted.map(dayOfRecorded)).size),
+    ...aboveZero("days_read", new Set(counted.flatMap(daysReadOf)).size),
     ...aboveZero("average_pages", averagePages(counted)),
     ...aboveZero("words_learned", wordsLearnedIn(household, counted)),
   ];
@@ -740,7 +791,37 @@ function wordsLearnedIn(household: Household, counted: readonly RecordedReadingS
 
 /** The day of a reading session: without one, the date of its start in UTC (STAT-005). */
 function dayOfRecorded({ day, readingSession }: RecordedReadingSession): string {
-  return day ?? new Date(readingSession.startedAt).toISOString().slice(0, 10);
+  return day ?? utcDate(readingSession.startedAt);
+}
+
+function utcDate(moment: string): string {
+  return new Date(moment).toISOString().slice(0, 10);
+}
+
+/** The day of each reading interval that ended. */
+function daysReadOf(found: RecordedReadingSession): readonly string[] {
+  return streakTimes(found).map(({ day, startedAt }) => day ?? utcDate(startedAt));
+}
+
+const MOST_DAYS_READ = 400;
+
+/** The days read of the account, each with the full minutes of each reading session on it (STAT-012). */
+function daysRead(household: Household, accountId: string): DayRead[] {
+  const minutes = new Map<string, number>();
+  for (const found of household.readingSessions.filter((each) => each.accountId === accountId)) {
+    const own = new Map<string, number>();
+    for (const { day, startedAt, milliseconds } of streakTimes(found)) {
+      const date = day ?? utcDate(startedAt);
+      own.set(date, (own.get(date) ?? 0) + milliseconds);
+    }
+    for (const [day, milliseconds] of own) {
+      minutes.set(day, (minutes.get(day) ?? 0) + Math.floor(milliseconds / 60_000));
+    }
+  }
+  return [...minutes]
+    .sort(([one], [other]) => one.localeCompare(other))
+    .slice(-MOST_DAYS_READ)
+    .map(([day, total]) => ({ day, minutes: total }));
 }
 
 const MOST_SESSIONS_OVER_TIME = 1000;
@@ -883,6 +964,12 @@ export interface CoreServer {
     start: ReadingStart,
   ) => Outcome<ReadingSession>;
   readonly stopReading: (sender: Account | null, readingSessionId: string, stop: ReadingStop) => Outcome<ReadingSession>;
+  /** The union of the recorded reading intervals and these. */
+  readonly recordTimer: (
+    sender: Account | null,
+    readingSessionId: string,
+    timer: { readonly intervals: readonly ReadingInterval[] },
+  ) => Outcome<ReadingSession>;
   readonly submitSummary: (
     sender: Account | null,
     readingSessionId: string,
@@ -930,6 +1017,7 @@ export interface CoreServer {
   ) => Outcome<ChallengeOfDay>;
   readonly listFinishedBooks: (sender: Account | null) => Outcome<readonly FinishedBook[]>;
   readonly getStatistics: (sender: Account | null) => Outcome<ReadingSessionStatistics[]>;
+  readonly listDaysRead: (sender: Account | null) => Outcome<DayRead[]>;
   /** What happened in a handed-in reading session with photographed pages. */
   readonly tellAgain: (sender: Account | null, readingSessionId: string, language: string) => Outcome<Retelling>;
   /** The reading session is gone, and its identifier starts no other. */
@@ -974,18 +1062,42 @@ function isBefore(one: string, other: string): boolean {
 /** What a write makes of a recorded reading session: its next state, or the code of a refusal. */
 type Step = (readingSession: ReadingSession) => ReadingSession | ProblemCode;
 
-// As the core server: a repeat at the same moment is answered with the recorded
+// As the core server: a repeat at the same moment as a recorded stop is answered with the recorded
 // state until the summary; after it, a stop is refused.
 function stopAt(stoppedAt: string): Step {
   return (readingSession) => {
-    if (readingSession.state === "reading") {
-      return isBefore(stoppedAt, readingSession.startedAt)
-        ? "reading_session_stopped_before_start"
-        : { ...readingSession, state: "awaiting_summary", stoppedAt };
+    if (readingSession.state === "completed") {
+      return "reading_session_not_reading";
     }
-    return readingSession.state === "awaiting_summary" && isSameMoment(stoppedAt, readingSession.stoppedAt)
-      ? readingSession
-      : "reading_session_not_reading";
+    const intervals = recordedIntervals(readingSession);
+    if (intervals.some((interval) => isSameMoment(stoppedAt, interval.stoppedAt))) {
+      return readingSession;
+    }
+    const running = intervals.at(-1);
+    if (readingSession.state !== "reading" || running === undefined) {
+      return "reading_session_not_reading";
+    }
+    if (isBefore(stoppedAt, running.startedAt)) {
+      // A stop from before the timer was started again is outdated, not wrong.
+      return intervals.length > 1 && !isBefore(stoppedAt, readingSession.startedAt)
+        ? "reading_session_not_reading"
+        : "reading_session_stopped_before_start";
+    }
+    return withIntervals(readingSession, [...intervals.slice(0, -1), { ...running, stoppedAt }]);
+  };
+}
+
+/**
+ * A hand-in with the intervals that it carries: they are recorded first, and a running interval after one that
+ * ended is left out (SES-018). A refusal of either stores nothing.
+ */
+function handingIn(intervals: readonly ReadingInterval[] | undefined, complete: Step): Step {
+  return (readingSession) => {
+    const timed =
+      intervals === undefined || readingSession.state === "completed"
+        ? readingSession
+        : recordTimer(readingSession, intervals);
+    return typeof timed === "string" ? timed : complete(endedTimer(timed));
   };
 }
 
@@ -1093,7 +1205,8 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       outcome.kind === "confirmed" &&
       found !== undefined &&
       unknownWords !== undefined &&
-      before?.readingSession.state === "awaiting_summary" &&
+      before !== undefined &&
+      before.readingSession.state !== "completed" &&
       found.readingSession.goals?.includes("vocabulary") === true
     ) {
       record({ ...found, namedWords: keptWords(unknownWords) });
@@ -1475,26 +1588,32 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         return confirmed(readingSession);
       }),
     stopReading: (sender, readingSessionId, { stoppedAt }) => step(sender, readingSessionId, stopAt(stoppedAt)),
-    submitSummary: (sender, readingSessionId, { unknownWords, ...summary }) =>
+    recordTimer: (sender, readingSessionId, { intervals }) =>
+      step(sender, readingSessionId, (readingSession) => recordTimer(readingSession, intervals)),
+    submitSummary: (sender, readingSessionId, { unknownWords, intervals, ...summary }) =>
       handIn(recorded(readingSessionId), unknownWords, () =>
-        step(sender, readingSessionId, summarize(summary)),
+        step(sender, readingSessionId, handingIn(intervals, summarize(summary))),
       ),
-    completeWithoutSummary: (sender, readingSessionId, { completedAt, unknownWords }) => {
+    completeWithoutSummary: (sender, readingSessionId, { completedAt, unknownWords, intervals }) => {
       const before = recorded(readingSessionId);
       const outcome = handIn(before, unknownWords, () =>
-        step(sender, readingSessionId, (readingSession) => {
-          if (readingSession.state !== "awaiting_summary") {
-            return isSameMoment(completedAt, before?.completedAt)
-              ? readingSession
-              : "reading_session_not_awaiting_summary";
-          }
-          return readingSession.stoppedAt !== undefined && isBefore(completedAt, readingSession.stoppedAt)
-            ? "reading_session_completed_before_stop"
-            : { ...readingSession, state: "completed" };
-        }),
+        step(
+          sender,
+          readingSessionId,
+          handingIn(intervals, (readingSession) => {
+            if (readingSession.state !== "awaiting_summary") {
+              return isSameMoment(completedAt, before?.completedAt)
+                ? readingSession
+                : "reading_session_not_awaiting_summary";
+            }
+            return readingSession.stoppedAt !== undefined && isBefore(completedAt, readingSession.stoppedAt)
+              ? "reading_session_completed_before_stop"
+              : { ...readingSession, state: "completed" };
+          }),
+        ),
       );
       const found = recorded(readingSessionId);
-      if (outcome.kind === "confirmed" && found !== undefined && before?.readingSession.state === "awaiting_summary") {
+      if (outcome.kind === "confirmed" && found !== undefined && before?.readingSession.state !== "completed") {
         record({ ...found, completedAt });
       }
       return outcome;
@@ -1550,11 +1669,10 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         if (found?.accountId !== account.id) {
           return refused("reading_session_unknown");
         }
-        const { state, startedAt, stoppedAt = startedAt } = found.readingSession;
-        if (state !== "completed") {
+        if (found.readingSession.state !== "completed") {
           return refused("reading_session_not_completed");
         }
-        if (minutes > Math.floor((Date.parse(stoppedAt) - Date.parse(startedAt)) / 60_000)) {
+        if (minutes > Math.floor(timerMilliseconds(found.readingSession) / 60_000)) {
           return refused("reading_time_too_long");
         }
         record({ ...found, statedMinutes: minutes });
@@ -1587,7 +1705,8 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         if (store.read().readingSessions.some((other) => other.scans?.[scanId] !== undefined)) {
           return refused("scan_conflict");
         }
-        if (found.readingSession.state === "reading") {
+        // No reading interval has ended (SCAN-003).
+        if (recordedIntervals(found.readingSession).every(({ stoppedAt }) => stoppedAt === undefined)) {
           return refused("reading_session_not_stopped");
         }
         if (Object.keys(scans).length >= SCAN_LIMIT) {
@@ -1654,6 +1773,7 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       asSignedIn(sender, (account) => confirmed(finishedBooksOf(store.read(), currentOf(account)))),
     getStatistics: (sender) =>
       asSignedIn(sender, (account) => confirmed(statisticsOverTime(store.read(), currentOf(account)))),
+    listDaysRead: (sender) => asSignedIn(sender, (account) => confirmed(daysRead(store.read(), account.id))),
     suggestWords: (sender, readingSessionId) =>
       asSignedIn(sender, (account) => {
         const found = recorded(readingSessionId);

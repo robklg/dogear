@@ -277,10 +277,16 @@ class ReadingSessions(Protocol):
 
     async def record_stop(self, session: AwaitingSummary) -> None: ...
 
-    async def record_summary(self, session: Completed) -> None: ...
+    async def record_timer(self, session: Reading | AwaitingSummary) -> None:
+        """Store the stop and the pauses of the session, in place of those before."""
+        ...
+
+    async def record_summary(self, session: Completed) -> None:
+        """Store the summary, and the stop and pauses, which the hand-in can end or merge."""
+        ...
 
     async def record_completion(self, session: CompletedWithoutSummary) -> None:
-        """Store that the session was handed in without a summary."""
+        """Store that the session was handed in without a summary, with its stop and pauses."""
         ...
 
     async def unfinished(self, reader: AccountId) -> Sequence[UnfinishedReadingSession]:

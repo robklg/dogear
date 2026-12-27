@@ -52,7 +52,7 @@ test("the reading screen names the book and shows the elapsed reading time", asy
   });
 });
 
-test("SCREEN-008 the reading screen is dark, has no app bar and asks nothing but to stop", async () => {
+test("SCREEN-008 the reading screen is dark, has no app bar and asks nothing but to stop or to pause", async () => {
   await deviceOfReader();
 
   const main = screen.getByRole("main");
@@ -62,7 +62,7 @@ test("SCREEN-008 the reading screen is dark, has no app bar and asks nothing but
   expect(main.textContent).toContain("The Fox and the Crow");
   expect(main.textContent).toContain("Put your phone down. The time keeps counting.");
   expect(screen.getByRole("timer", { name: "Reading time" })).toBeDefined();
-  expect(within(main).getAllByRole("button").map((button) => button.textContent)).toEqual(["Stop reading"]);
+  expect(within(main).getAllByRole("button").map((button) => button.textContent)).toEqual(["Pause", "Stop reading"]);
 
   await stopReading();
 

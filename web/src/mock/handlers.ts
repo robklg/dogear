@@ -56,6 +56,9 @@ import {
   getStartReadingSessionResponseMock,
   getStopReadingMockHandler,
   getStopReadingResponseMock,
+  getRecordTimerMockHandler,
+  getRecordTimerResponseMock,
+  getListDaysReadMockHandler,
   getSubmitSummaryMockHandler,
   getSubmitSummaryResponseMock,
 } from "../api/generated/client.msw";
@@ -147,6 +150,12 @@ export function mockApiHandlers(): RequestHandler[] {
       ...getStopReadingResponseMock(),
       id: params.readingSessionId,
     })),
+    getRecordTimerMockHandler(({ params }) => ({
+      ...getRecordTimerResponseMock(),
+      id: params.readingSessionId,
+    })),
+    // Random days fill no year.
+    getListDaysReadMockHandler({ days: [] }),
     getSubmitSummaryMockHandler(({ params }) => ({
       ...getSubmitSummaryResponseMock(),
       id: params.readingSessionId,

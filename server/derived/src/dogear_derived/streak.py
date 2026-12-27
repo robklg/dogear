@@ -7,7 +7,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-# Of one reading session.
+# Of all reading sessions of one day together.
 READING_TIME_OF_A_STREAK_DAY = timedelta(minutes=15)
 
 
@@ -20,8 +20,13 @@ class Streak:
 
 
 def makes_streak_day(reading_time: timedelta) -> bool:
-    """Whether a reading session of this reading time makes its day a streak day."""
+    """Whether this reading time of one day makes it a streak day."""
     return reading_time >= READING_TIME_OF_A_STREAK_DAY
+
+
+def brings_to_streak_day(before: timedelta, own: timedelta) -> bool:
+    """Whether a reading time makes a streak day of a day that was none after `before`."""
+    return not makes_streak_day(before) and makes_streak_day(before + own)
 
 
 def streaks(days: Iterable[date]) -> Sequence[Streak]:

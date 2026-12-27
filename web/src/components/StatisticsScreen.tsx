@@ -179,14 +179,16 @@ export function OverTime({ shown, chooseLanguage, chooseAverage, heading = "h2" 
       {above(front, true)}
       <Weeks weeks={weeks} months={months} heading={heading} />
       {above(others, front.length === 0)}
-      <div class="part">
-        <SelectField
-          label={text.averageLabel}
-          value={String(shown.averageOver)}
-          options={shown.averageChoices}
-          onChange={chooseAverage}
-        />
-      </div>
+      {shown.averageChoices.length === 0 ? null : (
+        <div class="part">
+          <SelectField
+            label={text.averageLabel}
+            value={String(shown.averageOver)}
+            options={shown.averageChoices}
+            onChange={chooseAverage}
+          />
+        </div>
+      )}
       <Starts books={books} heading={heading} />
     </div>
   );

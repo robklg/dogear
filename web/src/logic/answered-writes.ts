@@ -8,7 +8,9 @@ function nameOf(write: PendingWrite): string {
   if (write.kind === "answer") {
     return `${write.kind} ${write.readingSessionId} ${write.questionId}`;
   }
-  return `${write.kind} ${write.kind === "finish" ? write.bookId : write.readingSessionId}`;
+  // Reading on turns a waiting stop into the list of reading intervals, which answers nothing.
+  const kind = write.kind === "timer" ? "stop" : write.kind;
+  return `${kind} ${write.kind === "finish" ? write.bookId : write.readingSessionId}`;
 }
 
 /** Call the listener with the writes that are pending no more, each time there are some of the same account. */

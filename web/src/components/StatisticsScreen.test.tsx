@@ -35,6 +35,16 @@ function session(
 /** 40 reading sessions: the first 30 read 100 words a minute, the last 10 read 200. */
 const year = Array.from({ length: 40 }, (_, nth) => session(nth + 1, 40, { speed: nth < 30 ? 100 : 200 }));
 
+/** The days read of these reading sessions, as the core server lists them. */
+function daysOf(sessions: readonly ReadingSessionStatistics[]): { day: string; minutes: number }[] {
+  const minutes = new Map<string, number>();
+  for (const { day, statistics } of sessions) {
+    const read = statistics.find(({ key }) => key === "reading_minutes")?.value ?? 0;
+    minutes.set(day, (minutes.get(day) ?? 0) + read);
+  }
+  return [...minutes].sort(([one], [other]) => one.localeCompare(other)).map(([day, total]) => ({ day, minutes: total }));
+}
+
 async function open(
   sessions: readonly ReadingSessionStatistics[] = year,
   goals: readonly Skill[] = ["reading_speed"],
@@ -43,6 +53,7 @@ async function open(
   const made = device([fox], account);
   made.server.holdSignIn(account);
   vi.spyOn(made.server, "getStatistics").mockResolvedValue({ kind: "confirmed", data: sessions });
+  vi.spyOn(made.server, "listDaysRead").mockResolvedValue({ kind: "confirmed", data: daysOf(sessions) });
   const app = await made.open();
   await heading("Books");
   follow("Your progress");

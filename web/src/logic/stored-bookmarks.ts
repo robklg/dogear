@@ -41,7 +41,7 @@ function isBookmark(value: unknown): value is Bookmark {
   if (!isRecord(value)) {
     return false;
   }
-  const { bookId, readingSessionId, startedAt, stoppedAt, lastPage, wordsRead, hasStory } = value;
+  const { bookId, readingSessionId, startedAt, stoppedAt, timerMinutes, lastPage, wordsRead, hasStory } = value;
   // The score that an earlier version of the app kept is not looked at.
   const { earned, openQuestions, readingTime } = value;
   return (
@@ -52,6 +52,7 @@ function isBookmark(value: unknown): value is Bookmark {
     isString(readingSessionId) &&
     isString(startedAt) &&
     isString(stoppedAt) &&
+    isOptionalNumber(timerMinutes) &&
     isOptionalNumber(lastPage) &&
     isOptionalNumber(wordsRead) &&
     typeof hasStory === "boolean"

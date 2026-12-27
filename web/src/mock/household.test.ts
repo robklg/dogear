@@ -94,6 +94,8 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.answerChallenge(first, { choice: "skipped", answeredAt: startedAt })).toEqual(notSignedIn);
   expect(await api.answerChallengeQuestion(first, first, { option: 0 })).toEqual(notSignedIn);
   expect(await api.getStatistics()).toEqual(notSignedIn);
+  expect(await api.listDaysRead()).toEqual(notSignedIn);
+  expect(await api.recordTimer(first, [{ startedAt }])).toEqual(notSignedIn);
   expect(await api.suggestWords(first)).toEqual(notSignedIn);
   expect(await api.listUnknownWords(1)).toEqual(notSignedIn);
   expect(await api.setTier(first, {})).toEqual(notSignedIn);

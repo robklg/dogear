@@ -357,6 +357,22 @@ class ReadingService(Protocol[PrincipalT_contra]):
         """
 
     @abstractmethod
+    async def record_timer(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        readingSessionId: UUID,
+        body: models.Timer,
+    ) -> (
+        models.ReadingSession
+        | HTTPResult[models.ReadingSession | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle PUT /reading-sessions/{readingSessionId}/timer.
+        """
+
+    @abstractmethod
     async def scan_pages(
         self,
         *,
@@ -523,6 +539,20 @@ class ReadingService(Protocol[PrincipalT_contra]):
     ):
         """
         Handle GET /statistics.
+        """
+
+    @abstractmethod
+    async def list_days_read(
+        self,
+        *,
+        principal: PrincipalT_contra,
+    ) -> (
+        models.DayReadList
+        | HTTPResult[models.DayReadList | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle GET /statistics/days.
         """
 
     @abstractmethod

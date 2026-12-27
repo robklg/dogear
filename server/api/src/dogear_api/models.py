@@ -62,6 +62,7 @@ class Problem(ContractModel):
             "summary_written_before_stop",
             "reading_session_completed_before_stop",
             "reading_session_not_stopped",
+            "reading_intervals_out_of_order",
             "scan_conflict",
             "scans_too_many",
             "page_photo_too_large",
@@ -677,6 +678,46 @@ class ReadingStop(ContractModel):
     ]
 
 
+class ReadingInterval(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    startedAt: Annotated[
+        AwareDatetime,
+        Field(
+            description="The moment the timer started, with the offset of the place where the reader is. Its date in that offset is the day of the reading interval.",
+            examples=["2026-03-14T17:00:00+01:00"],
+        ),
+    ]
+    stoppedAt: Annotated[
+        AwareDatetime | None,
+        Field(
+            description="The moment the timer stopped. Absent while the timer runs.",
+            examples=["2026-03-14T17:10:00+01:00"],
+        ),
+    ] = None
+
+
+class Timer(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    intervals: Annotated[
+        list[ReadingInterval],
+        Field(
+            description="The whole list, in order. Only the last one may lack a stop, and the first starts at the start of the reading session.",
+            examples=[
+                [
+                    {"startedAt": "2026-03-14T16:00:00Z", "stoppedAt": "2026-03-14T16:10:00Z"},
+                    {"startedAt": "2026-03-14T16:15:00Z", "stoppedAt": "2026-03-14T16:20:00Z"},
+                ]
+            ],
+            max_length=1000,
+            min_length=1,
+        ),
+    ]
+
+
 class MissingBetweenPhotos(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -746,6 +787,28 @@ class PhotoToRetake(ContractModel):
         Field(
             description="What is wrong with the page. A part of it is missing, or its words cannot be read.",
             examples=["cut_off"],
+        ),
+    ]
+
+
+class DayRead(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    day: Annotated[
+        date,
+        Field(
+            description="The day where the reader was. For a reading session that was recorded without a day, the date of its start in UTC.",
+            examples=["2026-03-14"],
+        ),
+    ]
+    minutes: Annotated[
+        int,
+        Field(
+            description="The full minutes of each reading session on that day, added up.",
+            examples=[20],
+            ge=0,
+            le=100000000,
         ),
     ]
 
@@ -887,6 +950,20 @@ class NewSummary(ContractModel):
             examples=["2026-03-14T16:25:00Z"],
         ),
     ]
+    intervals: Annotated[
+        list[ReadingInterval] | None,
+        Field(
+            description="The reading intervals, as in Timer. Present where the reader paused. The core server records them before it completes the reading session.",
+            examples=[
+                [
+                    {"startedAt": "2026-03-14T16:00:00Z", "stoppedAt": "2026-03-14T16:10:00Z"},
+                    {"startedAt": "2026-03-14T16:15:00Z", "stoppedAt": "2026-03-14T16:20:00Z"},
+                ]
+            ],
+            max_length=1000,
+            min_length=1,
+        ),
+    ] = None
     unknownWords: Annotated[
         list[NamedWord] | None,
         Field(
@@ -1475,6 +1552,20 @@ class Completion(ContractModel):
         AwareDatetime,
         Field(description="The moment the reader handed in.", examples=["2026-03-14T16:25:00Z"]),
     ]
+    intervals: Annotated[
+        list[ReadingInterval] | None,
+        Field(
+            description="The reading intervals, as in Timer. Present where the reader paused. The core server records them before it completes the reading session.",
+            examples=[
+                [
+                    {"startedAt": "2026-03-14T16:00:00Z", "stoppedAt": "2026-03-14T16:10:00Z"},
+                    {"startedAt": "2026-03-14T16:15:00Z", "stoppedAt": "2026-03-14T16:20:00Z"},
+                ]
+            ],
+            max_length=1000,
+            min_length=1,
+        ),
+    ] = None
     unknownWords: Annotated[
         list[NamedWord] | None,
         Field(
@@ -1589,6 +1680,20 @@ class FinishedBook(ContractModel):
                 ]
             ],
             max_length=50,
+        ),
+    ]
+
+
+class DayReadList(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    days: Annotated[
+        list[DayRead],
+        Field(
+            description="The newest days read, the oldest first.",
+            examples=[[{"day": "2026-03-14", "minutes": 20}]],
+            max_length=400,
         ),
     ]
 
@@ -1753,14 +1858,28 @@ class ReadingSession(ContractModel):
     startedAt: Annotated[
         AwareDatetime,
         Field(
-            description="The moment the reader started to read.", examples=["2026-03-14T16:00:00Z"]
+            description="The moment the reader started to read, which is the first start.",
+            examples=["2026-03-14T16:00:00Z"],
         ),
     ]
     stoppedAt: Annotated[
         AwareDatetime | None,
         Field(
-            description="The moment the reader stopped reading. Present after the state reading.",
+            description="The moment of the last stop. Present after the state reading, absent in it.",
             examples=["2026-03-14T16:20:00Z"],
+        ),
+    ] = None
+    intervals: Annotated[
+        list[ReadingInterval] | None,
+        Field(
+            description="The reading intervals, in order. Present where there is more than one.",
+            examples=[
+                [
+                    {"startedAt": "2026-03-14T16:00:00Z", "stoppedAt": "2026-03-14T16:10:00Z"},
+                    {"startedAt": "2026-03-14T16:15:00Z", "stoppedAt": "2026-03-14T16:20:00Z"},
+                ]
+            ],
+            max_length=1000,
         ),
     ] = None
     goals: Annotated[
@@ -2054,6 +2173,15 @@ class Bookmark(ContractModel):
             examples=[412],
             ge=0,
             le=1000000,
+        ),
+    ] = None
+    timerMinutes: Annotated[
+        int | None,
+        Field(
+            description="The full minutes of the timer. Present where the reading session has more than one reading interval.",
+            examples=[15],
+            ge=0,
+            le=100000000,
         ),
     ] = None
     hasStory: Annotated[

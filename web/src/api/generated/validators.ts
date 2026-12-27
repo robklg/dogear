@@ -312,8 +312,12 @@ export const ListUnfinishedReadingSessionsResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the reading session.')),
   bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the reader reads.')),
   state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
-  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
-  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read, which is the first start.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment of the last stop. Present after the state reading, absent in it.'))),
+  intervals: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer started, with the offset of the place where the reader is. Its date in that offset is the day of the reading interval.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer stopped. Absent while the timer runs.')))
+}), v.description('The time from one start of the timer of a reading session to the next stop.'))), v.maxLength(1000), v.description('The reading intervals, in order. Present where there is more than one.'))),
   goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
   summary: v.exactOptional(v.pipe(v.object({
   text: v.pipe(v.string(), v.description('The text of the summary.')),
@@ -395,7 +399,7 @@ export const ListUnfinishedReadingSessionsResponse = v.pipe(v.object({
   afterScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo before the missing page.')),
   beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
 }), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
-}), v.description('A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.'))), v.description('The reading sessions, in the order in which they started.'))
+}), v.description('A period in which a reader reads one book, in one or more reading intervals. It ends when the reader hands it in, with a summary or without.'))), v.description('The reading sessions, in the order in which they started.'))
 }), v.description('The unfinished reading sessions of a reader.'))
 
 
@@ -407,8 +411,12 @@ export const StartReadingSessionResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the reading session.')),
   bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the reader reads.')),
   state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
-  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
-  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read, which is the first start.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment of the last stop. Present after the state reading, absent in it.'))),
+  intervals: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer started, with the offset of the place where the reader is. Its date in that offset is the day of the reading interval.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer stopped. Absent while the timer runs.')))
+}), v.description('The time from one start of the timer of a reading session to the next stop.'))), v.maxLength(1000), v.description('The reading intervals, in order. Present where there is more than one.'))),
   goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
   summary: v.exactOptional(v.pipe(v.object({
   text: v.pipe(v.string(), v.description('The text of the summary.')),
@@ -490,7 +498,7 @@ export const StartReadingSessionResponse = v.pipe(v.object({
   afterScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo before the missing page.')),
   beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
 }), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
-}), v.description('A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.'))
+}), v.description('A period in which a reader reads one book, in one or more reading intervals. It ends when the reader hands it in, with a summary or without.'))
 
 
 /**
@@ -500,8 +508,12 @@ export const GetReadingSessionResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the reading session.')),
   bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the reader reads.')),
   state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
-  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
-  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read, which is the first start.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment of the last stop. Present after the state reading, absent in it.'))),
+  intervals: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer started, with the offset of the place where the reader is. Its date in that offset is the day of the reading interval.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer stopped. Absent while the timer runs.')))
+}), v.description('The time from one start of the timer of a reading session to the next stop.'))), v.maxLength(1000), v.description('The reading intervals, in order. Present where there is more than one.'))),
   goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
   summary: v.exactOptional(v.pipe(v.object({
   text: v.pipe(v.string(), v.description('The text of the summary.')),
@@ -583,7 +595,7 @@ export const GetReadingSessionResponse = v.pipe(v.object({
   afterScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo before the missing page.')),
   beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
 }), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
-}), v.description('A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.'))
+}), v.description('A period in which a reader reads one book, in one or more reading intervals. It ends when the reader hands it in, with a summary or without.'))
 
 
 /**
@@ -594,8 +606,12 @@ export const StopReadingResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the reading session.')),
   bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the reader reads.')),
   state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
-  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
-  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read, which is the first start.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment of the last stop. Present after the state reading, absent in it.'))),
+  intervals: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer started, with the offset of the place where the reader is. Its date in that offset is the day of the reading interval.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer stopped. Absent while the timer runs.')))
+}), v.description('The time from one start of the timer of a reading session to the next stop.'))), v.maxLength(1000), v.description('The reading intervals, in order. Present where there is more than one.'))),
   goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
   summary: v.exactOptional(v.pipe(v.object({
   text: v.pipe(v.string(), v.description('The text of the summary.')),
@@ -677,12 +693,110 @@ export const StopReadingResponse = v.pipe(v.object({
   afterScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo before the missing page.')),
   beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
 }), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
-}), v.description('A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.'))
+}), v.description('A period in which a reader reads one book, in one or more reading intervals. It ends when the reader hands it in, with a summary or without.'))
+
+
+/**
+ * The body is the whole list of reading intervals, in order. Only the last one may lack a stop, and the first starts at the start of the reading session. The core server keeps the union of the list and what it has, so the request can be repeated.
+ * @summary Record the reading intervals of a reading session
+ */
+export const RecordTimerResponse = v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the reading session.')),
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the reader reads.')),
+  state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read, which is the first start.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment of the last stop. Present after the state reading, absent in it.'))),
+  intervals: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer started, with the offset of the place where the reader is. Its date in that offset is the day of the reading interval.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer stopped. Absent while the timer runs.')))
+}), v.description('The time from one start of the timer of a reading session to the next stop.'))), v.maxLength(1000), v.description('The reading intervals, in order. Present where there is more than one.'))),
+  goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
+  summary: v.exactOptional(v.pipe(v.object({
+  text: v.pipe(v.string(), v.description('The text of the summary.')),
+  writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
+}), v.description('The summary of a completed reading session.'))),
+  assessment: v.exactOptional(v.pipe(v.object({
+  score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('A score of a summary.'))
+}), v.description('A score of an earlier version. It is never sent.'))),
+  questions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The basic questions on what was read, in the order to ask them. Present while there is one.'))),
+  inferentialQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  wordQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
+  askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
+  word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
+}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
+  summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
+  summaryQuote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The words of the summary that the finding is about, where it is about some.'))),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that shows the finding.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
+  questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
+  score: v.exactOptional(v.pipe(v.object({
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('Always points.')),
+  amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
+}), v.description('The score for an earlier version of the app, which needs one of at least 1. An app reads `earned`.'))),
+  earned: v.exactOptional(v.pipe(v.object({
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
+  parts: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions, unknown_words or right_answers. An app shows a key that it does not know as something extra.')),
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
+  limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
+}), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
+}), v.description('What the reading session earned. Present once it is handed in and where it has a day.'))),
+  readingTime: v.exactOptional(v.pipe(v.object({
+  minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
+  asked: v.pipe(v.boolean(), v.description('Whether the likely time counts because the timer ran far longer, so the reader is asked how long they read.'))
+}), v.description('How long the reader read, which the score counts. Absent while photos of the pages can still come and the reader has stated no time.'))),
+  wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words of the pages of this reading session. A page on several photos counts once. Present once a page is read.'))),
+  pagesRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000), v.description('The number of pages of this reading session, counted as wordsRead is. Present once a page is read.'))),
+  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.'))),
+  photosToRetake: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
+}), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
+  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
+  before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
+  count: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2), v.description('How many pages are missing. Fewer than lie between the two numbers where a photo shows a page without its number.'))
+}), v.description('Pages between two page numbers that no photo shows.'))), v.maxLength(120), v.description('Where pages of this reading session are missing, in the order of the book. Present while there is one.'))),
+  missingBetweenPhotos: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  afterScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo before the missing page.')),
+  beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
+}), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
+}), v.description('A period in which a reader reads one book, in one or more reading intervals. It ends when the reader hands it in, with a summary or without.'))
 
 
 /**
  * The photo is a JPEG, a PNG or a WebP of at most 2 MiB, in base64. The core server sends it to a model, stores the text and the number of each page that the model reads, and stores nothing of the photo. The browser app chooses the identifier, so a repeat returns the recorded pages.
- * @summary Read the pages on a photo of a stopped reading session
+ * @summary Read the pages on a photo of a reading session
  */
 export const ScanPagesResponse = v.pipe(v.object({
   pages: v.pipe(v.array(v.pipe(v.object({
@@ -700,8 +814,12 @@ export const SubmitSummaryResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the reading session.')),
   bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the reader reads.')),
   state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
-  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
-  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read, which is the first start.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment of the last stop. Present after the state reading, absent in it.'))),
+  intervals: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer started, with the offset of the place where the reader is. Its date in that offset is the day of the reading interval.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer stopped. Absent while the timer runs.')))
+}), v.description('The time from one start of the timer of a reading session to the next stop.'))), v.maxLength(1000), v.description('The reading intervals, in order. Present where there is more than one.'))),
   goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
   summary: v.exactOptional(v.pipe(v.object({
   text: v.pipe(v.string(), v.description('The text of the summary.')),
@@ -783,7 +901,7 @@ export const SubmitSummaryResponse = v.pipe(v.object({
   afterScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo before the missing page.')),
   beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
 }), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
-}), v.description('A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.'))
+}), v.description('A period in which a reader reads one book, in one or more reading intervals. It ends when the reader hands it in, with a summary or without.'))
 
 
 /**
@@ -794,8 +912,12 @@ export const CompleteWithoutSummaryResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the reading session.')),
   bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the reader reads.')),
   state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
-  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
-  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read, which is the first start.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment of the last stop. Present after the state reading, absent in it.'))),
+  intervals: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer started, with the offset of the place where the reader is. Its date in that offset is the day of the reading interval.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer stopped. Absent while the timer runs.')))
+}), v.description('The time from one start of the timer of a reading session to the next stop.'))), v.maxLength(1000), v.description('The reading intervals, in order. Present where there is more than one.'))),
   goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
   summary: v.exactOptional(v.pipe(v.object({
   text: v.pipe(v.string(), v.description('The text of the summary.')),
@@ -877,7 +999,7 @@ export const CompleteWithoutSummaryResponse = v.pipe(v.object({
   afterScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo before the missing page.')),
   beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
 }), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
-}), v.description('A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.'))
+}), v.description('A period in which a reader reads one book, in one or more reading intervals. It ends when the reader hands it in, with a summary or without.'))
 
 
 /**
@@ -891,6 +1013,7 @@ export const ListBookmarksResponse = v.pipe(v.object({
   stoppedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading.')),
   lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in the reading session, where a page prints one.'))),
   wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words of the pages of the reading session. Present once a page is read.'))),
+  timerMinutes: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes of the timer. Present where the reading session has more than one reading interval.'))),
   hasStory: v.pipe(v.boolean(), v.description('Whether there is something to retell, or story notes are pending, so a retelling can be asked for.')),
   score: v.pipe(v.object({
   unit: v.pipe(v.picklist(['stars', 'points']), v.description('Always points.')),
@@ -1058,6 +1181,18 @@ export const GetStatisticsResponse = v.pipe(v.object({
 
 
 /**
+ * The newest 400, the oldest first. A reading interval that ended counts for its day, also while its reading session is not handed in.
+ * @summary List the days read of the account that is signed in
+ */
+export const ListDaysReadResponse = v.pipe(v.object({
+  days: v.pipe(v.array(v.pipe(v.object({
+  day: v.pipe(v.string(), v.isoDate(), v.description('The day where the reader was. For a reading session that was recorded without a day, the date of its start in UTC.')),
+  minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes of each reading session on that day, added up.'))
+}), v.description('A day on which the reader read, with its minutes.'))), v.maxLength(400), v.description('The newest days read, the oldest first.'))
+}), v.description('The days read of an account.'))
+
+
+/**
  * A repeat returns the stored retelling.
  * @summary Return the retelling of a handed-in reading session in one language, and have it written where it is missing
  */
@@ -1075,8 +1210,12 @@ export const AnswerQuestionResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the reading session.')),
   bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the reader reads.')),
   state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
-  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
-  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read, which is the first start.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment of the last stop. Present after the state reading, absent in it.'))),
+  intervals: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer started, with the offset of the place where the reader is. Its date in that offset is the day of the reading interval.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer stopped. Absent while the timer runs.')))
+}), v.description('The time from one start of the timer of a reading session to the next stop.'))), v.maxLength(1000), v.description('The reading intervals, in order. Present where there is more than one.'))),
   goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
   summary: v.exactOptional(v.pipe(v.object({
   text: v.pipe(v.string(), v.description('The text of the summary.')),
@@ -1158,7 +1297,7 @@ export const AnswerQuestionResponse = v.pipe(v.object({
   afterScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo before the missing page.')),
   beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
 }), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
-}), v.description('A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.'))
+}), v.description('A period in which a reader reads one book, in one or more reading intervals. It ends when the reader hands it in, with a summary or without.'))
 
 
 /**
@@ -1199,8 +1338,12 @@ export const StateReadingTimeResponse = v.pipe(v.object({
   id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the reading session.')),
   bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the reader reads.')),
   state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
-  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
-  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader stopped reading. Present after the state reading.'))),
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read, which is the first start.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment of the last stop. Present after the state reading, absent in it.'))),
+  intervals: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer started, with the offset of the place where the reader is. Its date in that offset is the day of the reading interval.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer stopped. Absent while the timer runs.')))
+}), v.description('The time from one start of the timer of a reading session to the next stop.'))), v.maxLength(1000), v.description('The reading intervals, in order. Present where there is more than one.'))),
   goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
   summary: v.exactOptional(v.pipe(v.object({
   text: v.pipe(v.string(), v.description('The text of the summary.')),
@@ -1282,4 +1425,4 @@ export const StateReadingTimeResponse = v.pipe(v.object({
   afterScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo before the missing page.')),
   beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
 }), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
-}), v.description('A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.'))
+}), v.description('A period in which a reader reads one book, in one or more reading intervals. It ends when the reader hands it in, with a summary or without.'))

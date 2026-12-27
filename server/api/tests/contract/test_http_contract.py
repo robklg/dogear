@@ -124,6 +124,12 @@ PREPARED: dict[str, tuple[State | None, State, State, State]] = {
         "reading",
         "reading",
     ),
+    "PUT /reading-sessions/{readingSessionId}/timer": (
+        None,
+        "assessed",
+        "reading",
+        "awaiting_summary",
+    ),
     "PUT /reading-sessions/{readingSessionId}/summary": (
         None,
         "reading",

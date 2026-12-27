@@ -30,6 +30,7 @@ import type {
   CoverResponse,
   CoverUnknownResponse,
   Credentials,
+  DayReadList,
   FaultResponse,
   FinishedBookList,
   Goals,
@@ -59,6 +60,7 @@ import type {
   ThemeList,
   ThemePurchase,
   TierSettings,
+  Timer,
   Unavailable,
   UnknownWordPage,
   WordSuggestions
@@ -1785,6 +1787,76 @@ export const stopReading = async (readingSessionId: string,
 
 
 
+export type recordTimerResponse200 = {
+  data: ReadingSession
+  status: 200
+}
+
+export type recordTimerResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type recordTimerResponse404 = {
+  data: ReadingSessionUnknownResponse
+  status: 404
+}
+
+export type recordTimerResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type recordTimerResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type recordTimerResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type recordTimerResponseSuccess = (recordTimerResponse200) & {
+  headers: Headers;
+};
+export type recordTimerResponseError = (recordTimerResponse401 | recordTimerResponse404 | recordTimerResponse409 | recordTimerResponse422 | recordTimerResponse500) & {
+  headers: Headers;
+};
+
+export type recordTimerResponse = (recordTimerResponseSuccess | recordTimerResponseError)
+
+export const getRecordTimerUrl = (readingSessionId: string,) => {
+
+
+
+
+  return `/api/reading-sessions/${readingSessionId}/timer`
+}
+
+/**
+ * The body is the whole list of reading intervals, in order. Only the last one may lack a stop, and the first starts at the start of the reading session. The core server keeps the union of the list and what it has, so the request can be repeated.
+ * @summary Record the reading intervals of a reading session
+ */
+export const recordTimer = async (readingSessionId: string,
+    timer: Timer, options?: RequestInit): Promise<recordTimerResponse> => {
+
+  const res = await fetch(getRecordTimerUrl(readingSessionId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', timer, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: recordTimerResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as recordTimerResponse
+}
+
+
+
 export type scanPagesResponse200 = {
   data: Scan
   status: 200
@@ -1840,7 +1912,7 @@ export const getScanPagesUrl = (readingSessionId: string,
 
 /**
  * The photo is a JPEG, a PNG or a WebP of at most 2 MiB, in base64. The core server sends it to a model, stores the text and the number of each page that the model reads, and stores nothing of the photo. The browser app chooses the identifier, so a repeat returns the recorded pages.
- * @summary Read the pages on a photo of a stopped reading session
+ * @summary Read the pages on a photo of a reading session
  */
 export const scanPages = async (readingSessionId: string,
     scanId: string,
@@ -2555,6 +2627,62 @@ export const getStatistics = async ( options?: RequestInit): Promise<getStatisti
 
   const data: getStatisticsResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getStatisticsResponse
+}
+
+
+
+export type listDaysReadResponse200 = {
+  data: DayReadList
+  status: 200
+}
+
+export type listDaysReadResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type listDaysReadResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type listDaysReadResponseSuccess = (listDaysReadResponse200) & {
+  headers: Headers;
+};
+export type listDaysReadResponseError = (listDaysReadResponse401 | listDaysReadResponse500) & {
+  headers: Headers;
+};
+
+export type listDaysReadResponse = (listDaysReadResponseSuccess | listDaysReadResponseError)
+
+export const getListDaysReadUrl = () => {
+
+
+
+
+  return `/api/statistics/days`
+}
+
+/**
+ * The newest 400, the oldest first. A reading interval that ended counts for its day, also while its reading session is not handed in.
+ * @summary List the days read of the account that is signed in
+ */
+export const listDaysRead = async ( options?: RequestInit): Promise<listDaysReadResponse> => {
+
+  const res = await fetch(getListDaysReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listDaysReadResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listDaysReadResponse
 }
 
 

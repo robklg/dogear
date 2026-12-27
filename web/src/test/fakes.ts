@@ -220,7 +220,7 @@ export function fakeUuidSource(): UuidSource {
 
 export const PASSWORD = "correct horse battery staple";
 
-export type WriteKind = "start" | "stop" | "summary" | "finish" | "discard";
+export type WriteKind = "start" | "stop" | "timer" | "summary" | "finish" | "discard";
 
 /** One photo of pages that reached the core server. */
 export interface ReceivedScan {
@@ -666,6 +666,7 @@ export function fakeCoreServer(
       household = { ...household, challenges };
     },
     getStatistics: async () => answer(core.getStatistics),
+    listDaysRead: async () => answer(core.listDaysRead),
     suggestWords: async (readingSessionId) => answer((sender) => core.suggestWords(sender, readingSessionId)),
     listUnknownWords: async (page) => answer((sender) => core.listUnknownWords(sender, page)),
     loseDays: () => {
@@ -764,6 +765,8 @@ export function fakeCoreServer(
       ),
     stopReading: async (readingSessionId, stop) =>
       answerToSession("stopReading", await write("stop", readingSessionId, stop, core.stopReading)),
+    recordTimer: async (readingSessionId, intervals) =>
+      answerToSession("recordTimer", await write("timer", readingSessionId, { intervals }, core.recordTimer)),
     submitSummary: async (readingSessionId, summary) =>
       answerToSession("submitSummary", await write("summary", readingSessionId, summary, core.submitSummary)),
     failNext: (kind) => {

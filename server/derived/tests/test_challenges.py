@@ -10,6 +10,7 @@ from dogear_derived.challenges import (
     CHALLENGES,
     Answered,
     Attempt,
+    IntervalRead,
     SessionRead,
     SoFar,
     chosen,
@@ -71,7 +72,8 @@ def read(on: int, **options: Unpack[ReadOptions]) -> SessionRead:
     at = moment(on, hour)
     session = ReadingSessionId(UUID(int=1000 + on * 100 + hour))
     minutes, speed = options.get("minutes", 20), options.get("speed")
-    return SessionRead(session, options.get("book", BOOK), at, at.date(), minutes, speed)
+    interval = IntervalRead(at, at.date(), timedelta(minutes=minutes))
+    return SessionRead(session, options.get("book", BOOK), at, at.date(), (interval,), speed)
 
 
 def so_far(
@@ -285,14 +287,22 @@ def accepted(
 
 @pytest.mark.requirement("CHAL-008")
 def test_the_run_holds_the_reading_sessions_that_started_after_the_acceptance() -> None:
+    just_before = moment(0) - timedelta(seconds=1)
     before = SessionRead(
-        ReadingSessionId(UUID(int=1)), BOOK, moment(0) - timedelta(seconds=1), day(0), 20, None
+        ReadingSessionId(UUID(int=1)),
+        BOOK,
+        just_before,
+        day(0),
+        (IntervalRead(just_before, day(0), timedelta(minutes=20)),),
+        None,
     )
     first = read(0, hour=16)
     # Runs past midnight, and counts on the day on which it started.
     last = read(6, hour=23, minutes=90)
     late = read(7, hour=1)
-    undated = replace(read(1), day=None)
+    undated = replace(
+        read(1), day=None, intervals=(IntervalRead(moment(1, 17), None, timedelta(minutes=20)),)
+    )
     attempt = accepted("weekly_reading_time")
 
     found = of_the_run(attempt.offer, attempt.answers, [before, first, last, late, undated])

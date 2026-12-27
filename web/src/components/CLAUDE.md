@@ -53,9 +53,9 @@ picture does not load.
 Rationale: a child recognises a book by its cover sooner than by its title.
 
 ### SCREEN-008 The reading screen asks nothing
-While a reading session runs, the browser app shall show the book, the
-elapsed reading time, one sentence that the time keeps counting and the
-action to stop, in the dark theme with no app bar.
+While the timer of a reading session runs, the browser app shall show the book,
+the elapsed reading time, one sentence that the time keeps counting, and the
+actions to stop and to pause, in the dark theme with no app bar.
 Rationale: a reader puts the phone down, and nothing calls them back to it.
 
 ### SCREEN-009 Back keeps what was typed
@@ -209,14 +209,15 @@ Rationale: a reader who opens the app without a connection can start reading,
 and knows why a new book does not come.
 
 ### SCREEN-029 A reader can finish later
-While a reading session awaits its summary, the browser app shall offer to
-finish it later, which shows the books and keeps its photos and text.
+While the timer of an unfinished reading session stands, the browser app shall
+offer to finish it later, which shows the books and keeps its photos and text.
 Rationale: a reader who cannot finish now is not stuck, and loses nothing.
 
 ### SCREEN-030 An unfinished reading session is offered
 While the current book has an unfinished reading session, the book screen shall
-offer, in place of a start, only to go on with it, or to discard it after a
-warning and start a new one.
+offer, in place of a start, only to go on with it where the reader left it, to
+read on in it at once where its timer stands, or to discard it after a warning
+and start a new one.
 Rationale: a reading session is finished or given up by the choice of the
 reader, and never by accident.
 
@@ -275,9 +276,9 @@ Rationale: a reader sees it grow each time they open the app, and a missed day
 is no fault.
 
 ### SCREEN-062 A streak is told after the reading session
-While the day of a submitted reading session is the last day of a streak that
-stands, the screen of the submitted reading session shall show the number of
-days of the streak.
+While the last day on which a submitted reading session was read is the last day
+of a streak that stands, the screen of the submitted reading session shall show
+the number of days of the streak.
 Rationale: a reader sees that today counts at the moment they made it count.
 
 ### SCREEN-063 The statistics are one step away
@@ -295,10 +296,11 @@ Rationale: a reader sees first what they chose to improve, and can look at the
 rest.
 
 ### SCREEN-065 Every reader sees their weeks
-While the browser app knows a handed-in reading session of the account in the
-last 52 weeks, the statistics screen shall show the days read and the reading
-time of this week and of each of those weeks.
-Rationale: reading is worth seeing for every reader, whatever their goals.
+While the browser app knows a day read of the account in the last 52 weeks, the
+statistics screen shall show the days read and the reading time of this week and
+of each of those weeks.
+Rationale: reading is worth seeing for every reader, whatever their goals, and
+before the hand-in.
 
 ### SCREEN-066 The reading speed is drawn with the understanding
 The statistics screen shall draw the understanding under the reading speed, on
@@ -331,11 +333,10 @@ tells what it shows, its first and last day, and the values at its start and
 its end or, for weeks, the highest and that of this week.
 Rationale: a reader who does not see the line gets what it says.
 
-### SCREEN-071 No graph without a reading session
-While the browser app knows no handed-in reading session of the account in the
-last 52 weeks, the statistics screen shall show no graph and say that reading
-a book fills it, that the graphs are awaited, or that the core server is out
-of reach.
+### SCREEN-071 No graph without a day read
+While the browser app knows no day read of the account in the last 52 weeks, the
+statistics screen shall show no graph and say that reading a book fills it, that
+the graphs are awaited, or that the core server is out of reach.
 Rationale: empty graphs look like a fault. The reader sees what the screen
 waits for.
 
@@ -596,9 +597,24 @@ device asks for reduced motion.
 Rationale: a small movement marks the moment. One that repeats takes the
 attention from the book.
 
+### SCREEN-092 A paused timer
+While the timer of a reading session is paused, the reading screen shall show the
+book, the elapsed reading time, that the time stands still, and the actions to
+read on, to stop and to finish later, in the dark theme with no app bar.
+Rationale: an interruption is no reading, and its end is no new reading session.
+The reader comes back to the screen that they left.
+
+### SCREEN-093 A reader can read on
+While an unfinished reading session awaits its summary, the screens of its
+photos, its words and its summary shall offer to read on, which starts the timer
+at once.
+Rationale: a reader is asked about the text when they reach a point where that
+makes sense.
+
 ### SCAN-008 A reader photographs the pages read
-While a reading session awaits its summary, the browser app shall let the
-reader photograph pages and go on from the photos at any moment.
+While a reading session awaits its summary, also after the reader read on, the
+browser app shall let the reader photograph pages and go on from the photos at
+any moment.
 Rationale: the pages tell what was read, and a reader who cannot or will not
 photograph them still finishes.
 

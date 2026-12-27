@@ -51,6 +51,7 @@ from dogear_domain.reading import (
     Page,
     PageDigest,
     PageText,
+    Pause,
     Reading,
     Retelling,
     Scan,
@@ -541,6 +542,61 @@ async def test_the_themes_and_a_purchase_take_as_many_queries_however_much_was_r
     assert [each.condition.reached for each in found.themes if each.condition] == [30, 10, 10]
     assert refused == Rejected("theme_not_for_sale")
     assert (few, few_to_buy) == (many, many_to_buy)
+
+
+async def read_with_pauses(database: PostgresDatabase, book: BookId, number: int) -> None:
+    """A handed-in and an unfinished reading session with a pause, on a day of their own."""
+    day = date(2026, 1, 1) + timedelta(days=number)
+    start = NOW + timedelta(days=number)
+    pause = Pause(start + timedelta(minutes=10), start + timedelta(minutes=15), day)
+    stop = start + timedelta(minutes=25)
+    async with database.begin() as work:
+        for place in (0, 1):
+            session = ReadingSessionId(UUID(int=5000 + 2 * number + place))
+            reading = Reading(session, ACCOUNT.id, book, start, day=day)
+            assert await work.reading_sessions.add(reading)
+            paused = AwaitingSummary(
+                session, ACCOUNT.id, book, start, stop, day=day, pauses=(pause,)
+            )
+            await work.reading_sessions.record_timer(paused)
+            if place == 0:
+                await work.reading_sessions.record_completion(
+                    CompletedWithoutSummary(
+                        session,
+                        ACCOUNT.id,
+                        book,
+                        start,
+                        stop,
+                        completed_at=stop,
+                        day=day,
+                        pauses=(pause,),
+                    )
+                )
+
+
+@pytest.mark.requirement("SCORE-005", "STAT-012")
+async def test_thirty_reading_sessions_with_pauses_take_as_many_queries_as_three(
+    postgres: PostgresDatabase,
+) -> None:
+    async with postgres.begin() as work:
+        assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+    book = await add_book(postgres, 0)
+    statistics = StatisticsUseCases(postgres)
+    reads = (
+        partial(RewardUseCases(postgres).balance, ACCOUNT),
+        partial(statistics.over_time, ACCOUNT),
+        partial(statistics.days_over_time, ACCOUNT),
+    )
+    for number in range(3):
+        await read_with_pauses(postgres, book, number)
+    few = [(await queries_of(read))[0] for read in reads]
+
+    for number in range(3, 30):
+        await read_with_pauses(postgres, book, number)
+    many = [(await queries_of(read))[0] for read in reads]
+
+    assert len(await statistics.days_over_time(ACCOUNT)) == 30
+    assert few == many
 
 
 @pytest.mark.requirement("THEME-007")

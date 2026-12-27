@@ -28,12 +28,20 @@ const table: Readonly<Record<SessionOperation, Readonly<Record<string, Recovery>
     summary_blank: "edit",
     summary_too_long: "edit",
     summary_written_before_stop: "keep",
+    reading_intervals_out_of_order: "keep",
   },
   completeWithoutSummary: {
     request_malformed: "keep",
     reading_session_unknown: "fromStart",
     reading_session_not_awaiting_summary: "fromStop",
     reading_session_completed_before_stop: "keep",
+    reading_intervals_out_of_order: "keep",
+  },
+  recordTimer: {
+    request_malformed: "keep",
+    reading_session_unknown: "fromStart",
+    reading_session_completed: "done",
+    reading_intervals_out_of_order: "keep",
   },
   finishBook: { request_malformed: "keep", book_unknown: "keep" },
   scanPages: {
@@ -79,6 +87,7 @@ const operations: readonly SessionOperation[] = [
   "removeScan",
   "requestAssessment",
   "answerQuestion",
+  "recordTimer",
 ];
 
 test.each(operations)("DEVICE-003 each refusal of %s has one recovery", (operation) => {

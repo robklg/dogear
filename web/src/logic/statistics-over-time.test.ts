@@ -52,7 +52,7 @@ function made(storage = fakeStorage()) {
   const unanswered = signal(false);
   const scheduler = fakeScheduler();
   const statistics = createStatisticsOverTime({
-    api: { getStatistics },
+    api: { getStatistics, listDaysRead: async () => Promise.resolve({ kind: "confirmed", data: [] }) },
     behind,
     storage,
     scheduler,
@@ -265,6 +265,7 @@ describe("DEVICE-018 the number of the average", () => {
 
 const input = {
   today: "2026-03-14",
+  days: [] as readonly { readonly day: string; readonly minutes: number }[],
   goals: [] as readonly string[],
   language: null,
   count: 30,

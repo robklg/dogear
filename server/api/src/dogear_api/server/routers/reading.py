@@ -379,6 +379,69 @@ def _add_stop_reading(
     )
 
 
+def _add_record_timer(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    record_timer_handler = checked(
+        reading.record_timer,
+        "The reading.record_timer method of PUT /reading-sessions/{readingSessionId}/timer",
+        ("principal", "readingSessionId", "body"),
+        asynchronous=True,
+    )
+
+    record_timer_authorize = wiring.authorizer()
+
+    async def record_timer_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            record_timer_authorize,
+            "APIKey",
+        )
+
+    async def record_timer(
+        *,
+        principal: Annotated[PrincipalT, Depends(record_timer_principal)],
+        readingSessionId: Annotated[
+            UUID,
+            Path(
+                alias="readingSessionId",
+                description="The identifier of a reading session. The browser app chooses it.",
+            ),
+        ],
+        body: Annotated[models.Timer, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await record_timer_handler(
+                principal=principal,
+                readingSessionId=readingSessionId,
+                body=body,
+            ),
+            contract.RecordTimer.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/reading-sessions/{readingSessionId}/timer",
+        record_timer,
+        methods=["PUT"],
+        status_code=200,
+        response_model=models.ReadingSession,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="recordTimer",
+        tags=["reading"],
+        summary="Record the reading intervals of a reading session",
+        description="The body is the whole list of reading intervals, in order. Only the last one may lack a stop, and the first starts at the start of the reading session. The core server keeps the union of the list and what it has, so the request can be repeated.",
+        response_description="The reading intervals are recorded.",
+        dependencies=wiring.dependencies.get("record_timer"),
+    )
+
+
 def _add_scan_pages(
     router: APIRouter,
     wiring: Wiring[Services[PrincipalT], PrincipalT],
@@ -443,7 +506,7 @@ def _add_scan_pages(
         response_model_exclude_unset=True,
         operation_id="scanPages",
         tags=["reading"],
-        summary="Read the pages on a photo of a stopped reading session",
+        summary="Read the pages on a photo of a reading session",
         description="The photo is a JPEG, a PNG or a WebP of at most 2 MiB, in base64. The core server sends it to a model, stores the text and the number of each page that the model reads, and stores nothing of the photo. The browser app chooses the identifier, so a repeat returns the recorded pages.",
         response_description="The pages are stored.",
         dependencies=wiring.dependencies.get("scan_pages"),
@@ -1088,6 +1151,59 @@ def _add_get_statistics(
     )
 
 
+def _add_list_days_read(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    list_days_read_handler = checked(
+        reading.list_days_read,
+        "The reading.list_days_read method of GET /statistics/days",
+        ("principal",),
+        asynchronous=True,
+    )
+
+    list_days_read_authorize = wiring.authorizer()
+
+    async def list_days_read_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            list_days_read_authorize,
+            "APIKey",
+        )
+
+    async def list_days_read(
+        *,
+        principal: Annotated[PrincipalT, Depends(list_days_read_principal)],
+    ) -> object:
+        return dispatch(
+            await list_days_read_handler(
+                principal=principal,
+            ),
+            contract.ListDaysRead.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/statistics/days",
+        list_days_read,
+        methods=["GET"],
+        status_code=200,
+        response_model=models.DayReadList,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="listDaysRead",
+        tags=["reading"],
+        summary="List the days read of the account that is signed in",
+        description="The newest 400, the oldest first. A reading interval that ended counts for its day, also while its reading session is not handed in.",
+        response_description="The days read, the oldest first.",
+        dependencies=wiring.dependencies.get("list_days_read"),
+    )
+
+
 def _add_tell_again(
     router: APIRouter,
     wiring: Wiring[Services[PrincipalT], PrincipalT],
@@ -1478,6 +1594,7 @@ LITERAL_ROUTES: Final = (
     ("ask_challenge", _add_ask_challenge),
     ("list_finished_books", _add_list_finished_books),
     ("get_statistics", _add_get_statistics),
+    ("list_days_read", _add_list_days_read),
     ("list_unknown_words", _add_list_unknown_words),
 )
 TEMPLATED_ROUTES: Final = (
@@ -1486,6 +1603,7 @@ TEMPLATED_ROUTES: Final = (
     ("get_reading_session", _add_get_reading_session),
     ("discard_reading_session", _add_discard_reading_session),
     ("stop_reading", _add_stop_reading),
+    ("record_timer", _add_record_timer),
     ("scan_pages", _add_scan_pages),
     ("remove_scan", _add_remove_scan),
     ("finish_book", _add_finish_book),

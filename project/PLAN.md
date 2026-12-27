@@ -7,20 +7,6 @@ nothing about people.
 
 ## Next
 
-- **Pause and read on.** A reader who is interrupted cannot pause the timer,
-  and after "Finish later", "Go on" leads to the photos or the summary only.
-  On the reading screen a reader pauses the timer and starts it again. In an
-  unfinished reading session a reader reads on, from the photos, the summary
-  and the book screen, until they hand it in, and the app opens it where they
-  left it. A reading session has one start and one stop and moves on in one
-  order (SES-001), so the time of its timer (SES-005) becomes the sum of
-  several stretches, without the time in between. Time counts on the day it
-  was read: a reading session over two days gives two days read, a streak day
-  is a day with 15 minutes or more of reading time in all, and a stretch that
-  ended counts for its day at once, not only at the hand-in. Decide what a
-  stated reading time (SES-010), a likely reading time, a score and a
-  challenge take from several stretches and from two days, what a discarded
-  reading session takes back, and the term for a stretch.
 - **The camera for pages.** The viewfinder cuts the picture of the camera to
   fill its space, while the photo holds the whole picture, so a reader
   photographs text that they did not see and did not read. The viewfinder
@@ -48,7 +34,7 @@ nothing about people.
   and once; what is open after that shows on the scan screen after the stop,
   as today. The scan screen shows the photos taken while reading with what
   became of them. It is optional and takes no attention from reading. It
-  builds on "Pause and read on" and on both entries about the camera.
+  builds on both entries about the camera.
 - **Photos and answers kept for a while.** A photo of pages is not stored, so
   a page that was read wrongly cannot be looked into afterwards. An instance
   can keep each photo and each raw answer of a model for a number of days,

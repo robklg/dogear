@@ -44,6 +44,7 @@ type ProblemCode = Literal[
     "reading_session_not_reading",
     "reading_session_not_awaiting_summary",
     "reading_session_stopped_before_start",
+    "reading_intervals_out_of_order",
     "summary_blank",
     "summary_too_long",
     "summary_written_before_stop",

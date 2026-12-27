@@ -5,9 +5,10 @@ challenge is added with its kind in the domain, its entry in `CHALLENGES` here
 and its texts in the browser app.
 """
 
-from collections.abc import Callable, Sequence
+from collections import defaultdict
+from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from hashlib import sha256
 from itertools import accumulate
@@ -66,6 +67,15 @@ type Purpose = Literal["due", "kind"]
 
 
 @dataclass(frozen=True, slots=True)
+class IntervalRead:
+    """One reading interval, with its part of the reading time that counts."""
+
+    started_at: datetime
+    day: date | None
+    time: timedelta
+
+
+@dataclass(frozen=True, slots=True)
 class SessionRead:
     """What one handed-in reading session tells a challenge."""
 
@@ -73,10 +83,18 @@ class SessionRead:
     book: BookId
     started_at: datetime
     day: date | None
-    # The full minutes of the reading time that counts.
-    minutes: int
+    intervals: Sequence[IntervalRead]
     # The words a minute that show as progress (STAT-001), or none.
     speed: int | None
+
+
+def minutes_by_day(read: SessionRead) -> Mapping[date, int]:
+    """The full minutes of one reading session on each of its days."""
+    times: defaultdict[date, timedelta] = defaultdict(timedelta)
+    for interval in read.intervals:
+        if interval.day is not None:
+            times[interval.day] += interval.time
+    return {day: time // timedelta(minutes=1) for day, time in times.items()}
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,12 +185,11 @@ def week_numbers(reading: SoFar) -> Numbers | None:
     weeks: set[int] = set()
     total = 0
     for each in reading.reads:
-        if each.day is None or not each.minutes:
-            continue
-        before = (reading.day - each.day).days
-        if 1 <= before <= WEEKS_BEFORE * DAYS_OF_A_WEEK:
-            weeks.add((before - 1) // DAYS_OF_A_WEEK)
-            total += each.minutes
+        for day, minutes in minutes_by_day(each).items():
+            before = (reading.day - day).days
+            if minutes and 1 <= before <= WEEKS_BEFORE * DAYS_OF_A_WEEK:
+                weeks.add((before - 1) // DAYS_OF_A_WEEK)
+                total += minutes
     if not weeks:
         return None
     # In whole numbers, so no rounding of a fraction moves the target.
@@ -186,7 +203,7 @@ def week_numbers(reading: SoFar) -> Numbers | None:
 def week_progress(
     offer: ChallengeOffer, reads: Sequence[SessionRead], _: Sequence[Answered]
 ) -> Progress:
-    dated = sorted((each.day, each.minutes) for each in reads if each.day is not None)
+    dated = sorted(item for each in reads for item in minutes_by_day(each).items())
     if not dated:
         return None
     sums = list(accumulate(minutes for _day, minutes in dated))
@@ -305,18 +322,27 @@ def may_stand(offer: ChallengeOffer, answers: Sequence[ChallengeAnswer], day: da
 def of_the_run(
     offer: ChallengeOffer, answers: Sequence[ChallengeAnswer], reads: Sequence[SessionRead]
 ) -> Sequence[SessionRead]:
-    """The reading sessions that started at or after the acceptance, on a day of the run."""
+    """What of the reading sessions counts for the run.
+
+    That is the reading intervals that started at or after the acceptance on a day of the run,
+    and the speed of a reading session that started so.
+    """
     accepted = acceptance(answers)
     if accepted is None:
         return []
-    until = last_day(offer, answers)
-    return [
-        each
-        for each in reads
-        if each.day is not None
-        and each.started_at >= accepted.answered_at
-        and accepted.day <= each.day <= until
-    ]
+    since, first, until = accepted.answered_at, accepted.day, last_day(offer, answers)
+
+    def of_it(started_at: datetime, day: date | None) -> bool:
+        return day is not None and started_at >= since and first <= day <= until
+
+    found: list[SessionRead] = []
+    for each in reads:
+        begun = of_it(each.started_at, each.day)
+        intervals = tuple(one for one in each.intervals if of_it(one.started_at, one.day))
+        if begun or intervals:
+            speed = each.speed if begun else None
+            found.append(replace(each, intervals=intervals, speed=speed))
+    return found
 
 
 def progress_of(attempt: Attempt, reads: Sequence[SessionRead]) -> Progress:

@@ -6,7 +6,13 @@ import { CollectionLink, OverTime } from "../components/StatisticsScreen";
 import { BarGraph, LineGraph } from "../components/ui/Graph";
 import { Status } from "../components/ui/Notice";
 import { ScreenFrame } from "../components/ui/ScreenFrame";
-import { languageCodeOf, shownOverTime, type LanguageCode, type ReadingSessionStatistics } from "../logic";
+import {
+  languageCodeOf,
+  shownOverTime,
+  type DayRead,
+  type LanguageCode,
+  type ReadingSessionStatistics,
+} from "../logic";
 import type { MessageKey } from "../messages";
 
 const nothing = (): void => undefined;
@@ -80,10 +86,23 @@ interface SampleProps {
   readonly sessions?: readonly ReadingSessionStatistics[];
   readonly goals?: readonly string[];
   readonly notice?: MessageKey;
+  /** The days read, where they are not those of the reading sessions. */
+  readonly days?: readonly DayRead[];
 }
 
-function Sample({ title, sessions = [], goals = [], notice }: SampleProps): JSX.Element {
+/** The days read of handed-in reading sessions alone. */
+function daysOf(sessions: readonly ReadingSessionStatistics[]): readonly DayRead[] {
+  const minutes = new Map<string, number>();
+  for (const { day, statistics } of sessions) {
+    const read = statistics.find(({ key }) => key === "reading_minutes")?.value ?? 0;
+    minutes.set(day, (minutes.get(day) ?? 0) + read);
+  }
+  return [...minutes].map(([day, total]) => ({ day, minutes: total }));
+}
+
+function Sample({ title, sessions = [], days, goals = [], notice }: SampleProps): JSX.Element {
   const shown = shownOverTime({
+    days: days ?? daysOf(sessions),
     sessions,
     goals,
     language: null,
@@ -118,6 +137,10 @@ export function ProgressScreens(): JSX.Element {
       <Sample title="Progress with no word yet" sessions={month} goals={["vocabulary"]} />
       <Sample title="Progress before the first reading session" notice="statisticsEmpty" />
       <Sample title="Progress out of reach" notice="statisticsOffline" />
+      <Sample
+        title="Progress with days read and no handed-in reading session"
+        days={[{ day: "2026-03-10", minutes: 25 }, { day: "2026-03-12", minutes: 12 }]}
+      />
     </>
   );
 }

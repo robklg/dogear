@@ -69,6 +69,7 @@ export const ProblemCode = {
   summary_written_before_stop: 'summary_written_before_stop',
   reading_session_completed_before_stop: 'reading_session_completed_before_stop',
   reading_session_not_stopped: 'reading_session_not_stopped',
+  reading_intervals_out_of_order: 'reading_intervals_out_of_order',
   scan_conflict: 'scan_conflict',
   scans_too_many: 'scans_too_many',
   page_photo_too_large: 'page_photo_too_large',
@@ -322,6 +323,16 @@ export interface AppLanguage {
 }
 
 /**
+ * The time from one start of the timer of a reading session to the next stop.
+ */
+export interface ReadingInterval {
+  /** The moment the timer started, with the offset of the place where the reader is. Its date in that offset is the day of the reading interval. */
+  startedAt: string;
+  /** The moment the timer stopped. Absent while the timer runs. */
+  stoppedAt?: string;
+}
+
+/**
  * Whether the reader typed it, picked a suggestion or underlined it on a page.
  */
 export type NamedWordWay = typeof NamedWordWay[keyof typeof NamedWordWay];
@@ -349,6 +360,12 @@ export interface NamedWord {
 export interface Completion {
   /** The moment the reader handed in. */
   completedAt: string;
+  /**
+     * The reading intervals, as in Timer. Present where the reader paused. The core server records them before it completes the reading session.
+     * @minItems 1
+     * @maxItems 1000
+     */
+  intervals?: ReadingInterval[];
   /** The unknown words that the reader named. Empty: they knew every word. Absent: they were not asked. The core server keeps the first ones up to its bound and refuses no hand-in for them. A repeat changes nothing. */
   unknownWords?: NamedWord[];
 }
@@ -597,6 +614,18 @@ export interface ReadingStart {
 export interface ReadingStop {
   /** The moment the reader stopped reading. */
   stoppedAt: string;
+}
+
+/**
+ * The reading intervals of a reading session, as the device of the reader recorded them.
+ */
+export interface Timer {
+  /**
+     * The whole list, in order. Only the last one may lack a stop, and the first starts at the start of the reading session.
+     * @minItems 1
+     * @maxItems 1000
+     */
+  intervals: ReadingInterval[];
 }
 
 /**
@@ -897,7 +926,7 @@ export interface MissingBetweenPhotos {
 }
 
 /**
- * A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.
+ * A period in which a reader reads one book, in one or more reading intervals. It ends when the reader hands it in, with a summary or without.
  */
 export interface ReadingSession {
   /** The identifier of the reading session. */
@@ -906,10 +935,15 @@ export interface ReadingSession {
   bookId: string;
   /** How far the reading session has come. */
   state: ReadingSessionState;
-  /** The moment the reader started to read. */
+  /** The moment the reader started to read, which is the first start. */
   startedAt: string;
-  /** The moment the reader stopped reading. Present after the state reading. */
+  /** The moment of the last stop. Present after the state reading, absent in it. */
   stoppedAt?: string;
+  /**
+     * The reading intervals, in order. Present where there is more than one.
+     * @maxItems 1000
+     */
+  intervals?: ReadingInterval[];
   /** The goals in effect at the start, each as Skill lists it. Present while there is one. */
   goals?: string[];
   summary?: Summary;
@@ -1011,6 +1045,12 @@ export interface Bookmark {
      * @maximum 1000000
      */
   wordsRead?: number;
+  /**
+     * The full minutes of the timer. Present where the reading session has more than one reading interval.
+     * @minimum 0
+     * @maximum 100000000
+     */
+  timerMinutes?: number;
   /** Whether there is something to retell, or story notes are pending, so a retelling can be asked for. */
   hasStory: boolean;
   score: Score;
@@ -1099,6 +1139,31 @@ export interface StatisticsOverTime {
 }
 
 /**
+ * A day on which the reader read, with its minutes.
+ */
+export interface DayRead {
+  /** The day where the reader was. For a reading session that was recorded without a day, the date of its start in UTC. */
+  day: string;
+  /**
+     * The full minutes of each reading session on that day, added up.
+     * @minimum 0
+     * @maximum 100000000
+     */
+  minutes: number;
+}
+
+/**
+ * The days read of an account.
+ */
+export interface DayReadList {
+  /**
+     * The newest days read, the oldest first.
+     * @maxItems 400
+     */
+  days: DayRead[];
+}
+
+/**
  * How long the reader says they read.
  */
 export interface StatedReadingTime {
@@ -1183,6 +1248,12 @@ export interface NewSummary {
   text: string;
   /** The moment the reader finished the summary. */
   writtenAt: string;
+  /**
+     * The reading intervals, as in Timer. Present where the reader paused. The core server records them before it completes the reading session.
+     * @minItems 1
+     * @maxItems 1000
+     */
+  intervals?: ReadingInterval[];
   /** The unknown words that the reader named. Empty: they knew every word. Absent: they were not asked. The core server keeps the first ones up to its bound and refuses no hand-in for them. A repeat changes nothing. */
   unknownWords?: NamedWord[];
 }

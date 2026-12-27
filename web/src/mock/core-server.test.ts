@@ -234,6 +234,8 @@ describe.each(standIns)("$name", ({ open }) => {
     await dataOf(server.startReadingSession(id, { bookId, startedAt: from }));
     await dataOf(server.stopReading(id, { stoppedAt: to }));
     await dataOf(server.completeWithoutSummary(id, { completedAt: to }));
+    // No photo is to come, so the reading time is told.
+    await dataOf(server.requestAssessment(id, { language: "en" }));
   }
 
   async function earnedBy(server: Api, id: string): Promise<unknown> {
@@ -244,17 +246,201 @@ describe.each(standIns)("$name", ({ open }) => {
 
   const fourth = "00000000-0000-4000-8000-000000000004";
 
-  test("STREAK-001 two reading sessions under 15 minutes make no streak day together", async () => {
+  test("STREAK-001 two reading sessions of 8 minutes make a streak day together", async () => {
     const { server, bookId } = await signedInWithBook();
     await readOn(server, bookId, first, 13, 20);
     await readOn(server, bookId, second, 14, 8, "12:00");
     await readOn(server, bookId, third, 14, 8);
 
-    expect(await earnedBy(server, third)).toEqual({ points: 16, parts: [{ key: "reading", points: 16 }] });
+    expect(await earnedBy(server, third)).toEqual({
+      points: 21,
+      parts: [{ key: "reading", points: 16 }, { key: "streak", points: 5 }],
+    });
     expect(await server.getBalance()).toEqual({
       kind: "confirmed",
-      data: { points: 72, streak: { days: 1, lastDay: "2026-03-13" } },
+      data: { points: 77, streak: { days: 2, lastDay: "2026-03-14" } },
     });
+  });
+
+  const interval = (from: string, to?: string) => ({
+    startedAt: `2026-03-14T${from}:00.000Z`,
+    ...(to === undefined ? {} : { stoppedAt: `2026-03-14T${to}:00.000Z` }),
+  });
+  const two = [interval("16:00", "16:10"), interval("16:15", "16:20")];
+
+  test("SES-017 the core server keeps the union of the lists, and a repeat changes nothing", async () => {
+    const { server } = await reading();
+    expect(await server.recordTimer(first, two)).toMatchObject(confirmed);
+    const recorded = await dataOf(server.getReadingSession(first));
+    expect(recorded).toMatchObject({ state: "awaiting_summary" });
+    expect(recorded.intervals).toHaveLength(2);
+    // The same list, and an older one of which the last interval still runs.
+    await dataOf(server.recordTimer(first, two));
+    await dataOf(server.recordTimer(first, [interval("16:00")]));
+    expect(await dataOf(server.getReadingSession(first))).toEqual(recorded);
+
+    // Another device read at overlapping times: the time counts once, and touching intervals stay two.
+    await dataOf(
+      server.recordTimer(first, [interval("16:00", "16:12"), interval("16:14", "16:20"), interval("16:20", "16:25")]),
+    );
+    const merged = await dataOf(server.getReadingSession(first));
+    expect(merged.intervals).toHaveLength(3);
+    expect(merged.stoppedAt && Date.parse(merged.stoppedAt)).toBe(Date.parse("2026-03-14T16:25:00.000Z"));
+  });
+
+  test("SES-001 the timer runs while the reader reads on, and a stop ends it", async () => {
+    const { server } = await reading();
+    await dataOf(server.recordTimer(first, [interval("16:00", "16:10"), interval("16:15")]));
+    const running = await dataOf(server.getReadingSession(first));
+    expect(running.state).toBe("reading");
+    expect(running.stoppedAt).toBeUndefined();
+    // A repeat of an earlier stop changes nothing.
+    await dataOf(server.stopReading(first, { stoppedAt: "2026-03-14T16:10:00.000Z" }));
+    expect((await dataOf(server.getReadingSession(first))).state).toBe("reading");
+    // A stop from before the timer was started again is outdated, and the app takes that as done.
+    expect(await server.stopReading(first, { stoppedAt: "2026-03-14T16:14:00.000Z" })).toEqual(
+      rejected("reading_session_not_reading"),
+    );
+    expect(await server.stopReading(first, { stoppedAt: "2026-03-14T15:59:00.000Z" })).toEqual(
+      rejected("reading_session_stopped_before_start"),
+    );
+
+    await dataOf(server.stopReading(first, { stoppedAt: "2026-03-14T16:20:00.000Z" }));
+    expect(await dataOf(server.getReadingSession(first))).toMatchObject({ state: "awaiting_summary" });
+  });
+
+  test("SES-002 a list out of order is refused", async () => {
+    const { server } = await reading();
+    for (const given of [
+      [interval("16:01", "16:10")],
+      [interval("16:00", "15:59")],
+      [interval("16:00", "16:10"), interval("16:09", "16:20")],
+      [interval("16:00"), interval("16:15", "16:20")],
+    ]) {
+      expect(await server.recordTimer(first, given)).toEqual(rejected("reading_intervals_out_of_order"));
+    }
+    expect(await server.recordTimer(second, two)).toEqual(rejected("reading_session_unknown"));
+    await dataOf(server.submitSummary(first, { ...summary, intervals: [interval("16:00", "16:20")] }));
+    expect(await server.recordTimer(first, two)).toEqual(rejected("reading_session_completed"));
+  });
+
+  test("SES-018 a hand-in with intervals stores them and ends a running timer", async () => {
+    const { server } = await reading();
+    const handedIn = { ...summary, intervals: [...two, interval("16:22")] };
+
+    // A refused hand-in stores no interval.
+    expect(await server.submitSummary(first, { ...handedIn, text: " " })).toEqual(rejected("summary_blank"));
+    expect((await dataOf(server.getReadingSession(first))).intervals).toBeUndefined();
+    await dataOf(server.submitSummary(first, handedIn));
+
+    const completed = await dataOf(server.getReadingSession(first));
+    expect(completed.state).toBe("completed");
+    expect(completed.intervals).toHaveLength(2);
+    // A repeat is answered with the recorded state.
+    expect(await server.submitSummary(first, handedIn)).toMatchObject(confirmed);
+  });
+
+  test("STAT-012 an ended interval counts for its day at once, and a running one not", async () => {
+    const { server, bookId } = await signedInWithBook();
+    expect(await server.listDaysRead()).toEqual({ kind: "confirmed", data: [] });
+    await dataOf(server.startReadingSession(first, { bookId, startedAt }));
+    expect(await dataOf(server.listDaysRead())).toEqual([]);
+
+    await dataOf(
+      server.recordTimer(first, [
+        interval("16:00", "16:10"),
+        { startedAt: "2026-03-15T16:00:00.000Z", stoppedAt: "2026-03-15T16:12:00.000Z" },
+        { startedAt: "2026-03-15T17:00:00.000Z" },
+      ]),
+    );
+
+    expect(await dataOf(server.listDaysRead())).toEqual([
+      { day: "2026-03-14", minutes: 10 },
+      { day: "2026-03-15", minutes: 12 },
+    ]);
+    expect(await dataOf(server.getStatistics())).toEqual([]);
+  });
+
+  test("STREAK-001 SES-020 an ended interval of 15 minutes is a streak day before the hand-in", async () => {
+    const { server, bookId } = await signedInWithBook();
+    await readOn(server, bookId, first, 13, 20);
+    await dataOf(server.startReadingSession(second, { bookId, startedAt }));
+    await dataOf(server.stopReading(second, { stoppedAt }));
+
+    expect(await dataOf(server.getBalance())).toEqual({ points: 40, streak: { days: 2, lastDay: "2026-03-14" } });
+    await dataOf(server.discardReadingSession(second));
+    expect(await dataOf(server.getBalance())).toEqual({ points: 40, streak: { days: 1, lastDay: "2026-03-13" } });
+  });
+
+  test("SCORE-007 a reading session that is not handed in takes the five points from no other", async () => {
+    const { server, bookId } = await signedInWithBook();
+    await readOn(server, bookId, first, 13, 20);
+    // Unfinished, and started before the other one of the day.
+    await dataOf(server.startReadingSession(second, { bookId, startedAt: "2026-03-14T09:00:00.000Z" }));
+    await dataOf(server.stopReading(second, { stoppedAt: "2026-03-14T09:20:00.000Z" }));
+    await readOn(server, bookId, third, 14, 20);
+
+    expect(await earnedBy(server, third)).toEqual({
+      points: 45,
+      parts: [{ key: "reading", points: 40 }, { key: "streak", points: 5 }],
+    });
+  });
+
+  test("SCORE-005 SCORE-007 a hand-in that waits for its reading time takes the five points from no other", async () => {
+    const { server, bookId } = await signedInWithBook();
+    await readOn(server, bookId, first, 13, 20);
+    await dataOf(server.startReadingSession(second, { bookId, startedAt: "2026-03-14T09:00:00.000Z" }));
+    await dataOf(server.stopReading(second, { stoppedAt: "2026-03-14T09:20:00.000Z" }));
+    await readOn(server, bookId, third, 14, 20);
+    // Handed in, and a photo can still come.
+    await dataOf(server.completeWithoutSummary(second, { completedAt: "2026-03-14T18:00:00.000Z" }));
+
+    // The other one counts first for the limit of the day, and the five points stay.
+    expect(await earnedBy(server, third)).toEqual({
+      points: 25,
+      parts: [{ key: "reading", points: 20, limited: true }, { key: "streak", points: 5 }],
+    });
+  });
+
+  test("SES-015 the day of a running interval holds when its stop arrives from another time zone", async () => {
+    const { server } = await reading();
+    const before = interval("16:00", "16:10");
+    await dataOf(server.recordTimer(first, [before, { startedAt: "2026-03-14T23:30:00+01:00" }]));
+    await dataOf(
+      server.recordTimer(first, [
+        before,
+        { startedAt: "2026-03-15T00:30:00+02:00", stoppedAt: "2026-03-15T00:50:00+02:00" },
+      ]),
+    );
+
+    expect(await dataOf(server.listDaysRead())).toEqual([{ day: "2026-03-14", minutes: 30 }]);
+  });
+
+  test("SCORE-003 SCORE-007 a reading session over two days earns for each day", async () => {
+    const { server, bookId } = await signedInWithBook();
+    await readOn(server, bookId, first, 12, 20);
+    await dataOf(server.startReadingSession(second, { bookId, startedAt: "2026-03-13T16:00:00.000Z" }));
+    const intervals = [
+      { startedAt: "2026-03-13T16:00:00.000Z", stoppedAt: "2026-03-13T16:40:00.000Z" },
+      { startedAt: "2026-03-14T16:00:00.000Z", stoppedAt: "2026-03-14T16:20:00.000Z" },
+    ];
+    await dataOf(server.completeWithoutSummary(second, { completedAt: "2026-03-14T16:20:00.000Z", intervals }));
+    // Without a photo to come the reading time is told.
+    await dataOf(server.requestAssessment(second, { language: "en" }));
+
+    expect(await earnedBy(server, second)).toEqual({
+      points: 110,
+      parts: [{ key: "reading", points: 100, limited: true }, { key: "streak", points: 10 }],
+    });
+  });
+
+  test("SES-010 a stated time is at most that of the timer, without the pause", async () => {
+    const { server } = await reading();
+    await dataOf(server.completeWithoutSummary(first, { completedAt: later, intervals: two }));
+
+    expect(await server.stateReadingTime(first, { minutes: 16 })).toEqual(rejected("reading_time_too_long"));
+    expect(await server.stateReadingTime(first, { minutes: 15 })).toMatchObject(confirmed);
+    expect(await dataOf(server.listBookmarks())).toMatchObject([{ timerMinutes: 15 }]);
   });
 
   test("SCORE-007 the first reading session of 15 minutes on a second day earns five more", async () => {
@@ -1064,6 +1250,7 @@ describe.each(standIns)("the goals and the theme, as $name answers them", ({ ope
       await dataOf(server.startReadingSession(id, { bookId: book.id, startedAt: date.toISOString() }) as Promise<Answer<unknown>>);
       await dataOf(server.stopReading(id, { stoppedAt: stopped }) as Promise<Answer<unknown>>);
       await dataOf(server.completeWithoutSummary(id, { completedAt: stopped }) as Promise<Answer<unknown>>);
+      await dataOf(server.requestAssessment(id, { language: "en" }) as Promise<Answer<unknown>>);
     }
   }
 

@@ -6,11 +6,12 @@ asked again by the next request.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Literal, assert_never
 
 from dogear_application.ports import Database, Reteller, RetellerRejection, UnitOfWork
 from dogear_application.quiz import QuizView, history_of, quiz_of
-from dogear_derived.reading import bookmarks, last_page, read_count
+from dogear_derived.reading import bookmarks, last_page, read_count, timer_time
 from dogear_domain.identifiers import AccountId, ReadingSessionId
 from dogear_domain.language import LanguageRejection, parse_language
 from dogear_domain.reading import (
@@ -45,6 +46,8 @@ class BookmarkView:
     # Whether there is something to retell, or story notes are pending.
     has_story: bool
     quiz: QuizView
+    # The full minutes of the timer, where the reading session has several reading intervals.
+    timer_minutes: int | None = None
 
 
 def retold(notes: StoryNoteSet) -> Sequence[NoteContent]:
@@ -112,6 +115,9 @@ class BookmarkUseCases:
                         words_read=None if read is None else read.words,
                         has_story=session.id in retellable,
                         quiz=await quiz_of(work, history, session),
+                        timer_minutes=(
+                            timer_time(session) // timedelta(minutes=1) if session.pauses else None
+                        ),
                     )
                 )
         return views

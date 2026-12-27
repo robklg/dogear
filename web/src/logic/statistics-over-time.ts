@@ -12,7 +12,7 @@ import { numberAsFigure } from "./format";
 import { valueIn } from "./statistics";
 import { frontOf, lineOf, marksOf, othersOf, type Graph, type Mark, type ShownLine } from "./graphs";
 import { languageName, type LanguageCode } from "./languages";
-import type { Clock, KeyValueStorage, ReadingSessionStatistics, Scheduler, StatisticsApi } from "./ports";
+import type { Clock, DayRead, KeyValueStorage, ReadingSessionStatistics, Scheduler, StatisticsApi } from "./ports";
 import type { Line } from "./progress";
 import { createRead } from "./read";
 import type { Reading } from "./reading";
@@ -53,6 +53,8 @@ export interface ShownOverTime {
 export interface OverTime {
   /** In the order of their starts. */
   readonly sessions: readonly ReadingSessionStatistics[];
+  /** The days read, those of unfinished reading sessions included. */
+  readonly days: readonly DayRead[];
   readonly goals: readonly string[];
   /** The chosen book language, or null for that of the last reading session. */
   readonly language: LanguageCode | null;
@@ -62,14 +64,27 @@ export interface OverTime {
   readonly titleOf: (bookId: string) => string | null;
 }
 
-/** What the statistics screen shows, or null without a reading session in the year. */
+/** What the statistics screen shows, or null where the year has no handed-in reading session and no day read. */
 export function shownOverTime(over: OverTime): ShownOverTime | null {
-  const { sessions, goals, count, today, titleOf } = over;
+  const { sessions, days, goals, count, today, titleOf } = over;
   const year = yearUpTo(today);
   const ofYear = sessions.filter(({ day }) => placeOf(day, year) !== null);
   const last = ofYear.at(-1);
   if (last === undefined) {
-    return null;
+    // Only unfinished reading sessions: the weeks show, and there is nothing to draw a graph of.
+    return days.every(({ day }) => placeOf(day, year) === null)
+      ? null
+      : {
+          front: [],
+          weeks: weeksOf(days, today, over.locale),
+          others: [],
+          months: monthsOf(year, over.locale),
+          books: [],
+          languages: [],
+          averageOver: count,
+          averageChoices: [],
+          average: { message: "graphAverage", values: { count: numberAsFigure(count, over.locale) } },
+        };
   }
   const languages = [...new Set(ofYear.map(({ language }) => language))];
   const chosen = over.language !== null && languages.includes(over.language) ? over.language : last.language;
@@ -105,7 +120,7 @@ export function shownOverTime(over: OverTime): ShownOverTime | null {
   const isDrawn = [...front, ...others].some(({ lines }) => lines.some(({ plot }) => plot !== null));
   return {
     front,
-    weeks: weeksOf(sessions, today, over.locale),
+    weeks: weeksOf(days, today, over.locale),
     others,
     months: monthsOf(year, over.locale),
     books: (isDrawn ? marks : []).map(({ number, bookId, day }) => ({
@@ -165,11 +180,21 @@ export interface StatisticsOverTimePorts {
 /** An answer of the core server, and whether it is whole for a book. */
 interface Answered {
   readonly sessions: readonly ReadingSessionStatistics[];
+  readonly days: readonly DayRead[];
   readonly isWhole: IsWhole;
 }
 
-/** The writes whose answer changes the statistics of a reading session. */
-const CHANGING: readonly PendingWrite["kind"][] = ["summary", "answer", "readingTime", "pagesComplete", "finish"];
+/** The writes whose answer changes the statistics of a reading session or the days read. */
+const CHANGING: readonly PendingWrite["kind"][] = [
+  "summary",
+  "answer",
+  "readingTime",
+  "pagesComplete",
+  "finish",
+  "stop",
+  "timer",
+  "discard",
+];
 
 export function createStatisticsOverTime(ports: StatisticsOverTimePorts): StatisticsOverTime {
   const { api, storage, reading, clock } = ports;
@@ -185,9 +210,15 @@ export function createStatisticsOverTime(ports: StatisticsOverTimePorts): Statis
     maySend: computed(() => ports.maySend.value && ports.shown.value),
     request: async () => {
       const isWhole = ports.behind.mark();
-      const answer = await api.getStatistics();
+      // One read of both, so the graphs and the weeks are of the same moment.
+      const [answer, daysRead] = await Promise.all([api.getStatistics(), api.listDaysRead()]);
       lookUpDay();
-      return answer.kind === "confirmed" ? { kind: "confirmed", data: { sessions: answer.data, isWhole } } : answer;
+      if (answer.kind !== "confirmed") {
+        return answer;
+      }
+      return daysRead.kind === "confirmed"
+        ? { kind: "confirmed", data: { sessions: answer.data, days: daysRead.data, isWhole } }
+        : daysRead;
     },
     onNotSignedIn: ports.onNotSignedIn,
   });
@@ -214,11 +245,12 @@ export function createStatisticsOverTime(ports: StatisticsOverTimePorts): Statis
   });
 
   const shown = computed(() => {
-    const sessions = read.value.value?.sessions;
-    return sessions === undefined
+    const answered = read.value.value;
+    return answered === null
       ? null
       : shownOverTime({
-          sessions,
+          sessions: answered.sessions,
+          days: answered.days,
           goals: ports.goals.value,
           language: language.value,
           count: count.value,

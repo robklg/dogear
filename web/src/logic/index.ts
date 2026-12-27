@@ -27,6 +27,7 @@ import { createWordNaming, type WordNaming } from "./word-naming";
 import { createNavigation, type Navigation } from "./navigation";
 import { createProgress, type JustFinished, type Progress } from "./progress";
 import { createBehind } from "./behind";
+import { confirmedMomentsOf } from "./device-record";
 import { createCelebration, type Celebration } from "./celebration";
 import { hasAverages } from "./graphs";
 import { createBookDeletion, type BookDeletion } from "./book-deletion";
@@ -72,7 +73,7 @@ export { colourOfTitle, lookOf, thicknessOf } from "./spine";
 export { shownOverTime, type ShownGraph, type ShownOverTime, type StatisticsOverTime } from "./statistics-over-time";
 export type { Mark, Point, ShownLine } from "./graphs";
 export type { Bars, ShownWeeks } from "./weeks";
-export type { ReadingSessionStatistics, UnknownWord } from "./ports";
+export type { DayRead, ReadingSessionStatistics, UnknownWord } from "./ports";
 export type { FinishedBooks, ShownFinishedBook } from "./finished-books";
 export type { SpineShown, Spines } from "./spines";
 export type { ShownStatistic } from "./statistics";
@@ -336,14 +337,18 @@ export function createLogic(ports: LogicPorts): Logic {
   // that it had confirmed. An answer that crossed a write says nothing of now.
   const reads: ReadingSessionReads = {
     getReadingSession: async (id) => {
-      const confirmed = (): string | undefined => reading.sessions.peek().find((held) => held.id === id)?.confirmed;
+      // The step stays "stop" while a list of reading intervals is confirmed, so the moments count too.
+      const confirmed = (): string | undefined => {
+        const held = reading.sessions.peek().find((session) => session.id === id);
+        return held === undefined ? undefined : `${held.confirmed} ${String(confirmedMomentsOf(held))}`;
+      };
       const before = confirmed();
       const answer = await api.getReadingSession(id);
       if (before === confirmed()) {
         if (answer.kind === "rejected" && answer.code === "reading_session_unknown") {
           reading.sendAgain(id, "start");
         } else if (answer.kind === "confirmed") {
-          reading.compare(id, answer.data.state);
+          reading.compare(id, answer.data);
         }
       }
       return answer;
@@ -540,7 +545,12 @@ export function createLogic(ports: LogicPorts): Logic {
     }),
     submittedStart: computed(() => {
       const session = reading.session.value;
-      return session.kind === "submitted" ? session.startedAt : null;
+      if (session.kind !== "submitted") {
+        return null;
+      }
+      // The streak that a reading session ends in is that of the day of its last reading interval.
+      const held = reading.sessions.value.find(({ id }) => id === session.id);
+      return held?.pauses?.at(-1)?.resumedAt ?? session.startedAt;
     }),
     maySend: computed(() => owner.value?.maySend === true),
     signedOut: computed(() => signIn.state.value.kind === "signedOut"),

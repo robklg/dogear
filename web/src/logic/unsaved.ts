@@ -5,10 +5,11 @@ import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import { locale, type MessageKey } from "../messages";
 import type { Books } from "./books";
 import { canChangeSummary, isEnded, writesOf, type HeldSession } from "./device-record";
-import { readForOf, type ReadFor } from "./format";
+import { MINUTE, readForOf, type ReadFor } from "./format";
 import { rejectionMessage } from "./message-keys";
 import type { Reading, WaitingCause } from "./reading";
 import type { SignIn } from "./sign-in";
+import { timerMilliseconds } from "./timer";
 
 export interface UnsavedSession {
   readonly id: string;
@@ -62,6 +63,13 @@ function reasonOf({ refusal }: HeldSession, cause: WaitingCause | undefined): Me
   return cause === undefined ? null : waitingReason[cause];
 }
 
+/** The minutes of the timer of one with a pause: its stop less its start counts the pauses too. */
+function pausedMinutes({ startedAt, stoppedAt, pauses }: HeldSession): number | undefined {
+  return startedAt === null || pauses === undefined
+    ? undefined
+    : Math.floor(timerMilliseconds({ startedAt, stoppedAt, pauses }) / MINUTE);
+}
+
 export function createUnsaved({ signIn, reading, books, waitingSessions }: UnsavedPorts): Unsaved {
   const asked = signal<string | null>(null);
 
@@ -91,7 +99,7 @@ export function createUnsaved({ signIn, reading, books, waitingSessions }: Unsav
                 readFor:
                   session.startedAt === null || session.stoppedAt === null
                     ? null
-                    : readForOf(session.startedAt, session.stoppedAt, locale.value),
+                    : readForOf(session.startedAt, session.stoppedAt, locale.value, pausedMinutes(session)),
                 summary: session.summary?.text ?? session.draft,
                 reason,
                 refused: session.refusal?.final === true,

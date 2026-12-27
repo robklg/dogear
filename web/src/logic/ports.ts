@@ -46,6 +46,7 @@ export const problemCodes = [
   "summary_too_long",
   "summary_written_before_stop",
   "reading_session_not_stopped",
+  "reading_intervals_out_of_order",
   "scan_conflict",
   "scans_too_many",
   "page_photo_too_large",
@@ -120,12 +121,20 @@ export const codesOfOperation = {
     "summary_blank",
     "summary_too_long",
     "summary_written_before_stop",
+    "reading_intervals_out_of_order",
   ],
   completeWithoutSummary: [
     "request_malformed",
     "reading_session_unknown",
     "reading_session_not_awaiting_summary",
     "reading_session_completed_before_stop",
+    "reading_intervals_out_of_order",
+  ],
+  recordTimer: [
+    "request_malformed",
+    "reading_session_unknown",
+    "reading_session_completed",
+    "reading_intervals_out_of_order",
   ],
   finishBook: ["request_malformed", "book_unknown"],
   scanPages: [
@@ -235,13 +244,27 @@ export interface ReadingSessionWrites {
     readingSessionId: string,
     stop: { readonly stoppedAt: string },
   ) => Promise<Answer<unknown, CodeOf<"stopReading">>>;
+  /** Record the whole list of reading intervals of a reading session. The core server keeps the union. */
+  recordTimer: (
+    readingSessionId: string,
+    intervals: readonly ReadingInterval[],
+  ) => Promise<Answer<unknown, CodeOf<"recordTimer">>>;
   submitSummary: (
     readingSessionId: string,
-    summary: { readonly text: string; readonly writtenAt: string; readonly unknownWords?: readonly NamedWord[] },
+    summary: {
+      readonly text: string;
+      readonly writtenAt: string;
+      readonly intervals?: readonly ReadingInterval[];
+      readonly unknownWords?: readonly NamedWord[];
+    },
   ) => Promise<Answer<unknown, CodeOf<"submitSummary">>>;
   completeWithoutSummary: (
     readingSessionId: string,
-    completion: { readonly completedAt: string; readonly unknownWords?: readonly NamedWord[] },
+    completion: {
+      readonly completedAt: string;
+      readonly intervals?: readonly ReadingInterval[];
+      readonly unknownWords?: readonly NamedWord[];
+    },
   ) => Promise<Answer<unknown, CodeOf<"completeWithoutSummary">>>;
   finishBook: (
     bookId: string,
@@ -549,9 +572,20 @@ export interface CoverStore {
   readonly remove: (bookId: string) => Promise<void>;
 }
 
+/** The time from one start of the timer to the next stop. A moment is an ISO 8601 date-time. */
+export interface ReadingInterval {
+  readonly startedAt: string;
+  /** Missing while the timer runs. */
+  readonly stoppedAt?: string;
+}
+
 /** What the logic reads of a reading session that the core server recorded. */
 export interface RecordedReadingSession {
   readonly state: "reading" | "awaiting_summary" | "completed";
+  /** The last stop. Missing while the reader reads. */
+  readonly stoppedAt?: string;
+  /** Present where there is more than one reading interval. */
+  readonly intervals?: readonly ReadingInterval[];
   /** The goals in effect at its start. A skill can be unknown to the app. Present while there is one. */
   readonly goals?: readonly string[];
   /** The basic questions on what was read, in the order to ask them. Present while there is one. */
@@ -615,6 +649,8 @@ export interface UnfinishedReadingSession {
   readonly startedAt: string;
   /** Missing while the reader reads. */
   readonly stoppedAt?: string;
+  /** Present where there is more than one reading interval. */
+  readonly intervals?: readonly ReadingInterval[];
   /** The goals in effect at its start. A skill can be unknown to the app. Present while there is one. */
   readonly goals?: readonly string[];
 }
@@ -634,6 +670,8 @@ export interface Bookmark {
   readonly lastPage?: number;
   /** Missing where no page was read. */
   readonly wordsRead?: number;
+  /** The full minutes of the timer. Present where there is more than one reading interval. */
+  readonly timerMinutes?: number;
   /** Whether story notes are stored or awaited, so a retelling may be had. */
   readonly hasStory: boolean;
   /** Missing on a bookmark that the device made and on one that an earlier version kept. */
@@ -670,9 +708,18 @@ export interface ReadingSessionStatistics {
   readonly statistics: readonly Statistic[];
 }
 
+/** A day on which the reader read, with the full minutes of that day. */
+export interface DayRead {
+  /** The day where the reader was, as `YYYY-MM-DD`. */
+  readonly day: string;
+  readonly minutes: number;
+}
+
 export interface StatisticsApi {
   /** Those of the newest handed-in reading sessions of the account, in the order of their starts. */
   getStatistics: () => Promise<Answer<readonly ReadingSessionStatistics[]>>;
+  /** The newest days read of the account, the oldest first. */
+  listDaysRead: () => Promise<Answer<readonly DayRead[]>>;
 }
 
 /** A derived value of the core server. The key tells what the value counts and how it reads. */

@@ -7,8 +7,9 @@ import { locale, type MessageKey } from "../messages";
 import { onAnswered } from "./answered-writes";
 import type { Books } from "./books";
 import type { HeldSession, PendingWrite } from "./device-record";
-import { momentInWords, readForOf, type ReadFor } from "./format";
+import { MINUTE, momentInWords, readForOf, type ReadFor } from "./format";
 import { timeShown, type TimeShown } from "./reading-time";
+import { timerMilliseconds } from "./timer";
 import type { LanguageCode } from "./languages";
 import type { Navigation } from "./navigation";
 import type { Answer, Bookmark, BookmarkApi, KeyValueStorage, Retelling, Scheduler } from "./ports";
@@ -88,10 +89,15 @@ interface Finish {
 }
 
 /** A reading session that the device handed in, as the bookmark that it makes. */
-function bookmarkOf({ id, bookId, startedAt, stoppedAt }: HeldSession): readonly Bookmark[] {
-  return bookId === null || startedAt === null || stoppedAt === null
-    ? []
-    : [{ bookId, readingSessionId: id, startedAt, stoppedAt, hasStory: false }];
+function bookmarkOf({ id, bookId, startedAt, stoppedAt, pauses }: HeldSession): readonly Bookmark[] {
+  if (bookId === null || startedAt === null || stoppedAt === null) {
+    return [];
+  }
+  const timer =
+    pauses === undefined
+      ? {}
+      : { timerMinutes: Math.floor(timerMilliseconds({ startedAt, stoppedAt, pauses }) / MINUTE) };
+  return [{ bookId, readingSessionId: id, startedAt, stoppedAt, ...timer, hasStory: false }];
 }
 
 /**
@@ -289,16 +295,17 @@ export function createBookmarks(ports: BookmarkPorts): Bookmarks {
       if (bookmark === null) {
         return null;
       }
-      const { readingSessionId: id, startedAt, stoppedAt, readingTime } = bookmark;
+      const { readingSessionId: id, startedAt, stoppedAt, readingTime, timerMinutes } = bookmark;
       const times = reading.statedTimes.value;
-      const time = timeShown({ id, startedAt, stoppedAt }, readingTime, times, locale.value);
+      const timed = { id, startedAt, stoppedAt, ...(timerMinutes === undefined ? {} : { timerMinutes }) };
+      const time = timeShown(timed, readingTime, times, locale.value);
       const text = retelling.value.value?.text ?? null;
       const state = retelling.state.value.kind;
       const isAwaited = text === null && (state === "loading" || state === "loaded");
       return {
         page: pageOf(bookmark, books.current.value?.pageCount),
         moment: momentInWords(bookmark.stoppedAt, locale.value),
-        readFor: readForOf(startedAt, stoppedAt, locale.value, time?.minutes),
+        readFor: readForOf(startedAt, stoppedAt, locale.value, time?.minutes ?? timerMinutes),
         time,
         retelling: text,
         notice: isAwaited ? "retellingAwaited" : null,
