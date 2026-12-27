@@ -113,6 +113,32 @@ class Told:
     model_id: str
 
 
+@dataclass(frozen=True, slots=True)
+class WordsFound:
+    """The words that a model named. The worker contract decides which are usable."""
+
+    words: tuple[str, ...]
+    model_id: str
+
+
+@runtime_checkable
+class HardWordFinder(Protocol):
+    async def find_words(
+        self, instructions: str, material: str
+    ) -> WordsFound | BrokenOutput | ProviderUnavailable:
+        """Have a model name words of the material by the instructions."""
+        ...
+
+
+@runtime_checkable
+class UnderlineFinder(Protocol):
+    async def find_underlines(
+        self, content: bytes, media_type: str
+    ) -> WordsFound | BrokenOutput | ProviderUnavailable:
+        """Have a model name the underlined words on a photo of pages."""
+        ...
+
+
 @runtime_checkable
 class Reteller(Protocol):
     async def retell(

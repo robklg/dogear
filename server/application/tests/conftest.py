@@ -11,9 +11,11 @@ from dogear_adapters.fakes import (
     PlainHasher,
     ScriptedAssessor,
     ScriptedCatalogue,
+    ScriptedHardWordFinder,
     ScriptedPageBreakChecker,
     ScriptedPageReader,
     ScriptedRecogniser,
+    ScriptedUnderlineFinder,
     SequentialIdentifiers,
     SequentialTokens,
 )
@@ -22,6 +24,7 @@ from dogear_application.assessment import AssessmentUseCases
 from dogear_application.books import BookUseCases
 from dogear_application.ports import PasswordHash
 from dogear_application.reading import ReadingUseCases
+from dogear_application.words import WordUseCases
 from dogear_domain.accounts import Account, AccountName
 from dogear_domain.identifiers import AccountId
 
@@ -111,6 +114,11 @@ async def with_readers(database: MemoryDatabase) -> MemoryDatabase:
 
 
 @pytest.fixture
+def words(database: MemoryDatabase, clock: FixedClock) -> WordUseCases:
+    return WordUseCases(database=database, finder=ScriptedHardWordFinder(), clock=clock)
+
+
+@pytest.fixture
 def reading(
     with_readers: MemoryDatabase,
     clock: FixedClock,
@@ -124,6 +132,7 @@ def reading(
         clock=clock,
         page_reader=page_reader,
         page_break_checker=page_break_checker,
+        underline_finder=ScriptedUnderlineFinder(),
     )
 
 

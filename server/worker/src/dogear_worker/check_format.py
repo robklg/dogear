@@ -32,3 +32,17 @@ class Check(Format):
     missing: tuple[Missing, ...]
     basic_questions: tuple[Question, ...]
     inferential_questions: tuple[Question, ...]
+
+
+class ExplainedWord(Format):
+    word: str
+    explanation: str
+    question: str
+    options: tuple[str, ...]
+    answer: int
+    passage_quote: str
+
+
+# The format of a request that names words. One without keeps the format of `Check`.
+class CheckWithWords(Check):
+    words: tuple[ExplainedWord, ...]

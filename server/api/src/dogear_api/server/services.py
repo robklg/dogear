@@ -498,6 +498,36 @@ class ReadingService(Protocol[PrincipalT_contra]):
         """
 
     @abstractmethod
+    async def suggest_words(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        readingSessionId: UUID,
+    ) -> (
+        models.WordSuggestions
+        | HTTPResult[models.WordSuggestions | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle GET /reading-sessions/{readingSessionId}/word-suggestions.
+        """
+
+    @abstractmethod
+    async def list_unknown_words(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        page: int | None,
+    ) -> (
+        models.UnknownWordPage
+        | HTTPResult[models.UnknownWordPage | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle GET /unknown-words.
+        """
+
+    @abstractmethod
     async def state_reading_time(
         self,
         *,

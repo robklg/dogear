@@ -3,11 +3,11 @@ the questions that follow, with the model and rubric that produced them.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal, NewType
 
-from dogear_domain.identifiers import AssessmentId, QuestionId, ReadingSessionId
+from dogear_domain.identifiers import AssessmentId, QuestionId, ReadingSessionId, UnknownWordId
 from dogear_domain.rejection import Rejected
 from dogear_domain.skills import Skill
 
@@ -26,8 +26,9 @@ type OriginRejection = Literal["assessment_model_missing", "assessment_rubric_mi
 type AnswerRejection = Literal["question_answered"]
 type FindingKind = Literal["misunderstanding", "missing"]
 # A basic question has its answer stated in the passage. That of an inferential
-# question follows from the passage and is not stated in it.
-type QuestionKind = Literal["basic", "inferential"]
+# question follows from the passage and is not stated in it. A word question asks
+# what an unknown word means.
+type QuestionKind = Literal["basic", "inferential", "word"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +72,28 @@ class QuestionDraft:
     right: int
     quote: str
     kind: QuestionKind = "basic"
+    # The unknown word that a word question asks about.
+    word: UnknownWordId | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WordDraft:
+    """What a model wrote of one unknown word, before the checks."""
+
+    word: str
+    explanation: str
+    question: QuestionDraft
+
+
+@dataclass(frozen=True, slots=True)
+class Explanation:
+    """What an unknown word means in the sentence that holds it."""
+
+    word: UnknownWordId
+    text: str
+    quote: str
+    # The number of the page where the quote starts, if it has one.
+    page: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +106,7 @@ class Question:
     # The number of the page where the quote starts, if it has one.
     page: int | None
     kind: QuestionKind = "basic"
+    word: UnknownWordId | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +124,8 @@ class Assessment:
     questions: Sequence[Question]
     origin: Origin
     assessed_at: datetime
+    # Of the unknown words of the reading session, for those that have one.
+    explanations: Sequence[Explanation] = ()
 
 
 def parse_origin(model: str, rubric: str) -> Origin | Rejected[OriginRejection]:
@@ -146,17 +172,35 @@ def quoted_question(
     found, page = place
     if not (found and _is_complete(draft)):
         return None
-    turn = question_id.int % OPTIONS
-    options = tuple(option.strip() for option in draft.options)
+    options, right = _turned(
+        question_id, tuple(option.strip() for option in draft.options), draft.right
+    )
     return Question(
         id=question_id,
         text=draft.text.strip(),
-        options=options[-turn:] + options[:-turn],
-        right=(draft.right + turn) % OPTIONS,
+        options=options,
+        right=right,
         quote=draft.quote.strip(),
         page=page,
         kind=draft.kind,
+        word=draft.word,
     )
+
+
+def _turned(
+    question_id: QuestionId, options: tuple[str, ...], right: int
+) -> tuple[tuple[str, ...], int]:
+    turn = question_id.int % OPTIONS
+    return options[-turn:] + options[:-turn], (right + turn) % OPTIONS
+
+
+def asked_again(question: Question, new_id: QuestionId) -> Question:
+    """A stored question as a question of its own, with its options in another order.
+
+    A question is answered once, so asking it again takes a new one.
+    """
+    options, right = _turned(new_id, question.options, question.right)
+    return replace(question, id=new_id, options=options, right=right)
 
 
 def answer_question(

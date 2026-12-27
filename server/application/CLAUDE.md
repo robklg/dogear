@@ -235,6 +235,42 @@ date of its start in UTC as its day in the statistics over time.
 Rationale: leaving it out would show weeks without reading in which the reader
 read. The date is at most one day off.
 
+### WORD-005 Each unknown word is explained and asked
+When a reading session is assessed, the core server shall store for each of its
+unknown words that the passage holds an explanation and one word question, where
+the assessment worker gives them with a quote of the passage that holds the word.
+Rationale: a word means what its sentence makes of it. A missing one makes no
+answer unusable, because the other questions do not depend on it.
+
+### WORD-006 Suggested words
+When a reader asks for word suggestions, the core server shall answer with the
+underlined words and at most eight hard words of the passage that are not
+learned, and with no hard word while the assessment worker gives none.
+Rationale: a suggestion is a help. Typing a word needs no model.
+
+### WORD-007 Underlines are looked for beside the page reading
+Where the search for underlines is on and a reading session holds the goal
+vocabulary, the core server shall have the underlines of a photo read while its
+pages are read, store with the scan the words that its pages hold, and store the
+pages also when no underline is answered.
+Rationale: the photo is there only once. The pages are read as without the
+search. The search ends after a fixed time, so a photo waits for its underlines
+at most that long.
+
+### WORD-008 A reader's collection
+When an account asks for its unknown words, the core server shall answer with
+each of its words once, the one named last first, 100 at a time, with its newest
+explanation, whether it is learned, and the number of all and of the learned
+words.
+Rationale: a year of words does not fit one answer. An account sees its own
+words only.
+
+### WORD-011 Word questions only where they can be shown
+The core server shall ask a word again only in a reading session whose hand-in
+told that the reader looked for words.
+Rationale: an older copy of the app shows no word question, and its findings and
+retelling would wait for an answer that cannot come.
+
 ### SYS-001 No request for a core server without its database
 While the database gives no answer, the core server shall answer a request
 for its readiness with status 503 and the code `database_unreachable`.

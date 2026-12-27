@@ -321,6 +321,29 @@ def test_practice_earns_beyond_the_limit_of_the_day() -> None:
 
 
 @pytest.mark.requirement("SCORE-004")
+@pytest.mark.parametrize("looked", [True, False])
+def test_looking_for_unknown_words_earns_five_points(*, looked: bool) -> None:
+    found = score(replace(done(), looked_for_words=looked))
+
+    assert part_of(found, "unknown_words") == (Part("unknown_words", 5) if looked else None)
+
+
+def with_a_word_question() -> Assessment:
+    asked = assessment(3)
+    word = Question(QuestionId(UUID(int=3)), "What?", ("a", "b", "c"), 0, "quote", 1, "word")
+    return replace(asked, questions=(*asked.questions, word))
+
+
+@pytest.mark.requirement("QUIZ-007", "SCORE-001", "SCORE-004")
+def test_a_word_question_changes_no_understanding_and_a_right_one_earns_a_point() -> None:
+    asked = with_a_word_question()
+    given = answered(asked, RIGHT, RIGHT, RIGHT, RIGHT)
+
+    assert understanding(asked, answers(RIGHT, RIGHT, RIGHT, WRONG)) == 100
+    assert part_of(score(given), "right_answers") == Part("right_answers", 4)
+
+
+@pytest.mark.requirement("SCORE-004")
 def test_each_practice_has_a_key_of_its_own() -> None:
     keys = [practice.key for practice in PRACTICES]
 

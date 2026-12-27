@@ -108,7 +108,17 @@ _Avoid_: grade, verdict, marking
 
 **Finding**: One thing that a summary got wrong (a misunderstanding) or left out, with the quote of the passage that shows it.
 
-**Practice**: What a goal adds to a reading session, such as inferential questions and a summary.
+**Practice**: What a goal adds to a reading session, such as inferential questions, a summary and the search for unknown words.
+
+**Unknown word**: A word, or a few words together, that a reader named in a reading session because they did not know it, with the way they named it: typed, suggested or underlined.
+
+**Hard word**: A word of a passage that a model takes as hard for the ages of a tier. It is suggested and not stored.
+
+**Underline**: A line that a reader drew under a word of a page, mostly in pencil.
+
+**Explanation**: What an unknown word means in its sentence, in the app language, as a model writes it.
+
+**Word question**: A question about what an unknown word means in its sentence. It is asked in the reading session of the word and asked again in later ones.
 
 **Understanding**: How well a reader understood a passage, from 0 to 100, derived from their answers to the basic questions.
 
@@ -146,6 +156,11 @@ _Avoid_: chart, diagram
 **Day read**: A day on which a reader started a reading session that they handed in, however short. A streak day needs more.
 
 **Start of a book**: The first reading session that a reader handed in of a book, or the first since they finished it.
+
+**Learned word**: An unknown word whose word question was answered right when a later reading session asked it again. It is a derived value.
+
+**Collection**: The unknown words of a reader, each once, with its explanation and whether it is learned.
+_Avoid_: glossary
 
 **Balance**: The points that an account has: what all its reading sessions earned, less what it spent.
 

@@ -4,10 +4,11 @@ It serves local runs and tests of the whole app, where the answer of a real
 model would cost money and differ from run to run.
 """
 
+import re
 from dataclasses import dataclass
 from typing import override
 
-from dogear_worker.check_format import Check, Missing, Question
+from dogear_worker.check_format import Check, CheckWithWords, ExplainedWord, Missing, Question
 from dogear_worker.ports import CheckWritten, LlmProvider, ProviderUnavailable
 from dogear_worker_contract.assessment import AssessmentRequest
 
@@ -37,6 +38,26 @@ def questions_of(
     )
 
 
+def sentence_with(passage: list[str], word: str) -> str:
+    """The sentence of the passage that holds the word."""
+    sentences = (each for part in passage for each in re.split(r"(?<=[.!?])\s+", part))
+    return next((each for each in sentences if word.casefold() in each.casefold()), "")
+
+
+def fixed_words(request: AssessmentRequest) -> tuple[ExplainedWord, ...]:
+    return tuple(
+        ExplainedWord(
+            word=word,
+            explanation=f"What {word} means.",
+            question=f"What does {word} mean here?",
+            options=("What it means", "A spaceship", "A recipe"),
+            answer=0,
+            passage_quote=sentence_with(request.passage, word),
+        )
+        for word in request.words
+    )
+
+
 def fixed_check(request: AssessmentRequest) -> Check:
     """The questions that are asked, the right option first, and one thing left out."""
     quote = " ".join(request.passage[0].split()[:QUOTED_WORDS])
@@ -55,4 +76,13 @@ class FixedProvider(LlmProvider):
     async def check(
         self, request: AssessmentRequest, instructions: str, material: str
     ) -> CheckWritten | ProviderUnavailable:
-        return CheckWritten(check=fixed_check(request), model_id="fixed")
+        check = fixed_check(request)
+        if request.words:
+            check = CheckWithWords(
+                misunderstandings=check.misunderstandings,
+                missing=check.missing,
+                basic_questions=check.basic_questions,
+                inferential_questions=check.inferential_questions,
+                words=fixed_words(request),
+            )
+        return CheckWritten(check=check, model_id="fixed")

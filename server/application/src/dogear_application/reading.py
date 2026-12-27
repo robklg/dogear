@@ -6,20 +6,22 @@ state, and stores a fact once.
 """
 
 import asyncio
-from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Literal, assert_never
+from typing import Final, Literal, assert_never
 
 from dogear_application.ports import (
     STORY_NOTE_WAIT,
     WAIT_FOR_PAGES,
+    AskedWord,
     Clock,
     Database,
     Identifiers,
     PageBreakChecker,
     PageReader,
     PageReaderRejection,
+    UnderlineFinder,
     UnitOfWork,
 )
 from dogear_application.quiz import QuizView, history_of, quiz_of
@@ -37,6 +39,7 @@ from dogear_derived.reading import (
     photos_to_retake,
     read_count,
 )
+from dogear_derived.words import held_by
 from dogear_domain.accounts import sees_every_book
 from dogear_domain.assessment import AnswerRejection, answer_question
 from dogear_domain.identifiers import (
@@ -46,6 +49,7 @@ from dogear_domain.identifiers import (
     ReadingSessionId,
     ScanId,
     SummaryId,
+    UnknownWordId,
 )
 from dogear_domain.language import Language, LanguageRejection, parse_language
 from dogear_domain.photo import Photo, PhotoFault, parse_photo
@@ -76,12 +80,21 @@ from dogear_domain.reading import (
     start_reading,
     state_reading_time,
     stop_reading,
+    word_key,
+    words_of,
 )
 from dogear_domain.rejection import Rejected
 from dogear_domain.skills import Skill
+from dogear_domain.words import Way, named_words, usable_word
 
 # The answers on the page breaks between photos can bring others to check, and those bring none.
 CHECK_ROUNDS = 2
+# Whether a model looks for pencil underlines on a photo. `evals/underline_decision.py`
+# states when it is good enough for that.
+FIND_UNDERLINES: Final[bool] = True
+
+# The unknown words of a hand-in, each with the way in which it was named.
+type GivenWords = Sequence[tuple[str, Way]]
 
 type Unknown = Literal["reading_session_unknown"]
 type PagesCompleteRejection = LanguageRejection | Unknown | Literal["reading_session_not_completed"]
@@ -117,6 +130,8 @@ class ReadingSessionView:
     photos_not_used: Sequence[ScanId] = ()
     missing_pages: Sequence[MissingPages] = ()
     missing_between: Sequence[MissingBetween] = ()
+    # What the word questions of the quiz ask about, for each word that is stored.
+    words: Mapping[UnknownWordId, AskedWord] = field(default_factory=dict[UnknownWordId, AskedWord])
 
 
 async def owned_session(
@@ -155,8 +170,11 @@ async def view_of(work: UnitOfWork, session: ReadingSession) -> ReadingSessionVi
         if account is None:
             raise LookupError(f"reading session {session.id} names no stored account")
         quiz = await quiz_of(work, await history_of(work, account), session)
+    words: Mapping[UnknownWordId, AskedWord] = {}
+    if quiz is not None and any(each.question.kind == "word" for each in quiz.questions):
+        words = await work.unknown_words.asked_in(session.id)
     if not any(scan.session == session.id and scan.pages for scan in scans):
-        return ReadingSessionView(session, quiz)
+        return ReadingSessionView(session, quiz, words=words)
     breaks = await work.page_breaks.of_session(session.id)
     count = read_count(scans, session.id)
     return ReadingSessionView(
@@ -169,7 +187,19 @@ async def view_of(work: UnitOfWork, session: ReadingSession) -> ReadingSessionVi
         photos_not_used=photos_not_used(scans, session.id),
         missing_pages=missing_pages(scans, session.id, breaks),
         missing_between=missing_between_photos(scans, session.id, breaks),
+        words=words,
     )
+
+
+def underlined_on(found: Sequence[str], pages: Sequence[Page]) -> tuple[str, ...]:
+    """The words that a model saw a line under, each once, of those that the pages hold."""
+    text = [words_of(pages)]
+    held: dict[str, str] = {}
+    for each in found:
+        word = usable_word(each)
+        if word is not None and held_by(text, word):
+            _ = held.setdefault(word_key(word), word)
+    return tuple(held.values())
 
 
 def page_photo_rejection(fault: PhotoFault) -> PagePhotoRejection:
@@ -205,6 +235,8 @@ class ReadingUseCases:
     clock: Clock
     page_reader: PageReader
     page_break_checker: PageBreakChecker
+    underline_finder: UnderlineFinder
+    find_underlines: bool = FIND_UNDERLINES
 
     async def start(
         self,
@@ -280,7 +312,12 @@ class ReadingUseCases:
             return ReadingSessionView(stopped)
 
     async def submit_summary(
-        self, reader: AccountId, session_id: ReadingSessionId, text: str, at: datetime
+        self,
+        reader: AccountId,
+        session_id: ReadingSessionId,
+        text: str,
+        at: datetime,
+        words: GivenWords | None = None,
     ) -> ReadingSessionView | Rejected[SummaryRejection | Unknown]:
         async with self.database.begin() as work:
             session = await owned_session(work, reader, session_id)
@@ -293,12 +330,17 @@ class ReadingUseCases:
                 # The summary and its pending assessment are stored together or not at all.
                 now = self.clock.now()
                 await work.reading_sessions.record_summary(completed)
+                await self._record_words(work, completed, words, now)
                 await work.pages.hand_in(session_id, now)
                 await work.assessments.enqueue(session_id, now + WAIT_FOR_PAGES)
             return await view_of(work, completed)
 
     async def complete_without_summary(
-        self, reader: AccountId, session_id: ReadingSessionId, at: datetime
+        self,
+        reader: AccountId,
+        session_id: ReadingSessionId,
+        at: datetime,
+        words: GivenWords | None = None,
     ) -> ReadingSessionView | Rejected[CompletionRejection | Unknown]:
         """Hand in a reading session without a summary. Who may do so, the app decides."""
         async with self.database.begin() as work:
@@ -311,9 +353,26 @@ class ReadingUseCases:
             if completed != session:
                 now = self.clock.now()
                 await work.reading_sessions.record_completion(completed)
+                await self._record_words(work, completed, words, now)
                 await work.pages.hand_in(session_id, now)
                 await work.assessments.enqueue(session_id, now + WAIT_FOR_PAGES)
             return await view_of(work, completed)
+
+    async def _record_words(
+        self,
+        work: UnitOfWork,
+        session: HandedInReadingSession,
+        words: GivenWords | None,
+        at: datetime,
+    ) -> None:
+        """Store the words of a first hand-in. None where the reader was not asked for them."""
+        if words is None or "vocabulary" not in session.goals:
+            return
+        await work.unknown_words.add(
+            named_words(
+                session.id, words, word_key, lambda: UnknownWordId(self.identifiers.new()), at
+            )
+        )
 
     async def pages_complete(
         self, reader: AccountId, session_id: ReadingSessionId, code: str
@@ -464,10 +523,25 @@ class ReadingUseCases:
         session: AwaitingSummary | HandedInReadingSession,
         taken_at: datetime,
     ) -> Scan | Rejected[NewScanRejection]:
-        read = await self.page_reader.read(photo, language)
-        if isinstance(read, Rejected):
-            return read
-        return new_scan(scan_id, session, read.pages, read.model, taken_at)
+        search = None
+        if self.find_underlines and "vocabulary" in session.goals:
+            search = asyncio.create_task(self.underline_finder.find(photo))
+        # A photo whose pages are not read is answered without a wait for the search.
+        try:
+            read = await self.page_reader.read(photo, language)
+            if isinstance(read, Rejected):
+                return read
+            scanned = new_scan(scan_id, session, read.pages, read.model, taken_at)
+            if search is None or isinstance(scanned, Rejected):
+                return scanned
+            # The adapter of the finder ends the search after its time limit.
+            found = await search
+            if isinstance(found, Rejected):
+                return scanned
+            return replace(scanned, underlined=underlined_on(found, scanned.pages))
+        finally:
+            if search is not None:
+                _ = search.cancel()
 
     async def _store(
         self, reader: AccountId, session_id: ReadingSessionId, scan: Scan

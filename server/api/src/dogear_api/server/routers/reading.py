@@ -12,8 +12,9 @@ from ..security import sign_in
 from ..services import ReadingService
 from collections.abc import Sequence
 from dogear_api import models
-from fastapi import APIRouter, Body, Depends, Path, Security, params
+from fastapi import APIRouter, Body, Depends, Path, Query, Security, params
 from fastapi.responses import Response
+from pydantic import Field
 from typing import Annotated, Final, Generic, TypedDict
 from uuid import UUID
 
@@ -1108,6 +1109,128 @@ def _add_answer_question(
     )
 
 
+def _add_suggest_words(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    suggest_words_handler = checked(
+        reading.suggest_words,
+        "The reading.suggest_words method of GET /reading-sessions/{readingSessionId}/word-suggestions",
+        ("principal", "readingSessionId"),
+        asynchronous=True,
+    )
+
+    suggest_words_authorize = wiring.authorizer()
+
+    async def suggest_words_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            suggest_words_authorize,
+            "APIKey",
+        )
+
+    async def suggest_words(
+        *,
+        principal: Annotated[PrincipalT, Depends(suggest_words_principal)],
+        readingSessionId: Annotated[
+            UUID,
+            Path(
+                alias="readingSessionId",
+                description="The identifier of a reading session. The browser app chooses it.",
+            ),
+        ],
+    ) -> object:
+        return dispatch(
+            await suggest_words_handler(
+                principal=principal,
+                readingSessionId=readingSessionId,
+            ),
+            contract.SuggestWords.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/reading-sessions/{readingSessionId}/word-suggestions",
+        suggest_words,
+        methods=["GET"],
+        status_code=200,
+        response_model=models.WordSuggestions,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="suggestWords",
+        tags=["reading"],
+        summary="Suggest words of a reading session that the reader may not know",
+        description="The words that the reader underlined, and the hard words that a model finds in the passage. Nothing is stored. There are no hard words while no model gives any.",
+        response_description="The suggested words. Both lists are empty where there is none.",
+        dependencies=wiring.dependencies.get("suggest_words"),
+    )
+
+
+def _add_list_unknown_words(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    reading: ReadingService[PrincipalT] = wiring.services["reading"]
+    list_unknown_words_handler = checked(
+        reading.list_unknown_words,
+        "The reading.list_unknown_words method of GET /unknown-words",
+        ("principal", "page"),
+        asynchronous=True,
+    )
+
+    list_unknown_words_authorize = wiring.authorizer()
+
+    async def list_unknown_words_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            list_unknown_words_authorize,
+            "APIKey",
+        )
+
+    async def list_unknown_words(
+        *,
+        principal: Annotated[PrincipalT, Depends(list_unknown_words_principal)],
+        page: Annotated[
+            Annotated[int, Field(ge=1)] | None,
+            Query(
+                alias="page",
+                description="The page of words to return, counted from 1. Left out, the first one.",
+            ),
+        ] = None,
+    ) -> object:
+        return dispatch(
+            await list_unknown_words_handler(
+                principal=principal,
+                page=page,
+            ),
+            contract.ListUnknownWords.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/unknown-words",
+        list_unknown_words,
+        methods=["GET"],
+        status_code=200,
+        response_model=models.UnknownWordPage,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="listUnknownWords",
+        tags=["reading"],
+        summary="List the unknown words of the account that is signed in",
+        description="Each word once, the one named last first, 100 to a page.",
+        response_description="A page of the words, with the number of all of them.",
+        dependencies=wiring.dependencies.get("list_unknown_words"),
+    )
+
+
 def _add_state_reading_time(
     router: APIRouter,
     wiring: Wiring[Services[PrincipalT], PrincipalT],
@@ -1177,6 +1300,7 @@ LITERAL_ROUTES: Final = (
     ("get_balance", _add_get_balance),
     ("list_finished_books", _add_list_finished_books),
     ("get_statistics", _add_get_statistics),
+    ("list_unknown_words", _add_list_unknown_words),
 )
 TEMPLATED_ROUTES: Final = (
     ("get_book_progress", _add_get_book_progress),
@@ -1192,6 +1316,7 @@ TEMPLATED_ROUTES: Final = (
     ("tell_again", _add_tell_again),
     ("request_assessment", _add_request_assessment),
     ("answer_question", _add_answer_question),
+    ("suggest_words", _add_suggest_words),
     ("state_reading_time", _add_state_reading_time),
 )
 

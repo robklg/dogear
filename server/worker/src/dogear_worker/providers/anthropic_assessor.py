@@ -11,7 +11,7 @@ from anthropic.types import JSONOutputFormatParam
 from pydantic import ValidationError
 
 from dogear_logs.events import get_logger, quiet
-from dogear_worker.check_format import Check
+from dogear_worker.check_format import Check, CheckWithWords
 from dogear_worker.ports import BrokenOutput, CheckWritten, LlmProvider, ProviderUnavailable
 from dogear_worker.providers.anthropic_messages import is_defect
 from dogear_worker.rubrics import DEFAULT_MODEL, EFFORT, MAX_TOKENS
@@ -25,6 +25,10 @@ quiet("anthropic")
 TIMEOUT_SECONDS = 90.0
 RETRIES = 1
 FORMAT: JSONOutputFormatParam = {"type": "json_schema", "schema": transform_schema(Check)}
+FORMAT_WITH_WORDS: JSONOutputFormatParam = {
+    "type": "json_schema",
+    "schema": transform_schema(CheckWithWords),
+}
 
 
 class AnthropicAssessor(LlmProvider):
@@ -50,7 +54,10 @@ class AnthropicAssessor(LlmProvider):
                 max_tokens=MAX_TOKENS,
                 system=instructions,
                 messages=[{"role": "user", "content": material}],
-                output_config={"effort": EFFORT, "format": FORMAT},
+                output_config={
+                    "effort": EFFORT,
+                    "format": FORMAT_WITH_WORDS if request.words else FORMAT,
+                },
                 timeout=TIMEOUT_SECONDS,
             )
         except (AnthropicError, ValueError) as error:
@@ -63,7 +70,7 @@ class AnthropicAssessor(LlmProvider):
             return BrokenOutput((f"output: {response.stop_reason}",))
         answer = "".join(block.text for block in response.content if block.type == "text")
         try:
-            written = Check.model_validate_json(answer)
+            written = (CheckWithWords if request.words else Check).model_validate_json(answer)
         except ValidationError:
             return BrokenOutput(("output: the JSON of the format",))
         return CheckWritten(check=written, model_id=response.model)

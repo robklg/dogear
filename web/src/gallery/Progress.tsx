@@ -2,7 +2,7 @@
 // statistics screen in its states. The data comes from a fixed calculation.
 import type { JSX } from "preact";
 
-import { OverTime } from "../components/StatisticsScreen";
+import { CollectionLink, OverTime } from "../components/StatisticsScreen";
 import { BarGraph, LineGraph } from "../components/ui/Graph";
 import { Status } from "../components/ui/Notice";
 import { ScreenFrame } from "../components/ui/ScreenFrame";
@@ -58,6 +58,17 @@ function historyOf({ count, since, speed: [from, to], starts, secondLanguage }: 
   });
 }
 
+/** The history with a count of learned words that grows to the given number, one word at a time. */
+function withWords(sessions: readonly ReadingSessionStatistics[], learned: number): ReadingSessionStatistics[] {
+  return sessions.map((session, nth) => ({
+    ...session,
+    statistics: [
+      ...session.statistics,
+      { key: "words_learned", value: Math.floor((learned * (nth + 1)) / sessions.length) },
+    ],
+  }));
+}
+
 const longStarts = [0, 14, 33, 38, 61, 79];
 const rising = historyOf({ count: 101,since: 330, speed: [95, 150], starts: longStarts, secondLanguage: 7 });
 const falling = historyOf({ count: 70, since: 300, speed: [150, 100], starts: [0, 24, 50] });
@@ -85,6 +96,7 @@ function Sample({ title, sessions = [], goals = [], notice }: SampleProps): JSX.
     <div class="window">
       <ScreenFrame title={title} back={nothing}>
         <Status message={notice ?? null} />
+        {shown === null ? null : <CollectionLink href="/words" open={nothing} />}
         {shown === null ? null : (
           <OverTime shown={shown} chooseLanguage={nothing} chooseAverage={nothing} heading="h3" />
         )}
@@ -101,6 +113,9 @@ export function ProgressScreens(): JSX.Element {
       <Sample title="Progress without a goal" sessions={falling} />
       <Sample title="Progress after a few reading sessions" sessions={few} goals={["reading_speed"]} />
       <Sample title="Progress after a month of reading" sessions={month} goals={["reading_speed"]} />
+      <Sample title="Progress with a year of words" sessions={withWords(rising, 34)} goals={["vocabulary"]} />
+      <Sample title="Progress with one word" sessions={withWords(month, 1)} goals={["vocabulary"]} />
+      <Sample title="Progress with no word yet" sessions={month} goals={["vocabulary"]} />
       <Sample title="Progress before the first reading session" notice="statisticsEmpty" />
       <Sample title="Progress out of reach" notice="statisticsOffline" />
     </>

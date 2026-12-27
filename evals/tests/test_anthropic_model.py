@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from typing import ClassVar
 
 import httpx2
@@ -66,6 +67,42 @@ async def test_a_request_holds_the_instructions_the_content_and_the_format() -> 
     assert "misunderstandings" in json.dumps(sent.output_config["format"])
     assert "thinking" not in (sent.model_extra or {})
     assert reply == Reply("ok", '{"a": 1}', REQUEST.model, "end_turn", 12, 34)
+
+
+class SentPhoto(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="allow")
+
+    messages: list[dict[str, object]]
+
+
+async def test_a_photo_is_sent_first_with_the_text_after_it_and_no_system_text() -> None:
+    requests: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        return message()
+
+    client = DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler))
+    request = replace(
+        REQUEST, instructions="", content="Find it.", image=b"a photo", media_type="image/png"
+    )
+
+    _ = await AnthropicModel("test-key", http_client=client).ask(request)
+
+    sent = SentPhoto.model_validate_json(requests[0].content)
+    assert "system" not in (sent.model_extra or {})
+    assert sent.messages == [
+        {
+            "role": "user",
+            "content": [
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": "image/png", "data": "YSBwaG90bw=="},
+                },
+                {"type": "text", "text": "Find it."},
+            ],
+        }
+    ]
 
 
 @pytest.mark.requirement("EVAL-002")

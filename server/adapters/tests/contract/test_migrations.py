@@ -245,6 +245,52 @@ def test_an_assessment_of_before_kinds_asks_basic_questions_and_quotes_nothing(
     assert (tuple(question), tuple(finding)) == (("basic",), (False, None))
 
 
+@pytest.mark.requirement("MIG-002")
+def test_a_stored_question_asks_about_no_word_and_a_stored_scan_has_no_underline(
+    alembic_runner: MigrationContext, alembic_engine: Engine
+) -> None:
+    _ = alembic_runner.migrate_up_before("0024")
+    with alembic_engine.begin() as connection:
+        for statement in (
+            (
+                "INSERT INTO accounts (id, name, name_key, role, password_hash) "
+                "VALUES (gen_random_uuid(), 'Bookworm', 'bookworm', 'reader', 'a hash')"
+            ),
+            (
+                "INSERT INTO books (id, title, language, added_at) "
+                "VALUES (gen_random_uuid(), 'Read', 'en', now())"
+            ),
+            (
+                "INSERT INTO reading_sessions (id, reader_id, book_id, started_at) "
+                "SELECT gen_random_uuid(), accounts.id, books.id, now() FROM accounts, books"
+            ),
+            (
+                "INSERT INTO reading_session_assessments "
+                "(id, reading_session_id, model_id, rubric_version, assessed_at) "
+                "SELECT gen_random_uuid(), id, 'model-a', 'assessment-2', now() "
+                "FROM reading_sessions"
+            ),
+            (
+                "INSERT INTO questions (id, assessment_id, position, text, first_option, "
+                "second_option, third_option, right_option, quote) "
+                "SELECT gen_random_uuid(), id, 0, 'Who?', 'a', 'b', 'c', 0, 'waited' "
+                "FROM reading_session_assessments"
+            ),
+            (
+                "INSERT INTO scans (id, reading_session_id, taken_at, model_id) "
+                "SELECT gen_random_uuid(), id, now(), 'model-p' FROM reading_sessions"
+            ),
+        ):
+            _ = connection.execute(text(statement))
+
+    _ = alembic_runner.migrate_up_to("heads")
+
+    with alembic_engine.connect() as connection:
+        question = connection.execute(text("SELECT unknown_word_id FROM questions")).one()
+        scan = connection.execute(text("SELECT underlined FROM scans")).one()
+    assert (tuple(question), tuple(scan)) == ((None,), ([],))
+
+
 @pytest.mark.requirement("BOOK-016")
 def test_a_stored_book_goes_to_who_read_it_and_an_unread_one_to_everyone(
     alembic_runner: MigrationContext, alembic_engine: Engine

@@ -19,6 +19,7 @@ const partNames: ReadonlyMap<string, MessageKey> = new Map([
   ["streak", "scorePartStreak"],
   ["summary", "scorePartSummary"],
   ["inferential_questions", "scorePartInferential"],
+  ["unknown_words", "scorePartWords"],
   ["right_answers", "scorePartRightAnswers"],
 ]);
 

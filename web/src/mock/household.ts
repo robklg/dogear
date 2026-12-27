@@ -279,6 +279,21 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
       return respond(listed.kind === "confirmed" ? { ...listed, data: { bookmarks: [...listed.data] } } : listed);
     }),
     http.get("*/balance", () => respond(server.getBalance(server.signedIn()))),
+    http.get<ReadingSessionPath>("*/reading-sessions/:readingSessionId/word-suggestions", ({ params }) => {
+      const suggested = server.suggestWords(server.signedIn(), params.readingSessionId);
+      return respond(
+        suggested.kind === "confirmed"
+          ? {
+              ...suggested,
+              data: { underlined: [...suggested.data.underlined], suggested: [...suggested.data.suggested] },
+            }
+          : suggested,
+      );
+    }),
+    http.get("*/unknown-words", ({ request }) => {
+      const page = Number(new URL(request.url).searchParams.get("page") ?? "1");
+      return respond(server.listUnknownWords(server.signedIn(), page));
+    }),
     http.get("*/statistics", () => {
       const listed = server.getStatistics(server.signedIn());
       return respond(listed.kind === "confirmed" ? { ...listed, data: { readingSessions: [...listed.data] } } : listed);

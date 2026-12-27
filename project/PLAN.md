@@ -52,15 +52,6 @@ Three rules hold for all of them:
 
 The entries:
 
-- **Unknown words.** The practice of the vocabulary goal. After the photos
-  the reader names the words they did not know: typed, picked from words
-  that the app suggests as hard, or selected already from pencil underlines
-  on the photos. The app explains each word as the passage uses it, and the
-  questions ask about them. A later reading session asks again, and a word
-  that is answered right then counts as learned. The reader browses their
-  words in a collection. An evaluation shows whether a model finds pencil
-  underlines on a photo; the practice works without them. It adds the graph
-  of the words learned to the statistics over time.
 - **Challenges.** A challenge asks something extra, now and then and as a
   surprise. The reader accepts it, postpones it or skips it, and a missed
   one costs nothing. An entry states what it asks, when it is met, what it

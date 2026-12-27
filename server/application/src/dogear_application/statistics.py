@@ -1,6 +1,6 @@
 """The statistics that an account is shown of what it read."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Literal
@@ -24,6 +24,7 @@ from dogear_derived.statistics import (
     of_session,
     total,
 )
+from dogear_derived.words import Learned, WordKey, learned_at, learned_up_to
 from dogear_domain.accounts import Account, sees_every_book
 from dogear_domain.identifiers import BookId
 from dogear_domain.language import Language
@@ -70,6 +71,7 @@ async def statistics_over_time(
     session: HandedInReadingSession,
     *,
     starts_book: bool,
+    learned: Mapping[WordKey, Learned],
 ) -> SessionOverTime:
     """What a reading session of this history, which was prepared, tells for a graph."""
     time = await history.time_for(work, session)
@@ -86,7 +88,13 @@ async def statistics_over_time(
         day=session.started_at.astimezone(UTC).date() if session.day is None else session.day,
         language=history.languages[session.book],
         starts_book=starts_book,
-        statistics=of_reading_session(time.counted, speed, understood, share),
+        statistics=of_reading_session(
+            time.counted,
+            speed,
+            understood,
+            share,
+            learned_up_to(learned, history.languages[session.book], session.id, session.started_at),
+        ),
     )
 
 
@@ -129,8 +137,14 @@ class StatisticsUseCases:
             starts = book_starts(history.sessions, await work.pages.all_finishes(principal.id))
             await history.prepare(work, history.sessions)
             newest = sorted(history.sessions, key=lambda each: (each.started_at, each.id))[-most:]
+            learned = learned_at(
+                await work.unknown_words.of_reader(principal.id),
+                await work.unknown_words.askings(principal.id),
+            )
             return [
-                await statistics_over_time(work, history, each, starts_book=each.id in starts)
+                await statistics_over_time(
+                    work, history, each, starts_book=each.id in starts, learned=learned
+                )
                 for each in newest
             ]
 

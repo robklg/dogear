@@ -302,6 +302,19 @@ export const ListUnfinishedReadingSessionsResponse = v.pipe(v.object({
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
 }), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  wordQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
+  askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
+  word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
+}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
   summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
@@ -318,7 +331,7 @@ export const ListUnfinishedReadingSessionsResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions, unknown_words or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
@@ -384,6 +397,19 @@ export const StartReadingSessionResponse = v.pipe(v.object({
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
 }), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  wordQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
+  askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
+  word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
+}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
   summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
@@ -400,7 +426,7 @@ export const StartReadingSessionResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions, unknown_words or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
@@ -464,6 +490,19 @@ export const GetReadingSessionResponse = v.pipe(v.object({
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
 }), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  wordQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
+  askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
+  word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
+}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
   summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
@@ -480,7 +519,7 @@ export const GetReadingSessionResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions, unknown_words or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
@@ -545,6 +584,19 @@ export const StopReadingResponse = v.pipe(v.object({
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
 }), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  wordQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
+  askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
+  word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
+}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
   summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
@@ -561,7 +613,7 @@ export const StopReadingResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions, unknown_words or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
@@ -638,6 +690,19 @@ export const SubmitSummaryResponse = v.pipe(v.object({
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
 }), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  wordQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
+  askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
+  word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
+}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
   summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
@@ -654,7 +719,7 @@ export const SubmitSummaryResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions, unknown_words or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
@@ -719,6 +784,19 @@ export const CompleteWithoutSummaryResponse = v.pipe(v.object({
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
 }), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  wordQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
+  askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
+  word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
+}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
   summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
@@ -735,7 +813,7 @@ export const CompleteWithoutSummaryResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions, unknown_words or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
@@ -784,7 +862,7 @@ export const ListBookmarksResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions, unknown_words or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
@@ -840,7 +918,7 @@ export const GetStatisticsResponse = v.pipe(v.object({
   statistics: v.pipe(v.array(v.pipe(v.object({
   key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('What the value counts. The key alone tells how the value reads.')),
   value: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The number.'))
-}), v.description('A derived value that the app shows as a number with its name.'))), v.maxLength(50), v.description('The statistics that it has, each key once. reading_minutes is always there. reading_speed (words a minute), understanding and right_inferential_answers (both from 0 to 100) are left out where the reading session does not count for them.'))
+}), v.description('A derived value that the app shows as a number with its name.'))), v.maxLength(50), v.description('The statistics that it has, each key once. reading_minutes is always there. reading_speed (words a minute), understanding and right_inferential_answers (both from 0 to 100) are left out where the reading session does not count for them. words_learned, the learned words of the book language up to and including this reading session, is left out while that number is zero.'))
 }), v.description('What one handed-in reading session tells for a graph.'))), v.maxLength(1000), v.description('The newest handed-in reading sessions, in the order of their starts.'))
 }), v.description('The statistics of the reading sessions of a reader, for graphs over time.'))
 
@@ -891,6 +969,19 @@ export const AnswerQuestionResponse = v.pipe(v.object({
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
 }), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  wordQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
+  askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
+  word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
+}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
   summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
@@ -907,7 +998,7 @@ export const AnswerQuestionResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions, unknown_words or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
@@ -934,6 +1025,36 @@ export const AnswerQuestionResponse = v.pipe(v.object({
   beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
 }), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
 }), v.description('A timed period in which a reader reads one book. It ends when the reader hands it in, with a summary or without.'))
+
+
+/**
+ * The words that the reader underlined, and the hard words that a model finds in the passage. Nothing is stored. There are no hard words while no model gives any.
+ * @summary Suggest words of a reading session that the reader may not know
+ */
+export const SuggestWordsResponse = v.pipe(v.object({
+  underlined: v.pipe(v.array(v.string()), v.maxLength(100), v.description('The words that the reader underlined, as the photos of the pages show them.')),
+  suggested: v.pipe(v.array(v.string()), v.maxLength(20), v.description('The words of the passage that a model takes as hard, without the underlined and the learned ones.'))
+}), v.description('Words of a passage that a reader may not know.'))
+
+
+/**
+ * Each word once, the one named last first, 100 to a page.
+ * @summary List the unknown words of the account that is signed in
+ */
+export const ListUnknownWordsResponse = v.pipe(v.object({
+  words: v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the word as it was named last.')),
+  text: v.pipe(v.string(), v.description('The word, as the reader named it.')),
+  language: v.pipe(v.string(), v.description('The book language of the word, as a code of ISO 639-1.')),
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in.')),
+  learned: v.pipe(v.boolean(), v.description('Whether the reader knew it when a later reading session asked it again.')),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. Present once a model has written it.'))),
+  quote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Present with the explanation.'))),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('A word that a reader named because they did not know it.'))), v.maxLength(100), v.description('The words, each once, the one named last first.')),
+  total: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The number of all words of the reader.')),
+  learned: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The number of those that are learned.'))
+}), v.description('One page of the unknown words of a reader.'))
 
 
 /**
@@ -972,6 +1093,19 @@ export const StateReadingTimeResponse = v.pipe(v.object({
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
 }), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  wordQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
+  askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
+  word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
+}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
   summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
@@ -988,7 +1122,7 @@ export const StateReadingTimeResponse = v.pipe(v.object({
   earned: v.exactOptional(v.pipe(v.object({
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
   parts: v.pipe(v.array(v.pipe(v.object({
-  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.')),
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions, unknown_words or right_answers. An app shows a key that it does not know as something extra.')),
   points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
   limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
 }), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))

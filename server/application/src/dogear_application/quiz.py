@@ -37,6 +37,7 @@ from dogear_domain.assessment import Answer, Assessment, Finding, Question, find
 from dogear_domain.identifiers import BookId, ReadingSessionId
 from dogear_domain.language import Language
 from dogear_domain.reading import Completed, HandedInReadingSession, PageBreak, Scan
+from dogear_domain.words import NamedWords
 
 
 def missing_count(
@@ -56,6 +57,8 @@ class SessionFacts:
     assessment: Assessment | None
     answers: Sequence[Answer]
     pending: PendingAssessment | None
+    # None where the reader was not asked for unknown words.
+    named: NamedWords | None
 
     @property
     def untold(self) -> bool:
@@ -108,6 +111,7 @@ class ReaderHistory:
         assessments = await work.assessments.of_sessions(wanted)
         answers = await work.assessments.answers_of_sessions(wanted)
         pending = await work.assessments.pending_of_sessions(wanted)
+        named = await work.unknown_words.of_sessions(wanted)
         for session in wanted:
             self.facts[session] = SessionFacts(
                 scans=scans[session],
@@ -115,6 +119,7 @@ class ReaderHistory:
                 assessment=assessments.get(session),
                 answers=answers.get(session, ()),
                 pending=pending.get(session),
+                named=named.get(session),
             )
 
     async def time_for(self, work: UnitOfWork, session: HandedInReadingSession) -> ReadingTime:
@@ -331,6 +336,7 @@ async def quiz_of(
                 questions=questions,
                 answers=facts.answers,
                 can_continue_streak=await history.can_continue_streak(work, session),
+                looked_for_words=facts.named is not None,
             )
         )
     return QuizView(

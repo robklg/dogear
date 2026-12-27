@@ -27,11 +27,13 @@ from dogear_adapters.recent_covers import RecentCovers
 from dogear_adapters.system import SecretTokens, SystemClock, TimeOrderedIdentifiers
 from dogear_adapters.worker_client import (
     HttpAssessor,
+    HttpHardWordFinder,
     HttpPageBreakChecker,
     HttpPageReader,
     HttpRecogniser,
     HttpReteller,
     HttpStoryNoteWriter,
+    HttpUnderlineFinder,
 )
 from dogear_api import server
 from dogear_api.background import BackgroundWork, run_background_work
@@ -51,6 +53,7 @@ from dogear_application.ports import (
     Catalogue,
     Clock,
     Database,
+    HardWordFinder,
     Identifiers,
     PageBreakChecker,
     PageReader,
@@ -59,6 +62,7 @@ from dogear_application.ports import (
     Reteller,
     StoryNoteWriter,
     Tokens,
+    UnderlineFinder,
 )
 from dogear_application.reading import ReadingUseCases
 from dogear_application.rewards import RewardUseCases
@@ -66,6 +70,7 @@ from dogear_application.statistics import StatisticsUseCases
 from dogear_application.story_notes import ATTEMPT_TIME_LIMIT as STORY_NOTE_TIME_LIMIT
 from dogear_application.story_notes import StoryNoteUseCases
 from dogear_application.system import SystemUseCases
+from dogear_application.words import WordUseCases
 from dogear_logs.requests import RequestLog
 
 API_PREFIX = "/api"
@@ -79,6 +84,10 @@ PAGE_TIME_LIMIT = timedelta(seconds=50)
 PAGE_BREAK_TIME_LIMIT = timedelta(seconds=8)
 # The worker ends its attempts at 40 seconds. Nobody waits on a screen for this answer.
 RETELLING_TIME_LIMIT = timedelta(seconds=45)
+# The time the worker has to name the hard words of a passage. A reader waits for them.
+HARD_WORD_TIME_LIMIT = timedelta(seconds=15)
+# The time the worker has to read the underlines of a photo. A photo waits for them.
+UNDERLINE_TIME_LIMIT = timedelta(seconds=20)
 # Names the book catalogue: `open_library`, or `none` for an instance that sends no search anywhere.
 BOOK_CATALOGUE_VARIABLE = "DOGEAR_BOOK_CATALOGUE"
 # Names the catalogue that answers where the book catalogue finds nothing:
@@ -111,6 +120,8 @@ class Wiring:
     page_break_checker: PageBreakChecker
     story_note_writer: StoryNoteWriter
     reteller: Reteller
+    hard_word_finder: HardWordFinder
+    underline_finder: UnderlineFinder
     catalogue: Catalogue
     hasher: PasswordHasher
     tokens: Tokens
@@ -145,7 +156,12 @@ class Wiring:
             clock=self.clock,
             page_reader=self.page_reader,
             page_break_checker=self.page_break_checker,
+            underline_finder=self.underline_finder,
         )
+
+    @property
+    def words(self) -> WordUseCases:
+        return WordUseCases(database=self.database, finder=self.hard_word_finder, clock=self.clock)
 
     @property
     def bookmarks(self) -> BookmarkUseCases:
@@ -223,7 +239,7 @@ def build_app(
         accounts=Accounts(accounts, SignInCookie(secure=secure_cookie)),
         books=Books(wiring.books),
         reading=ReadingSessions(
-            wiring.reading, wiring.bookmarks, wiring.statistics, wiring.rewards
+            wiring.reading, wiring.bookmarks, wiring.statistics, wiring.rewards, wiring.words
         ),
         authorize=Authorizer(accounts),
         prefix=API_PREFIX,
@@ -316,6 +332,8 @@ def production() -> Production:
         page_break_checker=HttpPageBreakChecker(worker, time_limit=PAGE_BREAK_TIME_LIMIT),
         story_note_writer=HttpStoryNoteWriter(worker, time_limit=STORY_NOTE_TIME_LIMIT),
         reteller=HttpReteller(worker, time_limit=RETELLING_TIME_LIMIT),
+        hard_word_finder=HttpHardWordFinder(worker, time_limit=HARD_WORD_TIME_LIMIT),
+        underline_finder=HttpUnderlineFinder(worker, time_limit=UNDERLINE_TIME_LIMIT),
         catalogue=catalogue,
         hasher=Argon2Hasher(),
         tokens=SecretTokens(),

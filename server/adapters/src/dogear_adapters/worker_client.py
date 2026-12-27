@@ -15,6 +15,8 @@ from dogear_application.ports import (
     Assessor,
     AssessorRejection,
     CheckedBreak,
+    HardWordFinder,
+    HardWordRejection,
     Judgement,
     PageBreakChecker,
     PageBreakRejection,
@@ -28,9 +30,11 @@ from dogear_application.ports import (
     StoryNoteWriter,
     StoryRequest,
     StoryWriterRejection,
+    UnderlineFinder,
+    UnderlineRejection,
     WrittenNotes,
 )
-from dogear_domain.assessment import Finding, QuestionDraft, QuestionKind
+from dogear_domain.assessment import Finding, QuestionDraft, QuestionKind, WordDraft
 from dogear_domain.books import (
     Recognition,
     RecognitionRejection,
@@ -55,6 +59,7 @@ from dogear_worker_contract.assessment import (
     ASSESSMENT_PATH,
     AskedQuestion,
     AssessmentResponse,
+    ExplainedWord,
 )
 from dogear_worker_contract.assessment import AssessmentRequest as AssessmentMessage
 from dogear_worker_contract.book_recognition import (
@@ -63,6 +68,11 @@ from dogear_worker_contract.book_recognition import (
     PhotoRecognitionRequest,
     RecognitionResponse,
     TextRecognitionRequest,
+)
+from dogear_worker_contract.hard_words import (
+    HARD_WORDS_PATH,
+    HardWordsRequest,
+    HardWordsResponse,
 )
 from dogear_worker_contract.page_break import (
     PAGE_BREAK_PATH,
@@ -88,6 +98,11 @@ from dogear_worker_contract.story_notes import (
     StoryNotesRequest,
     StoryNotesResponse,
     StoryQuestion,
+)
+from dogear_worker_contract.underlines import (
+    UNDERLINES_PATH,
+    UnderlinesRequest,
+    UnderlinesResponse,
 )
 
 logger = get_logger(__name__)
@@ -181,6 +196,7 @@ def assessment_message(request: AssessmentRequest) -> AssessmentMessage:
         oldest=request.oldest,
         basic_questions=request.basic_questions,
         inferential_questions=request.inferential_questions,
+        words=list(request.words),
     )
 
 
@@ -194,7 +210,13 @@ def judgement_of(answer: AssessmentResponse) -> Judgement:
         *question_drafts(answer.basic_questions, "basic"),
         *question_drafts(answer.inferential_questions, "inferential"),
     ]
-    return Judgement(wrong + missing, drafts, model=answer.model_id, rubric=answer.rubric_version)
+    return Judgement(
+        wrong + missing,
+        drafts,
+        model=answer.model_id,
+        rubric=answer.rubric_version,
+        words=word_drafts(answer.words),
+    )
 
 
 def question_drafts(asked: Sequence[AskedQuestion], kind: QuestionKind) -> list[QuestionDraft]:
@@ -202,6 +224,144 @@ def question_drafts(asked: Sequence[AskedQuestion], kind: QuestionKind) -> list[
         QuestionDraft(each.question, tuple(each.options), each.answer, each.passage_quote, kind)
         for each in asked
     ]
+
+
+def word_drafts(written: Sequence[ExplainedWord]) -> tuple[WordDraft, ...]:
+    return tuple(
+        WordDraft(
+            each.word,
+            each.explanation,
+            QuestionDraft(
+                each.question, tuple(each.options), each.answer, each.passage_quote, "word"
+            ),
+        )
+        for each in written
+    )
+
+
+def hard_words_unavailable(
+    reason: LiteralString,
+    error: BaseException,
+    status: int | None = None,
+    problem: ProblemCode | None = None,
+) -> Rejected[HardWordRejection]:
+    """An outage of the hard word finder: the reader types their words."""
+    logger.warning(
+        "hard_word_finder_gave_no_answer",
+        reason=reason,
+        status=status,
+        problem=problem,
+        cause=error,
+    )
+    return Rejected("hard_words_unavailable")
+
+
+def hard_word_finder_refused(error: httpx.HTTPStatusError) -> Rejected[HardWordRejection]:
+    status = error.response.status_code
+    problem = problem_of(error.response)
+    if BAD_REQUEST <= status < INTERNAL_SERVER_ERROR:
+        # The core server sent a request outside the worker contract: a defect.
+        logger.error(
+            "hard_word_finder_refused_request", status=status, problem=problem, cause=error
+        )
+        return Rejected("hard_words_unavailable")
+    return hard_words_unavailable("status", error, status, problem)
+
+
+@dataclass(frozen=True, slots=True)
+class HttpHardWordFinder(HardWordFinder):
+    """Asks the worker for hard words. A log line holds codes, never a text."""
+
+    client: httpx.AsyncClient
+    time_limit: timedelta
+
+    @override
+    async def find(
+        self, language: Language, parts: Sequence[str], youngest: int, oldest: int | None
+    ) -> Sequence[str] | Rejected[HardWordRejection]:
+        request = HardWordsRequest(
+            language=language,
+            passage=[part for part in parts if part.strip()],
+            youngest=youngest,
+            oldest=oldest,
+        )
+        try:
+            async with asyncio.timeout(self.time_limit.total_seconds()):
+                response = await self.client.post(
+                    HARD_WORDS_PATH,
+                    content=request.model_dump_json(),
+                    headers={"content-type": "application/json", **request_id.header()},
+                )
+            answer = HardWordsResponse.model_validate_json(response.raise_for_status().content)
+        except (TimeoutError, httpx.TimeoutException) as error:
+            return hard_words_unavailable("timeout", error)
+        except httpx.HTTPStatusError as error:
+            return hard_word_finder_refused(error)
+        except httpx.HTTPError as error:
+            return hard_words_unavailable("unreachable", error)
+        except ValidationError as error:
+            return hard_words_unavailable("answer_outside_contract", error)
+        return answer.words
+
+
+def underlines_unavailable(
+    reason: LiteralString,
+    error: BaseException,
+    status: int | None = None,
+    problem: ProblemCode | None = None,
+) -> Rejected[UnderlineRejection]:
+    """An outage of the underline finder: the photo is stored without underlines."""
+    logger.warning(
+        "underline_finder_gave_no_answer",
+        reason=reason,
+        status=status,
+        problem=problem,
+        cause=error,
+    )
+    return Rejected("underlines_unavailable")
+
+
+def underline_finder_refused(error: httpx.HTTPStatusError) -> Rejected[UnderlineRejection]:
+    status = error.response.status_code
+    problem = problem_of(error.response)
+    if BAD_REQUEST <= status < INTERNAL_SERVER_ERROR:
+        # The core server sent a request outside the worker contract: a defect.
+        logger.error(
+            "underline_finder_refused_request", status=status, problem=problem, cause=error
+        )
+        return Rejected("underlines_unavailable")
+    return underlines_unavailable("status", error, status, problem)
+
+
+@dataclass(frozen=True, slots=True)
+class HttpUnderlineFinder(UnderlineFinder):
+    """Has the underlines of a photo read through the worker. A log line holds codes only."""
+
+    client: httpx.AsyncClient
+    time_limit: timedelta
+
+    @override
+    async def find(self, photo: Photo) -> Sequence[str] | Rejected[UnderlineRejection]:
+        request = UnderlinesRequest(
+            photo=base64.b64encode(photo.content).decode("ascii"), media_type=photo.media_type
+        )
+        try:
+            async with asyncio.timeout(self.time_limit.total_seconds()):
+                response = await self.client.post(
+                    UNDERLINES_PATH,
+                    content=request.model_dump_json(),
+                    headers={"content-type": "application/json", **request_id.header()},
+                )
+            answer = UnderlinesResponse.model_validate_json(response.raise_for_status().content)
+        except (TimeoutError, httpx.TimeoutException) as error:
+            return underlines_unavailable("timeout", error)
+        except httpx.HTTPStatusError as error:
+            return underline_finder_refused(error)
+        except httpx.HTTPError as error:
+            return underlines_unavailable("unreachable", error)
+        except ValidationError as error:
+            return underlines_unavailable("answer_outside_contract", error)
+        return answer.words
 
 
 def page_reader_unavailable(

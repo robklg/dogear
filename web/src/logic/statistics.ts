@@ -34,6 +34,7 @@ const table = {
     many: "statisticInferentialAnswers",
   },
   days_read: { format: numberAsFigure, one: "statisticDayRead", many: "statisticDaysRead" },
+  words_learned: { format: numberAsFigure, one: "statisticWordLearned", many: "statisticWordsLearned" },
 } as const satisfies Readonly<Record<string, Entry>>;
 
 export type StatisticKey = keyof typeof table;

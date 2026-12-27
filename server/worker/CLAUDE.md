@@ -103,16 +103,32 @@ shall ask once more, naming the broken rules, within its time limit, and then
 answer that it is unavailable.
 Rationale: as SCAN-006, and a reader waits for this answer.
 
+### WORD-009 A broken entry of one word
+Where an assessment request names words, the assessment worker shall answer with
+an explanation and a question for each word that the model gave in the format,
+and leave out the others.
+Rationale: a broken explanation of one word is no reason to pay for the whole
+assessment again.
+
+### WORD-010 Hard words and underlines
+When the assessment worker suggests hard words or reads underlines, the
+assessment worker shall answer with the model and the version of the
+instructions. If the output breaks the format, then the assessment worker shall
+answer that it is unavailable.
+Rationale: a reader waits for both, and the practice works without them, so
+neither is asked twice.
+
 ## Decisions
 
-- `DOGEAR_PAGE_READER` also chooses the `NoteWriter`, `PageBreakChecker` and
-  `Reteller`. `DOGEAR_PAGE_BREAK_MODEL` and `DOGEAR_RETELLING_MODEL` name models.
+- `DOGEAR_PAGE_READER` also chooses the `NoteWriter`, `PageBreakChecker`,
+  `Reteller`, `HardWordFinder` and `UnderlineFinder`. `DOGEAR_*_MODEL` in
+  `app.py` names their models.
 - A page reader is a class in `providers/` that implements the `PageReader`
   port. `app.py` chooses one by the name in `DOGEAR_PAGE_READER`: `fixed`,
   `none` or `anthropic`. The `anthropic` page reader needs `ANTHROPIC_API_KEY`
   and reads with `DOGEAR_PAGE_MODEL`.
 - One request holds one photo. Reason: the photos of a reading session are
-  read at the same time, so the wait does not grow with their number.
+  read at once, so the wait does not grow with their number.
 - The page reader asks with effort `low` and leaves `thinking` unset. Reason:
   on photos of real pages a higher effort was slower and no more accurate, and
   without thinking the model read pieces of neighbouring pages.

@@ -230,11 +230,11 @@ export interface ReadingSessionWrites {
   ) => Promise<Answer<unknown, CodeOf<"stopReading">>>;
   submitSummary: (
     readingSessionId: string,
-    summary: { readonly text: string; readonly writtenAt: string },
+    summary: { readonly text: string; readonly writtenAt: string; readonly unknownWords?: readonly NamedWord[] },
   ) => Promise<Answer<unknown, CodeOf<"submitSummary">>>;
   completeWithoutSummary: (
     readingSessionId: string,
-    completion: { readonly completedAt: string },
+    completion: { readonly completedAt: string; readonly unknownWords?: readonly NamedWord[] },
   ) => Promise<Answer<unknown, CodeOf<"completeWithoutSummary">>>;
   finishBook: (
     bookId: string,
@@ -277,6 +277,58 @@ export interface Question {
   readonly quote: string;
   readonly page?: number;
   readonly chosenOption?: number;
+}
+
+/** A question about what an unknown word means in its sentence. */
+export interface WordQuestion extends Question {
+  /** Whether the word is one of an earlier reading session. */
+  readonly askedAgain: boolean;
+  /** The next three are missing where the book of an earlier word was deleted. */
+  readonly word?: string;
+  readonly explanation?: string;
+  readonly bookId?: string;
+}
+
+/** The ways in which a reader names an unknown word. */
+export const wordWays = ["typed", "suggested", "underlined"] as const;
+
+export type WordWay = (typeof wordWays)[number];
+
+export interface NamedWord {
+  readonly text: string;
+  readonly way: WordWay;
+}
+
+/** Words of a passage that a reader may not know. */
+export interface WordSuggestions {
+  readonly underlined: readonly string[];
+  readonly suggested: readonly string[];
+}
+
+/** A word of the collection of a reader. */
+export interface UnknownWord {
+  readonly id: string;
+  readonly text: string;
+  /** The book language of the word. */
+  readonly language: string;
+  readonly bookId: string;
+  readonly learned: boolean;
+  /** Missing until a model has written it. The sentence and its page come with it. */
+  readonly explanation?: string;
+  readonly quote?: string;
+  readonly page?: number;
+}
+
+export interface UnknownWordPage {
+  readonly words: readonly UnknownWord[];
+  readonly total: number;
+  readonly learned: number;
+}
+
+export interface WordsApi {
+  suggestWords: (readingSessionId: string) => Promise<Answer<WordSuggestions>>;
+  /** The words of the signed-in account, the one named last first, one page from 1. */
+  listUnknownWords: (page: number) => Promise<Answer<UnknownWordPage>>;
 }
 
 /** One thing that the summary of a reading session got wrong or left out. */
@@ -499,6 +551,8 @@ export interface RecordedReadingSession {
   readonly questions?: readonly Question[];
   /** The inferential questions, asked after the basic ones. Present while there is one. */
   readonly inferentialQuestions?: readonly Question[];
+  /** The questions about words, asked after the inferential ones. Present while there is one. */
+  readonly wordQuestions?: readonly WordQuestion[];
   /** What the summary got wrong or left out. Present once every question has its answer and there is one. */
   readonly summaryFindings?: readonly SummaryFinding[];
   /** Whether questions can still come. Present once the reading session is handed in. */
@@ -675,7 +729,8 @@ export type Api = AccountApi &
   FinishedBooksApi &
   BalanceApi &
   StatisticsApi &
-  ScanApi;
+  ScanApi &
+  WordsApi;
 
 export type Operation = keyof Api;
 

@@ -16,6 +16,9 @@ import {
   type CandidatePage,
   type CodeOf,
   type FinishedBook,
+  type NamedWord,
+  type UnknownWordPage,
+  type WordSuggestions,
   type Operation,
   type Photo,
   type ReadingSessionStatistics,
@@ -128,6 +131,8 @@ const TEXT_TIMEOUT_MILLISECONDS = 12_000;
 const PAGE_TIMEOUT_MILLISECONDS = 70_000;
 // The core server gives the assessment worker 45 seconds to write a retelling.
 const RETELLING_TIMEOUT_MILLISECONDS = 50_000;
+// The core server gives the assessment worker 15 seconds to suggest hard words.
+const SUGGESTION_TIMEOUT_MILLISECONDS = 20_000;
 // A removal waits for page breaks too.
 const REMOVAL_TIMEOUT_MILLISECONDS = 26_000;
 
@@ -427,13 +432,20 @@ export async function stopReading(
   );
 }
 
+type WithWords<Body> = Omit<Body, "unknownWords"> & { readonly unknownWords?: readonly NamedWord[] };
+
+/** The body of a hand-in, with a list of words of its own. A hand-in without one carries none. */
+function withWords<Body>({ unknownWords, ...body }: WithWords<Body>) {
+  return { ...body, ...(unknownWords === undefined ? {} : { unknownWords: [...unknownWords] }) };
+}
+
 export async function submitSummary(
   readingSessionId: string,
-  summary: NewSummary,
+  summary: WithWords<NewSummary>,
 ): Promise<Answer<WrittenReadingSession, CodeOf<"submitSummary">>> {
   return answerToSession(
     "submitSummary",
-    async () => client.submitSummary(readingSessionId, summary, inTime()),
+    async () => client.submitSummary(readingSessionId, withWords<NewSummary>(summary), inTime()),
     200,
     names(readingSessionId),
   );
@@ -442,13 +454,34 @@ export async function submitSummary(
 /** Hand in a stopped reading session without a summary. */
 export async function completeWithoutSummary(
   readingSessionId: string,
-  completion: Completion,
+  completion: WithWords<Completion>,
 ): Promise<Answer<WrittenReadingSession, CodeOf<"completeWithoutSummary">>> {
   return answerToSession(
     "completeWithoutSummary",
-    async () => client.completeWithoutSummary(readingSessionId, completion, inTime()),
+    async () =>
+      client.completeWithoutSummary(readingSessionId, withWords<Completion>(completion), inTime()),
     200,
     names(readingSessionId),
+  );
+}
+
+/** The underlined and the hard words of the pages of a reading session. */
+export async function suggestWords(readingSessionId: string): Promise<Answer<WordSuggestions>> {
+  return answerTo(
+    "suggestWords",
+    async () => client.suggestWords(readingSessionId, inTime(SUGGESTION_TIMEOUT_MILLISECONDS)),
+    200,
+    shaped(contract.SuggestWordsResponse),
+  );
+}
+
+/** One page of the unknown words of the signed-in account. */
+export async function listUnknownWords(page: number): Promise<Answer<UnknownWordPage>> {
+  return answerTo(
+    "listUnknownWords",
+    async () => client.listUnknownWords({ page }, inTime()),
+    200,
+    shaped(contract.ListUnknownWordsResponse),
   );
 }
 

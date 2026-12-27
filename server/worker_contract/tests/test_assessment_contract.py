@@ -4,11 +4,14 @@ import pytest
 from pydantic import ValidationError
 
 from dogear_worker_contract.assessment import (
+    ASKED_WORDS_MAX,
     QUESTIONS_MAX,
     SUMMARY_MAX_LENGTH,
+    WORD_MAX_LENGTH,
     AskedQuestion,
     AssessmentRequest,
     AssessmentResponse,
+    ExplainedWord,
     Missing,
     Misunderstanding,
 )
@@ -42,7 +45,7 @@ RESPONSE = AssessmentResponse(
 
 
 @pytest.mark.requirement("PRIV-002")
-def test_a_request_carries_nothing_about_the_reader_but_the_ages_of_their_tier() -> None:
+def test_a_request_carries_nothing_about_the_reader_but_the_ages_and_the_words_they_named() -> None:
     assert set(AssessmentRequest.model_fields) == {
         "language",
         "passage",
@@ -54,7 +57,39 @@ def test_a_request_carries_nothing_about_the_reader_but_the_ages_of_their_tier()
         "oldest",
         "basic_questions",
         "inferential_questions",
+        "words",
     }
+
+
+def test_a_request_and_an_answer_without_words_hold_no_field_of_words() -> None:
+    assert "words" not in json.loads(REQUEST.model_dump_json())
+    assert "words" not in json.loads(RESPONSE.model_dump_json())
+
+
+def test_the_words_of_a_request_and_of_an_answer_survive_the_wire() -> None:
+    request_ = REQUEST.model_copy(update={"words": ["flattery"]})
+    explained = ExplainedWord(
+        word="flattery",
+        explanation="Nice words to get something.",
+        question="What is flattery?",
+        options=["nice words", "a cheese", "a song"],
+        answer=0,
+        passage_quote="The fox sat",
+    )
+    response = RESPONSE.model_copy(update={"words": [explained]})
+
+    assert AssessmentRequest.model_validate_json(request_.model_dump_json()) == request_
+    assert AssessmentResponse.model_validate_json(response.model_dump_json()) == response
+
+
+@pytest.mark.parametrize(
+    "words", [[""], ["a" * (WORD_MAX_LENGTH + 1)], ["a"] * (ASKED_WORDS_MAX + 1)]
+)
+def test_words_outside_the_bounds_are_refused(words: list[str]) -> None:
+    body = json.dumps(REQUEST.model_dump(mode="json") | {"words": words})
+
+    with pytest.raises(ValidationError):
+        _ = AssessmentRequest.model_validate_json(body)
 
 
 @pytest.mark.parametrize("kind", ["basic_questions", "inferential_questions"])

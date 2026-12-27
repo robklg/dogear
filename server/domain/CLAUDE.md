@@ -146,11 +146,28 @@ The core server shall record with every assessment the model and the rubric
 version that produced it.
 Rationale: assessments stay comparable when prompts or models change.
 
+### WORD-001 Words named with the hand-in
+When a reading session with the goal vocabulary is handed in with a list of
+unknown words, the core server shall record that the reader looked for words,
+and each word with the way in which it was named: typed, suggested or
+underlined.
+Rationale: an empty list says that the reader knew every word. The words are
+there before the questions are made.
+
+### WORD-002 Words never hold back a hand-in
+The core server shall keep the first five different words of a hand-in that hold
+a letter and have at most 60 characters, leave out the others, and refuse no
+hand-in for its words.
+Rationale: a reading session that cannot be handed in costs a reader more than a
+word.
+
 ### QUIZ-001 Quoted questions
-The core server shall use a question only when its quote is in the passage and
-it has three different options, one of them right.
+The core server shall use a question only when its quote is in the passage of
+the reading session that the question was written for and it has three different
+options, one of them right.
 Rationale: a model can ask about what the text does not say, and a wrong answer
-points the reader to the sentence that answers it.
+points the reader to the sentence that answers it. A word that is asked again
+keeps its sentence.
 
 ### QUIZ-002 One answer
 The core server shall record one answer to each question, answer a repeat with
@@ -173,7 +190,7 @@ Rationale: a reader learns from what they wrote. A finding can give an answer
 away, and one without proof can accuse a reader wrongly.
 
 ### QUIZ-007 Kind of a question
-The core server shall store with each question whether it is basic or
-inferential.
-Rationale: understanding counts one kind, and the share of right answers of each
-kind is a statistic of its own.
+The core server shall store with each question whether it is basic, inferential
+or a word question.
+Rationale: understanding counts one kind, and the right answers of each kind are
+a statistic of their own.

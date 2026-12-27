@@ -8,10 +8,13 @@ from anthropic import (
     APIStatusError,
     AsyncAnthropic,
     DefaultAsyncHttpxClient,
+    omit,
     transform_schema,
 )
+from anthropic.types import ImageBlockParam, TextBlockParam
 from pydantic import BaseModel, ValidationError
 
+from dogear_worker.providers.anthropic_messages import image_block
 from evals.models import Model, Reply, Request, Status
 
 # A long answer of a large model, with room to spare.
@@ -54,13 +57,20 @@ class AnthropicModel(Model):
 
     @override
     async def ask(self, request: Request) -> Reply:
+        content: str | list[ImageBlockParam | TextBlockParam] = request.content
+        if request.image is not None:
+            # The photo first and the text after it, as the worker sends them.
+            image = image_block(request.image, request.media_type)
+            if image is None:
+                return Reply("rejected", stop_reason="no model takes this format of photo")
+            content = [image, {"type": "text", "text": request.content}]
         try:
             # Not `parse`: it fails on a cut answer before the stop reason is known.
             response = await self._client.messages.create(
                 model=request.model,
                 max_tokens=request.max_tokens,
-                system=request.instructions,
-                messages=[{"role": "user", "content": request.content}],
+                system=request.instructions or omit,
+                messages=[{"role": "user", "content": content}],
                 output_config={
                     "effort": request.effort,
                     "format": {"type": "json_schema", "schema": transform_schema(request.answer)},

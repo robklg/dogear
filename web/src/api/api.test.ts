@@ -57,6 +57,8 @@ completeWithoutSummary,
   stateReadingTime,
   getBalance,
   getStatistics,
+  suggestWords,
+  listUnknownWords,
 } from ".";
 import { knownLanguage } from "../mock/language";
 import { withOffset } from "./moment";
@@ -202,6 +204,8 @@ const requests = [
   ["listFinishedBooks", "get", "*/finished-books", async () => listFinishedBooks()],
   ["getBookProgress", "get", "*/books/:id/progress", async () => getBookProgress(book.id)],
   ["getStatistics", "get", "*/statistics", async () => getStatistics()],
+  ["suggestWords", "get", "*/reading-sessions/:id/word-suggestions", async () => suggestWords(readingSessionId)],
+  ["listUnknownWords", "get", "*/unknown-words", async () => listUnknownWords(1)],
   [
     "tellAgain",
     "put",
@@ -1034,6 +1038,8 @@ describe("a request that the core server does not answer in time", () => {
     recogniseText: 12_000,
     // The core server may take 45 seconds to have a retelling written.
     tellAgain: 50_000,
+    // The core server may take 15 seconds to have the hard words of a passage named.
+    suggestWords: 20_000,
   };
 
   test.each(requests)("%s is unreachable after its time", async (name, method, path, send) => {

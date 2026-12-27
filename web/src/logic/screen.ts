@@ -4,16 +4,23 @@ import type { SignInState } from "./sign-in";
 
 /** The screens of the browser app. It shows one at a time. */
 export type Screen =
-  "checkingSignIn" | "signIn" | "onboarding" | "reading" | "scan" | "summary" | "submitted" | Route;
+  "checkingSignIn" | "signIn" | "onboarding" | "reading" | "scan" | "nameWords" | "summary" | "submitted" | Route;
 
-function sessionScreen(session: DeviceReadingSession): "reading" | "scan" | "summary" | "submitted" | null {
+/** The screens of a reading session that is not left. No link leads away from one. */
+export const sessionScreens: readonly Screen[] = ["reading", "scan", "nameWords", "summary", "submitted"];
+
+function sessionScreen(session: DeviceReadingSession): "reading" | "scan" | "nameWords" | "summary" | "submitted" | null {
   switch (session.kind) {
     case "none":
       return null;
     case "reading":
       return "reading";
     case "awaitingSummary":
-      return session.scanned ? "summary" : "scan";
+      if (!session.scanned) {
+        return "scan";
+      }
+      // After the photos and before the hand-in, where the reading session asks for words (SCREEN-072).
+      return session.asksWords === true && session.wordsDone !== true ? "nameWords" : "summary";
     case "submitted":
       return session.left ? null : "submitted";
   }

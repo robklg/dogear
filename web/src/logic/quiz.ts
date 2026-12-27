@@ -4,7 +4,14 @@ import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
 import { locale, type MessageKey } from "../messages";
 import type { DeviceReadingSession, PendingWrite } from "./device-record";
 import type { Line } from "./progress";
-import type { Question, ReadingSessionReads, RecordedReadingSession, Scheduler, SummaryFinding } from "./ports";
+import type {
+  Question,
+  ReadingSessionReads,
+  RecordedReadingSession,
+  Scheduler,
+  SummaryFinding,
+  WordQuestion,
+} from "./ports";
 import type { HeldAnswer, HeldReadingTime } from "./quiz-record";
 import { createRead, type ReadState } from "./read";
 import { scoreOf, type ShownScore } from "./score";
@@ -31,6 +38,18 @@ export interface ShownQuestion {
   readonly text: string;
   /** What to know before answering a question of this kind, or null. */
   readonly hint: MessageKey | null;
+  /** The values of the placeholders of the hint, where it has some. */
+  readonly hintValues?: Readonly<Record<string, string>>;
+  /**
+   * Present for a word question. Its sentence shows before the answer too, because it asks what the word means
+   * there.
+   */
+  readonly aboutWord?: {
+    /** The book language of the word and the sentence, or null where the app does not know it. */
+    readonly language: string | null;
+    /** The explanation, once the question has its answer and where one is stored. */
+    readonly meaning: { readonly word: string; readonly explanation: string } | null;
+  };
   readonly options: readonly ShownOption[];
   /** Whether the answer was right, or null while there is none. */
   readonly result: Line | null;
@@ -92,6 +111,9 @@ export interface QuizPorts {
   readonly isTelling: ReadonlySignal<boolean>;
   /** Called when the core server answers a request with "not signed in". */
   readonly onNotSignedIn: () => void;
+  /** The title and the book language of a book that the device holds, or null. */
+  readonly titleOf?: (bookId: string) => string | null;
+  readonly languageOf?: (bookId: string) => string | null;
 }
 
 const SLOW_AFTER_MILLISECONDS = 30_000;
@@ -115,9 +137,13 @@ export function submissionToRead(session: DeviceReadingSession, outbox: readonly
   return session.kind === "submitted" && isHandedIn(session.id, outbox) ? session.id : null;
 }
 
-/** The questions of both kinds in the order to ask them: the basic ones first. */
+/** The questions of all kinds in the order to ask them: basic, inferential, then those about words. */
 function questionsOf(recorded: RecordedReadingSession | null): readonly Question[] {
-  return [...(recorded?.questions ?? []), ...(recorded?.inferentialQuestions ?? [])];
+  return [
+    ...(recorded?.questions ?? []),
+    ...(recorded?.inferentialQuestions ?? []),
+    ...(recorded?.wordQuestions ?? []),
+  ];
 }
 
 function stateOf(
@@ -165,17 +191,48 @@ function sourceOf(words: typeof SAID | typeof SHOWN, page: number | undefined): 
     : { message: words.page, values: { page: String(page) } };
 }
 
-/** The question at this place of the list. An inferential one is one that the core server lists as such. */
-function shownOf(recorded: RecordedReadingSession | null, question: Question, chosen: number | undefined): ShownQuestion {
+/** What the reading of a book tells of it, for a question about a word. */
+type BookOf = Pick<QuizPorts, "titleOf" | "languageOf">;
+
+/** The hint and the word of a word question. A word of an earlier reading session is told with its book. */
+function ofWord(
+  { askedAgain, word, explanation, bookId }: WordQuestion,
+  chosen: number | undefined,
+  { titleOf, languageOf }: BookOf,
+): Pick<ShownQuestion, "hint" | "hintValues" | "aboutWord"> {
+  const title = bookId === undefined ? null : (titleOf?.(bookId) ?? null);
+  const hint: Pick<ShownQuestion, "hint" | "hintValues"> = !askedAgain
+    ? { hint: null }
+    : title === null
+      ? { hint: "wordAgainHintOther" }
+      : { hint: "wordAgainHint", hintValues: { title } };
+  const isTold = chosen !== undefined && word !== undefined && explanation !== undefined;
+  return {
+    ...hint,
+    aboutWord: {
+      language: bookId === undefined ? null : (languageOf?.(bookId) ?? null),
+      meaning: isTold ? { word, explanation } : null,
+    },
+  };
+}
+
+/** The question at this place of the list. Its kind follows from the list of the core server that holds it. */
+function shownOf(
+  recorded: RecordedReadingSession | null,
+  question: Question,
+  chosen: number | undefined,
+  book: BookOf,
+): ShownQuestion {
   const questions = questionsOf(recorded);
   const place = questions.findIndex(({ id }) => id === question.id);
-  const isInferential = place >= (recorded?.questions?.length ?? 0);
+  const ofWords = recorded?.wordQuestions?.find(({ id }) => id === question.id);
+  const isInferential = ofWords === undefined && place >= (recorded?.questions?.length ?? 0);
   const { text, options, rightOption, quote, page } = question;
   return {
     number: String(place + 1),
     count: String(questions.length),
     text,
-    hint: isInferential ? "inferentialHint" : null,
+    ...(ofWords === undefined ? { hint: isInferential ? "inferentialHint" : null } : ofWord(ofWords, chosen, book)),
     options: options.map((option, at) => ({ text: option, mark: markOf(at, rightOption, chosen) })),
     result: resultOf(question, chosen),
     source: sourceOf(isInferential ? SHOWN : SAID, page),
@@ -271,7 +328,7 @@ export function createQuiz(ports: QuizPorts): Quiz {
     score: computed(() => scoreOf(read.value.value?.earned, locale.value)),
     question: computed(() => {
       const question = current.value;
-      return question === null ? null : shownOf(read.value.value, question, chosen.value(question));
+      return question === null ? null : shownOf(read.value.value, question, chosen.value(question), ports);
     }),
     findings: computed(() => (read.value.value?.summaryFindings ?? []).map(findingOf)),
     choose: (option) => {

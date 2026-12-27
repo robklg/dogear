@@ -180,14 +180,107 @@ class AppLanguage(ContractModel):
     ] = None
 
 
-class Completion(ContractModel):
+class NamedWord(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    completedAt: Annotated[
-        AwareDatetime,
-        Field(description="The moment the reader handed in.", examples=["2026-03-14T16:25:00Z"]),
+    text: Annotated[
+        str,
+        Field(
+            description="The word, or a few words together. The core server holds the bound.",
+            examples=["flattery"],
+        ),
     ]
+    way: Annotated[
+        Literal["typed", "suggested", "underlined"],
+        Field(
+            description="Whether the reader typed it, picked a suggestion or underlined it on a page.",
+            examples=["typed"],
+        ),
+    ]
+
+
+class WordSuggestions(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    underlined: Annotated[
+        list[str],
+        Field(
+            description="The words that the reader underlined, as the photos of the pages show them.",
+            examples=[["perched"]],
+            max_length=100,
+        ),
+    ]
+    suggested: Annotated[
+        list[str],
+        Field(
+            description="The words of the passage that a model takes as hard, without the underlined and the learned ones.",
+            examples=[["flattery", "morsel"]],
+            max_length=20,
+        ),
+    ]
+
+
+class UnknownWord(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the word as it was named last.",
+            examples=["018f4ea1-6f7a-7b8c-8d9e-0f1a2b3c4d5e"],
+        ),
+    ]
+    text: Annotated[
+        str, Field(description="The word, as the reader named it.", examples=["flattery"])
+    ]
+    language: Annotated[
+        str,
+        Field(
+            description="The book language of the word, as a code of ISO 639-1.", examples=["en"]
+        ),
+    ]
+    bookId: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the book that the word was named in.",
+            examples=["018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"],
+        ),
+    ]
+    learned: Annotated[
+        bool,
+        Field(
+            description="Whether the reader knew it when a later reading session asked it again.",
+            examples=[False],
+        ),
+    ]
+    explanation: Annotated[
+        str | None,
+        Field(
+            description="What the word means in its sentence, in the app language. Present once a model has written it.",
+            examples=["Nice words that somebody says to get something."],
+            max_length=1000,
+        ),
+    ] = None
+    quote: Annotated[
+        str | None,
+        Field(
+            description="The sentence of the book that holds the word. Present with the explanation.",
+            examples=["The crow was pleased by the flattery of the fox."],
+            max_length=1000,
+        ),
+    ] = None
+    page: Annotated[
+        int | None,
+        Field(
+            description="The page of the quote, where it prints a number.",
+            examples=[13],
+            ge=1,
+            le=100000,
+        ),
+    ] = None
 
 
 class BookLanguages(ContractModel):
@@ -721,6 +814,13 @@ class NewSummary(ContractModel):
             examples=["2026-03-14T16:25:00Z"],
         ),
     ]
+    unknownWords: Annotated[
+        list[NamedWord] | None,
+        Field(
+            description="The unknown words that the reader named. Empty: they knew every word. Absent: they were not asked. The core server keeps the first ones up to its bound and refuses no hand-in for them. A repeat changes nothing.",
+            examples=[[{"text": "flattery", "way": "typed"}]],
+        ),
+    ] = None
 
 
 class Summary(ContractModel):
@@ -815,6 +915,99 @@ class Question(ContractModel):
     ] = None
 
 
+class WordQuestion(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the question.",
+            examples=["018f4ea2-7a8b-7c9d-9e0f-1a2b3c4d5e6f"],
+        ),
+    ]
+    text: Annotated[
+        str,
+        Field(
+            description="The question, in the app language.",
+            examples=["What does flattery mean here?"],
+            max_length=1000,
+        ),
+    ]
+    options: Annotated[
+        list[Option],
+        Field(
+            description="The three options, in the order to show them.",
+            examples=[["nice words to get something", "a kind of cheese", "a loud song"]],
+            max_length=3,
+            min_length=3,
+        ),
+    ]
+    rightOption: Annotated[
+        int,
+        Field(
+            description="The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.",
+            examples=[0],
+            ge=0,
+            le=2,
+        ),
+    ]
+    quote: Annotated[
+        str,
+        Field(
+            description="The sentence of the book that holds the word.",
+            examples=["The crow was pleased by the flattery of the fox."],
+            max_length=1000,
+        ),
+    ]
+    page: Annotated[
+        int | None,
+        Field(
+            description="The page of the quote, where it prints a number.",
+            examples=[13],
+            ge=1,
+            le=100000,
+        ),
+    ] = None
+    chosenOption: Annotated[
+        int | None,
+        Field(
+            description="The option that the reader chose. Present once they have answered.",
+            examples=[1],
+            ge=0,
+            le=2,
+        ),
+    ] = None
+    askedAgain: Annotated[
+        bool,
+        Field(
+            description="Whether the word is one of an earlier reading session.", examples=[False]
+        ),
+    ]
+    word: Annotated[
+        str | None,
+        Field(
+            description="The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.",
+            examples=["flattery"],
+        ),
+    ] = None
+    explanation: Annotated[
+        str | None,
+        Field(
+            description="What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.",
+            examples=["Nice words that somebody says to get something."],
+            max_length=1000,
+        ),
+    ] = None
+    bookId: Annotated[
+        UUID | None,
+        Field(
+            description="The identifier of the book that the word was named in. Left out where that book was deleted.",
+            examples=["018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"],
+        ),
+    ] = None
+
+
 class SummaryFinding(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -887,7 +1080,7 @@ class ScorePart(ContractModel):
     key: Annotated[
         str,
         Field(
-            description="reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.",
+            description="reading, streak, summary, inferential_questions, unknown_words or right_answers. An app shows a key that it does not know as something extra.",
             examples=["reading"],
             pattern="^[a-z][a-z_]{0,39}$",
         ),
@@ -997,6 +1190,9 @@ type ReadingSessionsReadingSessionIdRetellingsLanguagePutPathLanguageParameter =
 type ReadingSessionsReadingSessionIdAnswersQuestionIdPutPathQuestionIdParameter = UUID
 
 
+type UnknownWordsGetQueryPageParameter = Annotated[int, Field(ge=1)]
+
+
 class Account(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -1054,6 +1250,59 @@ class Account(ContractModel):
     ] = None
     givenTier: Tier | None = None
     tierByAge: Tier | None = None
+
+
+class Completion(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    completedAt: Annotated[
+        AwareDatetime,
+        Field(description="The moment the reader handed in.", examples=["2026-03-14T16:25:00Z"]),
+    ]
+    unknownWords: Annotated[
+        list[NamedWord] | None,
+        Field(
+            description="The unknown words that the reader named. Empty: they knew every word. Absent: they were not asked. The core server keeps the first ones up to its bound and refuses no hand-in for them. A repeat changes nothing.",
+            examples=[[{"text": "flattery", "way": "typed"}]],
+        ),
+    ] = None
+
+
+class UnknownWordPage(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    words: Annotated[
+        list[UnknownWord],
+        Field(
+            description="The words, each once, the one named last first.",
+            examples=[
+                [
+                    {
+                        "id": "018f4ea1-6f7a-7b8c-8d9e-0f1a2b3c4d5e",
+                        "text": "flattery",
+                        "language": "en",
+                        "bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+                        "learned": False,
+                    }
+                ]
+            ],
+            max_length=100,
+        ),
+    ]
+    total: Annotated[
+        int,
+        Field(
+            description="The number of all words of the reader.", examples=[12], ge=0, le=100000000
+        ),
+    ]
+    learned: Annotated[
+        int,
+        Field(
+            description="The number of those that are learned.", examples=[4], ge=0, le=100000000
+        ),
+    ]
 
 
 class AccountList(ContractModel):
@@ -1153,7 +1402,7 @@ class ReadingSessionStatistics(ContractModel):
     statistics: Annotated[
         list[Statistic],
         Field(
-            description="The statistics that it has, each key once. reading_minutes is always there. reading_speed (words a minute), understanding and right_inferential_answers (both from 0 to 100) are left out where the reading session does not count for them.",
+            description="The statistics that it has, each key once. reading_minutes is always there. reading_speed (words a minute), understanding and right_inferential_answers (both from 0 to 100) are left out where the reading session does not count for them. words_learned, the learned words of the book language up to and including this reading session, is left out while that number is zero.",
             examples=[[{"key": "reading_minutes", "value": 20}]],
             max_length=50,
         ),
@@ -1303,6 +1552,33 @@ class ReadingSession(ContractModel):
                         "rightOption": 0,
                         "quote": "If the crow sang, the cheese would fall.",
                         "page": 13,
+                    }
+                ]
+            ],
+            max_length=20,
+        ),
+    ] = None
+    wordQuestions: Annotated[
+        list[WordQuestion] | None,
+        Field(
+            description="The questions about words, asked after the inferential ones. Present while there is one.",
+            examples=[
+                [
+                    {
+                        "id": "018f4ea2-7a8b-7c9d-9e0f-1a2b3c4d5e6f",
+                        "text": "What does flattery mean here?",
+                        "options": [
+                            "nice words to get something",
+                            "a kind of cheese",
+                            "a loud song",
+                        ],
+                        "rightOption": 0,
+                        "quote": "The crow was pleased by the flattery of the fox.",
+                        "page": 13,
+                        "askedAgain": False,
+                        "word": "flattery",
+                        "explanation": "Nice words that somebody says to get something.",
+                        "bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
                     }
                 ]
             ],

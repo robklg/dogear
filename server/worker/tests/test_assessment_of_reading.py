@@ -74,7 +74,7 @@ async def test_an_assessment_names_the_model_and_the_rubric_that_produced_it() -
     answer = await assess(ScriptedProvider([written(0)]), REQUEST)
 
     assert isinstance(answer, AssessmentResponse)
-    assert (answer.model_id, answer.rubric_version) == ("model-a", "assessment-2")
+    assert (answer.model_id, answer.rubric_version) == ("model-a", "assessment-3")
 
 
 async def test_the_model_reads_the_passage_the_summary_and_who_the_questions_are_for() -> None:

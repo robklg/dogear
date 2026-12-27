@@ -45,7 +45,7 @@ function Labelled({ label, hint, hintFirst, children }: LabelledProps): JSX.Elem
 
 type InputAttributes = Pick<
   InputHTMLAttributes,
-  "autocomplete" | "inputmode" | "autocapitalize" | "spellcheck"
+  "autocomplete" | "inputmode" | "autocapitalize" | "spellcheck" | "lang" | "maxLength"
 >;
 
 interface TextFieldProps extends FieldProps, InputAttributes {

@@ -1,12 +1,15 @@
 """Asking a model: the bound of a run, the journal and the answers that are none."""
 
+import hashlib
+import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from evals.instructions import YesNo
 from evals.models import Reply, Request, Status, cost, highest_cost
-from evals.session import BoundReachedError, Session
+from evals.session import BoundReachedError, Session, key_of
 
 REQUEST = Request(
     model="claude-opus-5-6",
@@ -46,6 +49,33 @@ def test_the_cost_of_a_request_follows_its_tokens() -> None:
     assert cost("claude-opus-5-6", 1_000_000, 1_000_000) == pytest.approx(24.0)
     assert cost("claude-haiku-5-5", 1_000_000, 0) == pytest.approx(0.1)
     assert highest_cost(REQUEST) > cost(REQUEST.model, 0, REQUEST.max_tokens)
+
+
+def test_a_request_without_an_image_keeps_its_key() -> None:
+    parts = [
+        REQUEST.model,
+        REQUEST.effort,
+        REQUEST.instructions,
+        REQUEST.content,
+        REQUEST.schema(),
+        REQUEST.max_tokens,
+        1,
+    ]
+
+    assert key_of(REQUEST, 1) == hashlib.sha256(json.dumps(parts).encode()).hexdigest()
+
+
+def test_each_image_has_a_key_of_its_own() -> None:
+    first, second = (replace(REQUEST, image=image) for image in (b"one", b"two"))
+
+    assert len({key_of(request, 1) for request in (REQUEST, first, second)}) == 3
+
+
+@pytest.mark.requirement("EVAL-001")
+def test_an_image_adds_the_most_tokens_that_one_can_be() -> None:
+    added = highest_cost(replace(REQUEST, image=b"one")) - highest_cost(REQUEST)
+
+    assert added == pytest.approx(cost(REQUEST.model, 4784, 0))
 
 
 @pytest.mark.requirement("EVAL-001")

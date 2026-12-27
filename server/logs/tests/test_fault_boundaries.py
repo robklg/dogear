@@ -35,6 +35,10 @@ HANDLES_AN_EXPECTED_OUTCOME = {
     "worker/src/dogear_worker/providers/anthropic_recogniser.py": "an outage of Anthropic",
     "worker/src/dogear_worker/providers/anthropic_page_break_checker.py": "an outage of Anthropic",
     "worker/src/dogear_worker/providers/anthropic_page_reader.py": "an outage of Anthropic",
+    "worker/src/dogear_worker/hard_words.py": "hard words outside the worker contract",
+    "worker/src/dogear_worker/underlines.py": "underlines outside the worker contract",
+    "worker/src/dogear_worker/providers/anthropic_hard_word_finder.py": "an outage of Anthropic",
+    "worker/src/dogear_worker/providers/anthropic_underline_finder.py": "an outage of Anthropic",
     "api/src/dogear_api/composition.py": "the end of background work that the server cancels",
 }
 # Each catches every exception, writes one log line at level error and goes on.

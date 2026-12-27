@@ -47,15 +47,15 @@ function line(sessions: readonly ReadingSessionStatistics[], count = 30, panel =
 test("SCREEN-064 the graphs of the goals stand in front, in the order of the skills", () => {
   const skills = (found: typeof graphs) => found.map(({ skill }) => skill);
 
-  expect(graphs.map(({ skill }) => skill)).toEqual(["comprehension", "reading_speed"]);
+  expect(graphs.map(({ skill }) => skill)).toEqual(["comprehension", "reading_speed", "vocabulary"]);
   expect(skills(frontOf(["reading_speed"]))).toEqual(["reading_speed"]);
-  expect(skills(othersOf(["reading_speed"]))).toEqual(["comprehension"]);
+  expect(skills(othersOf(["reading_speed"]))).toEqual(["vocabulary", "comprehension"]);
   expect(skills(frontOf(["comprehension"]))).toEqual(["comprehension"]);
-  expect(skills(othersOf(["comprehension"]))).toEqual(["reading_speed"]);
+  expect(skills(othersOf(["comprehension"]))).toEqual(["vocabulary", "reading_speed"]);
   expect(skills(frontOf(["reading_speed", "comprehension"]))).toEqual(["comprehension", "reading_speed"]);
-  expect(skills(othersOf(["reading_speed", "comprehension"]))).toEqual([]);
+  expect(skills(othersOf(["reading_speed", "comprehension"]))).toEqual(["vocabulary"]);
   expect(skills(frontOf([]))).toEqual([]);
-  expect(skills(frontOf(["vocabulary"]))).toEqual([]);
+  expect(skills(frontOf(["vocabulary"]))).toEqual(["vocabulary"]);
   expect(skills(othersOf(["vocabulary"]))).toEqual(["comprehension", "reading_speed"]);
 });
 

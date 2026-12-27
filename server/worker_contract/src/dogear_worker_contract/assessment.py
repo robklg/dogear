@@ -20,6 +20,16 @@ OPTIONS = 3
 FINDINGS_MAX = 100
 # The highest age that a request names.
 AGE_MAX = 120
+# The most unknown words of one reading session, and the longest of them.
+ASKED_WORDS_MAX = 20
+WORD_MAX_LENGTH = 60
+
+type Word = Annotated[str, Field(min_length=1, max_length=WORD_MAX_LENGTH)]
+
+
+def is_empty(words: list[str] | list[ExplainedWord]) -> bool:
+    """Whether a message leaves its words out, so it reads as before there were words."""
+    return not words
 
 
 class AssessmentRequest(StoryNotesRequest):
@@ -34,6 +44,10 @@ class AssessmentRequest(StoryNotesRequest):
     # The number of questions of each kind to write.
     basic_questions: Annotated[int, Field(ge=0, le=QUESTIONS_MAX)]
     inferential_questions: Annotated[int, Field(ge=0, le=QUESTIONS_MAX)]
+    # The words that the reader did not know, each to explain and to ask about.
+    words: Annotated[list[Word], Field(max_length=ASKED_WORDS_MAX, exclude_if=is_empty)] = Field(
+        default_factory=list
+    )
 
 
 class Misunderstanding(Message):
@@ -55,6 +69,18 @@ class AskedQuestion(Message):
     passage_quote: Quote
 
 
+class ExplainedWord(Message):
+    """What a word of the request means in its sentence, and a question about it."""
+
+    word: Word
+    explanation: NoteText
+    question: NoteText
+    options: Annotated[list[NoteText], Field(min_length=OPTIONS, max_length=OPTIONS)]
+    # The place of the right option, counted from 0.
+    answer: Annotated[int, Field(ge=0, lt=OPTIONS)]
+    passage_quote: Quote
+
+
 class Checked(Message):
     """What a model writes of one reading session."""
 
@@ -65,5 +91,8 @@ class Checked(Message):
 
 
 class AssessmentResponse(Checked):
+    words: Annotated[
+        list[ExplainedWord], Field(max_length=ASKED_WORDS_MAX, exclude_if=is_empty)
+    ] = Field(default_factory=list)
     model_id: Annotated[str, Field(min_length=1)]
     rubric_version: Annotated[str, Field(min_length=1)]

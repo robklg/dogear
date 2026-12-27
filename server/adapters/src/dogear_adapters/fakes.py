@@ -5,6 +5,7 @@ fakes and against the PostgreSQL adapters, so a test that passes on a fake
 describes what the real adapter does.
 """
 
+import re
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from contextlib import asynccontextmanager
@@ -15,6 +16,7 @@ from uuid import UUID
 
 from dogear_application.ports import (
     Accounts,
+    AskedWord,
     AssessmentRequest,
     Assessments,
     Assessor,
@@ -29,6 +31,8 @@ from dogear_application.ports import (
     CoverRejection,
     Credential,
     Database,
+    HardWordFinder,
+    HardWordRejection,
     Identifiers,
     Judgement,
     PageBreakChecker,
@@ -55,11 +59,22 @@ from dogear_application.ports import (
     StoryWriterRejection,
     TokenDigest,
     Tokens,
+    UnderlineFinder,
+    UnderlineRejection,
     UnitOfWork,
+    UnknownWords,
     WrittenNotes,
 )
 from dogear_domain.accounts import Account, AccountName, BirthDate, Theme, Tier
-from dogear_domain.assessment import Answer, Assessment, Finding, QuestionDraft
+from dogear_domain.assessment import (
+    Answer,
+    Assessment,
+    Explanation,
+    Finding,
+    Question,
+    QuestionDraft,
+    WordDraft,
+)
 from dogear_domain.books import (
     Book,
     Cover,
@@ -68,7 +83,14 @@ from dogear_domain.books import (
     Search,
     SearchText,
 )
-from dogear_domain.identifiers import AccountId, BookId, QuestionId, ReadingSessionId, ScanId
+from dogear_domain.identifiers import (
+    AccountId,
+    BookId,
+    QuestionId,
+    ReadingSessionId,
+    ScanId,
+    UnknownWordId,
+)
 from dogear_domain.language import Language
 from dogear_domain.photo import Photo
 from dogear_domain.reading import (
@@ -89,9 +111,11 @@ from dogear_domain.reading import (
     StatedReadingTime,
     StoryNoteSet,
     UnfinishedReadingSession,
+    holds,
 )
 from dogear_domain.rejection import Rejected
 from dogear_domain.skills import Skill
+from dogear_domain.words import Asking, NamedWords, RecordedWord
 
 
 @dataclass(slots=True)
@@ -143,6 +167,20 @@ def scripted_judgement(request: AssessmentRequest) -> Judgement:
     quote = " ".join(request.story.parts[0].split()[:4])
     findings = [Finding("missing", "What was left out.", "", quote)] * 3
     options = ("right", "wrong", "also wrong")
+    words = [
+        WordDraft(
+            word,
+            f"What {word} means.",
+            QuestionDraft(
+                f"What does {word} mean here?",
+                options,
+                0,
+                sentence_with(request.story.parts, word),
+                kind="word",
+            ),
+        )
+        for word in request.words
+    ]
     questions = [
         QuestionDraft(f"Question {number}?", options, 0, quote)
         for number in range(1, request.basic_questions + 1)
@@ -150,7 +188,13 @@ def scripted_judgement(request: AssessmentRequest) -> Judgement:
         QuestionDraft(f"Why {number}?", options, 0, quote, kind="inferential")
         for number in range(1, request.inferential_questions + 1)
     ]
-    return Judgement(findings, questions, model="scripted", rubric="scripted-1")
+    return Judgement(findings, questions, model="scripted", rubric="scripted-1", words=words)
+
+
+def sentence_with(parts: Sequence[str], word: str) -> str:
+    """The sentence of the passage that holds the word."""
+    sentences = [each for part in parts for each in re.split(r"(?<=[.!?])\s+", part)]
+    return next((each for each in sentences if holds(each, word)), "")
 
 
 @dataclass(slots=True)
@@ -166,6 +210,38 @@ class ScriptedAssessor(Assessor):
         if self.answers:
             return self.answers.pop(0)
         return scripted_judgement(request)
+
+
+@dataclass(slots=True)
+class ScriptedHardWordFinder(HardWordFinder):
+    """Gives the scripted words and records what it was asked."""
+
+    answer: Sequence[str] | Rejected[HardWordRejection] = ()
+    asked: list[tuple[Language, Sequence[str], int, int | None]] = field(default_factory=list)
+
+    @override
+    async def find(
+        self, language: Language, parts: Sequence[str], youngest: int, oldest: int | None
+    ) -> Sequence[str] | Rejected[HardWordRejection]:
+        self.asked.append((language, list(parts), youngest, oldest))
+        return self.answer
+
+
+@dataclass(slots=True)
+class ScriptedUnderlineFinder(UnderlineFinder):
+    """Gives the scripted words and records each photo that it was asked."""
+
+    answer: Sequence[str] | Rejected[UnderlineRejection] = ()
+    photos: list[Photo] = field(default_factory=list)
+    # Called at each question, so that a test sees and changes what holds during it.
+    observe: Callable[[], Awaitable[None]] | None = None
+
+    @override
+    async def find(self, photo: Photo) -> Sequence[str] | Rejected[UnderlineRejection]:
+        self.photos.append(photo)
+        if self.observe is not None:
+            await self.observe()
+        return self.answer
 
 
 @dataclass(slots=True)
@@ -334,6 +410,8 @@ class State:
     pending_notes: dict[ReadingSessionId, DueNotes] = field(default_factory=dict)
     story_notes: dict[ReadingSessionId, StoryNoteSet] = field(default_factory=dict)
     retellings: dict[tuple[ReadingSessionId, Language], Retelling] = field(default_factory=dict)
+    named: dict[ReadingSessionId, NamedWords] = field(default_factory=dict)
+    explanations: dict[UnknownWordId, Explanation] = field(default_factory=dict)
     # The reading sessions that this unit of work held. The next one starts with none.
     held: list[ReadingSessionId] = field(default_factory=list)
 
@@ -356,6 +434,8 @@ class State:
             pending_notes=dict(self.pending_notes),
             story_notes=dict(self.story_notes),
             retellings=dict(self.retellings),
+            named=dict(self.named),
+            explanations=dict(self.explanations),
         )
 
     def forget_notes(self, session: ReadingSessionId) -> None:
@@ -574,6 +654,9 @@ class MemoryReadingSessions(ReadingSessions):
         _ = self.state.page_breaks.pop(session_id, None)
         _ = self.state.pending_notes.pop(session_id, None)
         self.state.forget_notes(session_id)
+        named = self.state.named.pop(session_id, None)
+        for word in () if named is None else named.words:
+            _ = self.state.explanations.pop(word.id, None)
 
     @override
     async def is_discarded(self, session_id: ReadingSessionId) -> bool:
@@ -633,7 +716,9 @@ class MemoryAssessments(Assessments):
 
     @override
     async def record(self, assessment: Assessment) -> None:
-        _ = self.state.assessments.setdefault(assessment.session, assessment)
+        if assessment.session not in self.state.assessments:
+            self.state.assessments[assessment.session] = replace(assessment, explanations=())
+            self.state.explanations.update({each.word: each for each in assessment.explanations})
         _ = self.state.pending.pop(assessment.session, None)
 
     @override
@@ -726,7 +811,7 @@ class MemoryPages(Pages):
     async def clear(self, scan_id: ScanId) -> None:
         scan = self.state.scans.get(scan_id)
         if scan is not None:
-            self.state.scans[scan_id] = replace(scan, pages=())
+            self.state.scans[scan_id] = replace(scan, pages=(), underlined=())
 
     @override
     async def history(self, reader: AccountId, book: BookId) -> Sequence[Scan]:
@@ -886,6 +971,108 @@ class MemoryRetellings(Retellings):
 
 
 @dataclass(frozen=True, slots=True)
+class MemoryUnknownWords(UnknownWords):
+    state: State
+
+    @override
+    async def add(self, named: NamedWords) -> None:
+        if named.session not in self.state.sessions:
+            raise LookupError(f"reading session {named.session} is not stored")
+        self.state.named[named.session] = named
+
+    @override
+    async def of_sessions(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Mapping[ReadingSessionId, NamedWords]:
+        return {each: self.state.named[each] for each in sessions if each in self.state.named}
+
+    @override
+    async def of_reader(self, reader: AccountId) -> Sequence[RecordedWord]:
+        found: list[RecordedWord] = []
+        for named in sorted(self.state.named.values(), key=lambda n: (n.named_at, n.session)):
+            session = self.state.sessions[named.session]
+            if session.reader != reader:
+                continue
+            language = self.state.books[session.book].language
+            found.extend(
+                RecordedWord(
+                    id=word.id,
+                    text=word.text,
+                    way=word.way,
+                    session=session.id,
+                    book=session.book,
+                    language=language,
+                    named_at=named.named_at,
+                    started_at=session.started_at,
+                    day=session.day,
+                )
+                for word in named.words
+            )
+        return found
+
+    def word_questions(self, session: ReadingSessionId) -> Sequence[Question]:
+        assessment = self.state.assessments.get(session)
+        questions = () if assessment is None else assessment.questions
+        return [question for question in questions if question.kind == "word"]
+
+    @override
+    async def askings(self, reader: AccountId) -> Sequence[Asking]:
+        found: list[Asking] = []
+        # A word of a deleted book is gone, and the question about it stays.
+        stored = {word.id for named in self.state.named.values() for word in named.words}
+        for session in self.state.sessions.values():
+            if session.reader != reader:
+                continue
+            for question in self.word_questions(session.id):
+                if question.word is None or question.word not in stored:
+                    continue
+                answer = self.state.answers.get(question.id)
+                right = None if answer is None else answer.option == question.right
+                found.append(
+                    Asking(question.word, session.id, session.started_at, session.day, right)
+                )
+        return found
+
+    @override
+    async def explanations(
+        self, words: Sequence[UnknownWordId]
+    ) -> Mapping[UnknownWordId, Explanation]:
+        return {
+            word: self.state.explanations[word] for word in words if word in self.state.explanations
+        }
+
+    @override
+    async def questions_of(
+        self, words: Sequence[UnknownWordId]
+    ) -> Mapping[UnknownWordId, Question]:
+        return {
+            question.word: question
+            for named in self.state.named.values()
+            for question in self.word_questions(named.session)
+            if question.word is not None
+            and question.word in words
+            and question.word in {word.id for word in named.words}
+        }
+
+    @override
+    async def asked_in(self, session: ReadingSessionId) -> Mapping[UnknownWordId, AskedWord]:
+        wanted = {question.word for question in self.word_questions(session)}
+        found: dict[UnknownWordId, AskedWord] = {}
+        for named in self.state.named.values():
+            for word in named.words:
+                if word.id in wanted:
+                    explained = self.state.explanations.get(word.id)
+                    found[word.id] = AskedWord(
+                        word=word.id,
+                        text=word.text,
+                        session=named.session,
+                        book=self.state.sessions[named.session].book,
+                        explanation=None if explained is None else explained.text,
+                    )
+        return found
+
+
+@dataclass(frozen=True, slots=True)
 class MemoryUnitOfWork(UnitOfWork):
     state: State
 
@@ -928,6 +1115,11 @@ class MemoryUnitOfWork(UnitOfWork):
     @override
     def retellings(self) -> Retellings:
         return MemoryRetellings(self.state)
+
+    @property
+    @override
+    def unknown_words(self) -> UnknownWords:
+        return MemoryUnknownWords(self.state)
 
 
 @dataclass(slots=True)

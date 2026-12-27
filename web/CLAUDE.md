@@ -123,11 +123,18 @@ one.
 Rationale: it is a way to look at a graph and changes nothing that is
 recorded.
 
+### DEVICE-019 The words are kept on the device
+The browser app shall keep the unknown words that a reader names, those that
+they deselected and whether they are done, with the reading session on the
+device, and send the words with its hand-in.
+Rationale: a reload loses no typed word and selects no deselected one again. A
+hand-in can wait for a connection.
+
 ### STAT-006 Moving average
 While five or more reading sessions of the last 52 weeks count for a line of a
-graph, the browser app shall draw it as the average of the last reading
-sessions that count, as many as the reader chose, and of all of them while
-there are fewer, from the fifth on.
+graph other than the words learned (STAT-010), the browser app shall draw it as
+the average of the last reading sessions that count, as many as the reader
+chose, and of all of them while there are fewer, from the fifth on.
 Rationale: one reading session says little, because books and days differ. An
 average of fewer than five moves too much to say something.
 
@@ -144,6 +151,12 @@ The browser app shall count for each week from Monday the days with a
 handed-in reading session and the full minutes of their reading times.
 Rationale: a short reading session is reading too. One first day of the week
 gives the same weeks on every device.
+
+### STAT-010 The words learned are drawn as a count
+The browser app shall draw the words learned as the count after the last
+reading session of each day, from the count before the last 52 weeks to today,
+with a scale from zero.
+Rationale: an average of a count that only grows says nothing.
 
 ### STREAK-002 A streak stands until a day is missed
 While the last day of the streak that the core server answered is yesterday or

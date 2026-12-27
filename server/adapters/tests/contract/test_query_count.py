@@ -9,15 +9,34 @@ from uuid import UUID
 import pytest
 from sqlalchemy import Engine, event
 
+from dogear_adapters.fakes import FixedClock, ScriptedHardWordFinder
 from dogear_adapters.postgres.storage import PostgresDatabase
 from dogear_application.bookmarks import BookmarkUseCases
 from dogear_application.ports import PasswordHash, RetellerRejection
+from dogear_application.reading import ReadingSessionView, view_of
 from dogear_application.rewards import RewardUseCases
 from dogear_application.statistics import StatisticsUseCases
+from dogear_application.words import WordUseCases
 from dogear_derived.streak import Streak
 from dogear_domain.accounts import Account, AccountName
+from dogear_domain.assessment import (
+    Assessment,
+    Explanation,
+    ModelId,
+    Origin,
+    Question,
+    RubricVersion,
+)
 from dogear_domain.books import Book, BookTitle, PageCount
-from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
+from dogear_domain.identifiers import (
+    AccountId,
+    AssessmentId,
+    BookId,
+    QuestionId,
+    ReadingSessionId,
+    ScanId,
+    UnknownWordId,
+)
 from dogear_domain.language import Language
 from dogear_domain.reading import (
     AwaitingSummary,
@@ -31,6 +50,7 @@ from dogear_domain.reading import (
     Scan,
 )
 from dogear_domain.rejection import Rejected
+from dogear_domain.words import NamedWords, UnknownWord
 
 NOW = datetime(2026, 3, 14, 16, 0, tzinfo=UTC)
 ACCOUNT = Account(id=AccountId(UUID(int=1)), name=AccountName("Bookworm"), role="reader")
@@ -205,6 +225,94 @@ async def test_the_statistics_over_time_of_thirty_reading_sessions_take_as_many_
 
     assert (len(of_few), len(of_many)) == (3, 30)
     assert few == many
+
+
+async def read_a_word(database: PostgresDatabase, book: BookId, number: int) -> None:
+    """As `read_on_a_day`, with a word named, explained and asked, and the one before it again."""
+    await read_on_a_day(database, book, number)
+    session = ReadingSessionId(UUID(int=3000 + number))
+    word = UnknownWordId(UUID(int=5000 + number))
+    at = NOW + timedelta(days=number, minutes=20)
+    question = Question(
+        QuestionId(UUID(int=6000 + number)),
+        "What?",
+        ("a", "b", "c"),
+        0,
+        "A fox.",
+        12,
+        "word",
+        word,
+    )
+    asked = [question]
+    if number:
+        before = UnknownWordId(UUID(int=4999 + number))
+        asked.append(replace(question, id=QuestionId(UUID(int=7000 + number)), word=before))
+    async with database.begin() as work:
+        named = UnknownWord(word, f"word{number}", "typed")
+        await work.unknown_words.add(NamedWords(session, (named,), at))
+        await work.assessments.record(
+            Assessment(
+                id=AssessmentId(UUID(int=8000 + number)),
+                session=session,
+                findings=(),
+                questions=tuple(asked),
+                origin=Origin(ModelId("model-a"), RubricVersion("assessment-3")),
+                assessed_at=at,
+                explanations=(Explanation(word, "A word.", "A fox.", 12),),
+            )
+        )
+
+
+@pytest.mark.requirement("WORD-008", "SCORE-005", "STAT-004")
+async def test_the_words_of_thirty_reading_sessions_take_as_many_queries_as_those_of_three(
+    postgres: PostgresDatabase,
+) -> None:
+    async with postgres.begin() as work:
+        assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+    words = WordUseCases(postgres, ScriptedHardWordFinder(), FixedClock(NOW))
+    collection = partial(words.collection, ACCOUNT.id)
+    over_time = partial(StatisticsUseCases(postgres).over_time, ACCOUNT)
+    balance = partial(RewardUseCases(postgres).balance, ACCOUNT)
+    book = await add_book(postgres, 0)
+
+    async def queries() -> tuple[int, int, int]:
+        of_collection, found = await queries_of(collection)
+        of_statistics, sessions = await queries_of(over_time)
+        of_balance, _ = await queries_of(balance)
+        assert found.total == len(sessions)
+        return of_collection, of_statistics, of_balance
+
+    for number in range(3):
+        await read_a_word(postgres, book, number)
+    few = await queries()
+
+    for number in range(3, 30):
+        await read_a_word(postgres, book, number)
+
+    assert await queries() == few
+
+
+@pytest.mark.requirement("WORD-005")
+async def test_the_explanations_of_two_word_questions_take_as_many_queries_as_that_of_one(
+    postgres: PostgresDatabase,
+) -> None:
+    async with postgres.begin() as work:
+        assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+    book = await add_book(postgres, 0)
+    for number in range(3):
+        await read_a_word(postgres, book, number)
+
+    async def view(number: int) -> ReadingSessionView:
+        async with postgres.begin() as work:
+            session = await work.reading_sessions.read(ReadingSessionId(UUID(int=3000 + number)))
+            assert session is not None
+            return await view_of(work, session)
+
+    of_one, first = await queries_of(partial(view, 0))
+    of_two, second = await queries_of(partial(view, 1))
+
+    assert (len(first.words), len(second.words)) == (1, 2)
+    assert of_one == of_two
 
 
 @pytest.mark.requirement("SCORE-007")

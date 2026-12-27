@@ -11,7 +11,9 @@ from typing import Literal
 from dogear_derived.streak import makes_streak_day
 from dogear_domain.assessment import BASIC_QUESTIONS, Answer, Assessment, Question
 
-type PartKey = Literal["reading", "streak", "summary", "inferential_questions", "right_answers"]
+type PartKey = Literal[
+    "reading", "streak", "summary", "inferential_questions", "unknown_words", "right_answers"
+]
 
 READING_POINTS = 10
 READING_TIME_FOR_THEM = timedelta(minutes=5)
@@ -41,6 +43,8 @@ class Done:
     answers: Sequence[Answer]
     # Whether the day before is a streak day, and no earlier reading session made its own day one.
     can_continue_streak: bool = False
+    # Whether the reader looked for unknown words, also where they named none.
+    looked_for_words: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,9 +65,14 @@ def answered_the_inferential_questions(done: Done) -> bool:
     return bool(asked) and asked <= {answer.question for answer in done.answers}
 
 
+def looked_for_words(done: Done) -> bool:
+    return done.looked_for_words
+
+
 PRACTICES = (
     Practice("summary", 15, wrote_a_summary),
     Practice("inferential_questions", 5, answered_the_inferential_questions),
+    Practice("unknown_words", 5, looked_for_words),
 )
 
 

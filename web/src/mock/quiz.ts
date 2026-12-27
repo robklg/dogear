@@ -10,6 +10,7 @@ import type {
   ScorePart,
   Statistic,
   SummaryFinding,
+  WordQuestion,
 } from "../api/generated/client.schemas";
 
 export const QUESTIONS: readonly Question[] = [
@@ -81,6 +82,7 @@ const MINUTES_FOR_THEM = 5;
 const MOST_MINUTES_A_DAY = 30;
 const SUMMARY_POINTS = 15;
 const INFERENTIAL_POINTS = 5;
+const UNKNOWN_WORDS_POINTS = 5;
 const POINTS_OF_A_RIGHT_ANSWER = 1;
 const POINTS_OF_A_DAY_IN_A_STREAK = 5;
 // That of server/derived/src/dogear_derived/streak.py.
@@ -99,6 +101,9 @@ export interface Scored {
   /** The basic questions. Missing until the assessment worker answered. */
   readonly questions?: readonly Question[] | undefined;
   readonly inferentialQuestions?: readonly Question[] | undefined;
+  readonly wordQuestions?: readonly WordQuestion[] | undefined;
+  /** Whether the hand-in of a reading session with the goal vocabulary told that the reader looked for words. */
+  readonly lookedForWords?: boolean | undefined;
   /** The words of its pages. */
   readonly words: number;
   /** The minutes that its reader stated, if any. */
@@ -189,12 +194,13 @@ export function earnedOf(scored: Scored): EarnedScore | undefined {
     return undefined;
   }
   const isThoughtThrough = inferentialQuestions.length > 0 && !isOpen(inferentialQuestions);
-  const right = [...questions, ...inferentialQuestions].filter(
+  const right = [...questions, ...inferentialQuestions, ...(scored.wordQuestions ?? [])].filter(
     (question) => question.chosenOption === question.rightOption,
   ).length;
   const others: readonly ScorePart[] = [
     { key: "summary", points: readingSession.summary === undefined ? 0 : SUMMARY_POINTS },
     { key: "inferential_questions", points: isThoughtThrough ? INFERENTIAL_POINTS : 0 },
+    { key: "unknown_words", points: scored.lookedForWords === true ? UNKNOWN_WORDS_POINTS : 0 },
     { key: "right_answers", points: right * POINTS_OF_A_RIGHT_ANSWER },
   ];
   const parts = [
@@ -266,17 +272,18 @@ export function earnedField(scored: Scored): Pick<ReadingSession, "earned"> {
 
 /** What a handed-in reading session tells of its questions and its score. */
 export function quizOf(scored: Scored): Partial<ReadingSession> {
-  const { questions = [], inferentialQuestions = [] } = scored;
+  const { questions = [], inferentialQuestions = [], wordQuestions = [] } = scored;
   const readingTime = readingTimeOf(scored);
   // Without a question the assessment found nothing to tell.
   const isTold =
     scored.readingSession.summary !== undefined &&
     questions.length > 0 &&
-    !isOpen([...questions, ...inferentialQuestions]);
+    !isOpen([...questions, ...inferentialQuestions, ...wordQuestions]);
   return {
     ...(readingTime === undefined ? {} : { readingTime }),
     ...(questions.length === 0 ? {} : { questions: [...questions] }),
     ...(inferentialQuestions.length === 0 ? {} : { inferentialQuestions: [...inferentialQuestions] }),
+    ...(wordQuestions.length === 0 ? {} : { wordQuestions: [...wordQuestions] }),
     ...(isTold ? { summaryFindings: [...FINDINGS] } : {}),
     questionsAwaited: isAwaited(scored),
     score: scoreOf(scored),

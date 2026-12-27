@@ -85,6 +85,10 @@ from dogear_adapters.postgres.schema import (
     due_attempts,
     due_language,
     due_session,
+    explained_word,
+    explanation_page,
+    explanation_quote,
+    explanation_text,
     finding_assessment,
     finding_kind,
     finding_page,
@@ -97,6 +101,9 @@ from dogear_adapters.postgres.schema import (
     finished_book,
     finished_books,
     finished_reader,
+    named_at,
+    named_session,
+    named_words,
     note_kind,
     note_page,
     note_position,
@@ -139,6 +146,7 @@ from dogear_adapters.postgres.schema import (
     question_second,
     question_text,
     question_third,
+    question_word,
     questions,
     reading_session_assessments,
     reading_sessions,
@@ -153,6 +161,7 @@ from dogear_adapters.postgres.schema import (
     scan_retake_of,
     scan_session,
     scan_taken_at,
+    scan_underlined,
     scans,
     session_book,
     session_completed_at,
@@ -176,6 +185,13 @@ from dogear_adapters.postgres.schema import (
     summary_session,
     summary_text,
     summary_written_at,
+    unknown_words,
+    word_explanations,
+    word_id,
+    word_position,
+    word_session,
+    word_text,
+    word_way,
 )
 from dogear_adapters.postgres.schema import book_id as book_key
 from dogear_adapters.postgres.schema import question_id as question_key
@@ -183,6 +199,7 @@ from dogear_adapters.postgres.schema import scan_id as scan_key
 from dogear_adapters.postgres.schema import session_id as session_key
 from dogear_application.ports import (
     Accounts,
+    AskedWord,
     Assessments,
     Books,
     Credential,
@@ -197,6 +214,7 @@ from dogear_application.ports import (
     StoryNotes,
     TokenDigest,
     UnitOfWork,
+    UnknownWords,
 )
 from dogear_domain.accounts import (
     Account,
@@ -212,6 +230,7 @@ from dogear_domain.accounts import (
 from dogear_domain.assessment import (
     Answer,
     Assessment,
+    Explanation,
     Finding,
     FindingKind,
     ModelId,
@@ -229,6 +248,7 @@ from dogear_domain.identifiers import (
     ReadingSessionId,
     ScanId,
     SummaryId,
+    UnknownWordId,
 )
 from dogear_domain.language import Language, parse_language
 from dogear_domain.reading import (
@@ -264,6 +284,14 @@ from dogear_domain.reading import (
 )
 from dogear_domain.rejection import Rejected
 from dogear_domain.skills import Skill, skill_named
+from dogear_domain.words import (
+    Asking,
+    NamedWords,
+    RecordedWord,
+    UnknownWord,
+    Way,
+    way_named,
+)
 from dogear_logs.events import get_logger
 
 logger = get_logger(__name__)
@@ -856,7 +884,11 @@ class PostgresReadingSessions(ReadingSessions):
         checked = select(checked_id).where(checked_session == session_id)
         asked = select(question_key).where(question_assessment.in_(checked))
         written = select(summary_id).where(summary_session == session_id)
+        named = select(word_id).where(word_session == session_id)
         for gone in (
+            delete(word_explanations).where(explained_word.in_(named)),
+            delete(unknown_words).where(word_session == session_id),
+            delete(named_words).where(named_session == session_id),
             delete(answers).where(answer_question.in_(asked)),
             delete(questions).where(question_assessment.in_(checked)),
             delete(assessment_findings).where(finding_assessment.in_(checked)),
@@ -1019,9 +1051,20 @@ class PostgresAssessments(Assessments):
                     question_quote: question.quote,
                     question_page: question.page,
                     question_kind: question.kind,
+                    question_word: question.word,
                 }
             )
             _ = await self.connection.execute(asked)
+        for explanation in assessment.explanations:
+            explained = insert(word_explanations).values(
+                {
+                    explained_word: explanation.word,
+                    explanation_text: explanation.text,
+                    explanation_quote: explanation.quote,
+                    explanation_page: explanation.page,
+                }
+            )
+            _ = await self.connection.execute(explained)
 
     @override
     async def remove(self, session: ReadingSessionId) -> None:
@@ -1098,35 +1141,16 @@ class PostgresAssessments(Assessments):
 
     async def _questions(self, assessments_of: Sequence[UUID]) -> Mapping[UUID, list[Question]]:
         statement = (
-            select(
-                question_assessment,
-                question_key,
-                question_text,
-                question_first,
-                question_second,
-                question_third,
-                question_right,
-                question_quote,
-                question_page,
-                question_kind,
-            )
+            select(question_assessment, *question_columns)
             .where(question_assessment.in_(assessments_of))
             .order_by(question_assessment, question_position)
         )
         rows = await self.connection.execute(statement)
         found: defaultdict[UUID, list[Question]] = defaultdict(list)
-        for assessment, identifier, text, first, second, third, right, quote, page, kind in rows:
-            found[assessment].append(
-                Question(
-                    QuestionId(identifier),
-                    text,
-                    (first, second, third),
-                    right,
-                    quote,
-                    page,
-                    question_kind_of(kind),
-                )
-            )
+        for row in rows:
+            assessment: UUID = row[0]
+            stored: StoredQuestion = row[1:]
+            found[assessment].append(question_of(stored))
         return found
 
     @override
@@ -1187,6 +1211,7 @@ class PostgresPages(Pages):
                     scan_model: scan.model,
                     scan_handed_in_at: scan.handed_in_at,
                     scan_retake_of: scan.retake_of,
+                    scan_underlined: list(scan.underlined),
                 }
             )
             .on_conflict_do_nothing(index_elements=[scan_key])
@@ -1224,6 +1249,7 @@ class PostgresPages(Pages):
                 scan_taken_at,
                 scan_model,
                 scan_retake_of,
+                scan_underlined,
                 page_number,
                 page_words,
                 page_digest,
@@ -1240,7 +1266,8 @@ class PostgresPages(Pages):
         found: dict[ScanId, Scan] = {}
         for row in (await self.connection.execute(statement)).all():
             identifier, session, stopped_at, handed_in_at, taken_at, model, retake_of = row[:7]
-            stored: StoredPage = row[7:]
+            underlined: Sequence[str] = row[7]
+            stored: StoredPage = row[8:]
             if stopped_at is None:
                 raise LookupError(f"scan {identifier} belongs to a reading session that runs")
             scan = found.get(ScanId(identifier)) or Scan(
@@ -1252,6 +1279,7 @@ class PostgresPages(Pages):
                 model=model,
                 pages=(),
                 retake_of=scan_id_if_any(retake_of),
+                underlined=tuple(underlined),
             )
             found[scan.id] = with_page(scan, stored)
         return list(found.values())
@@ -1264,6 +1292,8 @@ class PostgresPages(Pages):
     @override
     async def clear(self, scan_id: ScanId) -> None:
         _ = await self.connection.execute(delete(pages).where(page_scan == scan_id))
+        emptied = update(scans).where(scan_key == scan_id).values({scan_underlined: []})
+        _ = await self.connection.execute(emptied)
 
     @override
     async def hand_in(self, session_id: ReadingSessionId, at: datetime) -> None:
@@ -1577,10 +1607,41 @@ def finding_kind_of(name: str) -> FindingKind:
 
 def question_kind_of(name: str) -> QuestionKind:
     match name:
-        case "basic" | "inferential":
+        case "basic" | "inferential" | "word":
             return name
         case _:
             raise ValueError(f"the database holds a question of an unknown kind: {name}")
+
+
+# What each query that builds a question reads, in the order of `StoredQuestion`.
+question_columns = (
+    question_key,
+    question_text,
+    question_first,
+    question_second,
+    question_third,
+    question_right,
+    question_quote,
+    question_page,
+    question_kind,
+    question_word,
+)
+
+type StoredQuestion = tuple[UUID, str, str, str, str, int, str, int | None, str, UUID | None]
+
+
+def question_of(stored: StoredQuestion) -> Question:
+    identifier, text, first, second, third, right, quote, page, kind, word = stored
+    return Question(
+        QuestionId(identifier),
+        text,
+        (first, second, third),
+        right,
+        quote,
+        page,
+        question_kind_of(kind),
+        None if word is None else UnknownWordId(word),
+    )
 
 
 def answer_of(name: str) -> BreakAnswer:
@@ -1655,6 +1716,190 @@ class PostgresPageBreaks(PageBreaks):
         return dict(found)
 
 
+def way_of(name: str) -> Way:
+    way = way_named(name)
+    if way is None:
+        raise ValueError(f"the database holds a word named in an unknown way: {name}")
+    return way
+
+
+def stored_word(word: UUID | None, text: str | None, way: str | None) -> UnknownWord | None:
+    """The word of a row of an outer join. A reader who knew every word has a row without one."""
+    if word is None or text is None or way is None:
+        return None
+    return UnknownWord(UnknownWordId(word), text, way_of(way))
+
+
+def chosen_right(option: int | None, right: int) -> bool | None:
+    """Whether the chosen option of an outer join is the right one, or None without an answer."""
+    return None if option is None else option == right
+
+
+@dataclass(frozen=True, slots=True)
+class PostgresUnknownWords(UnknownWords):
+    connection: AsyncConnection
+
+    @override
+    async def add(self, named: NamedWords) -> None:
+        statement = insert(named_words).values(
+            {named_session: named.session, named_at: named.named_at}
+        )
+        _ = await self.connection.execute(statement)
+        if not named.words:
+            return
+        rows = [
+            {
+                word_id.name: word.id,
+                word_session.name: named.session,
+                word_position.name: position,
+                word_text.name: word.text,
+                word_way.name: word.way,
+            }
+            for position, word in enumerate(named.words)
+        ]
+        _ = await self.connection.execute(insert(unknown_words), rows)
+
+    @override
+    async def of_sessions(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Mapping[ReadingSessionId, NamedWords]:
+        statement = (
+            select(named_session, named_at, word_id, word_text, word_way)
+            .join_from(named_words, unknown_words, word_session == named_session, isouter=True)
+            .where(named_session.in_(sessions))
+            .order_by(named_session, word_position)
+        )
+        found: dict[ReadingSessionId, NamedWords] = {}
+        for session, at, word, text, way in (await self.connection.execute(statement)).all():
+            session_id = ReadingSessionId(session)
+            named = found.get(session_id) or NamedWords(session_id, (), utc(at))
+            stored = stored_word(word, text, way)
+            if stored is not None:
+                named = replace(named, words=(*named.words, stored))
+            found[session_id] = named
+        return found
+
+    @override
+    async def of_reader(self, reader: AccountId) -> Sequence[RecordedWord]:
+        statement = (
+            select(
+                word_id,
+                word_text,
+                word_way,
+                session_key,
+                session_book,
+                book_language,
+                named_at,
+                session_started_at,
+                session_day,
+            )
+            .join_from(unknown_words, named_words, word_session == named_session)
+            .join(reading_sessions, named_session == session_key)
+            .join(books, session_book == book_key)
+            .where(session_reader == reader)
+            .order_by(named_at, session_key, word_position)
+        )
+        rows = await self.connection.execute(statement)
+        return [
+            RecordedWord(
+                id=UnknownWordId(word),
+                text=text,
+                way=way_of(way),
+                session=ReadingSessionId(session),
+                book=BookId(book),
+                language=stored_language(language),
+                named_at=utc(at),
+                started_at=utc(started_at),
+                day=day,
+            )
+            for word, text, way, session, book, language, at, started_at, day in rows
+        ]
+
+    @override
+    async def askings(self, reader: AccountId) -> Sequence[Asking]:
+        statement = (
+            select(
+                question_word,
+                session_key,
+                session_started_at,
+                session_day,
+                question_right,
+                answer_option,
+            )
+            .join_from(
+                reading_sessions, reading_session_assessments, checked_session == session_key
+            )
+            .join(questions, question_assessment == checked_id)
+            # A word of a deleted book is gone, and the question about it stays.
+            .join(unknown_words, question_word == word_id)
+            .join(answers, answer_question == question_key, isouter=True)
+            .where(session_reader == reader)
+        )
+        rows = await self.connection.execute(statement)
+        return [
+            Asking(
+                UnknownWordId(word),
+                ReadingSessionId(session),
+                utc(started_at),
+                day,
+                chosen_right(option, right),
+            )
+            for word, session, started_at, day, right, option in rows
+        ]
+
+    @override
+    async def explanations(
+        self, words: Sequence[UnknownWordId]
+    ) -> Mapping[UnknownWordId, Explanation]:
+        statement = select(
+            explained_word, explanation_text, explanation_quote, explanation_page
+        ).where(explained_word.in_(words))
+        rows = await self.connection.execute(statement)
+        return {
+            UnknownWordId(word): Explanation(UnknownWordId(word), text, quote, page)
+            for word, text, quote, page in rows
+        }
+
+    @override
+    async def questions_of(
+        self, words: Sequence[UnknownWordId]
+    ) -> Mapping[UnknownWordId, Question]:
+        statement = (
+            select(*question_columns)
+            .join_from(unknown_words, reading_session_assessments, checked_session == word_session)
+            .join(
+                questions,
+                (question_assessment == checked_id) & (question_word == word_id),
+            )
+            .where(word_id.in_(words))
+        )
+        rows = await self.connection.execute(statement)
+        found = [question_of((*row,)) for row in rows]
+        return {question.word: question for question in found if question.word is not None}
+
+    @override
+    async def asked_in(self, session: ReadingSessionId) -> Mapping[UnknownWordId, AskedWord]:
+        statement = (
+            select(word_id, word_text, session_key, session_book, explanation_text)
+            .join_from(reading_session_assessments, questions, question_assessment == checked_id)
+            .join(unknown_words, question_word == word_id)
+            .join(reading_sessions, word_session == session_key)
+            .join(word_explanations, explained_word == word_id, isouter=True)
+            .where(checked_session == session)
+        )
+        rows = await self.connection.execute(statement)
+        return {
+            UnknownWordId(word): AskedWord(
+                UnknownWordId(word),
+                text,
+                ReadingSessionId(named_in),
+                BookId(book),
+                explanation,
+            )
+            for word, text, named_in, book, explanation in rows
+        }
+
+
 @dataclass(frozen=True, slots=True)
 class PostgresUnitOfWork(UnitOfWork):
     connection: AsyncConnection
@@ -1698,6 +1943,11 @@ class PostgresUnitOfWork(UnitOfWork):
     @override
     def retellings(self) -> Retellings:
         return PostgresRetellings(self.connection)
+
+    @property
+    @override
+    def unknown_words(self) -> UnknownWords:
+        return PostgresUnknownWords(self.connection)
 
 
 @dataclass(frozen=True, slots=True)

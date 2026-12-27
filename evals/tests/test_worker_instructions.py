@@ -5,6 +5,7 @@ from typing import override
 import pytest
 
 from dogear_worker import rubrics
+from dogear_worker import underline_instructions as underlines
 from dogear_worker.assessment import assess
 from dogear_worker.page_break_instructions import DEFAULT_MODEL, EFFORT, MAX_TOKENS, PAGE_BREAK
 from dogear_worker.ports import LlmProvider, ProviderUnavailable
@@ -17,6 +18,8 @@ from evals.memory_instructions import for_book, with_earlier, written
 from evals.page_breaks import CHECKERS, BreakCase, request_of
 from evals.questions import NOTES_DIR, asking, load_cases
 from evals.story_cases import STORIES
+from evals.underlines import MODELS, Photo
+from evals.underlines import request_of as underline_request
 
 PASSAGE = "The crow held a piece of cheese."
 
@@ -47,6 +50,23 @@ def test_for_a_passage_without_absent_pages_the_worker_asks_as_measured() -> Non
 
     assert instructions_of(request) == for_book(STORY_NOTES, "en")
     assert material_of(request) == with_earlier([written(measured)], ("passage", PASSAGE))
+
+
+@pytest.mark.parametrize("model", MODELS)
+def test_the_search_for_underlines_asks_as_the_worker_does(model: str) -> None:
+    photo = Photo(1, "image/jpeg", b"a photo", ("thimble",), ())
+
+    measured = underline_request(model, photo)
+
+    # One message with the photo and the text after it, and no system text.
+    assert (measured.instructions, measured.content) == ("", underlines.UNDERLINES)
+    assert (measured.image, measured.media_type) == (b"a photo", "image/jpeg")
+    assert (measured.effort, measured.max_tokens, measured.answer) == (
+        underlines.EFFORT,
+        underlines.MAX_TOKENS,
+        underlines.UnderlineAnswer,
+    )
+    assert underlines.DEFAULT_MODEL in MODELS
 
 
 class Recorder(LlmProvider):

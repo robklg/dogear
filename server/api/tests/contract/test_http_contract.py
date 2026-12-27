@@ -32,11 +32,13 @@ from dogear_adapters.fakes import (
     PlainHasher,
     ScriptedAssessor,
     ScriptedCatalogue,
+    ScriptedHardWordFinder,
     ScriptedPageBreakChecker,
     ScriptedPageReader,
     ScriptedRecogniser,
     ScriptedReteller,
     ScriptedStoryNoteWriter,
+    ScriptedUnderlineFinder,
 )
 from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
 from dogear_adapters.system import SecretTokens, SystemClock, TimeOrderedIdentifiers
@@ -156,6 +158,12 @@ PREPARED: dict[str, tuple[State | None, State, State, State]] = {
         "assessed",
     ),
 }
+PREPARED["GET /reading-sessions/{readingSessionId}/word-suggestions"] = (
+    None,
+    "reading",
+    "assessed",
+    "awaiting_summary",
+)
 PAGES_COMPLETE = "PUT /reading-sessions/{readingSessionId}/assessment-request"
 READING_TIME = "PUT /reading-sessions/{readingSessionId}/reading-time"
 # The body with which an operation succeeds, where a generated one mostly does not.
@@ -355,6 +363,8 @@ def wiring(database_url: str) -> Wiring:
         page_break_checker=ScriptedPageBreakChecker(),
         story_note_writer=ScriptedStoryNoteWriter(),
         reteller=ScriptedReteller(),
+        hard_word_finder=ScriptedHardWordFinder(answer=["waits"]),
+        underline_finder=ScriptedUnderlineFinder(),
         catalogue=ScriptedCatalogue(candidates=[FOX], covers={COVER_ID: cover}),
         hasher=PlainHasher(),
         tokens=SecretTokens(),

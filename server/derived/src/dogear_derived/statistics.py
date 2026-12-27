@@ -21,6 +21,7 @@ type StatisticKey = Literal[
     "reading_speed",
     "understanding",
     "right_inferential_answers",
+    "words_learned",
 ]
 
 
@@ -54,6 +55,7 @@ def of_reading_session(
     speed: int | None,
     understanding: int | None,
     share: int | None,
+    words_learned: int | None = None,
 ) -> Sequence[Statistic]:
     """What one reading session tells over time. One that it does not count for is left out.
 
@@ -64,6 +66,7 @@ def of_reading_session(
         ("reading_speed", speed),
         ("understanding", understanding),
         ("right_inferential_answers", share),
+        ("words_learned", words_learned),
     )
     found.extend(Statistic(key, value) for key, value in values if value is not None)
     return found

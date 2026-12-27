@@ -43,6 +43,7 @@ import {
 import type { MessageKey } from "../messages";
 import "./gallery.css";
 import { GraphSamples, ProgressScreens } from "./Progress";
+import { WordScreens } from "./Words";
 
 const nothing = (): void => undefined;
 // An address that serves no picture, so the plain cover shows.
@@ -343,6 +344,7 @@ function Components(): JSX.Element {
           </ScreenFrame>
         </Window>
         <PracticeScreens />
+        <WordScreens />
         <ProgressScreens />
       </Samples>
       <Samples of="Screen frame, dark">

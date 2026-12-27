@@ -290,7 +290,7 @@ screen stays about books.
 While the browser app knows a handed-in reading session of the account in the
 last 52 weeks, the statistics screen shall show first the graph of each skill
 that is a goal of the account and has a graph, then the weeks, then the graphs
-of the other skills.
+of the other skills, that of the words learned only once a word is learned.
 Rationale: a reader sees first what they chose to improve, and can look at the
 rest.
 
@@ -312,7 +312,7 @@ draw a mark, and list the title and the day of each mark.
 Rationale: a new book is often the reason why a line moves.
 
 ### SCREEN-068 A graph says what it can tell
-The statistics screen shall say for each line of a graph whether it changed
+The statistics screen shall say for each line of a graph of averages whether it changed
 (STAT-007), that no change is clear, or how many reading sessions it needs
 before it can tell.
 Rationale: a reader does not take an up or a down for progress or for a fault
@@ -453,9 +453,45 @@ book does not state the answer.
 Rationale: a reader who searches for the sentence would think that they missed
 it.
 
+### SCREEN-072 Unknown words are named after the photos
+Where a reading session holds the goal vocabulary, the browser app shall let
+the reader name up to five unknown words between the photos and the hand-in,
+typed or selected, with the underlined words selected already, and let them go
+on at any moment.
+Rationale: the reader has the book at hand and still knows where they stopped.
+Nobody waits for a suggestion.
+
+### SCREEN-073 A word question explains its word
+When a word question has its answer, the browser app shall show the sentence
+that holds the word, its explanation where one is stored, and for a word of an
+earlier reading session the title of its book where that book is stored.
+Rationale: before the answer the explanation would give it away. A sentence of
+another book needs its name. A deleted book takes its words and explanations
+along, and the question stays.
+
+### SCREEN-074 The collection is one step away
+The browser app shall show a reader their unknown words with explanation and
+whether each is learned, offered in the app bar where the account has the goal
+vocabulary and no onboarding is on the screen, and on the statistics screen.
+Rationale: a reader finds a word again from every screen, and the books screen
+stays about books.
+
+### SCREEN-075 The words learned have their own sentence
+The statistics screen shall say under the words learned how many were learned
+in the last 52 weeks and, while there is none, that a word is learned when the
+reader knows it in a later reading session.
+Rationale: a count has no noise to tell a change from.
+
+### SCREEN-076 An explanation is promised only from a photo
+While a reading session has no photo, the screen for unknown words shall say
+that the app keeps the words and can explain a word only from a photo of the
+pages.
+Rationale: without a page nothing tells what a word means there, and the book
+is still at hand for a photo.
+
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, the browser app shall let the
-reader photograph pages and go on to the summary at any moment.
+reader photograph pages and go on from the photos at any moment.
 Rationale: the pages tell what was read, and a reader who cannot or will not
 photograph them still finishes.
 

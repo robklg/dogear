@@ -1229,6 +1229,8 @@ paths:
                         value: 100
                       - key: right_inferential_answers
                         value: 50
+                      - key: words_learned
+                        value: 4
                   - bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
                     day: "2026-03-15"
                     language: en
@@ -1393,6 +1395,76 @@ paths:
                 $ref: "#/components/schemas/Problem"
               example:
                 code: question_answered
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
+  /reading-sessions/{readingSessionId}/word-suggestions:
+    parameters:
+      - $ref: "#/components/parameters/ReadingSessionId"
+    get:
+      operationId: suggestWords
+      summary: Suggest words of a reading session that the reader may not know
+      description: >-
+        The words that the reader underlined, and the hard words that a model
+        finds in the passage. Nothing is stored. There are no hard words while no
+        model gives any.
+      tags: [reading]
+      responses:
+        "200":
+          description: The suggested words. Both lists are empty where there is none.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WordSuggestions"
+              example:
+                underlined: [perched]
+                suggested: [flattery, morsel]
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/ReadingSessionUnknown"
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
+  /unknown-words:
+    get:
+      operationId: listUnknownWords
+      summary: List the unknown words of the account that is signed in
+      description: Each word once, the one named last first, 100 to a page.
+      tags: [reading]
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: The page of words to return, counted from 1. Left out, the first one.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+          example: 1
+      responses:
+        "200":
+          description: A page of the words, with the number of all of them.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnknownWordPage"
+              example:
+                words:
+                  - id: 018f4ea1-6f7a-7b8c-8d9e-0f1a2b3c4d5e
+                    text: flattery
+                    language: en
+                    bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                    learned: false
+                    explanation: Nice words that somebody says to get something.
+                    quote: The crow was pleased by the flattery of the fox.
+                    page: 13
+                total: 1
+                learned: 0
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
         "422":
           $ref: "#/components/responses/Refused"
         "500":
@@ -1851,6 +1923,130 @@ components:
           format: date-time
           description: The moment the reader handed in.
           example: "2026-03-14T16:25:00Z"
+        unknownWords:
+          type: array
+          description: >-
+            The unknown words that the reader named. Empty: they knew every word.
+            Absent: they were not asked. The core server keeps the first ones up
+            to its bound and refuses no hand-in for them. A repeat changes
+            nothing.
+          example:
+            - text: flattery
+              way: typed
+          items:
+            $ref: "#/components/schemas/NamedWord"
+    NamedWord:
+      type: object
+      description: An unknown word as a reader named it, with the way in which they did.
+      additionalProperties: false
+      required: [text, way]
+      properties:
+        text:
+          type: string
+          description: The word, or a few words together. The core server holds the bound.
+          example: flattery
+        way:
+          type: string
+          enum: [typed, suggested, underlined]
+          description: Whether the reader typed it, picked a suggestion or underlined it on a page.
+          example: typed
+    WordSuggestions:
+      type: object
+      description: Words of a passage that a reader may not know.
+      additionalProperties: false
+      required: [underlined, suggested]
+      properties:
+        underlined:
+          type: array
+          maxItems: 100
+          description: The words that the reader underlined, as the photos of the pages show them.
+          example: [perched]
+          items:
+            type: string
+        suggested:
+          type: array
+          maxItems: 20
+          description: The words of the passage that a model takes as hard, without the underlined and the learned ones.
+          example: [flattery, morsel]
+          items:
+            type: string
+    UnknownWordPage:
+      type: object
+      description: One page of the unknown words of a reader.
+      additionalProperties: false
+      required: [words, total, learned]
+      properties:
+        words:
+          type: array
+          maxItems: 100
+          description: The words, each once, the one named last first.
+          example:
+            - id: 018f4ea1-6f7a-7b8c-8d9e-0f1a2b3c4d5e
+              text: flattery
+              language: en
+              bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+              learned: false
+          items:
+            $ref: "#/components/schemas/UnknownWord"
+        total:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000000
+          description: The number of all words of the reader.
+          example: 12
+        learned:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000000
+          description: The number of those that are learned.
+          example: 4
+    UnknownWord:
+      type: object
+      description: A word that a reader named because they did not know it.
+      additionalProperties: false
+      required: [id, text, language, bookId, learned]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The identifier of the word as it was named last.
+          example: 018f4ea1-6f7a-7b8c-8d9e-0f1a2b3c4d5e
+        text:
+          type: string
+          description: The word, as the reader named it.
+          example: flattery
+        language:
+          type: string
+          description: The book language of the word, as a code of ISO 639-1.
+          example: en
+        bookId:
+          type: string
+          format: uuid
+          description: The identifier of the book that the word was named in.
+          example: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+        learned:
+          type: boolean
+          description: Whether the reader knew it when a later reading session asked it again.
+          example: false
+        explanation:
+          type: string
+          maxLength: 1000
+          description: What the word means in its sentence, in the app language. Present once a model has written it.
+          example: Nice words that somebody says to get something.
+        quote:
+          type: string
+          maxLength: 1000
+          description: The sentence of the book that holds the word. Present with the explanation.
+          example: The crow was pleased by the flattery of the fox.
+        page:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100000
+          description: The page of the quote, where it prints a number.
+          example: 13
     AccountList:
       type: object
       description: The accounts of the household.
@@ -2215,6 +2411,23 @@ components:
               rightOption: 0
               quote: If the crow sang, the cheese would fall.
               page: 13
+        wordQuestions:
+          type: array
+          description: The questions about words, asked after the inferential ones. Present while there is one.
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/WordQuestion"
+          example:
+            - id: 018f4ea2-7a8b-7c9d-9e0f-1a2b3c4d5e6f
+              text: What does flattery mean here?
+              options: [nice words to get something, a kind of cheese, a loud song]
+              rightOption: 0
+              quote: The crow was pleased by the flattery of the fox.
+              page: 13
+              askedAgain: false
+              word: flattery
+              explanation: Nice words that somebody says to get something.
+              bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
         summaryFindings:
           type: array
           description: What the summary got wrong or left out. Present once every question has its answer and there is one.
@@ -2495,7 +2708,9 @@ components:
             The statistics that it has, each key once. reading_minutes is always
             there. reading_speed (words a minute), understanding and
             right_inferential_answers (both from 0 to 100) are left out where the
-            reading session does not count for them.
+            reading session does not count for them. words_learned, the learned
+            words of the book language up to and including this reading session,
+            is left out while that number is zero.
           example:
             - key: reading_minutes
               value: 20
@@ -2693,6 +2908,18 @@ components:
           format: date-time
           description: The moment the reader finished the summary.
           example: "2026-03-14T16:25:00Z"
+        unknownWords:
+          type: array
+          description: >-
+            The unknown words that the reader named. Empty: they knew every word.
+            Absent: they were not asked. The core server keeps the first ones up
+            to its bound and refuses no hand-in for them. A repeat changes
+            nothing.
+          example:
+            - text: flattery
+              way: typed
+          items:
+            $ref: "#/components/schemas/NamedWord"
     Summary:
       type: object
       description: The summary of a completed reading session.
@@ -2773,6 +3000,77 @@ components:
           maximum: 2
           description: The option that the reader chose. Present once they have answered.
           example: 1
+    WordQuestion:
+      type: object
+      description: >-
+        A multiple-choice question about what an unknown word means in its
+        sentence. It is answered once.
+      additionalProperties: false
+      required: [id, text, options, rightOption, quote, askedAgain]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The identifier of the question.
+          example: 018f4ea2-7a8b-7c9d-9e0f-1a2b3c4d5e6f
+        text:
+          type: string
+          maxLength: 1000
+          description: The question, in the app language.
+          example: What does flattery mean here?
+        options:
+          type: array
+          description: The three options, in the order to show them.
+          minItems: 3
+          maxItems: 3
+          items:
+            type: string
+            maxLength: 1000
+          example: [nice words to get something, a kind of cheese, a loud song]
+        rightOption:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2
+          description: The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.
+          example: 0
+        quote:
+          type: string
+          maxLength: 1000
+          description: The sentence of the book that holds the word.
+          example: The crow was pleased by the flattery of the fox.
+        page:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100000
+          description: The page of the quote, where it prints a number.
+          example: 13
+        chosenOption:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2
+          description: The option that the reader chose. Present once they have answered.
+          example: 1
+        askedAgain:
+          type: boolean
+          description: Whether the word is one of an earlier reading session.
+          example: false
+        word:
+          type: string
+          description: The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.
+          example: flattery
+        explanation:
+          type: string
+          maxLength: 1000
+          description: What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.
+          example: Nice words that somebody says to get something.
+        bookId:
+          type: string
+          format: uuid
+          description: The identifier of the book that the word was named in. Left out where that book was deleted.
+          example: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
     SummaryFinding:
       type: object
       description: One thing that a summary got wrong or left out, with the sentence of the book that shows it.
@@ -2864,8 +3162,8 @@ components:
           type: string
           pattern: ^[a-z][a-z_]{0,39}$
           description: >-
-            reading, streak, summary, inferential_questions or right_answers.
-            An app shows a key that it does not know as something extra.
+            reading, streak, summary, inferential_questions, unknown_words or
+            right_answers. An app shows a key that it does not know as something extra.
           example: reading
         points:
           type: integer

@@ -25,6 +25,12 @@ The evaluation shall choose a configuration by the decision rule alone.
 Rationale: a rule that is fixed before the results are known cannot be bent to
 a favourite.
 
+### EVAL-004 A photo of a real page leaves no trace
+The evaluation of underlines shall read its photos from the directory that the
+person names, and report counts, without a word of a page, a title or the name
+of a file.
+Rationale: the pages are of real books, and the repository is public.
+
 ## Decisions
 
 - Decision rule of `stories/`: the set is valid when the memory "none" finds at
@@ -37,13 +43,14 @@ a favourite.
   planted mistakes and missing events. Among those, fewer false accusations
   win. A difference of one case is a tie, decided by needless questions, then
   waiting time, then cost.
-- `page_break_decision.py` states the rule for `SET=breaks`,
-  `question_decision.py` for `SET=questions`.
+- `*_decision.py` states the rule for `SET=breaks`, `questions` and
+  `underlines`.
 - The other choices need two complete repetitions. A configuration takes part
   with two answers or more on nine cases in ten, and is compared on the cases
   that all of those answered.
 - The rule and the cases stay as they are once a full run has used them.
-- Notes, page breaks and questions use the worker's instructions; others are here.
+- Notes, breaks, questions and underlines use the worker's instructions; others
+  are here.
 - Sonnet 5.6 writes the story notes and checks the summary. `results.md`
   holds measurements and fallbacks.
 - A text is in the public domain or written for this set, and names no title

@@ -68,6 +68,9 @@ def key_of(request: Request, repetition: int) -> str:
         request.max_tokens,
         repetition,
     ]
+    # Only where there is one, so that the keys of earlier runs stay.
+    if request.image is not None:
+        parts.append(hashlib.sha256(request.image).hexdigest())
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
 

@@ -127,7 +127,8 @@ test("SCREEN-064 the graph of a goal stands before the weeks, and the others aft
 });
 
 test("SCREEN-064 without a goal that has a graph the weeks come first", async () => {
-  await open(year, ["vocabulary"]);
+  // A goal that this version of the app does not know has no graph.
+  await open(year, ["spelling" as Skill]);
 
   expect(sections()).toEqual(["Your weeks", "Questions between the lines", "Reading speed", "Books that you started"]);
 });

@@ -14,6 +14,8 @@ from starlette.exceptions import HTTPException
 
 from dogear_logs.requests import RequestLog
 from dogear_worker.assessment import assess
+from dogear_worker.hard_word_instructions import DEFAULT_MODEL as DEFAULT_HARD_WORD_MODEL
+from dogear_worker.hard_words import find_hard_words
 from dogear_worker.kept_photos import (
     KEEP_PHOTOS_VARIABLE,
     KeepingPageReader,
@@ -23,6 +25,7 @@ from dogear_worker.page_break_instructions import DEFAULT_MODEL as DEFAULT_PAGE_
 from dogear_worker.page_breaks import check_page_break
 from dogear_worker.page_reading import read_pages
 from dogear_worker.ports import (
+    HardWordFinder,
     LlmProvider,
     NoteWriter,
     PageBreakChecker,
@@ -30,8 +33,10 @@ from dogear_worker.ports import (
     ProviderUnavailable,
     Recogniser,
     Reteller,
+    UnderlineFinder,
 )
 from dogear_worker.providers.anthropic_assessor import AnthropicAssessor
+from dogear_worker.providers.anthropic_hard_word_finder import AnthropicHardWordFinder
 from dogear_worker.providers.anthropic_note_writer import AnthropicNoteWriter
 from dogear_worker.providers.anthropic_page_break_checker import AnthropicPageBreakChecker
 from dogear_worker.providers.anthropic_page_reader import (
@@ -44,23 +49,30 @@ from dogear_worker.providers.anthropic_recogniser import (
     AnthropicRecogniser,
 )
 from dogear_worker.providers.anthropic_reteller import AnthropicReteller
+from dogear_worker.providers.anthropic_underline_finder import AnthropicUnderlineFinder
 from dogear_worker.providers.fixed import FixedProvider
+from dogear_worker.providers.fixed_hard_word_finder import FixedHardWordFinder
 from dogear_worker.providers.fixed_note_writer import FixedNoteWriter
 from dogear_worker.providers.fixed_page_break_checker import FixedPageBreakChecker
 from dogear_worker.providers.fixed_page_reader import FixedPageReader
 from dogear_worker.providers.fixed_recogniser import FixedRecogniser
 from dogear_worker.providers.fixed_reteller import FixedReteller
+from dogear_worker.providers.fixed_underline_finder import FixedUnderlineFinder
+from dogear_worker.providers.no_hard_word_finder import NoHardWordFinder
 from dogear_worker.providers.no_note_writer import NoNoteWriter
 from dogear_worker.providers.no_page_break_checker import NoPageBreakChecker
 from dogear_worker.providers.no_page_reader import NoPageReader
 from dogear_worker.providers.no_recogniser import NoRecogniser
 from dogear_worker.providers.no_reteller import NoReteller
+from dogear_worker.providers.no_underline_finder import NoUnderlineFinder
 from dogear_worker.recognition import recognise_photo, recognise_text
 from dogear_worker.retelling import retell
 from dogear_worker.retelling_instructions import DEFAULT_MODEL as DEFAULT_RETELLING_MODEL
 from dogear_worker.rubrics import DEFAULT_MODEL as DEFAULT_ASSESSMENT_MODEL
 from dogear_worker.story_note_instructions import DEFAULT_MODEL as DEFAULT_STORY_NOTE_MODEL
 from dogear_worker.story_notes import write_story_notes
+from dogear_worker.underline_instructions import DEFAULT_MODEL as DEFAULT_UNDERLINE_MODEL
+from dogear_worker.underlines import find_underlines
 from dogear_worker_contract.assessment import (
     ASSESSMENT_PATH,
     AssessmentRequest,
@@ -72,6 +84,11 @@ from dogear_worker_contract.book_recognition import (
     PhotoRecognitionRequest,
     RecognitionResponse,
     TextRecognitionRequest,
+)
+from dogear_worker_contract.hard_words import (
+    HARD_WORDS_PATH,
+    HardWordsRequest,
+    HardWordsResponse,
 )
 from dogear_worker_contract.page_break import (
     PAGE_BREAK_PATH,
@@ -94,6 +111,11 @@ from dogear_worker_contract.story_notes import (
     StoryNotesRequest,
     StoryNotesResponse,
 )
+from dogear_worker_contract.underlines import (
+    UNDERLINES_PATH,
+    UnderlinesRequest,
+    UnderlinesResponse,
+)
 
 LLM_PROVIDER_VARIABLE = "DOGEAR_LLM_PROVIDER"
 ASSESSMENT_MODEL_VARIABLE = "DOGEAR_ASSESSMENT_MODEL"
@@ -105,6 +127,8 @@ PAGE_MODEL_VARIABLE = "DOGEAR_PAGE_MODEL"
 PAGE_BREAK_MODEL_VARIABLE = "DOGEAR_PAGE_BREAK_MODEL"
 STORY_NOTE_MODEL_VARIABLE = "DOGEAR_STORY_NOTE_MODEL"
 RETELLING_MODEL_VARIABLE = "DOGEAR_RETELLING_MODEL"
+HARD_WORD_MODEL_VARIABLE = "DOGEAR_HARD_WORD_MODEL"
+UNDERLINE_MODEL_VARIABLE = "DOGEAR_UNDERLINE_MODEL"
 ANTHROPIC_KEY_VARIABLE = "ANTHROPIC_API_KEY"
 SERVICE_UNAVAILABLE = 503
 NOT_FOUND = 404
@@ -206,6 +230,28 @@ class Retellings:
         return answer
 
 
+@dataclass(frozen=True, slots=True)
+class WordFindings:
+    hard_word_finder: HardWordFinder
+    underline_finder: UnderlineFinder
+
+    async def hard_words(self, request: HardWordsRequest) -> HardWordsResponse | Response:
+        answer = await find_hard_words(self.hard_word_finder, request)
+        if isinstance(answer, ProviderUnavailable):
+            return problem(SERVICE_UNAVAILABLE, "hard_word_finder_unavailable")
+        return answer
+
+    async def underlined(self, request: UnderlinesRequest) -> UnderlinesResponse | Response:
+        try:
+            content = base64.b64decode(request.photo, validate=True)
+        except binascii.Error:
+            return problem(UNPROCESSABLE, "request_malformed")
+        answer = await find_underlines(self.underline_finder, content, request.media_type)
+        if isinstance(answer, ProviderUnavailable):
+            return problem(SERVICE_UNAVAILABLE, "underline_finder_unavailable")
+        return answer
+
+
 async def malformed_request(_request: Request, _error: Exception) -> Response:
     return problem(UNPROCESSABLE, "request_malformed")
 
@@ -287,6 +333,59 @@ def add_retellings(app: FastAPI, reteller: Reteller) -> FastAPI:
         response_model=RetellingResponse,
     )
     return app
+
+
+def add_word_finders(
+    app: FastAPI, hard_words: HardWordFinder, underlines: UnderlineFinder
+) -> FastAPI:
+    finders = WordFindings(hard_words, underlines)
+    app.add_api_route(
+        HARD_WORDS_PATH,
+        finders.hard_words,
+        methods=["POST"],
+        response_model=HardWordsResponse,
+    )
+    app.add_api_route(
+        UNDERLINES_PATH,
+        finders.underlined,
+        methods=["POST"],
+        response_model=UnderlinesResponse,
+    )
+    return app
+
+
+def hard_word_finder_from(environment: Mapping[str, str]) -> HardWordFinder:
+    """Hard words are words of pages that are read, so one setting chooses both."""
+    name = environment.get(PAGE_READER_VARIABLE, "")
+    match name:
+        case "fixed":
+            return FixedHardWordFinder()
+        case "none":
+            return NoHardWordFinder()
+        case "anthropic":
+            return AnthropicHardWordFinder(
+                api_key=anthropic_key(environment, PAGE_READER_VARIABLE),
+                model=environment.get(HARD_WORD_MODEL_VARIABLE) or DEFAULT_HARD_WORD_MODEL,
+            )
+        case _:
+            raise ConfigurationError(f"{PAGE_READER_VARIABLE} names no known page reader: {name!r}")
+
+
+def underline_finder_from(environment: Mapping[str, str]) -> UnderlineFinder:
+    """Underlines lie on the photos of pages that are read, so one setting chooses both."""
+    name = environment.get(PAGE_READER_VARIABLE, "")
+    match name:
+        case "fixed":
+            return FixedUnderlineFinder()
+        case "none":
+            return NoUnderlineFinder()
+        case "anthropic":
+            return AnthropicUnderlineFinder(
+                api_key=anthropic_key(environment, PAGE_READER_VARIABLE),
+                model=environment.get(UNDERLINE_MODEL_VARIABLE) or DEFAULT_UNDERLINE_MODEL,
+            )
+        case _:
+            raise ConfigurationError(f"{PAGE_READER_VARIABLE} names no known page reader: {name!r}")
 
 
 def provider_from(environment: Mapping[str, str]) -> LlmProvider:
@@ -425,4 +524,7 @@ def create_app() -> FastAPI:
         note_writer_from(os.environ),
         page_break_checker_from(os.environ),
     )
-    return add_retellings(app, reteller_from(os.environ))
+    app = add_retellings(app, reteller_from(os.environ))
+    return add_word_finders(
+        app, hard_word_finder_from(os.environ), underline_finder_from(os.environ)
+    )

@@ -35,7 +35,13 @@ import type {
   Question,
   StatedReadingTime,
   Statistic,
+  NamedWord,
+  UnknownWordPage,
+  WordQuestion,
+  WordSuggestions,
 } from "../api/generated/client.schemas";
+import { wordKey } from "../logic/unknown-words";
+import { collectionOf, HARD, keptWords, learnedUpTo, UNDERLINED, wordQuestionsOf, type WithWords } from "./words";
 import {
   countedMinutes,
   earnedField,
@@ -58,6 +64,9 @@ import { tiers, type Tier } from "../logic/tiers";
 import { candidatesFor, knowsCover } from "./catalogue";
 import { coverBytes } from "./cover";
 
+/** The body of a hand-in, whose list of words is only read. */
+type WithWordsBody<Body> = Omit<Body, "unknownWords"> & { readonly unknownWords?: readonly NamedWord[] };
+
 export interface RecordedReadingSession {
   /** The account that started the reading session. */
   readonly accountId: string;
@@ -79,6 +88,10 @@ export interface RecordedReadingSession {
   /** The basic questions. Missing until the assessment worker answered. */
   readonly questions?: readonly Question[];
   readonly inferentialQuestions?: readonly Question[];
+  /** The unknown words of the hand-in. Missing where the reader was not asked. */
+  readonly namedWords?: readonly NamedWord[];
+  /** The questions about words. Missing until the assessment worker answered. */
+  readonly wordQuestions?: readonly WordQuestion[];
   /** The minutes that the reader stated. */
   readonly statedMinutes?: number;
 }
@@ -371,18 +384,55 @@ function hasPages({ scans = {} }: RecordedReadingSession): boolean {
   return Object.values(scans).flat().length > 0;
 }
 
-/** The questions of both kinds. */
-function askedOf({ questions = [], inferentialQuestions = [] }: RecordedReadingSession): readonly Question[] {
-  return [...questions, ...inferentialQuestions];
+/** The questions of all kinds. */
+function askedOf(found: RecordedReadingSession): readonly Question[] {
+  const { questions = [], inferentialQuestions = [], wordQuestions = [] } = found;
+  return [...questions, ...inferentialQuestions, ...wordQuestions];
+}
+
+/** What a handed-in reading session tells of its words, or null where its book is gone. */
+function withWordsOf(household: Household, found: RecordedReadingSession): WithWords | null {
+  const book = household.books.find(({ id }) => id === found.readingSession.bookId);
+  return book === undefined
+    ? null
+    : {
+        readingSession: found.readingSession,
+        language: book.language,
+        day: found.day ?? new Date(found.readingSession.startedAt).toISOString().slice(0, 10),
+        named: found.namedWords,
+        questions: found.wordQuestions,
+      };
+}
+
+/** The handed-in reading sessions of the account, in the order of their starts. */
+function handedInOf(household: Household, accountId: string): readonly RecordedReadingSession[] {
+  return household.readingSessions
+    .filter((found) => found.accountId === accountId && found.readingSession.state === "completed")
+    .sort((one, other) => (isEarlier(one.readingSession, other.readingSession) ? -1 : 1));
+}
+
+function wordsOfAccount(household: Household, accountId: string): readonly WithWords[] {
+  return handedInOf(household, accountId).flatMap((found) => withWordsOf(household, found) ?? []);
+}
+
+/** The identifiers of the questions about words of a reading session. */
+function wordQuestionId(readingSessionId: string): (nth: number) => string {
+  return (nth) => `00000000-0000-4000-a000-${readingSessionId.slice(-10)}${String(nth).padStart(2, "0")}`;
 }
 
 /** The reading session with the questions that its goals ask. Without a page there is no text to ask about. */
-function assessed(found: RecordedReadingSession): RecordedReadingSession {
+function assessed(household: Household, found: RecordedReadingSession): RecordedReadingSession {
   const isPractised = found.readingSession.goals?.includes("comprehension") === true;
+  const own = withWordsOf(household, found);
+  const earlier = handedInOf(household, found.accountId)
+    .filter((other) => isEarlier(other.readingSession, found.readingSession))
+    .flatMap((other) => withWordsOf(household, other) ?? []);
   return {
     ...found,
     questions: hasPages(found) ? QUESTIONS : [],
     inferentialQuestions: hasPages(found) && isPractised ? INFERENTIAL_QUESTIONS : [],
+    wordQuestions:
+      hasPages(found) && own !== null ? wordQuestionsOf(own, earlier, wordQuestionId(found.readingSession.id)) : [],
   };
 }
 
@@ -396,6 +446,8 @@ function factsOf(found: RecordedReadingSession): Scored {
     isUntold: found.pagesComplete !== true,
     questions,
     inferentialQuestions,
+    wordQuestions: found.wordQuestions,
+    lookedForWords: found.namedWords !== undefined,
     words,
     stated: found.statedMinutes,
   };
@@ -624,11 +676,17 @@ function passageWordsOf(found: RecordedReadingSession): number {
 
 /** The statistics of each handed-in reading session of the account, in the order of their starts (STAT-004). */
 function statisticsOverTime(household: Household, account: Account): ReadingSessionStatistics[] {
-  return household.readingSessions
-    .filter((found) => found.accountId === account.id && found.readingSession.state === "completed")
-    .sort((one, other) => (isEarlier(one.readingSession, other.readingSession) ? -1 : 1))
+  const handedIn = handedInOf(household, account.id);
+  const learned = learnedUpTo(
+    handedIn.map(
+      (found) =>
+        withWordsOf(household, found) ?? { readingSession: found.readingSession, language: "", day: "" },
+    ),
+  );
+  return handedIn
+    .map((found, place) => ({ found, wordsLearned: learned[place] ?? 0 }))
     .slice(-MOST_SESSIONS_OVER_TIME)
-    .flatMap((found) => {
+    .flatMap(({ found, wordsLearned }) => {
       const { bookId, startedAt } = found.readingSession;
       const book = household.books.find(({ id }) => id === bookId);
       return book === undefined
@@ -640,7 +698,10 @@ function statisticsOverTime(household: Household, account: Account): ReadingSess
               day: found.day ?? new Date(startedAt).toISOString().slice(0, 10),
               language: book.language,
               startsBook: startsBook(household, found),
-              statistics: statisticsOverTimeOf(factsOf(found), passageWordsOf(found)),
+              statistics: [
+                ...statisticsOverTimeOf(factsOf(found), passageWordsOf(found)),
+                ...(wordsLearned === 0 ? [] : [{ key: "words_learned", value: wordsLearned }]),
+              ],
             },
           ];
     });
@@ -712,13 +773,16 @@ export interface CoreServer {
   readonly submitSummary: (
     sender: Account | null,
     readingSessionId: string,
-    summary: NewSummary,
+    summary: WithWordsBody<NewSummary>,
   ) => Outcome<ReadingSession>;
   readonly completeWithoutSummary: (
     sender: Account | null,
     readingSessionId: string,
-    completion: Completion,
+    completion: WithWordsBody<Completion>,
   ) => Outcome<ReadingSession>;
+  /** The underlined and the hard words of the pages of a reading session. */
+  readonly suggestWords: (sender: Account | null, readingSessionId: string) => Outcome<WordSuggestions>;
+  readonly listUnknownWords: (sender: Account | null, page?: number) => Outcome<UnknownWordPage>;
   readonly getReadingSession: (sender: Account | null, readingSessionId: string) => Outcome<ReadingSession>;
   /** The pages that a model reads on a photo. */
   readonly scanPages: (
@@ -864,6 +928,29 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
     });
   }
 
+  /**
+   * Hand in, and record the unknown words of the first hand-in of a reading session with the goal vocabulary
+   * (WORD-001, WORD-002).
+   */
+  function handIn(
+    before: RecordedReadingSession | undefined,
+    unknownWords: readonly NamedWord[] | undefined,
+    handed: () => Outcome<ReadingSession>,
+  ): Outcome<ReadingSession> {
+    const outcome = handed();
+    const found = before === undefined ? undefined : recorded(before.readingSession.id);
+    if (
+      outcome.kind === "confirmed" &&
+      found !== undefined &&
+      unknownWords !== undefined &&
+      before?.readingSession.state === "awaiting_summary" &&
+      found.readingSession.goals?.includes("vocabulary") === true
+    ) {
+      record({ ...found, namedWords: keptWords(unknownWords) });
+    }
+    return outcome;
+  }
+
   /** The reading session with its pages, and once handed in with its questions and score. */
   function readSession(sender: Account | null, readingSessionId: string): Outcome<ReadingSession> {
     const outcome = step(sender, readingSessionId, (readingSession) => readingSession);
@@ -908,7 +995,24 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
     if (handedIn.length > MOST_SESSIONS_DELETED || minutes > MOST_MINUTES_DELETED) {
       return refused("book_read_too_much");
     }
-    const kept = readingSessions.filter((found) => !doomed.includes(found));
+    // A word goes with its book. The question that another reading session asked stays with its sentence.
+    const forgotten = (question: WordQuestion): WordQuestion => {
+      if (question.bookId !== bookId) {
+        return question;
+      }
+      const rest = { ...question };
+      delete rest.word;
+      delete rest.explanation;
+      delete rest.bookId;
+      return rest;
+    };
+    const kept = readingSessions
+      .filter((found) => !doomed.includes(found))
+      .map((found) =>
+        found.wordQuestions === undefined || !isMine(found.accountId)
+          ? found
+          : { ...found, wordQuestions: found.wordQuestions.map(forgotten) },
+      );
     const owners = everyone ? [] : ownersOf(bookId).filter((accountId) => accountId !== account.id);
     const isGone = owners.length === 0 && !kept.some((found) => found.readingSession.bookId === bookId);
     change((household) => ({
@@ -1196,19 +1300,24 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         return confirmed(readingSession);
       }),
     stopReading: (sender, readingSessionId, { stoppedAt }) => step(sender, readingSessionId, stopAt(stoppedAt)),
-    submitSummary: (sender, readingSessionId, summary) => step(sender, readingSessionId, summarize(summary)),
-    completeWithoutSummary: (sender, readingSessionId, { completedAt }) => {
+    submitSummary: (sender, readingSessionId, { unknownWords, ...summary }) =>
+      handIn(recorded(readingSessionId), unknownWords, () =>
+        step(sender, readingSessionId, summarize(summary)),
+      ),
+    completeWithoutSummary: (sender, readingSessionId, { completedAt, unknownWords }) => {
       const before = recorded(readingSessionId);
-      const outcome = step(sender, readingSessionId, (readingSession) => {
-        if (readingSession.state !== "awaiting_summary") {
-          return isSameMoment(completedAt, before?.completedAt)
-            ? readingSession
-            : "reading_session_not_awaiting_summary";
-        }
-        return readingSession.stoppedAt !== undefined && isBefore(completedAt, readingSession.stoppedAt)
-          ? "reading_session_completed_before_stop"
-          : { ...readingSession, state: "completed" };
-      });
+      const outcome = handIn(before, unknownWords, () =>
+        step(sender, readingSessionId, (readingSession) => {
+          if (readingSession.state !== "awaiting_summary") {
+            return isSameMoment(completedAt, before?.completedAt)
+              ? readingSession
+              : "reading_session_not_awaiting_summary";
+          }
+          return readingSession.stoppedAt !== undefined && isBefore(completedAt, readingSession.stoppedAt)
+            ? "reading_session_completed_before_stop"
+            : { ...readingSession, state: "completed" };
+        }),
+      );
       const found = recorded(readingSessionId);
       if (outcome.kind === "confirmed" && found !== undefined && before?.readingSession.state === "awaiting_summary") {
         record({ ...found, completedAt });
@@ -1233,7 +1342,7 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
           ...found,
           pagesComplete: true,
           ...(questions === undefined ? {} : { questions }),
-          ...(questions?.length === 0 ? { inferentialQuestions: [] } : {}),
+          ...(questions?.length === 0 ? { inferentialQuestions: [], wordQuestions: [] } : {}),
         });
         return confirmed(null);
       }),
@@ -1250,12 +1359,13 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         if (question.chosenOption !== undefined && question.chosenOption !== option) {
           return refused("question_answered");
         }
-        const answered = (questions: readonly Question[] = []): readonly Question[] =>
+        const answered = <Asked extends Question>(questions: readonly Asked[] = []): readonly Asked[] =>
           questions.map((other) => (other === question ? { ...other, chosenOption: option } : other));
         record({
           ...found,
           questions: answered(found.questions),
           inferentialQuestions: answered(found.inferentialQuestions),
+          wordQuestions: answered(found.wordQuestions),
         });
         return readSession(sender, readingSessionId);
       }),
@@ -1363,6 +1473,32 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       asSignedIn(sender, (account) => confirmed(finishedBooksOf(store.read(), currentOf(account)))),
     getStatistics: (sender) =>
       asSignedIn(sender, (account) => confirmed(statisticsOverTime(store.read(), currentOf(account)))),
+    suggestWords: (sender, readingSessionId) =>
+      asSignedIn(sender, (account) => {
+        const found = recorded(readingSessionId);
+        if (found?.accountId !== account.id) {
+          return refused("reading_session_unknown");
+        }
+        // Without the goal and without text the core server asks no model (WORD-006).
+        if (found.readingSession.goals?.includes("vocabulary") !== true || !hasPages(found)) {
+          return confirmed({ underlined: [], suggested: [] });
+        }
+        const learned = new Set(
+          collectionOf(wordsOfAccount(store.read(), account.id), 1)
+            .words.filter((word) => word.learned)
+            .map((word) => wordKey(word.text)),
+        );
+        return confirmed({
+          underlined: [...UNDERLINED],
+          suggested: HARD.filter((word) => !learned.has(wordKey(word))),
+        });
+      }),
+    listUnknownWords: (sender, page = 1) =>
+      asSignedIn(sender, (account) =>
+        page >= 1
+          ? confirmed(collectionOf(wordsOfAccount(store.read(), account.id), page))
+          : refused("request_malformed"),
+      ),
     getBookProgress: (sender, bookId) =>
       asSignedIn(sender, (account) =>
         sees(account, bookId)
@@ -1416,7 +1552,7 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       change((household) => ({
         ...household,
         readingSessions: household.readingSessions.map((other) =>
-          other.pagesComplete === true && other.questions === undefined ? assessed(other) : other,
+          other.pagesComplete === true && other.questions === undefined ? assessed(household, other) : other,
         ),
       }));
     },

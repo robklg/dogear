@@ -16,7 +16,15 @@ from typing import Literal, NewType, Protocol, runtime_checkable
 from uuid import UUID
 
 from dogear_domain.accounts import Account, AccountName, BirthDate, Theme, Tier
-from dogear_domain.assessment import Answer, Assessment, Finding, QuestionDraft
+from dogear_domain.assessment import (
+    Answer,
+    Assessment,
+    Explanation,
+    Finding,
+    Question,
+    QuestionDraft,
+    WordDraft,
+)
 from dogear_domain.books import (
     Book,
     Cover,
@@ -25,7 +33,13 @@ from dogear_domain.books import (
     Search,
     SearchText,
 )
-from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
+from dogear_domain.identifiers import (
+    AccountId,
+    BookId,
+    ReadingSessionId,
+    ScanId,
+    UnknownWordId,
+)
 from dogear_domain.language import Language
 from dogear_domain.photo import Photo
 from dogear_domain.reading import (
@@ -50,6 +64,7 @@ from dogear_domain.reading import (
 )
 from dogear_domain.rejection import Rejected
 from dogear_domain.skills import Skill
+from dogear_domain.words import Asking, NamedWords, RecordedWord
 
 PasswordHash = NewType("PasswordHash", str)
 SignInToken = NewType("SignInToken", str)
@@ -337,7 +352,8 @@ class Assessments(Protocol):
     async def record(self, assessment: Assessment) -> None:
         """Store the assessment, unless its reading session has one.
 
-        The reading session has no pending assessment afterwards.
+        The reading session has no pending assessment afterwards. The explanations are read
+        through `UnknownWords`, so an assessment that is read back holds none.
         """
         ...
 
@@ -584,6 +600,8 @@ class AssessmentRequest:
     # The number of questions of each kind to write.
     basic_questions: int
     inferential_questions: int
+    # The unknown words that the passage holds, each to explain and to ask about.
+    words: Sequence[str] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -594,6 +612,7 @@ class Judgement:
     questions: Sequence[QuestionDraft]
     model: str
     rubric: str
+    words: Sequence[WordDraft] = ()
 
 
 @runtime_checkable
@@ -629,6 +648,82 @@ class Retellings(Protocol):
     async def of(self, session: ReadingSessionId, language: Language) -> Retelling | None: ...
 
 
+type HardWordRejection = Literal["hard_words_unavailable"]
+
+
+@runtime_checkable
+class HardWordFinder(Protocol):
+    async def find(
+        self, language: Language, parts: Sequence[str], youngest: int, oldest: int | None
+    ) -> Sequence[str] | Rejected[HardWordRejection]:
+        """Have a model name the words of a passage that are hard at these ages.
+
+        The hardest first. An outage is a rejection.
+        """
+        ...
+
+
+type UnderlineRejection = Literal["underlines_unavailable"]
+
+
+@runtime_checkable
+class UnderlineFinder(Protocol):
+    async def find(self, photo: Photo) -> Sequence[str] | Rejected[UnderlineRejection]:
+        """Have a model name the words on a photo that have a line under them."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class AskedWord:
+    """What is stored about the word that a word question asks about."""
+
+    word: UnknownWordId
+    text: str
+    # The reading session in which the word was named, and its book.
+    session: ReadingSessionId
+    book: BookId
+    explanation: str | None
+
+
+@runtime_checkable
+class UnknownWords(Protocol):
+    """Deleting a reading session deletes its words and their explanations."""
+
+    async def add(self, named: NamedWords) -> None:
+        """Store that the reader of a stored reading session looked for words, and which."""
+        ...
+
+    async def of_sessions(
+        self, sessions: Sequence[ReadingSessionId]
+    ) -> Mapping[ReadingSessionId, NamedWords]:
+        """The words of those reading sessions in which the reader looked for them."""
+        ...
+
+    async def of_reader(self, reader: AccountId) -> Sequence[RecordedWord]:
+        """Every word of the reader, by the moment of naming, then as it was handed in."""
+        ...
+
+    async def askings(self, reader: AccountId) -> Sequence[Asking]:
+        """Every word question on the reading sessions of the reader, in any order."""
+        ...
+
+    async def explanations(
+        self, words: Sequence[UnknownWordId]
+    ) -> Mapping[UnknownWordId, Explanation]:
+        """The explanations of those words that have one."""
+        ...
+
+    async def questions_of(
+        self, words: Sequence[UnknownWordId]
+    ) -> Mapping[UnknownWordId, Question]:
+        """For each word that has one, the word question of its own reading session."""
+        ...
+
+    async def asked_in(self, session: ReadingSessionId) -> Mapping[UnknownWordId, AskedWord]:
+        """The words that the word questions of a reading session ask about, if stored."""
+        ...
+
+
 @runtime_checkable
 class UnitOfWork(Protocol):
     @property
@@ -654,6 +749,9 @@ class UnitOfWork(Protocol):
 
     @property
     def retellings(self) -> Retellings: ...
+
+    @property
+    def unknown_words(self) -> UnknownWords: ...
 
 
 @runtime_checkable

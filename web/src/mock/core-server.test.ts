@@ -309,6 +309,83 @@ describe.each(standIns)("$name", ({ open }) => {
     });
   });
 
+  /** A reading session with the goal vocabulary and a page, handed in with these words, once assessed. */
+  async function readForWords(
+    server: Api,
+    bookId: string,
+    id: string,
+    day: string,
+    words: readonly string[],
+  ): Promise<void> {
+    const at = (time: string): string => `${day}T${time}:00.000Z`;
+    await dataOf(server.startReadingSession(id, { bookId, startedAt: at("16:00"), goals: ["vocabulary"] }));
+    await dataOf(server.stopReading(id, { stoppedAt: at("16:20") }));
+    await dataOf(
+      server.completeWithoutSummary(id, {
+        completedAt: at("16:25"),
+        unknownWords: words.map((text) => ({ text, way: "typed" as const })),
+      }),
+    );
+    await dataOf(server.scanPages(id, id, photoOf(100), at("16:20")));
+    await dataOf(server.requestAssessment(id, { language: "en" }));
+    await server.getReadingSession(id);
+  }
+
+  test("WORD-001 a hand-in keeps five different words, and a word question earns as any other", async () => {
+    const { server, bookId } = await signedInWithBook();
+    const words = ["beak", "Beak", "perched", "morsel", "glossy", "cunning", "flattery"];
+
+    await readForWords(server, bookId, first, "2026-03-14", words);
+
+    const { wordQuestions = [], questions = [] } = await dataOf(server.getReadingSession(first));
+    expect(wordQuestions.map(({ word }) => word)).toEqual(["beak", "perched", "morsel", "glossy", "cunning"]);
+    for (const { id, rightOption } of [...questions, ...wordQuestions]) {
+      await dataOf(server.answerQuestion(first, id, { option: rightOption }));
+    }
+    const answered = await dataOf(server.getReadingSession(first));
+    expect(answered).toMatchObject({ score: { understanding: 100 } });
+    expect(answered.earned?.parts).toContainEqual({ key: "unknown_words", points: 5 });
+    expect(answered.earned?.parts).toContainEqual({ key: "right_answers", points: 8 });
+    expect(await dataOf(server.listUnknownWords(1))).toMatchObject({ total: 5, learned: 0 });
+  });
+
+  test("WORD-006 the suggestions are those of a reading session with the goal and a page", async () => {
+    const { server, bookId } = await signedInWithBook();
+    await dataOf(server.startReadingSession(first, { bookId, startedAt, goals: ["vocabulary"] }));
+    await dataOf(server.stopReading(first, { stoppedAt }));
+    expect(await dataOf(server.suggestWords(first))).toEqual({ underlined: [], suggested: [] });
+
+    await dataOf(server.scanPages(first, second, photoOf(100), stoppedAt));
+
+    expect(await dataOf(server.suggestWords(first))).toEqual({
+      underlined: ["beak"],
+      suggested: ["flattery", "perched"],
+    });
+    expect(await server.suggestWords(second)).toEqual(rejected("reading_session_unknown"));
+  });
+
+  test("WORD-004 a word is asked again a day later, counts as learned and is forgotten with its book", async () => {
+    const { server, bookId } = await signedInWithBook();
+    await readForWords(server, bookId, first, "2026-03-14", ["beak"]);
+    const other = await dataOf(server.addBook({ title: "The Lion and the Mouse", language: knownLanguage("en") }));
+    await readForWords(server, other.id, second, "2026-03-15", []);
+    const { wordQuestions = [] } = await dataOf(server.getReadingSession(second));
+    expect(wordQuestions).toMatchObject([{ word: "beak", askedAgain: true, bookId }]);
+
+    for (const { id, rightOption } of wordQuestions) {
+      await dataOf(server.answerQuestion(second, id, { option: rightOption }));
+    }
+
+    expect(await dataOf(server.listUnknownWords(1))).toMatchObject({ total: 1, learned: 1 });
+    const statistics = await dataOf(server.getStatistics());
+    expect(statistics.at(-1)?.statistics).toContainEqual({ key: "words_learned", value: 1 });
+    await dataOf(server.deleteBook(bookId));
+    const [kept] = (await dataOf(server.getReadingSession(second))).wordQuestions ?? [];
+    expect(kept).not.toHaveProperty("word");
+    expect(kept).not.toHaveProperty("explanation");
+    expect(await dataOf(server.listUnknownWords(1))).toMatchObject({ total: 0, learned: 0 });
+  });
+
   test("QUIZ-005 a reading session with the goal comprehension has inferential questions after the basic ones", async () => {
     const without = await dataOf((await assessed(["vocabulary"])).getReadingSession(first));
 

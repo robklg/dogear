@@ -260,6 +260,8 @@ question_quote: Column[str] = Column("quote", Text, nullable=False)
 question_page: Column[int | None] = Column("page", Integer, nullable=True)
 # The database checks no list of kinds: the domain holds it.
 question_kind: Column[str] = Column("kind", Text, nullable=False, server_default=text("'basic'"))
+# The word that a word question asks about. It may be deleted, so it is no foreign key.
+question_word: Column[UUID] = Column("unknown_word_id", Uuid, nullable=True)
 questions = Table(
     "questions",
     metadata,
@@ -274,6 +276,7 @@ questions = Table(
     question_quote,
     question_page,
     question_kind,
+    question_word,
     UniqueConstraint("assessment_id", "position"),
     CheckConstraint("right_option BETWEEN 0 AND 2", name="right_option_in_range"),
 )
@@ -318,6 +321,10 @@ scan_handed_in_at: Column[datetime | None] = Column(
 )
 # The photo that this one was taken in place of. It may be missing, so it is no foreign key.
 scan_retake_of: Column[UUID] = Column("retake_of", Uuid, nullable=True)
+# The words of its pages that a model saw a line under.
+scan_underlined: Column[list[str]] = Column(
+    "underlined", ARRAY[str](Text), nullable=False, server_default=text("'{}'")
+)
 scans = Table(
     "scans",
     metadata,
@@ -327,7 +334,43 @@ scans = Table(
     scan_model,
     scan_handed_in_at,
     scan_retake_of,
+    scan_underlined,
     Index("scans_reading_session_id_idx", scan_session),
+)
+
+# A row exists for each reading session in which the reader looked for unknown words.
+named_session: Column[UUID] = Column("reading_session_id", ForeignKey(session_id), primary_key=True)
+named_at: Column[datetime] = Column("named_at", DateTime(timezone=True), nullable=False)
+named_words = Table("named_words", metadata, named_session, named_at)
+
+word_id: Column[UUID] = Column("id", Uuid, primary_key=True)
+word_session: Column[UUID] = Column("reading_session_id", ForeignKey(named_session), nullable=False)
+word_position: Column[int] = Column("position", Integer, nullable=False)
+word_text: Column[str] = Column("text", Text, nullable=False)
+word_way: Column[str] = Column("way", Text, nullable=False)
+unknown_words = Table(
+    "unknown_words",
+    metadata,
+    word_id,
+    word_session,
+    word_position,
+    word_text,
+    word_way,
+    UniqueConstraint("reading_session_id", "position"),
+)
+
+explained_word: Column[UUID] = Column("word_id", ForeignKey(word_id), primary_key=True)
+explanation_text: Column[str] = Column("explanation", Text, nullable=False)
+explanation_quote: Column[str] = Column("quote", Text, nullable=False)
+# Absent where the page of the quote has no number.
+explanation_page: Column[int | None] = Column("page", Integer, nullable=True)
+word_explanations = Table(
+    "word_explanations",
+    metadata,
+    explained_word,
+    explanation_text,
+    explanation_quote,
+    explanation_page,
 )
 
 page_scan: Column[UUID] = Column("scan_id", ForeignKey(scan_id), primary_key=True)

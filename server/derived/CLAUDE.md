@@ -47,7 +47,8 @@ not have to be the goal. The limit also bounds a timer that ran on.
 ### SCORE-004 Points for practice
 When a practice is done, the core server shall derive its fixed points, whatever
 its result and beyond the limit of the day: 15 for a summary that was handed in,
-and 5 once every inferential question of the reading session has its answer.
+5 once every inferential question of the reading session has its answer, and 5
+where the reader looked for unknown words.
 Rationale: practice is effort beside reading, and earns about what the same
 minutes of reading earn.
 
@@ -160,6 +161,28 @@ the first, in the order of the stops, that the reader handed in of the book, or
 the first since they finished it.
 Rationale: another book changes how fast a reader reads. A book that is read
 again starts afresh (SES-009).
+
+### WORD-003 Learned word
+The core server shall take a word as learned from the first reading session in
+which a word question about it was asked again and answered right. Words with
+the same letters in the same book language are one word.
+Rationale: a word that is known on a later day has stayed. The question in its
+own reading session follows its explanation too closely to show that.
+
+### WORD-004 Words to ask again
+When a reading session is assessed, the core server shall ask again, for a word
+that is not learned since it was last named, its own word question: at most
+three a reading session, in the book language of that reading session, a day or
+more after the word was named or asked last, the longest ago first.
+Rationale: days between two questions show what stayed. Few questions keep it
+short.
+
+### STAT-009 Words learned
+The core server shall derive for each handed-in reading session the number of
+words of its book language that are learned up to and including it, and none
+while that number is zero.
+Rationale: a count that is whole for each reading session needs no other to be
+drawn.
 
 ### SCAN-002 Every page of a passage counts
 The core server shall count for a reading session the words of each page of its

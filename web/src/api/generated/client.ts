@@ -30,6 +30,7 @@ import type {
   FinishedBookList,
   Goals,
   Health,
+  ListUnknownWordsParams,
   NewBook,
   NewSummary,
   NotAParentResponse,
@@ -52,7 +53,9 @@ import type {
   StatisticsOverTime,
   ThemeChoice,
   TierSettings,
-  Unavailable
+  Unavailable,
+  UnknownWordPage,
+  WordSuggestions
 } from './client.schemas';
 
 
@@ -2440,6 +2443,140 @@ export const answerQuestion = async (readingSessionId: string,
 
   const data: answerQuestionResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as answerQuestionResponse
+}
+
+
+
+export type suggestWordsResponse200 = {
+  data: WordSuggestions
+  status: 200
+}
+
+export type suggestWordsResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type suggestWordsResponse404 = {
+  data: ReadingSessionUnknownResponse
+  status: 404
+}
+
+export type suggestWordsResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type suggestWordsResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type suggestWordsResponseSuccess = (suggestWordsResponse200) & {
+  headers: Headers;
+};
+export type suggestWordsResponseError = (suggestWordsResponse401 | suggestWordsResponse404 | suggestWordsResponse422 | suggestWordsResponse500) & {
+  headers: Headers;
+};
+
+export type suggestWordsResponse = (suggestWordsResponseSuccess | suggestWordsResponseError)
+
+export const getSuggestWordsUrl = (readingSessionId: string,) => {
+
+
+
+
+  return `/api/reading-sessions/${readingSessionId}/word-suggestions`
+}
+
+/**
+ * The words that the reader underlined, and the hard words that a model finds in the passage. Nothing is stored. There are no hard words while no model gives any.
+ * @summary Suggest words of a reading session that the reader may not know
+ */
+export const suggestWords = async (readingSessionId: string, options?: RequestInit): Promise<suggestWordsResponse> => {
+
+  const res = await fetch(getSuggestWordsUrl(readingSessionId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: suggestWordsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as suggestWordsResponse
+}
+
+
+
+export type listUnknownWordsResponse200 = {
+  data: UnknownWordPage
+  status: 200
+}
+
+export type listUnknownWordsResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type listUnknownWordsResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type listUnknownWordsResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type listUnknownWordsResponseSuccess = (listUnknownWordsResponse200) & {
+  headers: Headers;
+};
+export type listUnknownWordsResponseError = (listUnknownWordsResponse401 | listUnknownWordsResponse422 | listUnknownWordsResponse500) & {
+  headers: Headers;
+};
+
+export type listUnknownWordsResponse = (listUnknownWordsResponseSuccess | listUnknownWordsResponseError)
+
+export const getListUnknownWordsUrl = (params?: ListUnknownWordsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/unknown-words?${stringifiedParams}` : `/api/unknown-words`
+}
+
+/**
+ * Each word once, the one named last first, 100 to a page.
+ * @summary List the unknown words of the account that is signed in
+ */
+export const listUnknownWords = async (params?: ListUnknownWordsParams, options?: RequestInit): Promise<listUnknownWordsResponse> => {
+
+  const res = await fetch(getListUnknownWordsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listUnknownWordsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listUnknownWordsResponse
 }
 
 

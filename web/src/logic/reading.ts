@@ -10,6 +10,8 @@ import {
   untoldOf,
   canStart,
   changeDraft,
+  changeWords,
+  markWordsDone,
   discard,
   discardRecorded,
   dismiss,
@@ -62,6 +64,7 @@ import type {
   UuidSource,
 } from "./ports";
 import { isSetAside, readStored, removeStored, writeStored } from "./stored";
+import type { Choice } from "./unknown-words";
 
 /** The account whose record the device shows, and whether the core server confirmed its sign-in. */
 export interface Owner {
@@ -118,6 +121,10 @@ export interface Reading {
   readonly markScanned: (scanned: boolean) => void;
   /** The reader says that these missing pages are fine. */
   readonly acceptMissing: (places: readonly MissingPlace[]) => void;
+  /** The reader selects or deselects unknown words. */
+  readonly changeWords: (change: (choice: Choice) => Choice) => void;
+  /** The reader goes on from the unknown words to the hand-in, or back to them. */
+  readonly markWordsDone: (done: boolean) => void;
   readonly finishBook: (bookId: string) => void;
   /** The reader is done with the submitted reading session. It sends nothing. */
   readonly leaveSubmitted: () => void;
@@ -325,15 +332,18 @@ export function createReading(ports: ReadingPorts): Reading {
         });
       case "stop":
         return writes.stopReading(write.readingSessionId, { stoppedAt: write.stoppedAt });
-      case "summary":
+      case "summary": {
+        const words = write.unknownWords === undefined ? {} : { unknownWords: write.unknownWords };
         // An empty text stands for a reading session that is handed in without a summary.
         if (write.text === "") {
-          return writes.completeWithoutSummary(write.readingSessionId, { completedAt: write.writtenAt });
+          return writes.completeWithoutSummary(write.readingSessionId, { completedAt: write.writtenAt, ...words });
         }
         return writes.submitSummary(write.readingSessionId, {
           text: write.text,
           writtenAt: write.writtenAt,
+          ...words,
         });
+      }
       case "finish":
         return writes.finishBook(write.bookId, { finishedAt: write.finishedAt });
       case "discard":
@@ -547,6 +557,12 @@ export function createReading(ports: ReadingPorts): Reading {
     },
     acceptMissing: (places) => {
       update((current) => acceptMissing(current, places));
+    },
+    changeWords: (change) => {
+      update((current) => changeWords(current, change));
+    },
+    markWordsDone: (done) => {
+      update((current) => markWordsDone(current, done));
     },
     finishBook: (bookId) => {
       act((current) => finishBook(current, bookId, now.peek()));

@@ -11,7 +11,7 @@ from typing import Literal
 from dogear_worker.story_note_instructions import ABSENT, MATERIAL, language_name
 from dogear_worker_contract.assessment import AssessmentRequest
 
-VERSION = "assessment-2"
+VERSION = "assessment-3"
 # Room for the thought on a passage of many pages.
 MAX_TOKENS = 16_000
 EFFORT: Literal["low", "medium", "high"] = "medium"
@@ -60,6 +60,14 @@ QUESTIONS = (
     "best, copied literally and never translated. Write each question and its options in {own}, "
     "in words that a child {ages} reads easily. "
 )
+WORDS = (
+    "The child did not know these words of the passage: they stand in <words>. In words, write "
+    "for each of them, as given: explanation, what it means as this passage uses it, in {own}, in "
+    "one or two short sentences that a child {ages} reads easily, without the word itself; "
+    "passage_quote, the sentence of the passage that holds it, copied literally; question, which "
+    "asks what the word means in that sentence and names the word; three options, each a short "
+    "meaning, of which one fits; and answer. No other question asks what a word means. "
+)
 ABSENT_PAGES = (
     f" Where the passage says {ABSENT}, pages of the book are missing. Nothing is known of them, "
     "so say and ask nothing about them, and take no statement of the child about them as a "
@@ -85,7 +93,8 @@ def asked_of(request: AssessmentRequest) -> str:
 
 def instructions_for(request: AssessmentRequest) -> str:
     check = SUMMARY_CHECK if request.summary is not None else NO_SUMMARY
-    written = (BOOK + check + asked_of(request) + QUESTIONS).format(
+    words = WORDS if request.words else ""
+    written = (BOOK + check + asked_of(request) + QUESTIONS + words).format(
         book=language_name(request.language),
         own=language_name(request.own_language),
         ages=ages_of(request.youngest, request.oldest),

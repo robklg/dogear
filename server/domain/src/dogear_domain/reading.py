@@ -175,6 +175,8 @@ class Scan:
     pages: Sequence[Page]
     # The photo that this one was taken in place of. It may be unknown, or of another session.
     retake_of: ScanId | None = None
+    # The words of these pages that a model saw a line under.
+    underlined: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -311,6 +313,16 @@ def words_of(pages: Sequence[Page]) -> Words:
 def quoted_words(text: str) -> Sequence[str]:
     """The words of a text as a quote is compared: a dash separates two words."""
     return text_words(DASH.sub(" ", text))
+
+
+def word_key(text: str) -> str:
+    """What tells two words apart: their letters, without case and punctuation."""
+    return " ".join(quoted_words(text))
+
+
+def holds(quote: str, text: str) -> bool:
+    """Whether the words of the text follow each other in the quote."""
+    return quote_start(text, [[(word, None) for word in quoted_words(quote)]])[0]
 
 
 def quote_start(quote: str, parts: Sequence[Words]) -> tuple[bool, int | None]:

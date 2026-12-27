@@ -242,11 +242,106 @@ export interface AppLanguage {
 }
 
 /**
+ * Whether the reader typed it, picked a suggestion or underlined it on a page.
+ */
+export type NamedWordWay = typeof NamedWordWay[keyof typeof NamedWordWay];
+
+
+export const NamedWordWay = {
+  typed: 'typed',
+  suggested: 'suggested',
+  underlined: 'underlined',
+} as const;
+
+/**
+ * An unknown word as a reader named it, with the way in which they did.
+ */
+export interface NamedWord {
+  /** The word, or a few words together. The core server holds the bound. */
+  text: string;
+  /** Whether the reader typed it, picked a suggestion or underlined it on a page. */
+  way: NamedWordWay;
+}
+
+/**
  * That a reader handed in a reading session without a summary.
  */
 export interface Completion {
   /** The moment the reader handed in. */
   completedAt: string;
+  /** The unknown words that the reader named. Empty: they knew every word. Absent: they were not asked. The core server keeps the first ones up to its bound and refuses no hand-in for them. A repeat changes nothing. */
+  unknownWords?: NamedWord[];
+}
+
+/**
+ * Words of a passage that a reader may not know.
+ */
+export interface WordSuggestions {
+  /**
+     * The words that the reader underlined, as the photos of the pages show them.
+     * @maxItems 100
+     */
+  underlined: string[];
+  /**
+     * The words of the passage that a model takes as hard, without the underlined and the learned ones.
+     * @maxItems 20
+     */
+  suggested: string[];
+}
+
+/**
+ * A word that a reader named because they did not know it.
+ */
+export interface UnknownWord {
+  /** The identifier of the word as it was named last. */
+  id: string;
+  /** The word, as the reader named it. */
+  text: string;
+  /** The book language of the word, as a code of ISO 639-1. */
+  language: string;
+  /** The identifier of the book that the word was named in. */
+  bookId: string;
+  /** Whether the reader knew it when a later reading session asked it again. */
+  learned: boolean;
+  /**
+     * What the word means in its sentence, in the app language. Present once a model has written it.
+     * @maxLength 1000
+     */
+  explanation?: string;
+  /**
+     * The sentence of the book that holds the word. Present with the explanation.
+     * @maxLength 1000
+     */
+  quote?: string;
+  /**
+     * The page of the quote, where it prints a number.
+     * @minimum 1
+     * @maximum 100000
+     */
+  page?: number;
+}
+
+/**
+ * One page of the unknown words of a reader.
+ */
+export interface UnknownWordPage {
+  /**
+     * The words, each once, the one named last first.
+     * @maxItems 100
+     */
+  words: UnknownWord[];
+  /**
+     * The number of all words of the reader.
+     * @minimum 0
+     * @maximum 100000000
+     */
+  total: number;
+  /**
+     * The number of those that are learned.
+     * @minimum 0
+     * @maximum 100000000
+     */
+  learned: number;
 }
 
 /**
@@ -503,6 +598,60 @@ export interface Question {
 }
 
 /**
+ * A multiple-choice question about what an unknown word means in its sentence. It is answered once.
+ */
+export interface WordQuestion {
+  /** The identifier of the question. */
+  id: string;
+  /**
+     * The question, in the app language.
+     * @maxLength 1000
+     */
+  text: string;
+  /**
+     * The three options, in the order to show them.
+     * @minItems 3
+     * @maxItems 3
+     * @items.maxLength 1000
+     */
+  options: string[];
+  /**
+     * The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.
+     * @minimum 0
+     * @maximum 2
+     */
+  rightOption: number;
+  /**
+     * The sentence of the book that holds the word.
+     * @maxLength 1000
+     */
+  quote: string;
+  /**
+     * The page of the quote, where it prints a number.
+     * @minimum 1
+     * @maximum 100000
+     */
+  page?: number;
+  /**
+     * The option that the reader chose. Present once they have answered.
+     * @minimum 0
+     * @maximum 2
+     */
+  chosenOption?: number;
+  /** Whether the word is one of an earlier reading session. */
+  askedAgain: boolean;
+  /** The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay. */
+  word?: string;
+  /**
+     * What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.
+     * @maxLength 1000
+     */
+  explanation?: string;
+  /** The identifier of the book that the word was named in. Left out where that book was deleted. */
+  bookId?: string;
+}
+
+/**
  * One thing that a summary got wrong or left out, with the sentence of the book that shows it.
  */
 export interface SummaryFinding {
@@ -567,7 +716,7 @@ export interface Score {
  */
 export interface ScorePart {
   /**
-     * reading, streak, summary, inferential_questions or right_answers. An app shows a key that it does not know as something extra.
+     * reading, streak, summary, inferential_questions, unknown_words or right_answers. An app shows a key that it does not know as something extra.
      * @pattern ^[a-z][a-z_]{0,39}$
      */
   key: string;
@@ -695,6 +844,11 @@ export interface ReadingSession {
      * @maxItems 20
      */
   inferentialQuestions?: Question[];
+  /**
+     * The questions about words, asked after the inferential ones. Present while there is one.
+     * @maxItems 20
+     */
+  wordQuestions?: WordQuestion[];
   /**
      * What the summary got wrong or left out. Present once every question has its answer and there is one.
      * @maxItems 20
@@ -847,7 +1001,7 @@ export interface ReadingSessionStatistics {
   /** Whether it is the first of its book, or the first since the reader finished it. */
   startsBook: boolean;
   /**
-     * The statistics that it has, each key once. reading_minutes is always there. reading_speed (words a minute), understanding and right_inferential_answers (both from 0 to 100) are left out where the reading session does not count for them.
+     * The statistics that it has, each key once. reading_minutes is always there. reading_speed (words a minute), understanding and right_inferential_answers (both from 0 to 100) are left out where the reading session does not count for them. words_learned, the learned words of the book language up to and including this reading session, is left out while that number is zero.
      * @maxItems 50
      */
   statistics: Statistic[];
@@ -949,6 +1103,8 @@ export interface NewSummary {
   text: string;
   /** The moment the reader finished the summary. */
   writtenAt: string;
+  /** The unknown words that the reader named. Empty: they knew every word. Absent: they were not asked. The core server keeps the first ones up to its bound and refuses no hand-in for them. A repeat changes nothing. */
+  unknownWords?: NamedWord[];
 }
 
 /**
@@ -1063,4 +1219,12 @@ export type RefusedResponse = Problem;
  * A fault occurred in the core server. The request changed nothing.
  */
 export type FaultResponse = Fault;
+
+export type ListUnknownWordsParams = {
+  /**
+   * The page of words to return, counted from 1. Left out, the first one.
+   * @minimum 1
+   */
+  page?: number;
+};
 

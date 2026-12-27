@@ -60,6 +60,16 @@ function SummaryField({ logic }: { readonly logic: Logic }): JSX.Element {
   );
 }
 
+/** The way back to the unknown words, where the reading session asks them. */
+function wordsOf(logic: Logic): (() => void) | null {
+  const shown = logic.reading.session.value;
+  return shown.kind === "awaitingSummary" && shown.asksWords === true
+    ? () => {
+        logic.reading.markWordsDone(false);
+      }
+    : null;
+}
+
 export function SummaryScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
   const hasField = logic.view.summaryField.value;
@@ -69,8 +79,9 @@ export function SummaryScreen({ logic }: { readonly logic: Logic }): JSX.Element
   return (
     <ScreenFrame
       title={hasField ? text.summaryTitle : text.handInTitle}
-      // Back to the camera: the pages can be photographed until the summary is handed in.
-      back={toPhotos}
+      // One screen back: to the unknown words where they are asked, else to the camera, because the pages can be
+      // photographed until the summary is handed in.
+      back={wordsOf(logic) ?? toPhotos}
       later={logic.view.finishLater}
       primary={{
         label: text.submitSummaryAction,

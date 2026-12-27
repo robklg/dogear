@@ -4,7 +4,7 @@ Another provider is another adapter of this port, with its prices.
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 from pydantic import BaseModel
@@ -23,6 +23,8 @@ PRICES: dict[str, tuple[float, float]] = {
 }
 # What the API adds to the input of a request, at most.
 ADDED_TOKENS = 1000
+# The most visual tokens of one image, at the high resolution of the current models.
+IMAGE_TOKENS = 4784
 
 type Effort = Literal["low", "medium", "high"]
 # `timed_out`: no answer came back, and the request may be paid for.
@@ -40,6 +42,9 @@ class Request:
     content: str
     answer: type[BaseModel]
     max_tokens: int
+    # A photo that is sent ahead of the content, and its media type.
+    image: bytes | None = field(default=None, repr=False)
+    media_type: str = ""
 
     def schema(self) -> str:
         return json.dumps(self.answer.model_json_schema(), sort_keys=True)
@@ -67,4 +72,5 @@ def cost(model: str, input_tokens: int, output_tokens: int) -> float:
 def highest_cost(request: Request) -> float:
     """What a request costs at most: a token holds a byte of text or more."""
     text = request.instructions + request.content + request.schema()
-    return cost(request.model, len(text.encode()) + ADDED_TOKENS, request.max_tokens)
+    image = 0 if request.image is None else IMAGE_TOKENS
+    return cost(request.model, len(text.encode()) + ADDED_TOKENS + image, request.max_tokens)

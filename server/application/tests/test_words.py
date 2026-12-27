@@ -1,0 +1,741 @@
+"""Unknown words through the use cases, on the fakes."""
+
+import asyncio
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
+from typing import override
+from uuid import UUID
+
+import pytest
+
+from dogear_adapters.fakes import (
+    FixedClock,
+    MemoryDatabase,
+    ScriptedAssessor,
+    ScriptedHardWordFinder,
+    ScriptedPageReader,
+    ScriptedUnderlineFinder,
+)
+from dogear_application.assessment import Assessed, AssessmentUseCases, Dropped, Postponed
+from dogear_application.books import BookUseCases
+from dogear_application.ports import Judgement, PageReader, PageReaderRejection, ReadPages
+from dogear_application.reading import (
+    FIND_UNDERLINES,
+    GivenWords,
+    ReadingSessionView,
+    ReadingUseCases,
+)
+from dogear_application.statistics import StatisticsUseCases
+from dogear_application.words import CollectionPage, Suggestions, WordUseCases
+from dogear_derived.score import Part
+from dogear_derived.statistics import Statistic
+from dogear_domain.accounts import Account, AccountName
+from dogear_domain.assessment import Question, QuestionDraft, WordDraft
+from dogear_domain.books import Book
+from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
+from dogear_domain.language import Language
+from dogear_domain.photo import Photo
+from dogear_domain.reading import ReadPage
+from dogear_domain.rejection import Rejected
+from dogear_domain.skills import Skill
+from dogear_domain.words import Way
+
+READER = AccountId(UUID(int=101))
+OTHER_READER = AccountId(UUID(int=102))
+# The clock of the tests is at 17:00.
+START = datetime.fromisoformat("2026-03-14T16:00:00+00:00")
+PHOTO = b"\xff\xd8\xff\xe0 a page"
+SENTENCE = "The crow was pleased by the flattery of the fox."
+PAGE = f"{SENTENCE} It dropped a morsel of cheese."
+OTHER_PAGE = "An owl woke before the others and counted the stars."
+VOCABULARY: tuple[Skill, ...] = ("vocabulary",)
+
+
+@dataclass(frozen=True, slots=True)
+class App:
+    books: BookUseCases
+    reading: ReadingUseCases
+    assessment: AssessmentUseCases
+    words: WordUseCases
+    statistics: StatisticsUseCases
+    database: MemoryDatabase
+
+    @property
+    def clock(self) -> FixedClock:
+        clock = self.reading.clock
+        assert isinstance(clock, FixedClock)
+        return clock
+
+    @property
+    def assessor(self) -> ScriptedAssessor:
+        assessor = self.assessment.assessor
+        assert isinstance(assessor, ScriptedAssessor)
+        return assessor
+
+    @property
+    def finder(self) -> ScriptedHardWordFinder:
+        finder = self.words.finder
+        assert isinstance(finder, ScriptedHardWordFinder)
+        return finder
+
+    @property
+    def underline_finder(self) -> ScriptedUnderlineFinder:
+        finder = self.reading.underline_finder
+        assert isinstance(finder, ScriptedUnderlineFinder)
+        return finder
+
+    @property
+    def page_reader(self) -> ScriptedPageReader:
+        reader = self.reading.page_reader
+        assert isinstance(reader, ScriptedPageReader)
+        return reader
+
+
+@pytest.fixture
+def app(
+    books: BookUseCases,
+    reading: ReadingUseCases,
+    assessment: AssessmentUseCases,
+    words: WordUseCases,
+    database: MemoryDatabase,
+) -> App:
+    return App(books, reading, assessment, words, StatisticsUseCases(database), database)
+
+
+def session_of(day: int) -> ReadingSessionId:
+    return ReadingSessionId(UUID(int=300 + day))
+
+
+async def add_book(app: App, language: str = "en") -> BookId:
+    book = await app.books.add(READER, "The Fox and the Crow", language, 48)
+    assert isinstance(book, Book)
+    return book.id
+
+
+def reads(app: App, text: str) -> None:
+    page = ReadPage(number=12, text=text, framing="whole", legibility="clear")
+    app.page_reader.answer = ReadPages(pages=[page], model="a-model")
+
+
+async def stopped(
+    app: App,
+    day: int,
+    *,
+    book: BookId | None = None,
+    goals: tuple[Skill, ...] = VOCABULARY,
+) -> ReadingSessionId:
+    session = session_of(day)
+    start = START + timedelta(days=day)
+    app.clock.moment = start + timedelta(hours=1)
+    book = book or await add_book(app)
+    _ = await app.reading.start(READER, session, book, start, goals=goals)
+    _ = await app.reading.stop(READER, session, start + timedelta(minutes=20))
+    return session
+
+
+async def photograph(app: App, session: ReadingSessionId, text: str, number: int = 1) -> None:
+    reads(app, text)
+    scan = ScanId(UUID(int=session.int * 1000 + number))
+    stored = await app.reading.scan(READER, session, scan, PHOTO, app.clock.now())
+    assert not isinstance(stored, Rejected)
+
+
+async def hand_in(
+    app: App,
+    session: ReadingSessionId,
+    words: Sequence[str] | None,
+    *,
+    summary: str | None = None,
+    way: Way = "typed",
+) -> ReadingSessionView:
+    at = START + timedelta(days=session.int - 300, minutes=25)
+    named: GivenWords | None = None if words is None else [(word, way) for word in words]
+    if summary is None:
+        view = await app.reading.complete_without_summary(READER, session, at, named)
+    else:
+        view = await app.reading.submit_summary(READER, session, summary, at, named)
+    assert isinstance(view, ReadingSessionView)
+    return view
+
+
+async def assess(app: App, session: ReadingSessionId) -> object:
+    assert await app.reading.pages_complete(READER, session, "en") is None
+    return await app.assessment.assess_next()
+
+
+async def read(
+    app: App,
+    day: int,
+    words: Sequence[str] | None,
+    *,
+    text: str | None = PAGE,
+    goals: tuple[Skill, ...] = VOCABULARY,
+) -> ReadingSessionId:
+    """A reading session with a photo, handed in with these words and assessed."""
+    session = await stopped(app, day, goals=goals)
+    if text is not None:
+        await photograph(app, session, text)
+    _ = await hand_in(app, session, words)
+    _ = await assess(app, session)
+    return session
+
+
+async def read_in(app: App, book: BookId, day: int, words: Sequence[str]) -> ReadingSessionId:
+    """As `read`, in this book."""
+    session = await stopped(app, day, book=book)
+    await photograph(app, session, PAGE)
+    _ = await hand_in(app, session, words)
+    _ = await assess(app, session)
+    return session
+
+
+async def view_of(app: App, session: ReadingSessionId) -> ReadingSessionView:
+    view = await app.reading.get(READER, session)
+    assert isinstance(view, ReadingSessionView)
+    return view
+
+
+async def word_questions(app: App, session: ReadingSessionId) -> Sequence[Question]:
+    view = await view_of(app, session)
+    assert view.quiz is not None
+    return [each.question for each in view.quiz.questions if each.question.kind == "word"]
+
+
+async def answer(app: App, session: ReadingSessionId, *, right: bool = True) -> None:
+    for question in await word_questions(app, session):
+        option = question.right if right else (question.right + 1) % 3
+        answered = await app.reading.answer(READER, session, question.id, option)
+        assert not isinstance(answered, Rejected)
+
+
+def recorded(app: App, session: ReadingSessionId) -> Sequence[str] | None:
+    named = app.database.state.named.get(session)
+    return None if named is None else [word.text for word in named.words]
+
+
+async def collected(app: App, reader: AccountId = READER, page: int = 1) -> CollectionPage:
+    return await app.words.collection(reader, page)
+
+
+@pytest.mark.requirement("WORD-001")
+@pytest.mark.parametrize("summary", ["A fox flatters a crow.", None])
+@pytest.mark.parametrize(("words", "kept"), [([], []), (["flattery"], ["flattery"]), (None, None)])
+async def test_each_hand_in_records_that_the_reader_looked_for_words(
+    app: App, summary: str | None, words: list[str] | None, kept: list[str] | None
+) -> None:
+    session = await stopped(app, 0)
+
+    _ = await hand_in(app, session, words, summary=summary)
+
+    assert recorded(app, session) == kept
+
+
+@pytest.mark.requirement("WORD-001")
+async def test_a_reading_session_without_the_goal_records_no_words(app: App) -> None:
+    session = await stopped(app, 0, goals=("comprehension",))
+
+    _ = await hand_in(app, session, ["flattery"])
+
+    assert recorded(app, session) is None
+
+
+@pytest.mark.requirement("WORD-001", "SES-003")
+@pytest.mark.parametrize("summary", ["A fox flatters a crow.", None])
+async def test_a_repeated_hand_in_keeps_the_words_of_the_first(
+    app: App, summary: str | None
+) -> None:
+    session = await stopped(app, 0)
+    _ = await hand_in(app, session, ["flattery"], summary=summary)
+
+    _ = await hand_in(app, session, ["morsel"], summary=summary)
+
+    assert recorded(app, session) == ["flattery"]
+
+
+@pytest.mark.requirement("WORD-002")
+async def test_a_hand_in_is_not_refused_for_its_words(app: App) -> None:
+    session = await stopped(app, 0)
+
+    view = await hand_in(app, session, ["", "42", "a" * 61, "Morsel", "morsel!"])
+
+    assert view.quiz is not None
+    assert recorded(app, session) == ["Morsel"]
+
+
+@pytest.mark.requirement("SCORE-004")
+@pytest.mark.parametrize("words", [["flattery"], []])
+async def test_looking_for_words_earns_its_points(app: App, words: list[str]) -> None:
+    session = await read(app, 0, words)
+
+    view = await view_of(app, session)
+
+    assert view.quiz is not None
+    assert view.quiz.score is not None
+    assert Part("unknown_words", 5) in view.quiz.score.parts
+
+
+@pytest.mark.requirement("WORD-005")
+async def test_each_word_of_the_passage_is_explained_and_asked(app: App) -> None:
+    session = await read(app, 0, ["Flattery", "morsel"])
+
+    view = await view_of(app, session)
+    questions = await word_questions(app, session)
+
+    assert app.assessor.assessed[-1].words == ("Flattery", "morsel")
+    assert [question.kind for question in questions] == ["word", "word"]
+    named = [view.words[question.word] for question in questions if question.word is not None]
+    assert [(each.text, each.session) for each in named] == [
+        ("Flattery", session),
+        ("morsel", session),
+    ]
+    assert all(each.explanation for each in named)
+    assert [question.quote for question in questions] == [
+        SENTENCE,
+        "It dropped a morsel of cheese.",
+    ]
+
+
+@pytest.mark.requirement("WORD-005")
+async def test_word_questions_come_after_the_others(app: App) -> None:
+    session = await read(app, 0, ["morsel"], goals=("vocabulary", "comprehension"))
+
+    view = await view_of(app, session)
+
+    assert view.quiz is not None
+    assert [each.question.kind for each in view.quiz.questions] == [
+        "basic",
+        "basic",
+        "basic",
+        "inferential",
+        "inferential",
+        "word",
+    ]
+
+
+@pytest.mark.requirement("WORD-005")
+async def test_a_word_that_the_passage_does_not_hold_is_not_sent(app: App) -> None:
+    session = await read(app, 0, ["owl", "morsel"])
+
+    assert app.assessor.assessed[-1].words == ("morsel",)
+    assert len(await word_questions(app, session)) == 1
+    assert recorded(app, session) == ["owl", "morsel"]
+
+
+def drafted(
+    word: str = "morsel",
+    explanation: str = "A small piece.",
+    quote: str = "It dropped a morsel of cheese.",
+    options: tuple[str, str, str] = ("a small piece", "a song", "a hat"),
+) -> WordDraft:
+    return WordDraft(
+        word,
+        explanation,
+        QuestionDraft(f"What does {word} mean here?", options, 0, quote, "word"),
+    )
+
+
+@pytest.mark.requirement("WORD-005")
+@pytest.mark.parametrize(
+    "written",
+    [
+        [],
+        [drafted(quote="A morsel fell out of the sky.")],
+        [drafted(quote=SENTENCE)],
+        [drafted(options=("a piece", "a piece", "a hat"))],
+        [drafted(word="cheese")],
+        [drafted(explanation="  ")],
+    ],
+    ids=["missing", "quote not there", "quote without the word", "two equal", "not asked", "blank"],
+)
+async def test_an_unusable_entry_leaves_that_word_without_one(
+    app: App, written: list[WordDraft]
+) -> None:
+    session = await stopped(app, 0)
+    await photograph(app, session, PAGE)
+    _ = await hand_in(app, session, ["morsel"])
+    basic = QuestionDraft("Who?", ("a", "b", "c"), 0, "The crow was pleased")
+    app.assessor.answers = [Judgement([], [basic] * 3, "model-a", "assessment-3", written)]
+
+    outcome = await assess(app, session)
+
+    assert outcome == Assessed(session)
+    assert await word_questions(app, session) == []
+    assert (await collected(app)).words[0].explanation is None
+
+
+@pytest.mark.requirement("WORD-005", "ASM-015")
+async def test_explained_words_do_not_make_up_for_too_few_basic_questions(app: App) -> None:
+    session = await stopped(app, 0)
+    await photograph(app, session, PAGE)
+    _ = await hand_in(app, session, ["morsel"])
+    basic = QuestionDraft("Who?", ("a", "b", "c"), 0, "The crow was pleased")
+    app.assessor.answers = [Judgement([], [basic] * 2, "model-a", "assessment-3", [drafted()])]
+
+    outcome = await assess(app, session)
+
+    assert outcome == Postponed(session, "assessment_unusable", 1)
+    assert (await collected(app)).words[0].explanation is None
+
+
+@pytest.mark.requirement("WORD-005", "ASM-014")
+async def test_a_reading_session_without_text_gets_no_question_of_a_word(app: App) -> None:
+    session = await stopped(app, 0)
+    _ = await hand_in(app, session, ["morsel"])
+
+    outcome = await assess(app, session)
+
+    assert outcome == Dropped(session)
+    assert app.assessor.assessed == []
+
+
+@pytest.mark.requirement("WORD-004")
+async def test_a_word_is_asked_again_in_a_later_reading_session(app: App) -> None:
+    first = await read(app, 0, ["morsel"])
+
+    later = await read(app, 1, [], text=OTHER_PAGE)
+
+    (question,) = await word_questions(app, later)
+    (before,) = await word_questions(app, first)
+    view = await view_of(app, later)
+    assert question.word == before.word
+    assert question.id != before.id
+    assert sorted(question.options) == sorted(before.options)
+    assert question.word is not None
+    assert view.words[question.word].session == first
+
+
+@pytest.mark.requirement("QUIZ-001", "WORD-004")
+async def test_a_word_that_is_asked_again_keeps_the_quote_of_its_own_passage(app: App) -> None:
+    _ = await read(app, 0, ["morsel"])
+
+    later = await read(app, 1, [], text=OTHER_PAGE)
+
+    (question,) = await word_questions(app, later)
+    assert question.quote == "It dropped a morsel of cheese."
+    assert "morsel" not in OTHER_PAGE
+
+
+@pytest.mark.requirement("WORD-004")
+async def test_a_word_of_a_reading_session_without_a_photo_is_not_asked_again(app: App) -> None:
+    _ = await read(app, 0, ["morsel"], text=None)
+
+    later = await read(app, 1, [])
+
+    assert await word_questions(app, later) == []
+
+
+@pytest.mark.requirement("WORD-004")
+async def test_a_reading_session_without_a_photo_asks_no_word_again(app: App) -> None:
+    _ = await read(app, 0, ["morsel"])
+
+    later = await read(app, 1, [], text=None)
+
+    view = await view_of(app, later)
+    assert view.quiz is not None
+    assert view.quiz.questions == []
+
+
+@pytest.mark.requirement("WORD-011")
+async def test_a_hand_in_that_tells_nothing_of_words_asks_none_again(app: App) -> None:
+    _ = await read(app, 0, ["morsel"])
+
+    later = await read(app, 1, None)
+
+    assert await word_questions(app, later) == []
+
+
+@pytest.mark.requirement("WORD-011")
+async def test_a_reading_session_without_the_goal_asks_no_word_again(app: App) -> None:
+    _ = await read(app, 0, ["morsel"])
+
+    later = await read(app, 1, [], goals=("comprehension",))
+
+    assert await word_questions(app, later) == []
+
+
+@pytest.mark.requirement("WORD-003")
+async def test_a_word_answered_right_when_asked_again_is_learned_and_not_asked_more(
+    app: App,
+) -> None:
+    first = await read(app, 0, ["morsel"])
+    await answer(app, first)
+    assert (await collected(app)).learned == 0
+
+    second = await read(app, 1, [])
+    await answer(app, second)
+    third = await read(app, 2, [])
+
+    found = await collected(app)
+    assert (found.total, found.learned) == (1, 1)
+    assert [each.learned for each in found.words] == [True]
+    assert await word_questions(app, third) == []
+
+
+@pytest.mark.requirement("WORD-004")
+async def test_a_wrong_answer_asks_the_word_again_another_day(app: App) -> None:
+    _ = await read(app, 0, ["morsel"])
+    second = await read(app, 1, [])
+    await answer(app, second, right=False)
+
+    third = await read(app, 2, [])
+
+    assert len(await word_questions(app, third)) == 1
+
+
+@pytest.mark.requirement("STAT-009")
+async def test_the_statistics_count_the_words_learned_up_to_each_reading_session(
+    app: App,
+) -> None:
+    _ = await read(app, 0, ["morsel"])
+    second = await read(app, 1, [])
+    await answer(app, second)
+    _ = await read(app, 2, [])
+
+    found = await app.statistics.over_time(Account(READER, AccountName("R"), "reader"))
+
+    learned = [
+        next((each for each in one.statistics if each.key == "words_learned"), None)
+        for one in found
+    ]
+    assert learned == [None, Statistic("words_learned", 1), Statistic("words_learned", 1)]
+
+
+async def suggestions(app: App, session: ReadingSessionId) -> Suggestions:
+    found = await app.words.suggestions(READER, session)
+    assert isinstance(found, Suggestions)
+    return found
+
+
+@pytest.mark.requirement("WORD-006")
+async def test_a_reader_is_suggested_the_underlined_and_the_hard_words(app: App) -> None:
+    app = searching(app)
+    app.underline_finder.answer = ["morsel"]
+    app.finder.answer = ["flattery", "morsel", "Flattery!", "owl", "pleased"]
+    session = await stopped(app, 0)
+    await photograph(app, session, PAGE)
+
+    found = await suggestions(app, session)
+
+    assert found == Suggestions(underlined=["morsel"], suggested=["flattery", "pleased"])
+    assert app.finder.asked == [("en", [PAGE], 12, None)]
+
+
+@pytest.mark.requirement("WORD-006")
+async def test_nine_hard_words_give_eight(app: App) -> None:
+    text = "one two three four five six seven eight nine"
+    app.finder.answer = text.split()
+    session = await stopped(app, 0)
+    await photograph(app, session, text)
+
+    assert (await suggestions(app, session)).suggested == text.split()[:8]
+
+
+@pytest.mark.requirement("WORD-006")
+async def test_a_learned_word_is_not_suggested(app: App) -> None:
+    _ = await read(app, 0, ["morsel"])
+    second = await read(app, 1, [])
+    await answer(app, second)
+    app.finder.answer = ["morsel", "flattery"]
+    session = await stopped(app, 2)
+    await photograph(app, session, PAGE)
+
+    assert (await suggestions(app, session)).suggested == ["flattery"]
+
+
+@pytest.mark.requirement("WORD-006")
+async def test_without_the_assessment_worker_the_underlined_words_remain(app: App) -> None:
+    app = searching(app)
+    app.underline_finder.answer = ["morsel"]
+    app.finder.answer = Rejected("hard_words_unavailable")
+    session = await stopped(app, 0)
+    await photograph(app, session, PAGE)
+
+    assert await suggestions(app, session) == Suggestions(underlined=["morsel"], suggested=[])
+
+
+@pytest.mark.requirement("WORD-006")
+@pytest.mark.parametrize("goals", [VOCABULARY, ()])
+async def test_without_text_or_the_goal_no_word_is_asked_for(
+    app: App, goals: tuple[Skill, ...]
+) -> None:
+    session = await stopped(app, 0, goals=goals)
+    if not goals:
+        await photograph(app, session, PAGE)
+
+    assert await suggestions(app, session) == Suggestions()
+    assert app.finder.asked == []
+
+
+@pytest.mark.requirement("SES-004")
+async def test_another_account_gets_no_suggestion(app: App) -> None:
+    session = await stopped(app, 0)
+
+    found = await app.words.suggestions(OTHER_READER, session)
+
+    assert found == Rejected("reading_session_unknown")
+
+
+def searching(app: App, *, on: bool = True) -> App:
+    return replace(app, reading=replace(app.reading, find_underlines=on))
+
+
+def stored_underlines(app: App) -> Sequence[tuple[str, ...]]:
+    return [scan.underlined for scan in app.database.state.scans.values()]
+
+
+@pytest.mark.requirement("WORD-007")
+async def test_the_search_for_underlines_follows_its_switch(app: App) -> None:
+    assert app.reading.find_underlines is False or FIND_UNDERLINES
+    app.underline_finder.answer = ["morsel"]
+    off = searching(app, on=False)
+    session = await stopped(off, 0)
+
+    await photograph(off, session, PAGE)
+
+    assert app.underline_finder.photos == []
+    assert stored_underlines(app) == [()]
+
+
+@pytest.mark.requirement("WORD-007")
+async def test_without_the_goal_no_underline_is_looked_for(app: App) -> None:
+    app = searching(app)
+    session = await stopped(app, 0, goals=("comprehension",))
+
+    await photograph(app, session, PAGE)
+
+    assert app.underline_finder.photos == []
+
+
+@pytest.mark.requirement("WORD-007")
+async def test_the_underlined_words_of_the_pages_are_stored_with_the_scan(app: App) -> None:
+    app = searching(app)
+    app.underline_finder.answer = ["morsel", "owl", "Morsel.", "..."]
+    session = await stopped(app, 0)
+
+    await photograph(app, session, PAGE)
+
+    assert stored_underlines(app) == [("morsel",)]
+    assert len(app.underline_finder.photos) == 1
+
+
+@pytest.mark.requirement("WORD-007")
+async def test_a_search_without_an_answer_stores_the_pages(app: App) -> None:
+    app = searching(app)
+    app.underline_finder.answer = Rejected("underlines_unavailable")
+    session = await stopped(app, 0)
+
+    await photograph(app, session, PAGE)
+
+    (scan,) = app.database.state.scans.values()
+    assert (len(scan.pages), scan.underlined) == (1, ())
+
+
+class RejectingPageReader(PageReader):
+    """Gives the search beside it a turn to start, then rejects."""
+
+    @override
+    async def read(
+        self, photo: Photo, language: Language
+    ) -> ReadPages | Rejected[PageReaderRejection]:
+        await asyncio.sleep(0)
+        return Rejected("page_reading_unavailable")
+
+
+@pytest.mark.requirement("WORD-007")
+async def test_a_rejected_page_reading_answers_at_once_and_cancels_the_search(app: App) -> None:
+    app = searching(app)
+    cancelled = asyncio.Event()
+
+    async def search_on() -> None:
+        try:
+            await asyncio.sleep(60)
+        finally:
+            cancelled.set()
+
+    app.underline_finder.observe = search_on
+    session = await stopped(app, 0)
+
+    app = replace(app, reading=replace(app.reading, page_reader=RejectingPageReader()))
+    async with asyncio.timeout(5):
+        found = await app.reading.scan(READER, session, ScanId(UUID(int=1)), PHOTO, app.clock.now())
+        _ = await cancelled.wait()
+
+    assert found == Rejected("page_reading_unavailable")
+
+
+@pytest.mark.requirement("WORD-007", "SCAN-010")
+async def test_a_removed_photo_takes_its_underlines_along(app: App) -> None:
+    app = searching(app)
+    app.underline_finder.answer = ["morsel"]
+    session = await stopped(app, 0)
+    await photograph(app, session, PAGE)
+
+    _ = await app.reading.remove_scan(READER, session, ScanId(UUID(int=session.int * 1000 + 1)))
+
+    assert stored_underlines(app) == [()]
+
+
+@pytest.mark.requirement("WORD-007", "SCAN-004")
+async def test_a_repeated_photo_looks_for_nothing(app: App) -> None:
+    app = searching(app)
+    session = await stopped(app, 0)
+    await photograph(app, session, PAGE)
+
+    await photograph(app, session, PAGE)
+
+    assert len(app.underline_finder.photos) == 1
+
+
+@pytest.mark.requirement("WORD-008")
+async def test_the_collection_holds_each_word_once_with_its_newest_explanation(app: App) -> None:
+    book = await add_book(app)
+    _ = await read_in(app, book, 0, ["morsel"])
+    _ = await read_in(app, book, 1, ["flattery"])
+    newest = await read_in(app, book, 2, ["Morsel"])
+
+    found = await collected(app)
+
+    assert [(each.text, each.explanation is None) for each in found.words] == [
+        ("Morsel", False),
+        ("flattery", False),
+    ]
+    (first, _) = found.words
+    assert (first.book, first.language, first.quote, first.page) == (
+        book,
+        "en",
+        "It dropped a morsel of cheese.",
+        12,
+    )
+    assert first.id == app.database.state.named[newest].words[0].id
+
+
+@pytest.mark.requirement("WORD-008")
+async def test_the_collection_is_told_a_hundred_at_a_time(app: App) -> None:
+    for day in range(21):
+        session = await stopped(app, day)
+        number = 1 if day == 20 else 5
+        _ = await hand_in(app, session, [f"word {day} {'abcde'[each]}" for each in range(number)])
+
+    first = await collected(app)
+    second = await collected(app, page=2)
+
+    assert (first.total, len(first.words), len(second.words)) == (101, 100, 1)
+
+
+@pytest.mark.requirement("WORD-008")
+async def test_another_account_sees_no_word(app: App) -> None:
+    _ = await read(app, 0, ["morsel"])
+
+    assert await collected(app, OTHER_READER) == CollectionPage((), total=0, learned=0)
+
+
+@pytest.mark.requirement("WORD-008", "BOOK-017")
+async def test_a_deleted_book_takes_its_words_along(app: App) -> None:
+    book = await add_book(app)
+    _ = await read_in(app, book, 0, ["morsel"])
+    account = Account(READER, AccountName("R"), "reader")
+
+    assert await app.books.delete(account, book) is None
+
+    assert (await collected(app)).total == 0

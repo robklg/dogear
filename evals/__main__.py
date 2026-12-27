@@ -23,17 +23,20 @@ from evals.questions import NOTES_DIR, evaluate_questions, load_cases, load_pair
 from evals.report import render
 from evals.run import evaluate
 from evals.session import Session
+from evals.underline_report import render_underlines
+from evals.underlines import Photo, PhotosError, evaluate_underlines, load_photos
 
 KEY = "ANTHROPIC_API_KEY"
 BOUND = 15.0
 USAGE_FAULT = 2
-SETS = ("check", "memory", "breaks", "questions")
+SETS = ("check", "memory", "breaks", "questions", "underlines")
 
 
 class Arguments(argparse.Namespace):
     set: str = "check"
     run: str = ""
     texts: str = ""
+    photos: str = ""
     budget: float = BOUND
 
 
@@ -83,6 +86,10 @@ def run_questions(session: Callable[[], Session], names: tuple[str, ...], places
     return render_questions(asyncio.run(evaluate_questions(session(), cases, pairs)))
 
 
+def run_underlines(session: Callable[[], Session], photos: tuple[Photo, ...]) -> str:
+    return render_underlines(asyncio.run(evaluate_underlines(session(), photos)))
+
+
 def main(
     argv: Sequence[str],
     environ: Mapping[str, str],
@@ -94,6 +101,7 @@ def main(
     _ = parser.add_argument("--set", choices=SETS, default="check", help="what is evaluated")
     _ = parser.add_argument("--run", default="", help="the name of a run to start or continue")
     _ = parser.add_argument("--texts", default="", help="texts or stories, with commas; else all")
+    _ = parser.add_argument("--photos", default="", help="the directory of the photos and key")
     _ = parser.add_argument("--budget", type=float, default=BOUND, help="the bound in dollars")
     arguments = parser.parse_args(argv, namespace=Arguments())
     key = environ.get(KEY)
@@ -103,13 +111,26 @@ def main(
     names = tuple(name for name in arguments.texts.split(",") if name)
     directory = places.runs / (arguments.run or time.strftime("%Y%m%d-%H%M%S"))
 
+    # Read before anything is made, so that a fault of them leaves nothing behind.
+    photos: tuple[Photo, ...] = ()
+    if arguments.set == "underlines":
+        try:
+            photos = load_photos(arguments.photos)
+        except PhotosError as fault:
+            _ = sys.stderr.write(f"{fault} No run starts.\n")
+            return USAGE_FAULT
+
     def session() -> Session:
         held = Session(make_model(key), directory, arguments.budget)
-        _ = sys.stdout.write(f"Run {directory.name}: answers in {directory}\n")
+        # A run on photos prints no path (EVAL-004).
+        where = "" if photos else f": answers in {directory}"
+        _ = sys.stdout.write(f"Run {directory.name}{where}\n")
         _ = sys.stdout.flush()
         return held
 
-    if arguments.set == "memory":
+    if arguments.set == "underlines":
+        report = run_underlines(session, photos)
+    elif arguments.set == "memory":
         report = run_memory(session, names, places, directory)
     elif arguments.set == "breaks":
         report = run_breaks(session, names, places)

@@ -8,6 +8,7 @@ import {
   type MissingBetweenPhotos,
   type MissingPages,
   type MissingPlace,
+  type NamedWord,
   type RejectionCode,
   type SessionOperation,
   type UnfinishedReadingSession,
@@ -26,6 +27,8 @@ import { recoveryOf } from "./recovery";
 import { isRecord, isString } from "./shape";
 import { skillsOf, type Skill } from "./skills";
 import { canHandIn } from "./summary-room";
+import type { Choice } from "./unknown-words";
+import { wordWays } from "./ports";
 
 interface Started {
   readonly id: string;
@@ -48,6 +51,12 @@ export type DeviceReadingSession =
       /** The missing pages that the reader called fine, if any. */
       readonly fineMissing?: readonly MissingPages[];
       readonly fineBetweenPhotos?: readonly MissingBetweenPhotos[];
+      /** Present where the reader is asked for unknown words. */
+      readonly asksWords?: true;
+      readonly words?: readonly NamedWord[];
+      readonly wordsLeftOut?: readonly string[];
+      /** Present once the reader is done with naming words. */
+      readonly wordsDone?: true;
     } & Stopped)
   | ({ readonly kind: "submitted"; readonly summary: string; readonly left: boolean } & Stopped);
 
@@ -66,6 +75,7 @@ export type PendingWrite =
       readonly readingSessionId: string;
       readonly text: string;
       readonly writtenAt: string;
+      readonly unknownWords?: readonly NamedWord[];
     }
   | { readonly kind: "finish"; readonly bookId: string; readonly finishedAt: string }
   /** The reader discarded the reading session. */
@@ -129,6 +139,12 @@ export interface HeldSession {
    * earlier version of the app reads no reading session with an item in `fineMissing` that it does not know.
    */
   readonly fineBetweenPhotos?: readonly MissingBetweenPhotos[];
+  /** The unknown words that the reader selected. Missing while there are none. */
+  readonly words?: readonly NamedWord[];
+  /** Those that they deselected. Missing while there are none. */
+  readonly wordsLeftOut?: readonly string[];
+  /** Set once the reader is done with naming words. */
+  readonly wordsDone?: boolean;
   /** The summary that the reader handed in, or null. An empty text: handed in without a summary. */
   readonly summary: { readonly text: string; readonly writtenAt: string } | null;
   /** Whether the reader left the screen of the submitted reading session. */
@@ -215,10 +231,16 @@ function asShown(session: HeldSession): Exclude<DeviceReadingSession, { readonly
     : { kind: "submitted", ...started, stoppedAt, summary: summary.text, left };
 }
 
+/** Whether the reader of the reading session is asked for unknown words. */
+function asksWords({ goals = [] }: HeldSession): boolean {
+  return goals.includes("vocabulary");
+}
+
 function awaitingSummary(
-  { draft, scanned, fineMissing, fineBetweenPhotos }: HeldSession,
+  session: HeldSession,
   stopped: Stopped,
 ): Exclude<DeviceReadingSession, { readonly kind: "none" }> {
+  const { draft, scanned, fineMissing, fineBetweenPhotos, words, wordsLeftOut, wordsDone } = session;
   return {
     kind: "awaitingSummary",
     ...stopped,
@@ -226,6 +248,10 @@ function awaitingSummary(
     scanned,
     ...(fineMissing === undefined ? {} : { fineMissing }),
     ...(fineBetweenPhotos === undefined ? {} : { fineBetweenPhotos }),
+    ...(asksWords(session) ? { asksWords: true as const } : {}),
+    ...(words === undefined ? {} : { words }),
+    ...(wordsLeftOut === undefined ? {} : { wordsLeftOut }),
+    ...(wordsDone === true ? { wordsDone: true as const } : {}),
   };
 }
 
@@ -377,6 +403,40 @@ export function markScanned(record: DeviceRecord, scanned: boolean): DeviceRecor
   return changeSession(record, shown.id, (session) => ({ ...session, scanned }));
 }
 
+/** The choice of words of a reading session, with a property only for a list that holds something. */
+function withChoice(session: HeldSession, { words, leftOut }: Choice): HeldSession {
+  const rest: { -readonly [Property in keyof HeldSession]: HeldSession[Property] } = { ...session };
+  delete rest.words;
+  delete rest.wordsLeftOut;
+  return {
+    ...rest,
+    ...(words.length === 0 ? {} : { words }),
+    ...(leftOut.length === 0 ? {} : { wordsLeftOut: leftOut }),
+  };
+}
+
+/** The reader selects or deselects unknown words, while they are not done with them. */
+export function changeWords(record: DeviceRecord, change: (choice: Choice) => Choice): DeviceRecord {
+  const shown = readingSessionOf(record);
+  if (shown.kind !== "awaitingSummary" || shown.asksWords !== true) {
+    return record;
+  }
+  return changeSession(record, shown.id, (session) => {
+    const before = { words: session.words ?? [], leftOut: session.wordsLeftOut ?? [] };
+    const after = change(before);
+    return after === before ? session : withChoice(session, after);
+  });
+}
+
+/** Whether the reader is done with naming words: they go on to the hand-in, or back. */
+export function markWordsDone(record: DeviceRecord, done: boolean): DeviceRecord {
+  const shown = readingSessionOf(record);
+  if (shown.kind !== "awaitingSummary" || (shown.wordsDone === true) === done) {
+    return record;
+  }
+  return changeSession(record, shown.id, (session) => ({ ...session, wordsDone: done }));
+}
+
 /** The reader says that these missing pages are fine: they are not told of them again. */
 export function acceptMissing(record: DeviceRecord, places: readonly MissingPlace[]): DeviceRecord {
   const shown = readingSessionOf(record);
@@ -461,7 +521,14 @@ export function writesOf(session: HeldSession): readonly PendingWrite[] {
     writes.push({ kind: "stop", readingSessionId: id, stoppedAt });
   }
   if (rank < rankOf("summary") && summary !== null) {
-    writes.push({ kind: "summary", readingSessionId: id, ...summary });
+    // Without a list the core server takes the reader as not asked.
+    const unknownWords = asksWords(session) && session.wordsDone === true ? (session.words ?? []) : undefined;
+    writes.push({
+      kind: "summary",
+      readingSessionId: id,
+      ...summary,
+      ...(unknownWords === undefined ? {} : { unknownWords }),
+    });
   }
   return writes;
 }
@@ -933,6 +1000,33 @@ function sessionOf(value: unknown): HeldSession | null {
     ...(fineMissing === undefined ? {} : { fineMissing }),
     ...(fineBetweenPhotos === undefined ? {} : { fineBetweenPhotos }),
     ...(value["pagesTold"] === true ? { pagesTold: true } : {}),
+    ...wordsOf(value),
+  };
+}
+
+function wordOf(value: unknown): NamedWord | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { text, way } = value;
+  const known = wordWays.find((other) => other === way);
+  return isString(text) && known !== undefined ? { text, way: known } : null;
+}
+
+/**
+ * The words of a stored reading session. A list that cannot be read costs the words and the step, so the
+ * reader is asked again, and never the reading session.
+ */
+function wordsOf(value: Record<string, unknown>): Pick<HeldSession, "words" | "wordsLeftOut" | "wordsDone"> {
+  const words = "words" in value ? everyItemOf(value["words"], wordOf) : [];
+  const leftOut = "wordsLeftOut" in value ? everyItemOf(value["wordsLeftOut"], discardOf) : [];
+  if (words === null || leftOut === null) {
+    return {};
+  }
+  return {
+    ...(words.length === 0 ? {} : { words }),
+    ...(leftOut.length === 0 ? {} : { wordsLeftOut: leftOut }),
+    ...(typeof value["wordsDone"] === "boolean" ? { wordsDone: value["wordsDone"] } : {}),
   };
 }
 

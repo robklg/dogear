@@ -27,6 +27,7 @@ import type {
   ScanApi,
   ScannedPage,
   StatisticsApi,
+  WordsApi,
   Recognition,
   Scheduler,
   SearchRequest,
@@ -289,7 +290,8 @@ export interface FakeCoreServer
     FinishedBooksApi,
     BalanceApi,
     StatisticsApi,
-    ScanApi {
+    ScanApi,
+    WordsApi {
   /** Make every recorded reading session one without a day, as one that was stored before days were. */
   loseDays: () => void;
   /** The retellings that were asked for, as "reading session language". */
@@ -635,6 +637,8 @@ export function fakeCoreServer(
     listFinishedBooks: async () => answer(core.listFinishedBooks),
     getBalance: async () => answer(core.getBalance),
     getStatistics: async () => answer(core.getStatistics),
+    suggestWords: async (readingSessionId) => answer((sender) => core.suggestWords(sender, readingSessionId)),
+    listUnknownWords: async (page) => answer((sender) => core.listUnknownWords(sender, page)),
     loseDays: () => {
       const readingSessions = household.readingSessions.map(({ accountId, readingSession, ...rest }) => {
         const held = { ...rest, accountId, readingSession };

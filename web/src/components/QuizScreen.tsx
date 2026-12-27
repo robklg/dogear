@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 
 import type { Logic, ShownOption, ShownQuestion } from "../logic";
-import { fill, messages, type MessageKey } from "../messages";
+import { around, fill, messages, type MessageKey } from "../messages";
 import { Findings } from "./Findings";
 import { Button } from "./ui/Button";
 import { Status } from "./ui/Notice";
@@ -43,15 +43,45 @@ function Options({ question, choose }: OptionsProps): JSX.Element {
   );
 }
 
-/** After the answer: the sentence of the book that gives the right one. */
-function Source({ question }: { readonly question: ShownQuestion }): JSX.Element | null {
-  const { result, source, quote } = question;
-  return result === null ? null : (
+/** The sentence of the book, under what introduces it. */
+function Source({ question }: { readonly question: ShownQuestion }): JSX.Element {
+  const { source, quote, aboutWord } = question;
+  return (
     <div>
       <p class="hint">{fill(messages.value[source.message], source.values)}</p>
-      <blockquote>{quote}</blockquote>
+      <blockquote lang={aboutWord?.language ?? undefined}>{quote}</blockquote>
     </div>
   );
+}
+
+/** After the answer of a word question: what the word means there. */
+function Meaning({ about }: { readonly about: ShownQuestion["aboutWord"] }): JSX.Element | null {
+  if (!about?.meaning) {
+    return null;
+  }
+  const { before, after } = around(messages.value.wordMeans, "word");
+  return (
+    <p>
+      {before}
+      <span lang={about.language ?? undefined}>{about.meaning.word}</span>
+      {after} {about.meaning.explanation}
+    </p>
+  );
+}
+
+function Hint({ question }: { readonly question: ShownQuestion }): JSX.Element | null {
+  const { hint, hintValues = {} } = question;
+  return hint === null ? null : <p class="hint">{fill(messages.value[hint], hintValues)}</p>;
+}
+
+/** A word is asked in its sentence, so that sentence stands above the options, also before the answer. */
+function SentenceAbove({ question }: { readonly question: ShownQuestion }): JSX.Element | null {
+  return question.aboutWord === undefined ? null : <Source question={question} />;
+}
+
+/** The sentence that gives the answer of another question comes after it. */
+function SentenceBelow({ question }: { readonly question: ShownQuestion }): JSX.Element | null {
+  return question.aboutWord !== undefined || question.result === null ? null : <Source question={question} />;
 }
 
 /** Whether the chosen option is the right one, in a region that is there before the answer. */
@@ -65,17 +95,22 @@ interface AskedProps extends OptionsProps {
   readonly heading?: "h2" | "h3";
 }
 
-/** One question with its options, and after the answer what the book says. */
+/**
+ * One question with its options, and after the answer what the book says. A word question asks what a word means in
+ * its sentence, so that sentence stands above the options, and the explanation comes after the answer (SCREEN-073).
+ */
 export function Asked({ question, choose, heading: Heading = "h2" }: AskedProps): JSX.Element {
   const text = messages.value;
   return (
     <>
       <p class="hint">{fill(text.questionNumber, { number: question.number, count: question.count })}</p>
       <Heading>{question.text}</Heading>
-      {question.hint === null ? null : <p class="hint">{text[question.hint]}</p>}
+      <Hint question={question} />
+      <SentenceAbove question={question} />
       <Options question={question} choose={choose} />
       <Result question={question} />
-      <Source question={question} />
+      <Meaning about={question.aboutWord} />
+      <SentenceBelow question={question} />
     </>
   );
 }

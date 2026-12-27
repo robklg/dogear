@@ -1,12 +1,13 @@
 import type { JSX } from "preact";
 
-import type { Logic, Screen } from "../logic";
+import { sessionScreens, type Logic, type Screen } from "../logic";
 import { messages } from "../messages";
 import { AccountScreen } from "./AccountScreen";
 import { BookScreen } from "./BookScreen";
 import { BooksScreen } from "./BooksScreen";
 import { CheckBookScreen } from "./CheckBookScreen";
 import { CheckingScreen } from "./CheckingScreen";
+import { CollectionScreen } from "./CollectionScreen";
 import { FindBookScreen } from "./FindBookScreen";
 import { HouseholdScreen } from "./HouseholdScreen";
 import { Notices } from "./Notices";
@@ -18,6 +19,7 @@ import { SignInScreen } from "./SignInScreen";
 import { SubmittedScreen } from "./SubmittedScreen";
 import { SummaryScreen } from "./SummaryScreen";
 import { StatisticsScreen } from "./StatisticsScreen";
+import { WordsScreen } from "./WordsScreen";
 import { Icon } from "./ui/Icon";
 import { Link } from "./ui/Link";
 import { Mark } from "./ui/Mark";
@@ -36,8 +38,10 @@ const screens: Readonly<Record<Screen, (props: { readonly logic: Logic }) => JSX
   account: AccountScreen,
   household: HouseholdScreen,
   statistics: StatisticsScreen,
+  collection: CollectionScreen,
   reading: ReadingScreen,
   scan: ScanScreen,
+  nameWords: WordsScreen,
   summary: SummaryScreen,
   submitted: SubmittedScreen,
 };
@@ -46,8 +50,6 @@ const screens: Readonly<Record<Screen, (props: { readonly logic: Logic }) => JSX
 function isReading(logic: Logic): boolean {
   return logic.view.screen.value === "reading";
 }
-
-const sessionScreens: readonly Screen[] = ["reading", "scan", "summary", "submitted"];
 
 function AccountLink({ logic }: { readonly logic: Logic }): JSX.Element | null {
   const initial = logic.signOut.accountInitial.value;
@@ -68,12 +70,17 @@ function AccountLink({ logic }: { readonly logic: Logic }): JSX.Element | null {
   );
 }
 
-/** The way to the statistics, where the account is offered, apart from the onboarding (SCREEN-063). */
+/** Whether the app bar offers the ways to what a reader looks up: with the account, apart from the onboarding. */
+function hasReaderLinks(logic: Logic): boolean {
+  const screen = logic.view.screen.value;
+  return logic.signOut.accountInitial.value !== null && !sessionScreens.includes(screen) && screen !== "onboarding";
+}
+
+/** The way to the statistics (SCREEN-063). */
 function ProgressLink({ logic }: { readonly logic: Logic }): JSX.Element | null {
   const { navigation, view } = logic;
   const screen = view.screen.value;
-  const isOffered = logic.signOut.accountInitial.value !== null && !sessionScreens.includes(screen);
-  return !isOffered || screen === "onboarding" ? null : (
+  return !hasReaderLinks(logic) ? null : (
     <Link
       variant="account"
       href={navigation.pathOf("statistics")}
@@ -84,6 +91,25 @@ function ProgressLink({ logic }: { readonly logic: Logic }): JSX.Element | null 
       }}
     >
       <Icon name="graph" />
+    </Link>
+  );
+}
+
+/** The way to the collection, for an account that practises vocabulary (SCREEN-074). */
+function WordsLink({ logic }: { readonly logic: Logic }): JSX.Element | null {
+  const { navigation, view, collection } = logic;
+  const screen = view.screen.value;
+  return !hasReaderLinks(logic) || !collection.offered.value ? null : (
+    <Link
+      variant="account"
+      href={navigation.pathOf("collection")}
+      name={messages.value.collectionTitle}
+      current={screen === "collection"}
+      open={() => {
+        navigation.open("collection");
+      }}
+    >
+      <Icon name="words" />
     </Link>
   );
 }
@@ -99,6 +125,7 @@ export function App({ logic }: { readonly logic: Logic }): JSX.Element {
             {messages.value.appName}
           </p>
           <div class="app-links">
+            <WordsLink logic={logic} />
             <ProgressLink logic={logic} />
             <AccountLink logic={logic} />
           </div>

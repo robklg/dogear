@@ -8,14 +8,20 @@ number of times. A log line holds a number, never a text.
 import asyncio
 from collections.abc import Sequence
 
-from pydantic import ValidationError
+from pydantic import JsonValue, ValidationError
 
 from dogear_logs.events import get_logger
+from dogear_worker.check_format import CheckWithWords, ExplainedWord
 from dogear_worker.page_reading import broken_rule
 from dogear_worker.ports import BrokenOutput, CheckWritten, LlmProvider, ProviderUnavailable
 from dogear_worker.rubrics import VERSION, instructions_for
 from dogear_worker.story_notes import BROKEN, material_of, tagged
-from dogear_worker_contract.assessment import AssessmentRequest, AssessmentResponse
+from dogear_worker_contract.assessment import (
+    ASKED_WORDS_MAX,
+    AssessmentRequest,
+    AssessmentResponse,
+)
+from dogear_worker_contract.assessment import ExplainedWord as ContractWord
 
 logger = get_logger(__name__)
 ATTEMPTS = 2
@@ -24,13 +30,35 @@ TIME_LIMIT_SECONDS = 100.0
 
 
 def assessed_material(request: AssessmentRequest) -> str:
-    """What happened before, the passage, and the summary where there is one."""
+    """What happened before, the passage, and the summary and the words where there are some."""
     summary = [] if request.summary is None else [tagged("summary", request.summary)]
-    return "\n\n".join([material_of(request), *summary])
+    words = [tagged("words", "\n".join(request.words))] if request.words else []
+    return "\n\n".join([material_of(request), *summary, *words])
+
+
+def usable_words(
+    request: AssessmentRequest, written: Sequence[ExplainedWord]
+) -> list[dict[str, JsonValue]]:
+    """The entries of asked words that the worker contract holds. The others are left out."""
+    if not request.words:
+        return []
+    usable: list[dict[str, JsonValue]] = []
+    for each in written:
+        entry = each.model_dump(mode="json")
+        try:
+            _ = ContractWord.model_validate(entry)
+        except ValidationError:
+            logger.warning("llm_provider_word_outside_format")
+            continue
+        usable.append(entry)
+    return usable[:ASKED_WORDS_MAX]
 
 
 def checked(request: AssessmentRequest, written: CheckWritten) -> AssessmentResponse | BrokenOutput:
-    answer = written.check.model_dump(mode="json")
+    answer = written.check.model_dump(mode="json", exclude={"words"})
+    check = written.check
+    entries = usable_words(request, check.words if isinstance(check, CheckWithWords) else ())
+    answer |= {"words": entries} if entries else {}
     if request.summary is None:
         answer |= {"misunderstandings": [], "missing": []}
     asked = {

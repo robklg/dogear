@@ -12,12 +12,13 @@ from dogear_api import models
 from dogear_api.server import HTTPResult
 from dogear_api.server.services import ReadingService
 from dogear_api.services.photos import decoded
-from dogear_api.services.problems import NOT_FOUND, ProblemCode, refused
+from dogear_api.services.problems import NOT_FOUND, UNPROCESSABLE, ProblemCode, refused
 from dogear_application.bookmarks import BookmarkUseCases, BookmarkView
 from dogear_application.quiz import QuestionState, QuizView
 from dogear_application.reading import ReadingSessionView, ReadingUseCases, Retake
 from dogear_application.rewards import RewardUseCases
 from dogear_application.statistics import FinishedBookView, SessionOverTime, StatisticsUseCases
+from dogear_application.words import CollectionWord, WordUseCases
 from dogear_derived.score import Score
 from dogear_derived.speed import ReadingTime
 from dogear_derived.statistics import Statistic
@@ -33,8 +34,12 @@ from dogear_domain.reading import (
     Scan,
 )
 from dogear_domain.rejection import Rejected
+from dogear_domain.words import Way
 
 type Answer = models.ReadingSession | HTTPResult[models.ReadingSession | models.Problem] | Response
+
+# The largest number of the int32 format of the HTTP contract.
+LAST_PAGE = 2**31 - 1
 
 
 def session_model(view: ReadingSessionView) -> models.ReadingSession:
@@ -42,6 +47,7 @@ def session_model(view: ReadingSessionView) -> models.ReadingSession:
     model = state_model(view)
     if view.quiz is not None:
         add_quiz(model, view.quiz)
+    add_word_questions(model, view)
     if view.words_read is not None:
         model.wordsRead = view.words_read
     if view.pages_read is not None:
@@ -114,6 +120,61 @@ def finding_model(finding: Finding) -> models.SummaryFinding:
 
 def time_model(time: ReadingTime) -> models.ReadingTime:
     return models.ReadingTime(minutes=time.counted // timedelta(minutes=1), asked=time.asked)
+
+
+def word_question_model(state: QuestionState, view: ReadingSessionView) -> models.WordQuestion:
+    """A word question, with what is stored about its word.
+
+    A word that is no longer stored went with its book, and was one of an earlier reading session.
+    """
+    question = state.question
+    asked = None if question.word is None else view.words.get(question.word)
+    model = models.WordQuestion(
+        id=question.id,
+        text=question.text,
+        options=[models.Option(root=option) for option in question.options],
+        rightOption=question.right,
+        quote=question.quote,
+        askedAgain=asked is None or asked.session != view.session.id,
+    )
+    if question.page is not None:
+        model.page = question.page
+    if state.chosen is not None:
+        model.chosenOption = state.chosen
+    if asked is not None:
+        model.word = asked.text
+        model.bookId = asked.book
+        if asked.explanation is not None:
+            model.explanation = asked.explanation
+    return model
+
+
+def add_word_questions(model: models.ReadingSession, view: ReadingSessionView) -> None:
+    if view.quiz is None:
+        return
+    words = [state for state in view.quiz.questions if state.question.kind == "word"]
+    if words:
+        model.wordQuestions = [word_question_model(state, view) for state in words]
+
+
+def given_words(words: list[models.NamedWord] | None) -> list[tuple[str, Way]] | None:
+    return None if words is None else [(word.text, word.way) for word in words]
+
+
+def unknown_word_model(word: CollectionWord) -> models.UnknownWord:
+    model = models.UnknownWord(
+        id=word.id,
+        text=word.text,
+        language=word.language,
+        bookId=word.book,
+        learned=word.learned,
+    )
+    if word.explanation is not None:
+        model.explanation = word.explanation
+        model.quote = word.quote
+    if word.page is not None:
+        model.page = word.page
+    return model
 
 
 def add_quiz(model: models.ReadingSession, quiz: QuizView) -> None:
@@ -249,6 +310,32 @@ class ReadingSessions(ReadingService[Account]):
     bookmarks: BookmarkUseCases
     statistics: StatisticsUseCases
     rewards: RewardUseCases
+    words: WordUseCases
+
+    @override
+    async def suggest_words(
+        self, *, principal: Account, readingSessionId: UUID
+    ) -> models.WordSuggestions | HTTPResult[models.WordSuggestions | models.Problem] | Response:
+        found = await self.words.suggestions(principal.id, ReadingSessionId(readingSessionId))
+        if isinstance(found, Rejected):
+            return refused(found.code)
+        return models.WordSuggestions(
+            underlined=list(found.underlined), suggested=list(found.suggested)
+        )
+
+    @override
+    async def list_unknown_words(
+        self, *, principal: Account, page: int | None
+    ) -> models.UnknownWordPage | HTTPResult[models.UnknownWordPage | models.Problem]:
+        # The server code checks the lower bound of the contract, and not that of its int32.
+        if page is not None and page > LAST_PAGE:
+            return HTTPResult(UNPROCESSABLE, models.Problem(code="request_malformed"))
+        found = await self.words.collection(principal.id, page or 1)
+        return models.UnknownWordPage(
+            words=[unknown_word_model(word) for word in found.words],
+            total=found.total,
+            learned=found.learned,
+        )
 
     @override
     async def get_balance(self, *, principal: Account) -> models.Balance:
@@ -386,9 +473,14 @@ class ReadingSessions(ReadingService[Account]):
     async def complete_without_summary(
         self, *, principal: Account, readingSessionId: UUID, body: models.Completion
     ) -> Answer:
+        if "unknownWords" in body.model_fields_set and body.unknownWords is None:
+            return refused("request_malformed")
         return answer(
             await self.use_cases.complete_without_summary(
-                principal.id, ReadingSessionId(readingSessionId), body.completedAt
+                principal.id,
+                ReadingSessionId(readingSessionId),
+                body.completedAt,
+                given_words(body.unknownWords),
             )
         )
 
@@ -435,8 +527,14 @@ class ReadingSessions(ReadingService[Account]):
     async def submit_summary(
         self, *, principal: Account, readingSessionId: UUID, body: models.NewSummary
     ) -> Answer:
+        if "unknownWords" in body.model_fields_set and body.unknownWords is None:
+            return refused("request_malformed")
         return answer(
             await self.use_cases.submit_summary(
-                principal.id, ReadingSessionId(readingSessionId), body.text, body.writtenAt
+                principal.id,
+                ReadingSessionId(readingSessionId),
+                body.text,
+                body.writtenAt,
+                given_words(body.unknownWords),
             )
         )

@@ -19,7 +19,9 @@ import { createStatisticsOverTime, type StatisticsOverTime } from "./statistics-
 import { createHousehold, type Household } from "./household";
 import { createKeptCovers } from "./kept-covers";
 import type { LanguageCode } from "./languages";
-import { isLocale } from "../messages";
+import { isLocale, locale } from "../messages";
+import { createCollection, type Collection } from "./collection";
+import { createWordNaming, type WordNaming } from "./word-naming";
 import { createNavigation, type Navigation } from "./navigation";
 import { createProgress, type Progress } from "./progress";
 import { createBookDeletion, type BookDeletion } from "./book-deletion";
@@ -61,7 +63,8 @@ export { colourOfTitle, lookOf, thicknessOf } from "./spine";
 export { shownOverTime, type ShownGraph, type ShownOverTime, type StatisticsOverTime } from "./statistics-over-time";
 export type { Mark, Point, ShownLine } from "./graphs";
 export type { Bars, ShownWeeks } from "./weeks";
-export type { ReadingSessionStatistics } from "./ports";export type { FinishedBooks, ShownFinishedBook } from "./finished-books";
+export type { ReadingSessionStatistics, UnknownWord } from "./ports";
+export type { FinishedBooks, ShownFinishedBook } from "./finished-books";
 export type { SpineShown, Spines } from "./spines";
 export type { ShownStatistic } from "./statistics";
 export type { BookForm, Books } from "./books";
@@ -120,7 +123,10 @@ export type { Gap } from "./missing-pages";
 export type { Progress } from "./progress";
 export type { PagePhoto, Scanning } from "./scanning";
 export type { Navigation, Route } from "./navigation";
-export type { Screen } from "./screen";
+export { sessionScreens, type Screen } from "./screen";
+export { MOST_WORDS_NAMED, LONGEST_WORD } from "./unknown-words";
+export type { WordChip, WordChips, WordNaming } from "./word-naming";
+export type { Collection, CollectionWord, ShownCollection } from "./collection";
 export type { SignIn, SignInState } from "./sign-in";
 export type { SignInForm } from "./sign-in-form";
 export type { SignOut } from "./sign-out";
@@ -197,6 +203,10 @@ export interface Logic {
   readonly balance: Balance;
   /** The graphs of the account over a year. */
   readonly statisticsOverTime: StatisticsOverTime;
+  /** The unknown words that a reader names after the photos. */
+  readonly wordNaming: WordNaming;
+  /** The unknown words of the account. */
+  readonly collection: Collection;
   /** What to tell the person about the faults of this page. */
   readonly faults: FaultNotices;
   readonly view: View;
@@ -387,6 +397,8 @@ export function createLogic(ports: LogicPorts): Logic {
       : submissionToRead(reading.session.value, reading.pendingWrites.value);
   });
   const quiz = createQuiz({
+    titleOf: books.titleOf,
+    languageOf: books.languageOf,
     reads,
     scheduler,
     readingSessionId: quizSessionId,
@@ -412,6 +424,7 @@ export function createLogic(ports: LogicPorts): Logic {
       void quiz.refresh();
     }
   });
+  const sender = computed(() => owner.value?.maySend === true);
 
   const settings = createSettings({
     api,
@@ -518,6 +531,29 @@ export function createLogic(ports: LogicPorts): Logic {
     unanswered: signIn.unanswered,
     onNotSignedIn: signIn.expire,
   });
+  const wordNaming = createWordNaming({
+    api,
+    scheduler,
+    reading,
+    scanning,
+    screen: view.screen,
+    languageOf: books.languageOf,
+    maySend: sender,
+    onNotSignedIn: signIn.expire,
+  });
+  // Asked for only while the collection shows.
+  const collection = createCollection({
+    api,
+    scheduler,
+    accountId: reading.accountId,
+    goals: computed(() => deviceAccount.value?.goals ?? []),
+    shown: computed(() => view.screen.value === "collection"),
+    maySend: sender,
+    unanswered: signIn.unanswered,
+    titleOf: books.titleOf,
+    locale,
+    onNotSignedIn: signIn.expire,
+  });
   // Asked for only while a screen shows the book and offers to finish it.
   const bookProgress = createBookProgress({
     api,
@@ -545,7 +581,7 @@ export function createLogic(ports: LogicPorts): Logic {
   // holds a password. What a person typed stays for the way back.
   view.screen.subscribe((screen) => {
     // Each screen of a stopped reading session shows the count of the core server, also after a reload.
-    if (screen === "scan" || screen === "summary" || screen === "submitted") {
+    if (screen === "scan" || screen === "nameWords" || screen === "summary" || screen === "submitted") {
       scanning.recount();
     }
     if (screen !== "checkBook") {
@@ -608,7 +644,7 @@ export function createLogic(ports: LogicPorts): Logic {
     await signIn.check();
     scanning.wake();
     spines.wake();
-    await Promise.all([reading.wake(), books.wake(), quiz.wake(), unfinished.wake(), bookmarks.wake(), bookProgress.wake(), finishedBooks.wake(), balance.wake(), statisticsOverTime.wake()]);
+    await Promise.all([reading.wake(), books.wake(), quiz.wake(), unfinished.wake(), bookmarks.wake(), bookProgress.wake(), finishedBooks.wake(), balance.wake(), statisticsOverTime.wake(), wordNaming.wake(), collection.wake()]);
   }
 
   return {
@@ -640,6 +676,8 @@ export function createLogic(ports: LogicPorts): Logic {
     spines,
     balance,
     statisticsOverTime,
+    wordNaming,
+    collection,
     faults:createFaultNotices(ports.reload),
     view,
     navigation,

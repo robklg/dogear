@@ -8,6 +8,7 @@ import { onAnswered } from "./answered-writes";
 import { averageChoices, DEFAULT_AVERAGE } from "./averages";
 import type { PendingWrite } from "./device-record";
 import { numberAsFigure } from "./format";
+import { valueIn } from "./statistics";
 import { frontOf, lineOf, marksOf, othersOf, type Graph, type Mark, type ShownLine } from "./graphs";
 import { languageName, type LanguageCode } from "./languages";
 import type { Clock, KeyValueStorage, ReadingSessionStatistics, Scheduler, StatisticsApi } from "./ports";
@@ -23,7 +24,10 @@ import { dayAndMonth, monthsOf, placeOf, yearUpTo } from "./year";
 export interface ShownGraph {
   readonly skill: string;
   readonly title: MessageKey;
-  readonly hint: Line;
+  /** What to know of the graph, or null. */
+  readonly hint: Line | null;
+  /** Whether its lines are moving averages. */
+  readonly isAverage: boolean;
   readonly lines: readonly ShownLine[];
   readonly marks: readonly Mark[];
 }
@@ -74,17 +78,29 @@ export function shownOverTime(over: OverTime): ShownOverTime | null {
 
   function shownGraph({ skill, title, hint, goalInHint, panels }: Graph): ShownGraph {
     const goal = skills.find(({ value }) => value === goalInHint);
+    const lines = panels.map((panel) =>
+      lineOf({ panel, sessions: ofLanguage, year, count, today, locale: over.locale }),
+    );
+    // How a count begins is said only while it has not grown.
+    const hasGrown = lines.some(({ grown }) => grown !== undefined && grown > 0);
     return {
       skill,
       title,
-      hint: { message: hint, values: goal === undefined ? {} : { goal: text[goal.label] } },
-      lines: panels.map((panel) => lineOf({ panel, sessions: ofLanguage, year, count, locale: over.locale })),
+      hint: hasGrown ? null : { message: hint, values: goal === undefined ? {} : { goal: text[goal.label] } },
+      isAverage: panels.every(({ draws }) => draws === "average"),
+      lines,
       marks,
     };
   }
 
+  // A count of a skill that is no goal shows once it has begun.
+  const hasBegun = ({ panels }: Graph): boolean =>
+    panels.every(
+      ({ draws, key }) =>
+        draws === "average" || ofLanguage.some(({ statistics }) => (valueIn(statistics, key) ?? 0) > 0),
+    );
   const front = frontOf(goals).map(shownGraph);
-  const others = othersOf(goals).map(shownGraph);
+  const others = othersOf(goals).filter(hasBegun).map(shownGraph);
   const isDrawn = [...front, ...others].some(({ lines }) => lines.some(({ plot }) => plot !== null));
   return {
     front,

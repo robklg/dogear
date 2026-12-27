@@ -1,10 +1,10 @@
 # Results of the evaluation
 
 The first part is about the check of a summary. "Memory of earlier reading
-sessions" compares what that check knows of the book so far. The last three
+sessions" compares what that check knows of the book so far. The last four
 sections are about the framing and the legibility of a page, about whether
-the text runs on from page to page, and about whether a question is of its
-kind.
+the text runs on from page to page, about whether a question is of its kind,
+and about whether a model finds pencil underlines on a photo.
 
 Measurements of one full run, on 2026-12-23, with the texts, cases,
 instructions and code of commit `eef3b46`. A later run is compared with these.
@@ -268,3 +268,40 @@ What the results do not show:
   that breaks the format.
 - No complete summary got a misunderstanding, and each finding had a quote
   that is in the passage. Neither is part of the rule.
+
+## Whether a model finds pencil underlines
+
+Measured on 2026-12-27 with `make eval SET=underlines`, on four photos of
+pages of printed books, in two languages, that are not in the repository.
+Three hold eleven words with a pencil line under them and one word whose
+line is very faint; one holds no mark, and the print of its other side shows
+through the paper. One photo has a shadow over half of the page, a word that
+is divided over two lines, and a line that runs on under the next word. Each
+photo was sent as the app sends it: its long edge 2048 pixels, JPEG at
+quality 85. Each model got each photo three times, with the instructions
+`underlines-1` of the commit that adds this section and effort low, as the
+worker asks.
+
+| Model | Repetition | Words found | Faint word found | False finds | False finds without a mark | Longest wait |
+|---|---|---|---|---|---|---|
+| `claude-haiku-5-5` | 1 | 10 of 11 | no | 2 | 0 | 5.2 s |
+| `claude-haiku-5-5` | 2 | 10 of 11 | no | 2 | 0 | 3.1 s |
+| `claude-haiku-5-5` | 3 | 9 of 11 | no | 4 | 0 | 4.9 s |
+| `claude-sonnet-5-6` | 1 | 11 of 11 | yes | 0 | 0 | 2.3 s |
+| `claude-sonnet-5-6` | 2 | 11 of 11 | yes | 0 | 0 | 2.3 s |
+| `claude-sonnet-5-6` | 3 | 11 of 11 | yes | 0 | 0 | 2.5 s |
+
+The rule of `underline_decision.py` asks, in each repetition, for at least
+80 % of the words, at most one false find and none on a photo without a mark,
+an answer for every photo, and the slowest within the 17 s after which the
+worker ends the request. `claude-sonnet-5-6` passes and is the worker's model
+for this request, so the search for underlines is on. `claude-haiku-5-5` fails
+on its false finds. Every request got an answer. A photo cost one cent with
+`claude-sonnet-5-6` and less than a tenth of a cent with `claude-haiku-5-5`;
+the run cost $0.13.
+
+What the results do not show:
+
+- Four photos show whether this works at all, and not how often it works.
+- One hand drew every line, with one pencil, in good to middling light.
+- No photo has a line in ink, a highlighted word or a word that is circled.

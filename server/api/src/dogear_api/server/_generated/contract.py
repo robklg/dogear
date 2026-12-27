@@ -51,6 +51,8 @@ OperationDependencies = TypedDict(
         "tell_again": Sequence[params.Depends],
         "request_assessment": Sequence[params.Depends],
         "answer_question": Sequence[params.Depends],
+        "suggest_words": Sequence[params.Depends],
+        "list_unknown_words": Sequence[params.Depends],
         "state_reading_time": Sequence[params.Depends],
     },
     total=False,
@@ -566,6 +568,33 @@ class AnswerQuestion:
             "401": Declared(media_type="application/json", model=models.Problem),
             "404": Declared(media_type="application/json", model=models.Problem),
             "409": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class SuggestWords:
+    """Plans of the suggest_words operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.WordSuggestions),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class ListUnknownWords:
+    """Plans of the list_unknown_words operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.UnknownWordPage),
+            "401": Declared(media_type="application/json", model=models.Problem),
             "422": Declared(media_type="application/json", model=models.Problem),
             "500": Declared(media_type="application/json", model=models.Fault),
         },

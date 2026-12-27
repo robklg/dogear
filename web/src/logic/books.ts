@@ -92,6 +92,8 @@ export interface Books {
   readonly titleOf: (bookId: string | null) => string | null;
   /** The page count of a book of the list, or null. */
   readonly pageCountOf: (bookId: string | null) => number | null;
+  /** The book language of a book of the list, or null. */
+  readonly languageOf: (bookId: string) => string | null;
   /** Ask now for books that wait for a retry: when the network returns. */
   readonly wake: () => Promise<void>;
 }
@@ -495,6 +497,7 @@ export function createBooks({
     },
     titleOf: (bookId) => list.value.find((book) => book.id === bookId)?.title ?? null,
     pageCountOf: (bookId) => list.value.find((book) => book.id === bookId)?.pageCount ?? null,
+    languageOf: (bookId) => list.value.find((book) => book.id === bookId)?.language ?? null,
     wake: read.wake,
   };
 }

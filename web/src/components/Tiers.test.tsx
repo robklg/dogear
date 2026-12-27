@@ -79,13 +79,14 @@ function isAvailable(button: HTMLButtonElement): boolean {
   return button.getAttribute("aria-disabled") !== "true" && !button.disabled;
 }
 
-const goalless: Account = { ...young, goals: ["vocabulary", "reading_speed"] };
+// The goal vocabulary adds the words screen before the hand-in, which WordsScreen.test.tsx covers.
+const goalless: Account = { ...young, goals: ["reading_speed"] };
 
 test.each([
   ["starter", "comprehension"],
-  ["starter", "vocabulary"],
-  ["explorer", "vocabulary"],
-  ["navigator", "vocabulary"],
+  ["starter", "reading_speed"],
+  ["explorer", "reading_speed"],
+  ["navigator", "reading_speed"],
 ] as const)(
   "SCREEN-031 a reader of the tier %s with the goal %s is asked no summary, and hands in without one",
   async (tier, goal) => {
@@ -129,8 +130,8 @@ test.each(["explorer", "navigator"] as const)(
 );
 
 test.each([
-  ["gained", ["vocabulary"], ["comprehension"], false],
-  ["dropped", ["comprehension"], ["vocabulary"], true],
+  ["gained", ["reading_speed"], ["comprehension"], false],
+  ["dropped", ["comprehension"], ["reading_speed"], true],
 ] as const)(
   "SCREEN-031 the goals of the reading session decide after the account %s the goal comprehension",
   async (_, atStart, later, asked) => {
@@ -156,7 +157,7 @@ test("SCREEN-031 a reading session without goals is asked no summary", async () 
 
 test.each([
   ["comprehension", "What did you read?"],
-  ["vocabulary", "Ready to hand in?"],
+  ["reading_speed", "Ready to hand in?"],
 ] as const)(
   "SCREEN-031 a reading session that was started elsewhere with the goal %s is asked by it",
   async (goal, title) => {

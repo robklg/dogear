@@ -109,3 +109,10 @@ def test_one_reading_session_over_time_has_the_statistics_that_it_has() -> None:
     assert of_reading_session(time, speed=None, understanding=None, share=None) == [
         Statistic("reading_minutes", 20)
     ]
+
+
+@pytest.mark.requirement("STAT-009")
+def test_the_words_learned_are_a_statistic_of_a_reading_session_where_there_are_some() -> None:
+    found = of_reading_session(MINUTE, None, None, None, words_learned=4)
+
+    assert found == [Statistic("reading_minutes", 1), Statistic("words_learned", 4)]

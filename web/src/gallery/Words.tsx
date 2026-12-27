@@ -1,0 +1,169 @@
+// The samples of the unknown words: the screen that names them, the questions about them and the collection.
+import { signal } from "@preact/signals";
+import type { JSX } from "preact";
+
+import { CollectionView } from "../components/CollectionScreen";
+import { Asked } from "../components/QuizScreen";
+import { Status } from "../components/ui/Notice";
+import { ScreenFrame } from "../components/ui/ScreenFrame";
+import { Words, type WordsShown } from "../components/WordsScreen";
+import type { CollectionWord, ShownQuestion, WordChip, WordChips } from "../logic";
+import type { MessageKey } from "../messages";
+
+const nothing = (): void => undefined;
+
+function chips(way: WordChips["way"], heading: MessageKey | null, words: readonly (readonly [string, boolean])[], full = false): WordChips {
+  return {
+    way,
+    heading,
+    chips: words.map(([text, pressed]): WordChip => ({ text, way, pressed, unavailable: full && !pressed })),
+  };
+}
+
+interface NamingSample {
+  readonly title: string;
+  readonly groups?: readonly WordChips[];
+  readonly notice?: MessageKey;
+  readonly photo?: boolean;
+  readonly full?: boolean;
+  readonly primary?: string;
+}
+
+function naming({ groups = [], notice, photo = true, full = false }: NamingSample): WordsShown["naming"] {
+  return {
+    hint: signal(photo ? "wordsHint" : "wordsHintWithoutPhoto"),
+    notice: signal(notice ?? null),
+    full: signal(full),
+    groups: signal(groups),
+    draft: signal(""),
+    language: signal("en"),
+    changeDraft: nothing,
+    add: nothing,
+    toggle: nothing,
+  };
+}
+
+const suggestions: readonly WordChips[] = [
+  chips("underlined", "wordsFound", [["beak", true]]),
+  chips("suggested", "wordsSuggested", [["flattery", false], ["perched", false]]),
+];
+
+const namingSamples: readonly NamingSample[] = [
+  { title: "Words while suggestions are awaited", notice: "wordsAwaited", primary: "I knew every word" },
+  { title: "Words underlined and suggested", groups: suggestions },
+  {
+    title: "Words, five selected",
+    full: true,
+    groups: [
+      chips("typed", null, [["morsel", true], ["glossy", true]], true),
+      chips("underlined", "wordsFound", [["beak", true]], true),
+      chips("suggested", "wordsSuggested", [["flattery", true], ["perched", true], ["cunning", false]], true),
+    ],
+  },
+  { title: "Words without a suggestion", primary: "I knew every word" },
+  { title: "Words without a photo", photo: false, primary: "I knew every word" },
+];
+
+const asked: ShownQuestion = {
+  number: "4",
+  count: "4",
+  text: "What does “perched” mean here?",
+  hint: null,
+  aboutWord: { language: "en", meaning: null },
+  options: [
+    { text: "Sitting on a high place", mark: "none" },
+    { text: "Very thirsty", mark: "none" },
+    { text: "Singing loudly", mark: "none" },
+  ],
+  result: null,
+  source: { message: "bookSaysPage", values: { page: "1" } },
+  quote: "A crow sat perched in a tree with a piece of cheese.",
+};
+const answered: ShownQuestion = {
+  ...asked,
+  options: [
+    { text: "Sitting on a high place", mark: "right" },
+    { text: "Very thirsty", mark: "chosen" },
+    { text: "Singing loudly", mark: "none" },
+  ],
+  result: { message: "answerWrong", values: { answer: "Sitting on a high place" } },
+  aboutWord: {
+    language: "en",
+    meaning: { word: "perched", explanation: "Sitting high up, as a bird does on a branch." },
+  },
+};
+const questions: readonly (readonly [string, ShownQuestion])[] = [
+  ["A word question", asked],
+  ["A word question, answered", answered],
+  [
+    "A word question that is asked again",
+    { ...asked, hint: "wordAgainHint", hintValues: { title: "The Fox and the Crow" } },
+  ],
+  [
+    "A word question without an explanation, answered",
+    { ...answered, hint: "wordAgainHintOther", aboutWord: { language: "en", meaning: null } },
+  ],
+];
+
+function word(nth: number, text: string, over: Partial<CollectionWord> = {}): CollectionWord {
+  return { id: String(nth), text, language: "en", learned: false, title: "The Fox and the Crow", ...over };
+}
+
+const words: readonly CollectionWord[] = [
+  word(1, "perched", {
+    learned: true,
+    explanation: "Sitting high up, as a bird does on a branch.",
+    quote: "A crow sat perched in a tree with a piece of cheese.",
+  }),
+  word(2, "flattery", {
+    explanation: "Kind words that are said to get something.",
+    quote: "The crow liked the fox's flattery.",
+  }),
+  word(3, "morsel"),
+];
+
+function Collection({ title, notice, shown }: { readonly title: string; readonly notice?: MessageKey; readonly shown?: boolean }): JSX.Element {
+  return (
+    <div class="window">
+      <ScreenFrame title={title} back={nothing}>
+        <Status message={notice ?? null} />
+        {shown === true ? (
+          <CollectionView
+            shown={{ count: { message: "collectionCount", values: { learned: "1", total: "3" } }, words, more: true }}
+            showMore={nothing}
+            heading="h3"
+          />
+        ) : null}
+      </ScreenFrame>
+    </div>
+  );
+}
+
+export function WordScreens(): JSX.Element {
+  return (
+    <>
+      {namingSamples.map((sample) => (
+        <div class="window" key={sample.title}>
+          <ScreenFrame
+            title={sample.title}
+            back={nothing}
+            later={nothing}
+            primary={{ label: sample.primary ?? "Done", act: nothing }}
+          >
+            <Words naming={naming(sample)} heading="h3" />
+          </ScreenFrame>
+        </div>
+      ))}
+      {questions.map(([title, question]) => (
+        <div class="window" key={title}>
+          <ScreenFrame title={title} back={nothing}>
+            <Asked question={question} choose={nothing} heading="h3" />
+          </ScreenFrame>
+        </div>
+      ))}
+      <Collection title="My words, learned and not" shown />
+      <Collection title="My words, none yet" notice="collectionEmpty" />
+      <Collection title="My words, out of reach" notice="collectionOffline" />
+    </>
+  );
+}

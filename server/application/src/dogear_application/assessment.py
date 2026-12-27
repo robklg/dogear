@@ -4,7 +4,7 @@ A pending assessment is a row in the database, so it survives a restart of
 the core server and an outage of the worker.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Literal
@@ -23,18 +23,33 @@ from dogear_application.ports import (
 )
 from dogear_application.retries import retry_delay
 from dogear_derived.tiers import ages_of, tier_of
+from dogear_derived.words import day_of, held_by, to_ask_again
 from dogear_domain.assessment import (
     LEAST_INFERENTIAL_QUESTIONS,
     Assessment,
+    Explanation,
     Finding,
     OriginRejection,
+    Question,
+    WordDraft,
+    asked_again,
     parse_origin,
     questions_asked,
     quoted_question,
 )
 from dogear_domain.identifiers import AssessmentId, QuestionId, ReadingSessionId
-from dogear_domain.reading import Completed, Page, Reading, Words, quote_start, words_of
+from dogear_domain.reading import (
+    Completed,
+    Page,
+    Reading,
+    Words,
+    holds,
+    quote_start,
+    word_key,
+    words_of,
+)
 from dogear_domain.rejection import Rejected
+from dogear_domain.words import UnknownWord
 
 # The longest that the assessment worker may take for one answer.
 ATTEMPT_TIME_LIMIT = timedelta(seconds=120)
@@ -89,6 +104,8 @@ type AssessmentOutcome = Assessed | Dropped | Stale | Postponed | GivenUp
 class Material:
     parts: Sequence[Sequence[Page]]
     request: AssessmentRequest
+    # The unknown words of the reading session that the passage holds, as the request names them.
+    words: Sequence[UnknownWord] = ()
 
 
 async def material(work: UnitOfWork, pending: PendingAssessment, today: date) -> Material | None:
@@ -106,6 +123,9 @@ async def material(work: UnitOfWork, pending: PendingAssessment, today: date) ->
     tier = tier_of(account, today)
     youngest, oldest = ages_of(tier)
     asked = questions_asked(session.goals)
+    named = (await work.unknown_words.of_sessions([session.id])).get(session.id)
+    text = [words_of(part) for part in story.parts]
+    words = [word for word in (named.words if named else ()) if held_by(text, word.text)]
     request = AssessmentRequest(
         story=story.request,
         summary=summary,
@@ -115,8 +135,33 @@ async def material(work: UnitOfWork, pending: PendingAssessment, today: date) ->
         oldest=oldest,
         basic_questions=asked.basic,
         inferential_questions=asked.inferential,
+        words=tuple(word.text for word in words),
     )
-    return Material(story.parts, request)
+    return Material(story.parts, request, words)
+
+
+async def asked_before(work: UnitOfWork, session_id: ReadingSessionId) -> Sequence[Question]:
+    """The stored questions of the words that this reading session asks again.
+
+    Only a hand-in that told that the reader looked for words can show a word question.
+    """
+    session = await work.reading_sessions.read(session_id)
+    if session is None or isinstance(session, Reading):
+        return ()
+    if session_id not in await work.unknown_words.of_sessions([session_id]):
+        return ()
+    book = await work.books.get(session.book)
+    if book is None:
+        raise LookupError(f"reading session {session_id} names no stored book")
+    wanted = to_ask_again(
+        await work.unknown_words.of_reader(session.reader),
+        await work.unknown_words.askings(session.reader),
+        book.language,
+        session_id,
+        day_of(session.day, session.started_at),
+    )
+    stored = await work.unknown_words.questions_of(wanted)
+    return [stored[word] for word in wanted if word in stored]
 
 
 def looked_up(finding: Finding, words: Sequence[Words]) -> Finding:
@@ -205,14 +250,48 @@ class AssessmentUseCases:
             return Rejected("assessment_unusable")
         # Without a summary nothing can be wrong in it or left out.
         findings = answer.findings if asked.summary is not None else ()
+        explained = self.explained(found.words, answer.words, words)
         return Assessment(
             id=AssessmentId(self.identifiers.new()),
             session=session,
             findings=tuple(looked_up(finding, words) for finding in findings),
-            questions=(*basic, *inferential),
+            questions=(*basic, *inferential, *(question for _, question in explained)),
             origin=origin,
             assessed_at=self.clock.now(),
+            explanations=tuple(explanation for explanation, _ in explained),
         )
+
+    def explained(
+        self,
+        asked: Sequence[UnknownWord],
+        written: Sequence[WordDraft],
+        passage: Sequence[Words],
+    ) -> Sequence[tuple[Explanation, Question]]:
+        """The explanation and the question of each asked word that has a usable entry.
+
+        A word without one makes no answer unusable: no other question depends on it.
+        """
+        drafts: Mapping[str, WordDraft] = {
+            word_key(draft.word): draft for draft in reversed(written)
+        }
+        found: list[tuple[Explanation, Question]] = []
+        for word in asked:
+            draft = drafts.get(word_key(word.text))
+            if draft is None or not draft.explanation.strip():
+                continue
+            quote = draft.question.quote
+            question = quoted_question(
+                QuestionId(self.identifiers.new()),
+                replace(draft.question, kind="word", word=word.id),
+                quote_start(quote, passage),
+            )
+            if question is None or not holds(quote, word.text):
+                continue
+            explanation = Explanation(
+                word.id, draft.explanation.strip(), question.quote, question.page
+            )
+            found.append((explanation, question))
+        return found
 
     async def failed(self, pending: PendingAssessment, code: Unusable) -> Postponed | GivenUp:
         attempts = pending.attempts + 1
@@ -234,5 +313,11 @@ class AssessmentUseCases:
             if current is None or current.request.story.parts != found.request.story.parts:
                 await work.assessments.retry_now(pending, self.clock.now())
                 return Stale(pending.session)
-            await work.assessments.record(assessment)
+            again = [
+                asked_again(question, QuestionId(self.identifiers.new()))
+                for question in await asked_before(work, pending.session)
+            ]
+            await work.assessments.record(
+                replace(assessment, questions=(*assessment.questions, *again))
+            )
         return Assessed(pending.session)

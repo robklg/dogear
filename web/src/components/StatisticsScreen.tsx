@@ -1,9 +1,11 @@
-import type { JSX } from "preact";
+import { Fragment, type JSX } from "preact";
 
 import type { LanguageCode, Line, Logic, ShownGraph, ShownOverTime } from "../logic";
 import { fill, messages } from "../messages";
 import { Chip } from "./ui/Chip";
 import { SelectField } from "./ui/Field";
+import { Icon } from "./ui/Icon";
+import { Link } from "./ui/Link";
 import { BarGraph, LineGraph } from "./ui/Graph";
 import { Status } from "./ui/Notice";
 import { ScreenFrame } from "./ui/ScreenFrame";
@@ -58,7 +60,7 @@ function SkillGraph({ graph, months, heading: Title }: SkillGraphProps): JSX.Ele
   return (
     <section class="part">
       <Title class="part-title">{messages.value[graph.title]}</Title>
-      <p class="hint">{textOf(graph.hint)}</p>
+      {graph.hint === null ? null : <p class="hint">{textOf(graph.hint)}</p>}
       {graph.lines.map((line, place) => (
         <Panel
           key={line.key}
@@ -109,25 +111,37 @@ interface OverTimeProps {
   readonly heading?: Heading;
 }
 
-/** The choice of the book language of the graphs of the skills, and what a line of them shows. */
-function AboveSkills({ shown, chooseLanguage }: Pick<OverTimeProps, "shown" | "chooseLanguage">): JSX.Element {
+type AboveProps = Pick<OverTimeProps, "shown" | "chooseLanguage">;
+
+/** The choice of the book language of the graphs of the skills. */
+function Languages({ shown, chooseLanguage }: AboveProps): JSX.Element | null {
+  return shown.languages.length === 0 ? null : (
+    <div class="chips" role="group" aria-label={messages.value.graphLanguages}>
+      {shown.languages.map(({ code, name, chosen }) => (
+        <Chip
+          key={code}
+          label={name}
+          pressed={chosen}
+          press={() => {
+            chooseLanguage(code);
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+interface LeadProps extends AboveProps {
+  readonly withLanguages: boolean;
+  readonly withAverage: boolean;
+}
+
+/** What stands above a graph of a skill: the choice of the language and what a point of a line of averages is. */
+function Lead({ shown, chooseLanguage, withLanguages, withAverage }: LeadProps): JSX.Element {
   return (
     <div class="part">
-      {shown.languages.length === 0 ? null : (
-        <div class="chips" role="group" aria-label={messages.value.graphLanguages}>
-          {shown.languages.map(({ code, name, chosen }) => (
-            <Chip
-              key={code}
-              label={name}
-              pressed={chosen}
-              press={() => {
-                chooseLanguage(code);
-              }}
-            />
-          ))}
-        </div>
-      )}
-      <p class="hint">{textOf(shown.average)}</p>
+      {withLanguages ? <Languages shown={shown} chooseLanguage={chooseLanguage} /> : null}
+      {withAverage ? <p class="hint">{textOf(shown.average)}</p> : null}
     </div>
   );
 }
@@ -139,14 +153,32 @@ export function OverTime({ shown, chooseLanguage, chooseAverage, heading = "h2" 
   const skill = (graph: ShownGraph): JSX.Element => (
     <SkillGraph key={graph.skill} graph={graph} months={months} heading={heading} />
   );
-  const above = <AboveSkills shown={shown} chooseLanguage={chooseLanguage} />;
+  // What a point of a line is stands above the first graph of averages, and the choice of a language above the
+  // first graph of a skill.
+  const firstAverage = [...front, ...others].find(({ isAverage }) => isAverage);
+  const above = (graphs: ShownOverTime["front"], isFirst: boolean): JSX.Element[] =>
+    graphs.map((graph, place) => {
+      const withLanguages = isFirst && place === 0;
+      const withAverage = graph === firstAverage;
+      return (
+        <Fragment key={graph.skill}>
+          {withLanguages || withAverage ? (
+            <Lead
+              shown={shown}
+              chooseLanguage={chooseLanguage}
+              withLanguages={withLanguages}
+              withAverage={withAverage}
+            />
+          ) : null}
+          {skill(graph)}
+        </Fragment>
+      );
+    });
   return (
     <div class="over-time">
-      {front.length === 0 ? null : above}
-      {front.map(skill)}
+      {above(front, true)}
       <Weeks weeks={weeks} months={months} heading={heading} />
-      {front.length === 0 ? above : null}
-      {others.map(skill)}
+      {above(others, front.length === 0)}
       <div class="part">
         <SelectField
           label={text.averageLabel}
@@ -160,12 +192,30 @@ export function OverTime({ shown, chooseLanguage, chooseAverage, heading = "h2" 
   );
 }
 
+/** The way from the statistics to the collection (SCREEN-074). */
+export function CollectionLink({ href, open }: { readonly href: string; readonly open: () => void }): JSX.Element {
+  return (
+    <Link href={href} open={open}>
+      <Icon name="words" />
+      {messages.value.collectionTitle}
+    </Link>
+  );
+}
+
 export function StatisticsScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   const { statisticsOverTime, navigation } = logic;
   const shown = statisticsOverTime.shown.value;
   return (
     <ScreenFrame title={messages.value.statisticsTitle} back={navigation.back}>
       <Status message={statisticsOverTime.notice.value} />
+      {shown === null ? null : (
+        <CollectionLink
+          href={navigation.pathOf("collection")}
+          open={() => {
+            navigation.open("collection");
+          }}
+        />
+      )}
       {shown === null ? null : (
         <OverTime
           shown={shown}

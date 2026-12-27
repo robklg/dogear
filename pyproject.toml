@@ -161,6 +161,7 @@ modules = [
     "dogear_domain.assessment",
     "dogear_domain.books",
     "dogear_domain.reading",
+    "dogear_domain.words",
 ]
 
 [[tool.importlinter.contracts]]
@@ -176,6 +177,7 @@ modules = [
     "dogear_application.statistics",
     "dogear_application.story_notes",
     "dogear_application.system",
+    "dogear_application.words",
 ]
 
 [[tool.importlinter.contracts]]

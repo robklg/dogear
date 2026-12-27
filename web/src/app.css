@@ -487,6 +487,56 @@ button.chip[aria-pressed="true"] {
   gap: var(--space-2);
 }
 
+/* A toggle that cannot be turned now keeps its place and reads as quiet. */
+button.chip[aria-disabled="true"] {
+  border-style: dashed;
+  color: var(--quiet);
+  cursor: default;
+}
+
+/* The heading of a group of chips stands close to them. */
+.part-title + .chips {
+  margin-top: var(--space-2);
+}
+
+/* A field with the button that takes what it holds, at the foot of the field. */
+.word-field {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.word-field > .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.word-field > button {
+  flex: none;
+  align-self: flex-end;
+  min-height: var(--touch-large);
+}
+
+/* --- The collection of words --------------------------------------------- */
+
+.words > li + li {
+  margin-top: var(--space-4);
+  border-top: var(--border) solid var(--line);
+}
+
+.words > li > * + * {
+  margin-top: var(--space-2);
+}
+
+.words .word-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
 /* The choice of a photo, where the camera cannot be used. */
 .camera {
   display: flex;
