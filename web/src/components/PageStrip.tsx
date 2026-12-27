@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 
 import type { Gap, Logic, PagePhoto } from "../logic";
-import { fill, messages } from "../messages";
+import { fill, messages, sayOf } from "../messages";
 import { Icon } from "./ui/Icon";
 import { usePicture } from "./usePicture";
 
@@ -11,11 +11,11 @@ function Tag({ photo }: { readonly photo: PagePhoto }): JSX.Element {
   if (photo.tag === null) {
     return <span class="spinner" />;
   }
-  const { words, numbers } = photo;
+  const { words, tagNumbers } = photo;
   return (
     <span class="page-tag">
       {photo.mark === null ? null : <Icon name="again" />}
-      {fill(messages.value[photo.tag], { words, numbers })}
+      {fill(messages.value[photo.tag], { words, numbers: tagNumbers })}
     </span>
   );
 }
@@ -25,7 +25,7 @@ function nameOf(photo: PagePhoto): string {
   const text = messages.value;
   const state = fill(text[photo.message], { words: photo.words });
   const name = fill(text[photo.name], { number: photo.nth, numbers: photo.numbers, state });
-  return photo.mark === null ? name : fill(text.photoNameMarked, { name, reason: text[photo.mark] });
+  return photo.notes.reduce((all, note) => fill(text.photoNameMarked, { name: all, reason: sayOf(note) }), name);
 }
 
 function Thumbnail({ logic, photo }: { readonly logic: Logic; readonly photo: PagePhoto }): JSX.Element {
@@ -42,7 +42,7 @@ function Thumbnail({ logic, photo }: { readonly logic: Logic; readonly photo: Pa
           logic.scanning.open(photo.id);
         }}
       >
-        <img src={url} alt="" />
+        {photo.image === null ? null : <img src={url} alt="" />}
         <Tag photo={photo} />
       </button>
     </li>
@@ -56,7 +56,7 @@ function GapThumbnail({ logic, gap }: { readonly logic: Logic; readonly gap: Gap
       <button
         type="button"
         class="page-thumb gap"
-        aria-label={fill(messages.value[gap.note.message], gap.note.values)}
+        aria-label={sayOf(gap.note)}
         onClick={(event) => {
           event.currentTarget.focus();
           logic.scanning.open(gap.id);

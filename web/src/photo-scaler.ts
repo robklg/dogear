@@ -70,13 +70,19 @@ async function decodeWithElement(page: ImagePage, image: Blob): Promise<Decoded 
         const canvas = page.createCanvas();
         canvas.width = width;
         canvas.height = height;
+        // WebKit bounds the memory of all canvases of a page, so each is given back.
+        const done = (written: Blob | null): void => {
+          canvas.width = 0;
+          canvas.height = 0;
+          resolve(written);
+        };
         const context = canvas.getContext("2d");
         if (context === null) {
-          resolve(null);
+          done(null);
           return;
         }
         context.drawImage(element, 0, 0, width, height);
-        canvas.toBlob(resolve, "image/jpeg", quality);
+        canvas.toBlob(done, "image/jpeg", quality);
       }),
     close: () => {
       page.urls.revokeObjectURL(address);

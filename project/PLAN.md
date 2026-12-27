@@ -7,15 +7,6 @@ nothing about people.
 
 ## Next
 
-- **The camera for pages.** The viewfinder cuts the picture of the camera to
-  fill its space, while the photo holds the whole picture, so a reader
-  photographs text that they did not see and did not read. The viewfinder
-  shows what the photo holds. The scan screen offers the camera and the
-  photos of the device side by side, several files at once; today the choice
-  of a file shows only where the camera cannot start. After a close the
-  camera starts again: in an installed app on a phone it was seen not to, and
-  the screen then offered a file only. Find the cause. The scan screen tells
-  on which page the reading session likely started, from the bookmark.
 - **A region of a photo, and text that stands sideways.** A reader selects
   the part of a photo that they read before it is sent, and the rest is not
   read. A photo of a spread that was taken with the book turned a quarter
@@ -125,6 +116,15 @@ nothing about people.
   questions. Understanding is derived from the answers to the basic
   questions, and a right answer earns a point, so decide what stands in for
   them, and how often a model takes a summary for more than it shows.
+- **A misread number that joins two pages.** Where the number of a page of
+  poor legibility is misread as that of another photographed page, the two
+  count as one page (SCAN-013). The number that is told of the page beside
+  it can then be that of a page that was photographed well, and the reader
+  is asked to take the wrong page again. SCAN-047 to SCAN-050 keep a wrong
+  number from being told in the other cases that were found. Decide whether
+  a page of poor legibility joins another by its number alone or only by
+  text that matches, and measure on real photos how often a number is
+  misread as that of a nearby page.
 
 - **A reader disputes a mistake.** A reader who does not agree with the right
   answer of a question asks for a second look.

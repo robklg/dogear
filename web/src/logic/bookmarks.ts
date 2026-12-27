@@ -3,7 +3,7 @@
 // the core server has it.
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
 
-import { locale, type MessageKey } from "../messages";
+import { locale, type MessageKey, type PlainSentence } from "../messages";
 import { onAnswered } from "./answered-writes";
 import type { Books } from "./books";
 import type { HeldSession, PendingWrite } from "./device-record";
@@ -47,6 +47,8 @@ export interface Bookmarks {
   readonly shown: ReadonlySignal<ShownBookmark | null>;
   /** The reading session of the bookmark of the current book, once the core server has its hand-in, or null. */
   readonly readingSessionId: ReadonlySignal<string | null>;
+  /** On which page the reading session likely started, or null where no bookmark of before it tells. */
+  readonly startNote: ReadonlySignal<PlainSentence | null>;
   /** Start to read the current book. */
   readonly start: () => void;
   /** Ask the core server again: a screen that shows the current book appears. */
@@ -65,7 +67,10 @@ export interface BookmarkPorts {
   readonly api: BookmarkApi;
   readonly storage: KeyValueStorage;
   readonly scheduler: Scheduler;
-  readonly reading: Pick<Reading, "accountId" | "sessions" | "pendingWrites" | "statedTimes" | "takenTime" | "start">;
+  readonly reading: Pick<
+    Reading,
+    "accountId" | "session" | "sessions" | "pendingWrites" | "statedTimes" | "takenTime" | "start"
+  >;
   readonly books: Pick<Books, "current">;
   readonly navigation: Pick<Navigation, "home">;
   /** The language of the app, in which a retelling is asked for. */
@@ -287,7 +292,20 @@ export function createBookmarks(ports: BookmarkPorts): Bookmarks {
     }
   });
 
+  const startNote = computed<PlainSentence | null>(() => {
+    const session = reading.session.value;
+    if (session.kind !== "reading" && session.kind !== "awaitingSummary") {
+      return null;
+    }
+    const bookmark = known.value.find(({ bookId }) => bookId === session.bookId);
+    // A bookmark that stopped later, of a reading session that was handed in since, says nothing of this start.
+    return bookmark?.lastPage === undefined || Date.parse(bookmark.stoppedAt) > Date.parse(session.startedAt)
+      ? null
+      : { message: "scanStart", values: { page: String(bookmark.lastPage) } };
+  });
+
   return {
+    startNote,
     stops: computed(() => new Map(known.value.map(({ bookId, stoppedAt }) => [bookId, stoppedAt]))),
     has: computed(() => current.value !== null),
     shown: computed(() => {

@@ -892,6 +892,46 @@ export interface PhotoToRetake {
 }
 
 /**
+ * Why the page is better taken again. Present where the photo gives the page and it is.
+ */
+export type PhotoPageReason = typeof PhotoPageReason[keyof typeof PhotoPageReason];
+
+
+export const PhotoPageReason = {
+  cut_off: 'cut_off',
+  unreadable: 'unreadable',
+} as const;
+
+/**
+ * What the passage takes from one page of a photo.
+ */
+export interface PhotoPage {
+  /** Whether the passage takes this page from this photo. */
+  given: boolean;
+  /**
+     * The number of the page in the passage, also where another photo gives it, or the one that follows from the page beside it. It never contradicts the number that a readable page beside it shows on this photo. Absent where the page has none, and where nothing tells which number is right.
+     * @minimum 1
+     * @maximum 100000
+     */
+  number?: number;
+  /** Why the page is better taken again. Present where the photo gives the page and it is. */
+  reason?: PhotoPageReason;
+}
+
+/**
+ * What the passage takes from the pages of one photo.
+ */
+export interface PhotoPages {
+  /** The identifier of the photo. */
+  scanId: string;
+  /**
+     * The pages, the left one first, as in Scan.
+     * @maxItems 2
+     */
+  pages: PhotoPage[];
+}
+
+/**
  * Pages between two page numbers that no photo shows.
  */
 export interface MissingPages {
@@ -1001,6 +1041,11 @@ export interface ReadingSession {
      * @maxItems 60
      */
   photosNotUsed?: string[];
+  /**
+     * What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.
+     * @maxItems 60
+     */
+  photoPages?: PhotoPages[];
   /**
      * Where pages of this reading session are missing, in the order of the book. Present while there is one.
      * @maxItems 120

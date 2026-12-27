@@ -21,6 +21,7 @@ from dogear_application.reading import ReadingSessionView, ReadingUseCases, Reta
 from dogear_application.rewards import RewardUseCases
 from dogear_application.statistics import FinishedBookView, SessionOverTime, StatisticsUseCases
 from dogear_application.words import CollectionWord, WordUseCases
+from dogear_derived.reading import PagesOfPhoto
 from dogear_derived.score import Score
 from dogear_derived.speed import ReadingTime
 from dogear_derived.statistics import Statistic
@@ -74,6 +75,8 @@ def session_model(view: ReadingSessionView) -> models.ReadingSession:
         ]
     if view.photos_not_used:
         model.photosNotUsed = list(view.photos_not_used)
+    if view.photo_pages:
+        model.photoPages = [photo_pages_model(photo) for photo in view.photo_pages]
     if view.missing_pages:
         model.missingPages = [
             models.MissingPages(after=gap.after, before=gap.before, count=gap.count)
@@ -85,6 +88,18 @@ def session_model(view: ReadingSessionView) -> models.ReadingSession:
             for place in view.missing_between
         ]
     return model
+
+
+def photo_pages_model(photo: PagesOfPhoto) -> models.PhotoPages:
+    pages: list[models.PhotoPage] = []
+    for page in photo.pages:
+        model = models.PhotoPage(given=page.is_given)
+        if page.number is not None:
+            model.number = page.number
+        if page.reason is not None:
+            model.reason = page.reason
+        pages.append(model)
+    return models.PhotoPages(scanId=photo.scan, pages=pages)
 
 
 def score_model(score: Score | None, understood: int | None) -> models.Score:

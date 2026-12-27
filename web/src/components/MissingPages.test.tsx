@@ -5,8 +5,8 @@ import { deviceOfBookworm, heading, press, said, startReading, type Device, type
 import { pagePhoto } from "../test/fakes";
 
 const MISSING = "Page 13 seems to be missing.";
-const HINT = "Tap the photo that says “Again?”.";
-const RETAKE = "One photo is better taken again.";
+const HINT = "Page 14 is better taken again. Tap its photo.";
+const RETAKE = "Page 14 is better taken again.";
 
 async function choosePhoto(): Promise<void> {
   const input = await screen.findByLabelText("Choose a photo");
@@ -142,6 +142,22 @@ test("SCAN-028 the placeholder leads to the photo of the missing page", async ()
   });
   expect(screen.getByRole("main").textContent).not.toContain(asked);
   expect(server.scans[2]?.retakeOf).toBeUndefined();
+});
+
+test("SCAN-028 SCAN-043 to add a photo of the missing page opens a camera that is closed", async () => {
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { getUserMedia: async () => Promise.resolve({ getTracks: () => [] }) },
+  });
+  await deviceWithAGap();
+  press("Close camera");
+  expect(screen.queryByLabelText("What the camera sees of your book")).toBeNull();
+
+  press(MISSING);
+  press("Add a photo");
+
+  expect(await screen.findByLabelText("What the camera sees of your book")).toBeDefined();
+  Reflect.deleteProperty(navigator, "mediaDevices");
 });
 
 test("SCAN-028 the panel of the placeholder closes and changes nothing", async () => {

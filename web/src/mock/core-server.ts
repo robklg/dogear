@@ -46,6 +46,7 @@ import type {
   ChallengeDay,
   ChallengeOfDay,
 } from "../api/generated/client.schemas";
+import { numbersOf } from "../logic/scanning";
 import { wordKey } from "../logic/unknown-words";
 import {
   answeredChallenge,
@@ -238,7 +239,8 @@ function isKnownFormat(base64: string): boolean {
 
 /**
  * The photos to take again and those that are not used, left out while there
- * are none. The stand-in compares no pages: a photo is used until it is taken again.
+ * are none, and what each photo gives. The stand-in compares no pages: a photo
+ * is used until it is taken again, and of a photo that is cut off the last page is.
  */
 function photosOf({ scans = {}, cutOff = [], retakes = {} }: RecordedReadingSession): Partial<ReadingSession> {
   const shows = (scanId: string): boolean => (scans[scanId] ?? []).length > 0;
@@ -247,7 +249,22 @@ function photosOf({ scans = {}, cutOff = [], retakes = {} }: RecordedReadingSess
   const photosToRetake = cutOff
     .filter((scanId) => shows(scanId) && !takenAgain.has(scanId))
     .map((scanId) => ({ scanId, reason: "cut_off" as const }));
+  const photoPages = Object.keys(scans)
+    .filter(shows)
+    .map((scanId) => ({
+      scanId,
+      pages: numbersOf(scans[scanId] ?? []).map((number, index, pages) => {
+        const given = !takenAgain.has(scanId);
+        const isCutOff = given && cutOff.includes(scanId) && index === pages.length - 1;
+        return {
+          given,
+          ...(number === null ? {} : { number }),
+          ...(isCutOff ? { reason: "cut_off" as const } : {}),
+        };
+      }),
+    }));
   return {
+    photoPages,
     ...(photosToRetake.length === 0 ? {} : { photosToRetake }),
     ...(photosNotUsed.length === 0 ? {} : { photosNotUsed }),
   };

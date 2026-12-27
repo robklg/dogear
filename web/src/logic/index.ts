@@ -132,6 +132,7 @@ export type {
   UuidSource,
 } from "./ports";
 export type { Reading } from "./reading";
+export type { Sentence } from "../messages";
 export type { CameraNote, StripItem } from "./scanning";
 export type { Gap } from "./missing-pages";
 export type { Progress } from "./progress";

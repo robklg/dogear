@@ -1,6 +1,6 @@
 import { computed, effect, signal } from "@preact/signals";
 
-import { en, type Messages } from "./en";
+import { en, type MessageKey, type Messages } from "./en";
 import { nl } from "./nl";
 
 export type { MessageKey, Messages } from "./en";
@@ -36,6 +36,24 @@ export function localeFor(languages: readonly string[]): Locale {
 /** The text with each placeholder, a name in braces, replaced by its value. */
 export function fill(text: string, values: Readonly<Record<string, string>>): string {
   return text.replace(/\{(\w+)\}/g, (placeholder, name: string) => values[name] ?? placeholder);
+}
+
+/** A sentence as the logic says it: a message with the values of its placeholders. */
+export interface PlainSentence {
+  readonly message: MessageKey;
+  readonly values: Readonly<Record<string, string>>;
+}
+
+/** A sentence that may hold a page, which is named by a sentence of its own, such as "the left page". */
+export interface Sentence extends PlainSentence {
+  readonly page?: PlainSentence;
+}
+
+/** The text of a sentence in the current locale. */
+export function sayOf({ message, values, page }: Sentence): string {
+  const text = messages.value;
+  const held = page === undefined ? {} : { page: fill(text[page.message], page.values) };
+  return fill(text[message], { ...values, ...held });
 }
 
 /** The text before and after the first placeholder of this name, so that a component can set the value apart. */

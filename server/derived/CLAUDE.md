@@ -386,6 +386,41 @@ gives the passage none of them.
 Rationale: a bad photo without a mark looks like a fault, until the reader knows
 that another photo is better.
 
+### SCAN-045 What each photo gives
+The core server shall tell for each page on each photo of a reading session
+whether the photo gives the passage that page, its number (SCAN-047), and why it
+is better taken again, if it is (SCAN-019).
+Rationale: of a photo of two pages, a reader needs to know which one counts and
+which one to take again.
+
+### SCAN-047 The number by which a reader is told of a page
+The core server shall tell the number of a page that readable photos show. For any
+other page it shall tell the one that follows from such a page beside it on a
+photo, else its own if confirmed (SCAN-048), else the one that follows from a
+confirmed page beside it, else none, and none for a page of SCAN-049.
+Rationale: a misread number sends a reader to a page that they did not read.
+
+### SCAN-048 A confirmed number that only a poor photo shows
+Where only pages of poor legibility show a number, the core server shall take it as
+confirmed if it fits that of the page beside it on a photo, also such a number, or
+that of a readable page photographed directly before or after it, unless this
+confirms two numbers on one photo that do not fit each other.
+Rationale: two numbers that follow each other are seldom both misread.
+
+### SCAN-049 Two pages taken as one
+Where one page of the passage is the left page of one photo of two pages and the
+right page of another, or both pages of one photo without a number that a readable
+page shows, the core server shall tell no number of it and derive none from it.
+Rationale: a number that was misread on two pages makes them one, and it is wrong
+for one of them at least.
+
+### SCAN-050 A number that the photo itself contradicts
+Where the number that SCAN-047 tells of a page does not follow from the one that a
+readable page beside it shows on a photo, the core server shall tell for that photo
+the one that follows, or none where the page is readable and shows a number itself.
+Rationale: a misread number or a retake of another spread can join pages that
+differ, and the readable page on the photo shows it.
+
 ### SCAN-026 The place of a page without a visible number
 Where a photo shows no number of a page, or the page is of poor legibility, the
 core server shall place it next to the numbered page on the same photo, else

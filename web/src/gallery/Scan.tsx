@@ -1,0 +1,162 @@
+// The screen of the photos of pages in its states, with a drawn page where the camera shows.
+import type { ComponentChildren, JSX } from "preact";
+
+import { Button } from "../components/ui/Button";
+import { FileButton } from "../components/ui/FileButton";
+import { Icon } from "../components/ui/Icon";
+import { ScreenFrame } from "../components/ui/ScreenFrame";
+import { messages } from "../messages";
+
+const nothing = (): void => undefined;
+
+/** A page with its edges and its number in the corners, so that a cut picture shows. */
+function drawnPage(width: number, height: number): string {
+  const lines = Array.from(
+    { length: Math.floor((height - 40) / 10) },
+    (_, line) => `<path stroke="#444" stroke-width="3" d="M12 ${String(20 + line * 10)}h${String(width - 24)}"/>`,
+  ).join("");
+  return `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${String(width)} ${String(height)}">` +
+      `<rect x="2" y="2" width="${String(width - 4)}" height="${String(height - 4)}" fill="#f4efe4" stroke="#2f5d62" stroke-width="4"/>` +
+      `${lines}<text x="12" y="${String(height - 8)}" font-size="14">12</text>` +
+      `<text x="${String(width - 28)}" y="${String(height - 8)}" font-size="14">13</text></svg>`,
+  )}`;
+}
+
+const portrait = drawnPage(150, 200);
+const wide = drawnPage(200, 150);
+
+interface Thumb {
+  readonly name: string;
+  /** Null while the photo waits to be made smaller. */
+  readonly picture: string | null;
+  readonly tag: string | null;
+  readonly again?: boolean;
+}
+
+function Strip({ label, photos }: { readonly label: string; readonly photos: readonly Thumb[] }): JSX.Element {
+  return (
+    <ol class="page-strip" aria-label={label}>
+      {photos.map((photo) => (
+        <li key={photo.name}>
+          <button type="button" class="page-thumb" aria-label={photo.name}>
+            {photo.picture === null ? null : <img src={photo.picture} alt="" />}
+            {photo.tag === null ? (
+              <span class="spinner" />
+            ) : (
+              <span class="page-tag">
+                {photo.again === true ? <Icon name="again" /> : null}
+                {photo.tag}
+              </span>
+            )}
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const THUMBS: readonly Thumb[] = [
+  { name: "Photo 1: not used", picture: portrait, tag: "Not used" },
+  { name: "Photo 2: page 12", picture: portrait, tag: "12" },
+  { name: "Photo 3: page 13 again", picture: wide, tag: "13 again?", again: true },
+  { name: "Photo 4: reading", picture: null, tag: null },
+];
+
+function Ways({ first }: { readonly first: ComponentChildren }): JSX.Element {
+  return (
+    <div class="camera-ways">
+      {first}
+      <FileButton label={messages.value.choosePhotoLabel} multiple choose={nothing} />
+    </div>
+  );
+}
+
+function Screen({ name, children }: { readonly name: string; readonly children: ComponentChildren }): JSX.Element {
+  return (
+    <div class="window" data-sample={name}>
+      <ScreenFrame title="Show your pages" primary={{ label: "Done", act: nothing }}>
+        {children}
+      </ScreenFrame>
+    </div>
+  );
+}
+
+function OpenViewfinder({ picture, note }: { readonly picture: string; readonly note: string }): JSX.Element {
+  return (
+    <div class="viewfinder">
+      <div class="viewfinder-picture">
+        <img src={picture} alt="" />
+        <button type="button" class="close-camera" aria-label="Close camera">
+          <Icon name="close" />
+        </button>
+      </div>
+      <p class="viewfinder-note">{note}</p>
+    </div>
+  );
+}
+
+const takePhoto = <Button press={nothing}>Take photo</Button>;
+const openCamera = <Button press={nothing}>Open the camera</Button>;
+
+export function ScanSamples(): JSX.Element {
+  return (
+    <>
+      <Screen name="scan-portrait">
+        <OpenViewfinder picture={portrait} note="You likely started at page 41." />
+        <Strip label="Photos so far" photos={THUMBS} />
+        <Ways first={takePhoto} />
+        <p>Page 13 is better taken again. Tap its photo.</p>
+      </Screen>
+      <Screen name="scan-wide">
+        <OpenViewfinder picture={wide} note="Take a new photo of page 13." />
+        <Strip label="Photos beside a wide picture" photos={THUMBS.slice(0, 2)} />
+        <Ways first={takePhoto} />
+      </Screen>
+      <Screen name="scan-closed">
+        <p class="hint">{messages.value.scanHint}</p>
+        <p class="hint">You likely started at page 41.</p>
+        <Strip label="Photos while the camera is closed" photos={THUMBS} />
+        <Ways first={openCamera} />
+      </Screen>
+      <Screen name="scan-failed">
+        <p class="hint">{messages.value.scanHint}</p>
+        <p>{messages.value.cameraRefusedPages}</p>
+        <Strip label="Photos while the camera failed" photos={THUMBS.slice(0, 1)} />
+        <Ways first={openCamera} />
+      </Screen>
+      <Screen name="scan-dutch">
+        <Strip
+          label="A long tag"
+          photos={[{ name: "Foto 1: bladzijde 112–113 opnieuw", picture: wide, tag: "112–113 opnieuw?", again: true }]}
+        />
+        <div class="camera-ways">
+          <Button press={nothing}>Camera openen</Button>
+          <FileButton label="Kies een foto" multiple choose={nothing} />
+        </div>
+      </Screen>
+      {/* A transform makes the frame the containing block of the fixed dialog. */}
+      <div
+        data-sample="scan-details"
+        style="position: relative; height: 34rem; overflow: hidden; transform: translateZ(0)"
+      >
+        <dialog class="cover-view page-view" aria-label="Photo 3" open>
+          <img src={wide} alt="" />
+          <p>Page 13.</p>
+          <p>98 words.</p>
+          <p>The app uses page 13 of this photo.</p>
+          <p>You have a better photo of page 12.</p>
+          <p>A part of page 13 is missing.</p>
+          <div class="page-actions">
+            <Button press={nothing}>Take it again</Button>
+            <Button press={nothing}>It's fine like this</Button>
+          </div>
+          <div class="page-actions">
+            <Button press={nothing}>Remove</Button>
+            <Button press={nothing}>Close</Button>
+          </div>
+        </dialog>
+      </div>
+    </>
+  );
+}

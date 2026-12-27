@@ -610,6 +610,8 @@ export interface RecordedReadingSession {
   readonly photosToRetake?: readonly PhotoToRetake[];
   /** Present while other photos show every page of a photo better. */
   readonly photosNotUsed?: readonly string[];
+  /** What the passage takes from each photo that shows a page. Present once a page is read. */
+  readonly photoPages?: readonly PhotoPages[];
   /** Present while pages are missing between photographed pages. */
   readonly missingPages?: readonly MissingPages[];
   /** Present while a page is missing between photos of which no page prints a number. */
@@ -636,6 +638,21 @@ export interface MissingPages {
 export interface PhotoToRetake {
   readonly scanId: string;
   readonly reason: "cut_off" | "unreadable";
+}
+
+/** What the passage takes from the pages of one photo, the left page first. */
+export interface PhotoPages {
+  readonly scanId: string;
+  readonly pages: readonly PhotoPage[];
+}
+
+export interface PhotoPage {
+  /** Whether the passage takes this page from this photo. */
+  readonly given: boolean;
+  /** The number of the page, also where another photo gives it. Absent where it has none or nothing confirms it. */
+  readonly number?: number;
+  /** Why the page is better taken again, where the photo gives it and it is. */
+  readonly reason?: PhotoToRetake["reason"];
 }
 
 export interface ReadingSessionReads {

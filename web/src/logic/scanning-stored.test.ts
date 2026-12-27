@@ -96,8 +96,8 @@ describe("photos after a reload", () => {
     await settled();
 
     expect(after.scanning.photos.value).toMatchObject([{ message: "pageRead", numbers: "12", words: "200" }]);
-    expect(after.scanning.photos.value[0]?.image.type).toBe("image/jpeg");
-    expect(after.scanning.photos.value[0]?.image.size).toBeGreaterThan(0);
+    expect(after.scanning.photos.value[0]?.image?.type).toBe("image/jpeg");
+    expect(after.scanning.photos.value[0]?.image?.size).toBeGreaterThan(0);
     expect(after.scanning.words.value).toBe(200);
     expect(after.sent).toEqual([]);
   });

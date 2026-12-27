@@ -263,6 +263,131 @@ describe("opening a book", () => {
   });
 });
 
+/** The next reading session of the current book, started from its screen. */
+async function startNext(made: Device, { logic }: Opened): Promise<void> {
+  made.clock.advance(minutes);
+  logic.unfinished.open();
+  logic.bookmarks.start();
+  await settled();
+}
+
+const STARTED_AT_41 = { message: "scanStart", values: { page: "41" } };
+
+describe("the page of the start", () => {
+  test("SCAN-044 the last page of the bookmark is the likely start, also after reading on", async () => {
+    const made = device();
+    const app = await made.open();
+    await read(made, app, { page: 41 });
+
+    await startNext(made, app);
+    expect(app.logic.bookmarks.startNote.value).toEqual(STARTED_AT_41);
+
+    made.clock.advance(20 * minutes);
+    app.logic.reading.stop();
+    await settled();
+    expect(app.logic.bookmarks.startNote.value).toEqual(STARTED_AT_41);
+    app.logic.reading.readOn();
+    await settled();
+    expect(app.logic.bookmarks.startNote.value).toEqual(STARTED_AT_41);
+  });
+
+  test("SCAN-044 no bookmark and a bookmark without a page number tell nothing", async () => {
+    const made = device();
+    const app = await made.open();
+    app.logic.unfinished.open();
+    app.logic.bookmarks.start();
+    expect(app.logic.bookmarks.startNote.value).toBeNull();
+
+    made.clock.advance(20 * minutes);
+    app.logic.reading.stop();
+    app.logic.reading.markScanned(true);
+    app.logic.reading.changeDraft("A fox.");
+    app.logic.reading.submit();
+    await settled();
+    app.logic.view.showBooks();
+    await startNext(made, app);
+
+    expect(app.logic.bookmarks.has.value).toBe(true);
+    expect(app.logic.bookmarks.startNote.value).toBeNull();
+  });
+
+  test("SCAN-044 a finished book tells nothing", async () => {
+    const made = device();
+    const app = await made.open();
+    await read(made, app, { page: 41 });
+    made.clock.advance(minutes);
+    app.logic.reading.finishBook(fox.id);
+    await settled();
+
+    await startNext(made, app);
+
+    expect(app.logic.bookmarks.startNote.value).toBeNull();
+  });
+
+  test.each([
+    ["exactly at the start", 0, STARTED_AT_41],
+    ["a moment after the start", 1, null],
+  ])("SCAN-044 a bookmark that stopped %s", async (_when, later, told) => {
+    const made = device();
+    const app = await made.open();
+    // A reading session that waits while another one is handed in.
+    app.logic.unfinished.open();
+    app.logic.bookmarks.start();
+    made.clock.advance(minutes);
+    app.logic.reading.stop();
+    await settled();
+    app.logic.view.finishLater();
+    await settled();
+    const session = app.logic.reading.session.value;
+    expect(session.kind).not.toBe("reading");
+    const startedAt = made.clock.now() - minutes;
+    made.server.listBookmarks = async () =>
+      Promise.resolve({
+        kind: "confirmed",
+        data: [
+          {
+            bookId: fox.id,
+            readingSessionId: fakeUuid(99),
+            startedAt: new Date(startedAt - minutes).toISOString(),
+            stoppedAt: new Date(startedAt + later).toISOString(),
+            lastPage: 41,
+            hasStory: false,
+          },
+        ],
+      });
+    await app.logic.bookmarks.wake();
+    app.logic.unfinished.open();
+    app.logic.unfinished.goOn(app.logic.unfinished.sessions.value[0]?.id ?? "");
+    await settled();
+
+    expect(app.logic.bookmarks.startNote.value).toEqual(told);
+  });
+
+  test("SCAN-044 the bookmark of another book tells nothing", async () => {
+    const made = device();
+    const app = await made.open();
+    await read(made, app, { page: 41 });
+    made.clock.advance(minutes);
+
+    app.logic.reading.start(lighthouse.id);
+    await settled();
+
+    expect(app.logic.bookmarks.startNote.value).toBeNull();
+  });
+
+  test("SCAN-044 without a connection the device tells it from what it keeps", async () => {
+    const made = device();
+    const app = await made.open();
+    await read(made, app, { page: 41 });
+    made.server.goDown();
+
+    const again = await made.open();
+    await startNext(made, again);
+
+    expect(again.logic.bookmarks.startNote.value).toEqual(STARTED_AT_41);
+  });
+});
+
 describe("the retelling", () => {
   test("SCREEN-036 it is asked for when the books show the book, and once", async () => {
     const made = device();

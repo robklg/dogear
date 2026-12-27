@@ -3046,6 +3046,19 @@ components:
             format: uuid
           example:
             - 018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2c
+        photoPages:
+          type: array
+          description: What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.
+          maxItems: 60
+          items:
+            $ref: "#/components/schemas/PhotoPages"
+          example:
+            - scanId: 018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2b
+              pages:
+                - given: true
+                  number: 12
+                - given: false
+                  number: 13
         missingPages:
           type: array
           description: Where pages of this reading session are missing, in the order of the book. Present while there is one.
@@ -3123,6 +3136,50 @@ components:
           type: string
           enum: [cut_off, unreadable]
           description: What is wrong with the page. A part of it is missing, or its words cannot be read.
+          example: cut_off
+    PhotoPages:
+      type: object
+      description: What the passage takes from the pages of one photo.
+      additionalProperties: false
+      required: [scanId, pages]
+      properties:
+        scanId:
+          type: string
+          format: uuid
+          description: The identifier of the photo.
+          example: 018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2b
+        pages:
+          type: array
+          description: The pages, the left one first, as in Scan.
+          maxItems: 2
+          items:
+            $ref: "#/components/schemas/PhotoPage"
+          example:
+            - given: true
+              number: 12
+            - given: false
+              number: 13
+    PhotoPage:
+      type: object
+      description: What the passage takes from one page of a photo.
+      additionalProperties: false
+      required: [given]
+      properties:
+        given:
+          type: boolean
+          description: Whether the passage takes this page from this photo.
+          example: true
+        number:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100000
+          description: The number of the page in the passage, also where another photo gives it, or the one that follows from the page beside it. It never contradicts the number that a readable page beside it shows on this photo. Absent where the page has none, and where nothing tells which number is right.
+          example: 12
+        reason:
+          type: string
+          enum: [cut_off, unreadable]
+          description: Why the page is better taken again. Present where the photo gives the page and it is.
           example: cut_off
     ReadingSessionList:
       type: object

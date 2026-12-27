@@ -2,7 +2,7 @@
 // what became of it and each removal in its store, so that a reload loses none.
 import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
 
-import type { MessageKey } from "../messages";
+import type { MessageKey, PlainSentence, Sentence } from "../messages";
 import { createBackoff } from "./backoff";
 import type { DeviceReadingSession, Step } from "./device-record";
 import { rejectionMessage } from "./message-keys";
@@ -11,6 +11,8 @@ import type {
   Clock,
   MissingPlace,
   Photo,
+  PhotoPage,
+  PhotoPages,
   PhotoScaler,
   PhotoStore,
   PhotoToRetake,
@@ -34,15 +36,21 @@ export interface PagePhoto {
   /** The place of the photo among those of the reading session, from 1. */
   readonly nth: string;
   readonly message: MessageKey;
-  /** The words of the photo, for the placeholder of the message. Empty until it is read. */
+  /** The words of the pages that count from it, for the placeholder of the message. Empty until it is read. */
   readonly words: string;
-  /** The numbers that its pages print, such as "42–43". Empty until it is read, and where none prints one. */
+  /** The numbers of the pages that count from it, such as "42–43". Empty until it is read, and where none has one. */
   readonly numbers: string;
   /** What its thumbnail shows, for the placeholders of the message. Null while it is read. */
   readonly tag: MessageKey | null;
+  /** The numbers that the tag names: those of `numbers`, or of the pages to take again. */
+  readonly tagNumbers: string;
+  /** What the details and the accessible name say of its pages, one sentence each. */
+  readonly notes: readonly Sentence[];
+  /** The numbers of the pages to take again, or null where they are not all known. */
+  readonly toRetake: readonly number[] | null;
   /** What its thumbnail is called: a number, the pages where known, and the state. */
   readonly name: MessageKey;
-  /** What the details say of its page numbers, or null until it is read. */
+  /** What the details say of its page numbers, or null until it is read and where the number is not certain. */
   readonly pagesLine: MessageKey | null;
   /** Whether it waits for its answer. */
   readonly busy: boolean;
@@ -52,20 +60,18 @@ export interface PagePhoto {
   readonly failed: boolean;
   /** Why it is better taken again, or null. */
   readonly mark: MessageKey | null;
-  readonly image: Blob;
-}
-
-/** That photos are better taken again. */
-export interface RetakeNotice {
-  readonly message: MessageKey;
-  readonly values: { readonly count: string };
+  /** The picture as it is sent, or null until it is scaled and where the browser cannot read it. */
+  readonly image: Blob | null;
 }
 
 /** A sentence about the photos. */
-export interface CameraNote {
-  readonly message: MessageKey;
-  readonly values: Readonly<Record<string, string>>;
-}
+export type CameraNote = PlainSentence;
+
+/** That photos are better taken again. */
+export type RetakeNotice = PlainSentence;
+
+/** The most pages that a notice names by their numbers. */
+const MOST_NAMED = 4;
 
 /** What the row of photos holds: a photo, or a place where pages are missing. */
 export type StripItem =
@@ -77,7 +83,7 @@ export interface Scanning {
   /** The gap that the reader looks at, or null. */
   readonly openedGap: ReadonlySignal<Gap | null>;
   /** What the camera asks for: the photo that is taken again or the missing pages, else null. */
-  readonly viewfinderNote: ReadonlySignal<CameraNote | null>;
+  readonly viewfinderNote: ReadonlySignal<Sentence | null>;
   /** Take the next photo of the missing pages of a gap. */
   readonly takeMissing: (gapId: string) => void;
   /** The photos of the reading session on the device, in the order in which they were taken. */
@@ -173,6 +179,7 @@ interface Taken extends RecordedPhoto {
   /** When it was taken: of the photos of one page, the core server keeps the last. */
   readonly takenAt: string;
   readonly image: Blob;
+  // `image` is the original until it is scaled.
   /** The photo as it is sent and stored. Null until it is scaled, and when it cannot be. */
   readonly scaled: Photo | null;
   readonly outcome: Outcome;
@@ -222,13 +229,17 @@ function wordsOf(pages: readonly ScannedPage[]): number {
   return pages.reduce((sum, page) => sum + page.words, 0);
 }
 
-/** The page numbers of a photo. A page that prints none has the number before or after that of the page beside it. */
-function numbersOf(pages: readonly ScannedPage[]): readonly number[] {
+/**
+ * The page number of each page of a photo, or null. A page that prints none has
+ * the number before or after that of the page beside it.
+ */
+export function numbersOf(pages: readonly ScannedPage[]): readonly (number | null)[] {
   const place = pages.findIndex((page) => page.number !== undefined);
   const printed = pages[place]?.number;
-  return printed === undefined
-    ? []
-    : pages.map((page, index) => page.number ?? printed + index - place).filter((number) => number > 0);
+  return pages.map((page, index) => {
+    const number = printed === undefined ? 0 : (page.number ?? printed + index - place);
+    return number > 0 ? number : null;
+  });
 }
 
 const REASONS: Readonly<Record<PhotoToRetake["reason"], MessageKey>> = {
@@ -236,23 +247,138 @@ const REASONS: Readonly<Record<PhotoToRetake["reason"], MessageKey>> = {
   unreadable: "retakeUnreadable",
 };
 
-function withMark(photo: PagePhoto, reason: PhotoToRetake["reason"] | undefined): PagePhoto {
-  return reason === undefined ? photo : { ...photo, tag: "retakeTag", mark: REASONS[reason] };
+const PAGE_REASONS: Readonly<Record<PhotoToRetake["reason"], MessageKey>> = {
+  cut_off: "retakeCutOffPage",
+  unreadable: "retakeUnreadablePage",
+};
+
+/** A page of a photo as the reader is told of it. */
+interface SeenPage {
+  /** The number that the core server tells, or the one of the photo while it tells nothing of the photo. */
+  readonly number: number | null;
+  /** Whether a number was read on the photo, right or wrong. */
+  readonly showsNumber: boolean;
+  readonly words: number;
+  /** Whether the passage takes the page from this photo. */
+  readonly isGiven: boolean;
+  /** Whether another photo gives the page with this number. Of a page without a number it is taken so. */
+  readonly isGivenElsewhere: boolean;
+  readonly reason: PhotoToRetake["reason"] | undefined;
+  /** How a sentence names it. */
+  readonly name: PlainSentence;
+}
+
+/** How a page is named: by its number, and else by where it lies on the photo. */
+function pageName(number: number | null, index: number, pages: number): PlainSentence {
+  if (number !== null) {
+    return { message: "pageNumbered", values: { numbers: String(number) } };
+  }
+  return { message: pages === 1 ? "pageOnly" : index === 0 ? "pageLeft" : "pageRight", values: {} };
+}
+
+/** The pages of a photo. An entry of the core server with another number of pages is not of this photo. */
+function seenPages(
+  pages: readonly ScannedPage[],
+  entry: readonly PhotoPage[] | undefined,
+  elsewhere: ReadonlySet<number>,
+): readonly SeenPage[] {
+  const known = entry?.length === pages.length ? entry : undefined;
+  const own = numbersOf(pages);
+  return pages.map((page, index) => {
+    // The number that was read on the photo can be wrong, so the core server names the page where it tells of it.
+    const number = (known === undefined ? own[index] : known[index]?.number) ?? null;
+    return {
+      number,
+      showsNumber: page.number !== undefined,
+      words: page.words,
+      isGiven: known?.[index]?.given ?? true,
+      isGivenElsewhere: number === null || elsewhere.has(number),
+      reason: known?.[index]?.reason,
+      name: pageName(number, index, pages.length),
+    };
+  });
+}
+
+/** The numbers of the pages that the other photos give. */
+function givenElsewhere(given: ReadonlyMap<string, readonly PhotoPage[]>, photo: string): ReadonlySet<number> {
+  return new Set(
+    [...given].flatMap(([id, pages]) =>
+      id === photo ? [] : pages.flatMap((page) => (page.given ? (page.number ?? []) : [])),
+    ),
+  );
+}
+
+/** A sentence that names a page. */
+function sentenceOfPage(message: MessageKey, page: PlainSentence): Sentence {
+  return { message, values: {}, page };
+}
+
+function joined(numbers: readonly (number | null)[]): string {
+  return numbers.filter((number) => number !== null).join("–");
+}
+
+/** Where only some pages of a photo count: which ones, and that a better photo shows each other one. */
+function givenNotes(pages: readonly SeenPage[]): readonly Sentence[] {
+  const given = pages.filter((page) => page.isGiven);
+  if (given.length === 0 || given.length === pages.length) {
+    return [];
+  }
+  // A page that this photo gives in another place, as two pages that are joined as one, has no better photo.
+  // Nor has a page whose number the core server took from the page beside it, where no photo gives that page.
+  const better = pages.filter(
+    (page) =>
+      !page.isGiven &&
+      page.isGivenElsewhere &&
+      (page.number === null || !given.some((other) => other.number === page.number)),
+  );
+  return [
+    ...given.map((page) => sentenceOfPage("photoUsesPage", page.name)),
+    ...better.map((page) => sentenceOfPage("betterPhotoOfPage", page.name)),
+  ];
+}
+
+/** The mark of a photo that is better taken again, with the pages that are meant. */
+function withMark(
+  photo: PagePhoto,
+  pages: readonly SeenPage[],
+  reason: PhotoToRetake["reason"] | undefined,
+): PagePhoto {
+  if (reason === undefined) {
+    return photo;
+  }
+  const bad = pages.filter((page) => page.reason !== undefined);
+  const numbers = bad.flatMap((page) => page.number ?? []);
+  const toRetake = bad.length > 0 && numbers.length === bad.length ? numbers : null;
+  const reasons: readonly Sentence[] =
+    bad.length === 0
+      ? [{ message: REASONS[reason], values: {} }]
+      : bad.map((page) => sentenceOfPage(PAGE_REASONS[page.reason ?? reason], page.name));
+  return {
+    ...photo,
+    tag: toRetake === null ? "retakeTag" : "retakeTagPages",
+    tagNumbers: joined(toRetake ?? []),
+    toRetake,
+    mark: REASONS[reason],
+    notes: [...photo.notes, ...reasons],
+  };
 }
 
 /** A photo that was read, of which no page counts. */
 function asNotUsed(photo: PagePhoto): PagePhoto {
-  return { ...photo, tag: "unusedTag", message: "photoNotUsed" };
+  return { ...photo, tag: "unusedTag", message: "photoNotUsed", notes: [] };
 }
 
-function shown({ id, image, outcome }: Taken, index: number): PagePhoto {
+function shown({ id, image, scaled, outcome }: Taken, index: number, pages: readonly SeenPage[]): PagePhoto {
   const unread = {
     id,
-    image,
+    image: scaled === null ? null : image,
     nth: String(index + 1),
     words: "",
     numbers: "",
     tag: null,
+    tagNumbers: "",
+    notes: [],
+    toRetake: null,
     name: "photoName",
     pagesLine: null,
     busy: false,
@@ -263,16 +389,21 @@ function shown({ id, image, outcome }: Taken, index: number): PagePhoto {
     case "sending":
       return { ...unread, message: "pageSending", busy: true, retry: false, failed: false };
     case "read": {
-      const numbers = numbersOf(outcome.pages).join("–");
+      const given = pages.filter((page) => page.isGiven);
+      const counting = given.length === 0 ? pages : given;
+      const numbers = joined(counting.map((page) => page.number));
       const numbered = numbers !== "";
       return {
         ...unread,
         message: "pageRead",
-        words: String(wordsOf(outcome.pages)),
+        words: String(counting.reduce((sum, page) => sum + page.words, 0)),
         numbers,
         tag: numbered ? "pageTag" : "wordsTag",
+        tagNumbers: numbers,
+        notes: givenNotes(pages),
         name: numbered ? "photoNamePages" : "photoName",
-        pagesLine: numbered ? "photoPages" : "noPageNumber",
+        // A number that was read and is not told may be printed, so nothing is said of it.
+        pagesLine: numbered ? "photoPages" : counting.some((page) => page.showsNumber) ? null : "noPageNumber",
         retry: false,
         failed: false,
       };
@@ -296,17 +427,19 @@ interface Counted {
   readonly toRetake: readonly PhotoToRetake[];
   readonly notUsed: readonly string[];
   readonly missing: readonly MissingPlace[];
+  readonly given: readonly PhotoPages[];
 }
 
 function countedBy(recorded: RecordedReadingSession): Counted {
   const { wordsRead, pagesRead, photosToRetake = [], photosNotUsed = [] } = recorded;
-  const { missingPages = [], missingBetweenPhotos = [] } = recorded;
+  const { missingPages = [], missingBetweenPhotos = [], photoPages = [] } = recorded;
   const counts = wordsRead === undefined || pagesRead === undefined;
   return {
     counted: counts ? null : { words: wordsRead, pages: pagesRead },
     toRetake: photosToRetake,
     notUsed: photosNotUsed,
     missing: [...missingPages, ...missingBetweenPhotos],
+    given: photoPages,
   };
 }
 
@@ -413,12 +546,20 @@ export function createScanning(ports: ScanningPorts): Scanning {
   });
   // The photo that a reader removes may be the better one, so no photo is said to be unused meanwhile.
   const notUsed = computed(() => new Set(isRemoving.value ? [] : counting.value.value?.notUsed));
+  // Nor which page a photo gives: the removed photo may have given the better one.
+  const given = computed(
+    () => new Map((isRemoving.value ? [] : (counting.value.value?.given ?? [])).map((of) => [of.scanId, of.pages])),
+  );
   const photos = computed(() =>
     ofSession.value.map((photo, index) => {
-      const view = shown(photo, index);
+      const pages =
+        photo.outcome.kind === "read"
+          ? seenPages(photo.outcome.pages, given.value.get(photo.id), givenElsewhere(given.value, photo.id))
+          : [];
+      const view = shown(photo, index, pages);
       return photo.outcome.kind === "read" && notUsed.value.has(photo.id)
         ? asNotUsed(view)
-        : withMark(view, marks.value.get(photo.id));
+        : withMark(view, pages, marks.value.get(photo.id));
     }),
   );
   // A photo that is on its way or is removed may be the missing page. What the core server named stays
@@ -432,14 +573,37 @@ export function createScanning(ports: ScanningPorts): Scanning {
     const { fineMissing = [], fineBetweenPhotos = [] } = session;
     return missingNoticeOf(counting.value.value?.missing ?? [], [...fineMissing, ...fineBetweenPhotos]);
   });
-  const retakeNotice = computed(() => {
-    const count = photos.value.filter((photo) => photo.mark !== null).length;
-    const message: MessageKey = count === 1 ? "retakeOne" : "retakeSome";
-    return count === 0 ? null : { message, values: { count: String(count) } };
+  // The pages to take again by their numbers, in the order of the book and each once. Empty where a
+  // page has no number, or there are too many to name.
+  const retakePages = computed<readonly number[]>(() => {
+    const marked = photos.value.filter((photo) => photo.mark !== null);
+    if (!marked.every((photo) => photo.toRetake !== null)) {
+      return [];
+    }
+    const numbers = new Set(marked.flatMap((photo) => photo.toRetake ?? []));
+    return numbers.size > MOST_NAMED ? [] : [...numbers].sort((one, other) => one - other);
   });
-  const cameraNote = computed<CameraNote | null>(() =>
-    retakeNotice.value === null ? missingNotice.value : { message: "retakeHint", values: {} },
-  );
+  const retakeNotice = computed<RetakeNotice | null>(() => {
+    const count = photos.value.filter((photo) => photo.mark !== null).length;
+    if (count === 0) {
+      return null;
+    }
+    const pages = retakePages.value;
+    if (pages.length === 0) {
+      return { message: count === 1 ? "retakeOne" : "retakeSome", values: { count: String(count) } };
+    }
+    return { message: pages.length === 1 ? "retakeOnePage" : "retakeSomePages", values: { numbers: pages.join(", ") } };
+  });
+  const cameraNote = computed<CameraNote | null>(() => {
+    const notice = retakeNotice.value;
+    if (notice === null) {
+      return missingNotice.value;
+    }
+    const pages = retakePages.value;
+    return pages.length === 0
+      ? { message: "retakeHint", values: {} }
+      : { message: pages.length === 1 ? "retakeHintPage" : "retakeHintPages", values: notice.values };
+  });
   const missingToAccept = computed(() =>
     retakeNotice.value === null ? (missingNotice.value?.places ?? null) : null,
   );
@@ -448,7 +612,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
     const byId = new Map(photos.value.map((photo) => [photo.id, photo]));
     const placed = ofSession.value.map(({ id, outcome }) => ({
       id,
-      numbers: outcome.kind === "read" ? numbersOf(outcome.pages) : [],
+      numbers: outcome.kind === "read" ? numbersOf(outcome.pages).filter((number) => number !== null) : [],
       isUsed: !notUsed.value.has(id),
     }));
     return withGaps(placed, missingNotice.value?.places ?? []).flatMap((item): StripItem[] => {
@@ -463,10 +627,12 @@ export function createScanning(ports: ScanningPorts): Scanning {
   const retaking = computed(() => photos.value.find((photo) => photo.id === retakingId.value) ?? null);
   // The missing pages that the next photo is asked for.
   const wanted = signal<MissingPlace | null>(null);
-  const viewfinderNote = computed<CameraNote | null>(() => {
+  const viewfinderNote = computed<Sentence | null>(() => {
     const again = retaking.value;
     if (again !== null) {
-      return { message: "retakeNote", values: { number: again.nth } };
+      return again.toRetake === null
+        ? { message: "retakeNote", values: { number: again.nth } }
+        : sentenceOfPage("retakeNotePage", { message: "pageNumbered", values: { numbers: again.tagNumbers } });
     }
     return wanted.value === null ? null : askingFor(wanted.value);
   });
@@ -582,7 +748,13 @@ export function createScanning(ports: ScanningPorts): Scanning {
     // Removed, or refused for a reading session that the core server does not have. A count that
     // was asked for before may still hold the page.
     if (removal.sessionId === sessionId.peek()) {
-      counting.update((known) => ({ counted: null, toRetake: known?.toRetake ?? [], notUsed: [], missing: [] }));
+      counting.update((known) => ({
+        counted: null,
+        toRetake: known?.toRetake ?? [],
+        notUsed: [],
+        missing: [],
+        given: [],
+      }));
     }
     dropRemoval(removal.id);
     planRetry();
@@ -646,6 +818,10 @@ export function createScanning(ports: ScanningPorts): Scanning {
 
   // A photo is scaled once, when it is taken, so that what waits on the device is small.
   async function prepare(photo: Taken): Promise<void> {
+    // One that was removed while it waited for its turn.
+    if (find(photo.id) === undefined) {
+      return;
+    }
     const scaled = await ports.photos.scale(photo.image);
     if (find(photo.id) === undefined) {
       return;
@@ -657,7 +833,26 @@ export function createScanning(ports: ScanningPorts): Scanning {
     const ready: Taken = { ...photo, scaled, image: imageOf(scaled) };
     change(photo.id, ready);
     keep(ready);
-    await send(ready, scaled);
+    // The next photo does not wait for the answer.
+    void send(ready, scaled);
+  }
+
+  // Ends when the photo that is being scaled is. Several large photos that are decoded at once
+  // can end the page on a phone.
+  let scaling = Promise.resolve();
+
+  async function prepareInTurn(photo: Taken): Promise<void> {
+    const before = scaling;
+    let done = (): void => undefined;
+    scaling = new Promise((resolve) => {
+      done = resolve;
+    });
+    await before;
+    try {
+      await prepare(photo);
+    } finally {
+      done();
+    }
   }
 
   function resend(photo: Taken): void {
@@ -770,8 +965,11 @@ export function createScanning(ports: ScanningPorts): Scanning {
     if (session === null || accountId === null) {
       return;
     }
-    // Later than the photo that it replaces, also when the clock of the device went back.
-    const earliest = original === undefined ? 0 : Date.parse(original.takenAt) + 1;
+    // Later than every photo of the reading session on the device, so that several that are chosen at once
+    // keep their order, and a retake replaces its photo also when the clock of the device went back.
+    const earliest = taken
+      .peek()
+      .reduce((latest, other) => (other.sessionId === session ? Math.max(latest, Date.parse(other.takenAt) + 1) : latest), 0);
     const takenAt = new Date(Math.max(ports.clock.now(), earliest)).toISOString();
     const photo: Taken = {
       id: ports.newId(),
@@ -785,7 +983,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
       isFine: false,
     };
     taken.value = [...taken.peek(), photo];
-    void prepare(photo);
+    void prepareInTurn(photo);
   }
 
   // Counts how often the reader chose or ended a retake, so that a late answer of the camera undoes no choice.

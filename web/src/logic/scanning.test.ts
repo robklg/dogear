@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 
 import { fakeClock, fakePhotoScaler, fakePhotoStore,fakeScheduler, fakeUuidSource, settled } from "../test/fakes";
 import type { DeviceReadingSession, Step } from "./device-record";
-import type { Answer, CodeOf,RecordedReadingSession, ScannedPages } from "./ports";
+import type { Answer, CodeOf,PhotoScaler, RecordedReadingSession, ScannedPages } from "./ports";
 import { createScanning } from "./scanning";
 
 const SESSION: DeviceReadingSession = {
@@ -30,7 +30,12 @@ function counted(wordsRead: number, pagesRead: number): Answer<RecordedReadingSe
   return { kind: "confirmed", data: { state: "awaiting_summary", wordsRead, pagesRead } };
 }
 
-function made(answers: ScanAnswer[], unstoppedAtFirst: string[] = [], isHeld = true) {
+function made(
+  answers: ScanAnswer[],
+  unstoppedAtFirst: string[] = [],
+  isHeld = true,
+  photos: PhotoScaler = fakePhotoScaler(),
+) {
   const session = signal<DeviceReadingSession>(SESSION);
   const sender = signal<string | null>("account-1");
   const account = signal<string | null>("account-1");
@@ -62,7 +67,7 @@ function made(answers: ScanAnswer[], unstoppedAtFirst: string[] = [], isHeld = t
         return Promise.resolve(removals.shift() ?? { kind: "confirmed", data: undefined });
       },
     },
-    photos: fakePhotoScaler(),
+    photos,
     store,
     session,
     aside: signal(new Set<string>()),
@@ -517,5 +522,106 @@ describe("the photos of the pages", () => {
 
     expect(scanning.photos.value).toEqual([]);
     expect(scanning.words.value).toBe(0);
+  });
+});
+
+/** A scaler that scales each photo only when the test lets it. */
+function heldScaler() {
+  const inner = fakePhotoScaler();
+  const started: Blob[] = [];
+  const waiting: (() => void)[] = [];
+  const scaler: PhotoScaler = {
+    scale: async (image) => {
+      started.push(image);
+      await new Promise<void>((resolve) => {
+        waiting.push(resolve);
+      });
+      return inner.scale(image);
+    },
+  };
+  return {
+    scaler,
+    started,
+    next: async () => {
+      waiting.shift()?.();
+      await settled();
+    },
+  };
+}
+
+function chosen(...names: string[]): readonly Blob[] {
+  return names.map((name) => new Blob([name], { type: name === "broken" ? "text/plain" : "image/jpeg" }));
+}
+
+describe("several photos at once", () => {
+  test.each([
+    ["the clock stands still", 0],
+    ["the clock went back", -60_000],
+  ])("SCAN-042 they are sent with rising moments in their order when %s", async (_when, shift) => {
+    const { scanning, takenAt, sent, clock } = made([pages([12, 1])]);
+    await settled();
+    scanning.add(PHOTO);
+    await settled();
+    clock.advance(shift);
+
+    chosen("one", "two").forEach(scanning.add);
+    await settled();
+
+    const moments = takenAt.map((moment) => Date.parse(moment));
+    expect(moments).toEqual([...moments].sort((one, other) => one - other));
+    expect(new Set(moments).size).toBe(3);
+    expect(sent).toEqual(scanning.photos.value.map((photo) => photo.id));
+  });
+
+  test("SCAN-042 they are scaled one at a time, and each is stored and sent before the answer of the one before", async () => {
+    const held = heldScaler();
+    // The first photo never gets its answer.
+    const silent = new Promise<never>(() => undefined) as unknown as ScanAnswer;
+    const { scanning, store, sent } = made([silent], [], true, held.scaler);
+    await settled();
+    chosen("one", "two").forEach(scanning.add);
+    await settled();
+    expect(held.started).toHaveLength(1);
+    expect(scanning.photos.value.map((photo) => photo.image)).toEqual([null, null]);
+    expect(store.records.size).toBe(0);
+
+    await held.next();
+
+    expect(held.started).toHaveLength(2);
+    expect(store.records.size).toBe(1);
+    expect(sent).toHaveLength(1);
+    expect(scanning.photos.value.map((photo) => photo.image === null)).toEqual([false, true]);
+
+    await held.next();
+    expect(store.records.size).toBe(2);
+  });
+
+  test("SCAN-042 one that cannot be read has no picture and holds up no other", async () => {
+    const { scanning, sent } = made([pages([12, 1])]);
+    await settled();
+
+    chosen("broken", "good").forEach(scanning.add);
+    await settled();
+
+    expect(scanning.photos.value.map(({ message, image }) => [message, image === null])).toEqual([
+      ["rejectionPagePhotoMalformed", true],
+      ["pageRead", false],
+    ]);
+    expect(sent).toHaveLength(1);
+  });
+
+  test("SCAN-042 one that is removed while it waits is not scaled", async () => {
+    const held = heldScaler();
+    const { scanning } = made([], [], true, held.scaler);
+    await settled();
+    chosen("one", "two", "three").forEach(scanning.add);
+    await settled();
+
+    scanning.remove(idOf(scanning, 1));
+    await held.next();
+    await held.next();
+
+    expect(held.started).toHaveLength(2);
+    expect(scanning.photos.value).toHaveLength(2);
   });
 });

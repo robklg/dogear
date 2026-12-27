@@ -308,6 +308,32 @@ test("the pages of a stopped reading session are read once, and it then names it
   expect(await api.finishBook(first, { finishedAt: writtenAt })).toEqual(rejected("book_unknown"));
 });
 
+test("SCAN-046 each photo tells which page it gives, until it is taken again", async () => {
+  await reading();
+  await api.stopReading(first, { stoppedAt });
+  const [second, third] = ["00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003"] as const;
+  const given = { given: true, number: 12 };
+
+  await api.scanPages(first, first, PAGE, TAKEN);
+  await api.scanPages(first, second, PAGE, TAKEN);
+  expect(await recorded()).toMatchObject({
+    photoPages: [
+      { scanId: first, pages: [given] },
+      { scanId: second, pages: [{ ...given, reason: "cut_off" }] },
+    ],
+  });
+
+  await api.scanPages(first, third, PAGE, writtenAt, second);
+
+  expect(await recorded()).toMatchObject({
+    photoPages: [
+      { scanId: first, pages: [given] },
+      { scanId: second, pages: [{ given: false, number: 12 }] },
+      { scanId: third, pages: [given] },
+    ],
+  });
+});
+
 test("the second photo of the pages is named to take again, until its retake or its removal", async () => {
   await reading();
   await api.stopReading(first, { stoppedAt });

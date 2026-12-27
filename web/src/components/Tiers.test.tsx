@@ -251,7 +251,7 @@ test("SCREEN-031 SCAN-028 the screen without the field warns of the photos", asy
 
   await heading("Ready to hand in?");
   await waitFor(() => {
-    expect(said().statuses).toContain("One photo is better taken again.");
+    expect(said().statuses).toContain("Page 12 is better taken again.");
   });
   expect(screen.getByRole("button", { name: "Show photos" })).toBeDefined();
 });

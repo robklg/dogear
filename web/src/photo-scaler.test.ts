@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { photoScaler, scaledSize, type Decoded } from "./photo-scaler";
+import { browserPhotoScaler, photoScaler, scaledSize, type Decoded, type ImagePage } from "./photo-scaler";
 
 test("a photo that is larger than 2,048 px is scaled so that its long edge is 2,048 px", () => {
   expect(scaledSize(4032, 3024)).toEqual({ width: 2048, height: 1536 });
@@ -44,6 +44,47 @@ test("an image is painted at 2,048 px as a JPEG of quality 0.85, and its bytes a
   expect(photo).toEqual({ bytes: new Uint8Array([1, 2, 3]), mediaType: "image/jpeg" });
   expect(painted).toEqual([{ width: 2048, height: 1536, quality: 0.85 }]);
   expect(closed).toEqual(["closed"]);
+});
+
+/** A page whose images load at 4,000 × 3,000 and whose canvas writes what is given. */
+function fakeImagePage(written: Blob | null, canvases: HTMLCanvasElement[]): ImagePage {
+  return {
+    createImage: () => {
+      const image = document.createElement("img");
+      Object.defineProperty(image, "naturalWidth", { value: 4000 });
+      Object.defineProperty(image, "naturalHeight", { value: 3000 });
+      Object.defineProperty(image, "src", {
+        set: () => {
+          queueMicrotask(() => {
+            image.dispatchEvent(new Event("load"));
+          });
+        },
+      });
+      return image;
+    },
+    createCanvas: () => {
+      const canvas = document.createElement("canvas");
+      Reflect.set(canvas, "getContext", () => ({ drawImage: () => undefined }));
+      canvas.toBlob = (callback) => {
+        callback(written);
+      };
+      canvases.push(canvas);
+      return canvas;
+    },
+    urls: { createObjectURL: () => "blob:photo", revokeObjectURL: () => undefined },
+  };
+}
+
+test.each([
+  ["a JPEG", new Blob([new Uint8Array([1])], { type: "image/jpeg" })],
+  ["nothing", null],
+])("SCAN-043 the canvas of the scaler is given back after %s", async (_name, written) => {
+  const canvases: HTMLCanvasElement[] = [];
+  const scaler = browserPhotoScaler(fakeImagePage(written, canvases));
+
+  await scaler.scale(new Blob(["x"], { type: "image/jpeg" }));
+
+  expect(canvases.map(({ width, height }) => [width, height])).toEqual([[0, 0]]);
 });
 
 test("an image that cannot be decoded gives no photo", async () => {

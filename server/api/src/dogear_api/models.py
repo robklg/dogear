@@ -791,6 +791,32 @@ class PhotoToRetake(ContractModel):
     ]
 
 
+class PhotoPage(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    given: Annotated[
+        bool,
+        Field(description="Whether the passage takes this page from this photo.", examples=[True]),
+    ]
+    number: Annotated[
+        int | None,
+        Field(
+            description="The number of the page in the passage, also where another photo gives it, or the one that follows from the page beside it. It never contradicts the number that a readable page beside it shows on this photo. Absent where the page has none, and where nothing tells which number is right.",
+            examples=[12],
+            ge=1,
+            le=100000,
+        ),
+    ] = None
+    reason: Annotated[
+        Literal["cut_off", "unreadable"] | None,
+        Field(
+            description="Why the page is better taken again. Present where the photo gives the page and it is.",
+            examples=["cut_off"],
+        ),
+    ] = None
+
+
 class DayRead(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -1652,6 +1678,27 @@ class CandidateList(ContractModel):
     ]
 
 
+class PhotoPages(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    scanId: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the photo.",
+            examples=["018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2b"],
+        ),
+    ]
+    pages: Annotated[
+        list[PhotoPage],
+        Field(
+            description="The pages, the left one first, as in Scan.",
+            examples=[[{"given": True, "number": 12}, {"given": False, "number": 13}]],
+            max_length=2,
+        ),
+    ]
+
+
 class FinishedBook(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -2024,6 +2071,21 @@ class ReadingSession(ContractModel):
         Field(
             description="The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.",
             examples=[["018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2c"]],
+            max_length=60,
+        ),
+    ] = None
+    photoPages: Annotated[
+        list[PhotoPages] | None,
+        Field(
+            description="What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.",
+            examples=[
+                [
+                    {
+                        "scanId": "018f4e9d-3c4d-7e5f-9a6b-7c8d9e0f1a2b",
+                        "pages": [{"given": True, "number": 12}, {"given": False, "number": 13}],
+                    }
+                ]
+            ],
             max_length=60,
         ),
     ] = None

@@ -9,6 +9,7 @@ from dogear_adapters.fakes import FixedClock, MemoryDatabase, ScriptedPageReader
 from dogear_application.books import BookUseCases
 from dogear_application.ports import ReadPages
 from dogear_application.reading import ReadingSessionView, ReadingUseCases, Retake
+from dogear_derived.reading import PageOfPhoto, PagesOfPhoto
 from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
 from dogear_domain.language import Language
@@ -314,6 +315,31 @@ async def test_a_retake_takes_the_place_of_a_photo_and_removes_nothing_of_it(
 
     _ = await reading.remove_scan(READER, SESSION, SECOND_SCAN)
     assert await marked() == [(SCAN, "unreadable")]
+
+
+@pytest.mark.requirement("SCAN-045")
+@pytest.mark.usefixtures("stopped")
+async def test_a_reading_session_tells_what_each_photo_gives(
+    reading: ReadingUseCases, page_reader: ScriptedPageReader
+) -> None:
+    page_reader.answer = TWO_PAGES
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+    page_reader.answer = one_page(13, "The crow sings.")
+    _ = await reading.scan(READER, SESSION, SECOND_SCAN, PHOTO, TAKEN_AFTER)
+
+    view = await reading.get(READER, SESSION)
+
+    assert isinstance(view, ReadingSessionView)
+    assert view.photo_pages == [
+        PagesOfPhoto(
+            SCAN,
+            [
+                PageOfPhoto(is_given=True, number=12, reason=None),
+                PageOfPhoto(is_given=False, number=13, reason=None),
+            ],
+        ),
+        PagesOfPhoto(SECOND_SCAN, [PageOfPhoto(is_given=True, number=13, reason=None)]),
+    ]
 
 
 @pytest.mark.requirement("SCAN-027")

@@ -1,50 +1,83 @@
 import type { JSX } from "preact";
 import { useRef } from "preact/hooks";
 
-import type { Gap, Logic, PagePhoto } from "../logic";
-import { fill, messages } from "../messages";
+import type { Gap, Logic, PagePhoto, Sentence } from "../logic";
+import { fill, messages, sayOf } from "../messages";
 import { PanelDialog } from "./PanelDialog";
 import { Button } from "./ui/Button";
 import { usePicture } from "./usePicture";
 
-/** Why the photo is better taken again, and what the reader can do about it. */
-function Retake({ logic, photo }: { readonly logic: Logic; readonly photo: PagePhoto }): JSX.Element | null {
+/** What the reader can do about a photo that is better taken again. */
+function Retake({
+  logic,
+  photo,
+  ask,
+}: {
+  readonly logic: Logic;
+  readonly photo: PagePhoto;
+  /** Open the camera, where it is not open. */
+  readonly ask: () => void;
+}): JSX.Element | null {
   const text = messages.value;
   return photo.mark === null ? null : (
+    <div class="page-actions">
+      <Button
+        press={() => {
+          logic.scanning.retake(photo.id);
+          ask();
+        }}
+      >
+        {text.retakeAction}
+      </Button>
+      <Button
+        press={() => {
+          logic.scanning.accept(photo.id);
+        }}
+      >
+        {text.acceptPhotoAction}
+      </Button>
+    </div>
+  );
+}
+
+/** The picture of a photo, once it has one. */
+function Picture({ url }: { readonly url: string }): JSX.Element | null {
+  return url === "" ? null : <img src={url} alt="" />;
+}
+
+/** What is said of the pages of a photo, one sentence each. */
+function Notes({ notes }: { readonly notes: readonly Sentence[] }): JSX.Element {
+  return (
     <>
-      <p>{text[photo.mark]}</p>
-      <div class="page-actions">
-        <Button
-          press={() => {
-            logic.scanning.retake(photo.id);
-          }}
-        >
-          {text.retakeAction}
-        </Button>
-        <Button
-          press={() => {
-            logic.scanning.accept(photo.id);
-          }}
-        >
-          {text.acceptPhotoAction}
-        </Button>
-      </div>
+      {notes.map((note) => {
+        const said = sayOf(note);
+        return <p key={said}>{said}</p>;
+      })}
     </>
   );
 }
 
 /** One photo across the screen with what was read of it. */
-export function PageDetails({ logic, photo }: { readonly logic: Logic; readonly photo: PagePhoto }): JSX.Element {
+export function PageDetails({
+  logic,
+  photo,
+  ask,
+}: {
+  readonly logic: Logic;
+  readonly photo: PagePhoto;
+  readonly ask: () => void;
+}): JSX.Element {
   const text = messages.value;
   const url = usePicture(photo.image);
   const button = useRef<HTMLButtonElement | null>(null);
   const close = logic.scanning.close;
   return (
     <PanelDialog name={fill(text.photoViewLabel, { number: photo.nth })} close={close} first={button}>
-      <img src={url} alt="" />
+      <Picture url={url} />
       {photo.pagesLine === null ? null : <p>{fill(text[photo.pagesLine], { numbers: photo.numbers })}</p>}
       <p class={photo.failed ? "alert" : undefined}>{fill(text[photo.message], { words: photo.words })}</p>
-      <Retake logic={logic} photo={photo} />
+      <Notes notes={photo.notes} />
+      <Retake logic={logic} photo={photo} ask={ask} />
       <div class="page-actions">
         <Button
           press={() => {
@@ -71,7 +104,15 @@ export function PageDetails({ logic, photo }: { readonly logic: Logic; readonly 
 }
 
 /** A place where pages are missing, with the way to say that it is fine. */
-export function GapDetails({ logic, gap }: { readonly logic: Logic; readonly gap: Gap }): JSX.Element {
+export function GapDetails({
+  logic,
+  gap,
+  ask,
+}: {
+  readonly logic: Logic;
+  readonly gap: Gap;
+  readonly ask: () => void;
+}): JSX.Element {
   const text = messages.value;
   const button = useRef<HTMLButtonElement | null>(null);
   const close = logic.scanning.close;
@@ -82,11 +123,12 @@ export function GapDetails({ logic, gap }: { readonly logic: Logic; readonly gap
         <span>{text.missingMark}</span>
         {gap.label === "" ? null : <span>{gap.label}</span>}
       </div>
-      <p>{fill(text[gap.note.message], gap.note.values)}</p>
+      <p>{sayOf(gap.note)}</p>
       <div class="page-actions">
         <Button
           press={() => {
             logic.scanning.takeMissing(gap.id);
+            ask();
           }}
         >
           {text.missingAddAction}

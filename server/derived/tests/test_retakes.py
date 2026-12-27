@@ -1,15 +1,22 @@
 """Which photo of a page counts, and which photos are better taken again."""
 
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from itertools import permutations
+from itertools import permutations, product
 from uuid import UUID
 
 import pytest
+from hypothesis import given as given_sets
+from hypothesis import settings
+from hypothesis import strategies as st
 
 from dogear_derived.reading import (
+    PageOfPhoto,
     PhotoToRetake,
+    RetakeReason,
     last_page,
+    pages_of_photos,
     passage,
     photos_not_used,
     photos_to_retake,
@@ -34,7 +41,7 @@ def prose(name: str, stop: int = 100) -> str:
     return " ".join(f"{name}{index}" for index in range(stop))
 
 
-FOX, CROW, OWL = prose("fox"), prose("crow"), prose("owl")
+FOX, CROW, OWL, HEN = prose("fox"), prose("crow"), prose("owl"), prose("hen")
 # What a model makes up on a blurred photo shares nothing with the page.
 INVENTED, INVENTED_TOO = prose("mist", 40), prose("haze", 40)
 
@@ -437,3 +444,541 @@ def test_a_good_photo_of_the_page_ends_the_mark_without_a_link() -> None:
 @pytest.mark.requirement("SCAN-019")
 def test_a_photo_of_another_reading_session_is_not_named() -> None:
     assert marked(photo(1, poor(12, FOX), session=OTHER_SESSION)) == []
+
+
+def given(number: int | None, reason: RetakeReason | None = None) -> PageOfPhoto:
+    return PageOfPhoto(is_given=True, number=number, reason=reason)
+
+
+def not_given(number: int | None) -> PageOfPhoto:
+    return PageOfPhoto(is_given=False, number=number, reason=None)
+
+
+def gives(*scans: Scan) -> list[tuple[int, list[PageOfPhoto]]]:
+    """What each photo gives, which agrees with the photos that are marked and not used."""
+    found = [(each.scan.int, list(each.pages)) for each in pages_of_photos(scans, SESSION.id)]
+    with_reason = {scan for scan, pages in found if any(page.reason for page in pages)}
+    assert with_reason == {scan for scan, _ in marked(*scans)}
+    without_page = [scan for scan, pages in found if not any(page.is_given for page in pages)]
+    assert sorted(without_page) == sorted(unused(*scans))
+    return found
+
+
+@pytest.mark.requirement("SCAN-045")
+def test_a_photo_of_two_good_pages_gives_both() -> None:
+    assert gives(photo(1, page(12, FOX), page(13, CROW))) == [(1, [given(12), given(13)])]
+
+
+@pytest.mark.requirement("SCAN-045")
+@pytest.mark.parametrize("order", list(permutations((1, 2, 3))))
+def test_of_three_photos_of_a_spread_each_tells_which_page_it_gives(
+    order: tuple[int, int, int],
+) -> None:
+    spreads = {
+        1: (clipped(12, FOX), clipped(13, CROW)),
+        2: (page(12, FOX), page(13, CROW, legibility="partly")),
+        3: (partial(12, FOX), partial(13, CROW)),
+    }
+    scans = [photo(taken, *spreads[which]) for taken, which in enumerate(order, 1)]
+
+    found = {order[taken - 1]: pages for taken, pages in gives(*scans)}
+
+    assert found == {
+        1: [not_given(12), not_given(13)],
+        2: [given(12), not_given(13)],
+        3: [not_given(12), given(13)],
+    }
+    assert [taken for taken, _ in gives(*scans)] == [1, 2, 3]
+
+
+@pytest.mark.requirement("SCAN-045")
+def test_each_page_of_a_photo_has_its_own_reason_to_be_taken_again() -> None:
+    assert gives(photo(1, page(12, FOX), clipped(13, CROW))) == [
+        (1, [given(12), given(13, "cut_off")])
+    ]
+    assert gives(photo(1, clipped(12, FOX), poor(13, CROW))) == [
+        (1, [given(12, "cut_off"), given(13, "unreadable")])
+    ]
+
+
+@pytest.mark.requirement("SCAN-045")
+def test_a_partial_page_has_a_reason_only_in_the_middle_of_a_passage() -> None:
+    middle = photo(2, partial(13, CROW))
+
+    assert gives(photo(1, page(12, FOX)), middle) == [(1, [given(12)]), (2, [given(13)])]
+    assert gives(photo(1, page(12, FOX)), middle, photo(3, page(14, OWL))) == [
+        (1, [given(12)]),
+        (2, [given(13, "cut_off")]),
+        (3, [given(14)]),
+    ]
+
+
+@pytest.mark.requirement("SCAN-045")
+def test_a_page_without_a_printed_number_has_the_number_of_the_passage() -> None:
+    assert gives(photo(1, page(12, FOX)), photo(2, page(None, FOX))) == [
+        (1, [not_given(12)]),
+        (2, [given(12)]),
+    ]
+
+
+@pytest.mark.requirement("SCAN-045")
+def test_a_page_that_another_photo_gives_has_the_number_of_the_passage_and_not_a_misread_one() -> (
+    None
+):
+    misread = photo(1, page(12, FOX), poor(18, INVENTED))
+
+    assert gives(misread, photo(2, page(13, CROW), of=1)) == [
+        (1, [given(12), not_given(13)]),
+        (2, [given(13)]),
+    ]
+
+
+@pytest.mark.requirement("SCAN-047")
+@pytest.mark.parametrize("misread", [18, None, 13])
+def test_an_unreadable_page_has_the_number_that_the_page_beside_it_gives(
+    misread: int | None,
+) -> None:
+    left = photo(1, poor(misread, INVENTED), page(13, CROW))
+    right = photo(1, page(12, FOX), poor(misread, INVENTED))
+    # The number that was misread goes on from the one of the next photo.
+    then = photo(2, page(19, OWL))
+
+    if misread != 13:
+        assert gives(left) == [(1, [given(12, "unreadable"), given(13)])]
+    assert gives(right) == [(1, [given(12), given(13, "unreadable")])]
+    assert gives(right, then) == [(1, [given(12), given(13, "unreadable")]), (2, [given(19)])]
+
+
+@pytest.mark.requirement("SCAN-047")
+def test_an_unreadable_page_alone_has_its_number_only_where_a_photo_beside_it_confirms_it() -> None:
+    before, after = photo(1, page(12, FOX)), photo(3, page(14, OWL))
+
+    def told(*scans: Scan) -> PageOfPhoto:
+        return next(pages[0] for taken, pages in gives(*scans) if taken == 2)
+
+    assert told(before, photo(2, poor(13, INVENTED))) == given(13, "unreadable")
+    assert told(photo(2, poor(13, INVENTED)), after) == given(13, "unreadable")
+    assert told(before, photo(2, poor(18, INVENTED)), after) == given(None, "unreadable")
+    assert told(photo(2, poor(18, INVENTED))) == given(None, "unreadable")
+    # Another unreadable page confirms nothing.
+    assert told(photo(1, poor(17, INVENTED_TOO)), photo(2, poor(18, INVENTED))) == (
+        given(None, "unreadable")
+    )
+
+
+type Told = tuple[int | None, ...]
+
+# A page of the photo, as a function of its number: readable, or of poor legibility.
+READABLE, BLURRED = page, poor
+NONE: Told = (None, None)
+BOTH: Told = (12, 13)
+
+
+def told_of(scans: Sequence[Scan], taken: int) -> Told:
+    """The numbers that are told of the pages of one photo."""
+    pages = next(pages for each, pages in gives(*scans) if each == taken)
+    return tuple(each.number for each in pages)
+
+
+@pytest.mark.requirement("SCAN-047")
+@pytest.mark.parametrize(
+    ("shows", "alone", "after_12", "before_14"),
+    [
+        (READABLE(13, FOX), 13, 13, 13),
+        (READABLE(None, FOX), None, None, None),
+        (BLURRED(13, FOX), None, 13, 13),
+        (BLURRED(18, FOX), None, None, None),
+        (BLURRED(None, FOX), None, None, None),
+    ],
+    ids=["readable", "readable, no number", "blurred", "blurred, wrong", "blurred, no number"],
+)
+def test_the_number_told_of_a_photo_of_page_13(
+    shows: ReadPage, alone: int | None, after_12: int | None, before_14: int | None
+) -> None:
+    before, after = photo(1, page(12, CROW)), photo(3, page(14, OWL))
+
+    assert told_of([photo(2, shows)], 2) == (alone,)
+    assert told_of([before, photo(2, shows)], 2) == (after_12,)
+    assert told_of([photo(2, shows), after], 2) == (before_14,)
+
+
+@pytest.mark.requirement("SCAN-047")
+@pytest.mark.parametrize(
+    ("left", "right", "alone", "after_11", "before_14"),
+    [
+        (READABLE(12, FOX), READABLE(13, CROW), BOTH, BOTH, BOTH),
+        (READABLE(12, FOX), READABLE(None, CROW), BOTH, BOTH, BOTH),
+        (READABLE(12, FOX), BLURRED(13, CROW), BOTH, BOTH, BOTH),
+        (READABLE(12, FOX), BLURRED(18, CROW), BOTH, BOTH, BOTH),
+        (READABLE(12, FOX), BLURRED(None, CROW), BOTH, BOTH, BOTH),
+        (READABLE(None, FOX), READABLE(13, CROW), BOTH, BOTH, BOTH),
+        (READABLE(None, FOX), READABLE(None, CROW), NONE, NONE, NONE),
+        (READABLE(None, FOX), BLURRED(13, CROW), NONE, NONE, BOTH),
+        (READABLE(None, FOX), BLURRED(18, CROW), NONE, NONE, NONE),
+        (READABLE(None, FOX), BLURRED(None, CROW), NONE, NONE, NONE),
+        (BLURRED(12, FOX), READABLE(13, CROW), BOTH, BOTH, BOTH),
+        (BLURRED(12, FOX), READABLE(None, CROW), NONE, BOTH, NONE),
+        (BLURRED(12, FOX), BLURRED(13, CROW), BOTH, BOTH, BOTH),
+        (BLURRED(12, FOX), BLURRED(18, CROW), NONE, BOTH, NONE),
+        (BLURRED(12, FOX), BLURRED(None, CROW), NONE, BOTH, NONE),
+        (BLURRED(27, FOX), READABLE(13, CROW), BOTH, BOTH, BOTH),
+        (BLURRED(27, FOX), READABLE(None, CROW), NONE, NONE, NONE),
+        (BLURRED(27, FOX), BLURRED(13, CROW), NONE, NONE, BOTH),
+        (BLURRED(27, FOX), BLURRED(18, CROW), NONE, NONE, NONE),
+        (BLURRED(27, FOX), BLURRED(None, CROW), NONE, NONE, NONE),
+        (BLURRED(None, FOX), READABLE(13, CROW), BOTH, BOTH, BOTH),
+        (BLURRED(None, FOX), READABLE(None, CROW), NONE, NONE, NONE),
+        (BLURRED(None, FOX), BLURRED(13, CROW), NONE, NONE, BOTH),
+        (BLURRED(None, FOX), BLURRED(18, CROW), NONE, NONE, NONE),
+        (BLURRED(None, FOX), BLURRED(None, CROW), NONE, NONE, NONE),
+        # The wrong number follows the photo on the other side of the page beside it.
+        (BLURRED(None, FOX), BLURRED(12, CROW), NONE, NONE, NONE),
+        (BLURRED(13, FOX), BLURRED(None, CROW), NONE, NONE, NONE),
+    ],
+)
+def test_the_numbers_told_of_a_photo_of_pages_12_and_13(
+    left: ReadPage, right: ReadPage, alone: Told, after_11: Told, before_14: Told
+) -> None:
+    before = photo(1, page(10, prose("hen")), page(11, prose("hare")))
+    after = photo(3, page(14, OWL), page(15, prose("goose")))
+    spread = photo(2, left, right)
+
+    assert told_of([spread], 2) == alone
+    assert told_of([before, spread], 2) == after_11
+    assert told_of([spread, after], 2) == before_14
+
+
+@pytest.mark.requirement("SCAN-047")
+@pytest.mark.requirement("SCAN-048")
+@pytest.mark.parametrize("retake_of", [1, None], ids=["retake", "no link"])
+@pytest.mark.parametrize(
+    ("first", "second", "told"),
+    [
+        ((READABLE(12, FOX), BLURRED(13, CROW)), (BLURRED(None, OWL), BLURRED(13, CROW)), BOTH),
+        ((READABLE(12, FOX), BLURRED(13, CROW)), (BLURRED(27, OWL), BLURRED(13, CROW)), BOTH),
+        ((READABLE(12, FOX), BLURRED(13, CROW)), (READABLE(None, OWL), BLURRED(13, CROW)), BOTH),
+        ((READABLE(12, FOX), BLURRED(13, CROW)), (BLURRED(12, FOX), BLURRED(13, CROW)), BOTH),
+        ((BLURRED(12, FOX), READABLE(13, CROW)), (BLURRED(12, FOX), BLURRED(None, OWL)), BOTH),
+        ((BLURRED(12, FOX), READABLE(13, CROW)), (BLURRED(12, FOX), BLURRED(18, OWL)), BOTH),
+        ((BLURRED(12, FOX), READABLE(13, CROW)), (BLURRED(12, FOX), READABLE(None, OWL)), BOTH),
+        # The page on both photos shows a wrong number, which confirms nothing beside it.
+        (
+            (READABLE(12, FOX), BLURRED(18, CROW)),
+            (BLURRED(None, OWL), BLURRED(18, CROW)),
+            (None, 13),
+        ),
+    ],
+)
+def test_the_numbers_told_of_a_second_photo_of_pages_12_and_13(
+    first: tuple[ReadPage, ReadPage],
+    second: tuple[ReadPage, ReadPage],
+    told: Told,
+    retake_of: int | None,
+) -> None:
+    scans = [photo(1, *first), photo(2, *second, of=retake_of)]
+    after = photo(3, page(14, prose("goose")))
+
+    for taken in (scans, [*scans, after]):
+        assert told_of(taken, 1) == BOTH
+        assert told_of(taken, 2) == told
+
+
+@pytest.mark.requirement("SCAN-047")
+@pytest.mark.requirement("SCAN-048")
+@pytest.mark.parametrize("retake_of", [1, None], ids=["retake", "no link"])
+@pytest.mark.parametrize(
+    ("readable", "blurred", "told"),
+    [
+        ((page(12, FOX), clipped(None, CROW)), (page(12, FOX), poor(18, CROW)), BOTH),
+        (
+            (page(12, FOX), page(None, CROW, legibility="partly")),
+            (page(12, FOX), poor(18, CROW)),
+            BOTH,
+        ),
+        ((page(12, FOX), page(None, CROW)), (page(12, FOX), poor(18, CROW)), BOTH),
+        ((page(12, FOX), page(None, CROW)), (poor(None, FOX), poor(18, CROW)), BOTH),
+        ((clipped(None, FOX), page(13, CROW)), (poor(18, FOX), page(13, CROW)), BOTH),
+        # No page beside it has a certain number.
+        ((page(None, FOX), page(None, CROW)), (poor(None, FOX), poor(18, CROW)), NONE),
+        ((page(None, FOX), page(None, CROW)), (poor(12, FOX), poor(18, CROW)), NONE),
+        ((page(None, FOX), page(None, CROW)), (poor(None, FOX), poor(13, CROW)), NONE),
+        # The two numbers confirm each other.
+        ((page(None, FOX), page(None, CROW)), (poor(12, FOX), poor(13, CROW)), BOTH),
+    ],
+)
+def test_a_readable_page_with_only_the_number_of_a_blurred_photo_is_told_by_a_confirmed_one(
+    readable: tuple[ReadPage, ReadPage],
+    blurred: tuple[ReadPage, ReadPage],
+    told: Told,
+    retake_of: int | None,
+) -> None:
+    for first, second in ((readable, blurred), (blurred, readable)):
+        scans = [photo(1, *first), photo(2, *second, of=retake_of)]
+
+        assert (told_of(scans, 1), told_of(scans, 2)) == (told, told)
+
+
+@pytest.mark.requirement("SCAN-047")
+def test_a_number_that_only_blurred_photos_show_stays_unsure_over_several_photos() -> None:
+    first, blurred = photo(1, page(None, FOX)), photo(2, poor(18, FOX))
+    again = photo(3, page(None, FOX))
+
+    assert [told_of([first, blurred, again], taken) for taken in (1, 2, 3)] == [(None,)] * 3
+    # A readable photo with the number makes it certain.
+    numbered = photo(4, page(18, FOX))
+    assert told_of([first, blurred, again, numbered], 1) == (18,)
+
+
+@pytest.mark.requirement("SCAN-049")
+@pytest.mark.parametrize("retake_of", [1, None], ids=["retake", "no link"])
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        # The misread number is on the left page of one photo and on the right page of the other.
+        ((page(12, FOX), poor(18, CROW)), (poor(18, FOX), page(13, CROW))),
+        # The left page of the second photo is the left one by its text, the right by its number.
+        ((page(None, FOX), poor(18, CROW)), (poor(18, FOX), page(13, CROW))),
+        ((poor(18, FOX), page(None, CROW)), (page(12, FOX), poor(18, CROW))),
+    ],
+)
+def test_two_pages_that_a_misread_number_makes_one_are_told_without_a_number(
+    first: tuple[ReadPage, ReadPage], second: tuple[ReadPage, ReadPage], retake_of: int | None
+) -> None:
+    scans = [photo(1, *first), photo(2, *second, of=retake_of)]
+
+    for told in (told_of(scans, 1), told_of(scans, 2)):
+        assert told[0] in (12, None)
+        assert told[1] in (13, None)
+        assert None in told
+
+
+def clear_readings(number: int, text: str) -> Sequence[ReadPage]:
+    return [page(number, text), page(None, text)]
+
+
+def clipped_readings(number: int, text: str) -> Sequence[ReadPage]:
+    return [clipped(number, text), clipped(None, text)]
+
+
+def poor_readings(number: int, text: str) -> Sequence[ReadPage]:
+    """The readings of a page that can be misread, as 18 or without its number."""
+    return [poor(number, text), poor(18, text), poor(None, text)]
+
+
+@pytest.mark.requirement("SCAN-047")
+@pytest.mark.requirement("SCAN-049")
+@pytest.mark.parametrize("retake_of", [1, None], ids=["retake", "no link"])
+def test_no_two_photos_of_pages_12_and_13_tell_a_wrong_number(retake_of: int | None) -> None:
+    """Every pair of photos of the spread, apart from those that differ only in how bad a page is.
+
+    So no page is partly legible, and none is cut off on the second photo.
+    """
+    # The shortest texts that are compared, which keeps the test fast.
+    fox, crow, mist, haze = (prose(name, 30) for name in ("fox", "crow", "mist", "haze"))
+    firsts = [
+        photo(1, *pages)
+        for pages in product(
+            [*clear_readings(12, fox), *clipped_readings(12, fox), *poor_readings(12, fox)],
+            [*clear_readings(13, crow), *clipped_readings(13, crow), *poor_readings(13, crow)],
+        )
+    ]
+    seconds = [
+        photo(2, *pages, of=retake_of)
+        for pages in product(
+            [*clear_readings(12, fox), *poor_readings(12, fox), *poor_readings(12, mist)],
+            [*clear_readings(13, crow), *poor_readings(13, crow), *poor_readings(13, haze)],
+        )
+    ]
+
+    wrong = [
+        (first.pages, second.pages, told)
+        for first, second in product(firsts, seconds)
+        for each in pages_of_photos([first, second], SESSION.id)
+        for told in [tuple(shown.number for shown in each.pages)]
+        if told[0] not in (12, None) or told[1] not in (13, None)
+    ]
+
+    assert wrong == []
+
+
+@pytest.mark.requirement("SCAN-050")
+@pytest.mark.parametrize(
+    ("scans", "taken", "told"),
+    [
+        (
+            [
+                photo(1, page(10, OWL), clipped(11, HEN)),
+                photo(2, page(12, FOX), clipped(None, CROW)),
+                photo(3, page(12, FOX), poor(11, CROW)),
+            ],
+            2,
+            BOTH,
+        ),
+        (
+            [
+                photo(1, page(10, OWL), clipped(11, HEN)),
+                photo(2, page(12, FOX), clipped(None, CROW)),
+                photo(3, page(12, FOX), poor(11, CROW), of=2),
+            ],
+            2,
+            BOTH,
+        ),
+        (
+            [
+                photo(1, page(10, OWL), page(11, HEN)),
+                photo(2, page(12, FOX), poor(11, INVENTED)),
+            ],
+            2,
+            BOTH,
+        ),
+        (
+            [
+                photo(1, page(10, OWL), poor(11, HEN)),
+                photo(2, page(12, FOX), poor(11, INVENTED)),
+            ],
+            1,
+            (10, 11),
+        ),
+        # The retake shows another spread, and 11 is taken as the page 13 that replaces it.
+        (
+            [
+                photo(1, page(10, OWL), clipped(11, HEN)),
+                photo(2, page(12, FOX), page(13, CROW), of=1),
+            ],
+            1,
+            (10, None),
+        ),
+    ],
+    ids=[
+        "cut off, then misread",
+        "misread on the retake",
+        "clear before",
+        "blurred before",
+        "another spread on the retake",
+    ],
+)
+def test_a_photo_tells_no_number_that_the_clear_page_beside_it_contradicts(
+    scans: Sequence[Scan], taken: int, told: Told
+) -> None:
+    assert told_of(scans, taken) == told
+
+
+SPREADS = (10, 12, 14)
+
+
+def readings_of(number: int, taken: int) -> st.SearchStrategy[ReadPage]:
+    """The readings of a page, of which only a blurred one can show the number of another page."""
+    text = prose(f"page{number}x", 30)
+    readable = [
+        page(number, text),
+        page(None, text),
+        clipped(number, text),
+        clipped(None, text),
+        page(number, text, legibility="partly"),
+    ]
+    blurred = [
+        poor(shows, words)
+        for words in (text, prose(f"mist{number}x{taken}x", 30))
+        for shows in (None, *range(9, 17))
+    ]
+    return st.sampled_from(readable) | st.sampled_from(blurred)
+
+
+type Taken = tuple[ReadPage, ReadPage, int | None]
+
+
+def spreads_of(taken: int) -> st.SearchStrategy[Taken]:
+    """The two pages of a photo of one of three spreads, and the earlier photo it takes again."""
+    return st.one_of(
+        [
+            st.tuples(
+                readings_of(left, taken),
+                readings_of(left + 1, taken),
+                st.sampled_from([None, *range(1, taken)]),
+            )
+            for left in SPREADS
+        ]
+    )
+
+
+def photos_of_spreads() -> st.SearchStrategy[Sequence[Taken]]:
+    """Two to four photos."""
+    one, two, three, four = (spreads_of(taken) for taken in (1, 2, 3, 4))
+    return st.one_of(
+        st.tuples(one, two), st.tuples(one, two, three), st.tuples(one, two, three, four)
+    )
+
+
+# The same sets of photos in every run.
+@settings(derandomize=True, database=None, deadline=None, max_examples=1500)
+@given_sets(photos=photos_of_spreads())
+@pytest.mark.requirement("SCAN-050")
+def test_no_photo_of_a_set_tells_a_number_that_a_clear_page_on_it_contradicts(
+    photos: Sequence[Taken],
+) -> None:
+    scans = [photo(nth, left, right, of=of) for nth, (left, right, of) in enumerate(photos, 1)]
+
+    for (left, right, _), told in zip(photos, pages_of_photos(scans, SESSION.id), strict=True):
+        if left.number is not None and left.legibility != "poor":
+            assert told.pages[1].number in (left.number + 1, None)
+        if right.number is not None and right.legibility != "poor":
+            assert told.pages[0].number in (right.number - 1, None)
+
+
+@pytest.mark.requirement("SCAN-048")
+def test_two_numbers_that_do_not_fit_each_other_are_told_of_neither_page_though_each_fits() -> None:
+    before, after = photo(1, page(11, OWL)), photo(3, page(19, prose("hen")))
+
+    assert told_of([before, photo(2, poor(12, FOX), poor(18, CROW)), after], 2) == NONE
+
+
+@pytest.mark.requirement("SCAN-048")
+def test_a_page_photographed_between_two_others_keeps_them_from_confirming_a_number() -> None:
+    before, between = photo(1, page(11, OWL)), photo(2, page(None, CROW))
+
+    assert told_of([before, between, photo(3, poor(12, FOX))], 3) == (None,)
+
+
+@pytest.mark.requirement("SCAN-047")
+def test_a_number_that_two_pages_show_is_told_of_neither_where_nothing_tells_which_has_it() -> None:
+    assert gives(photo(1, page(12, FOX), poor(12, INVENTED))) == [
+        (1, [given(None), given(None, "unreadable")])
+    ]
+
+
+@pytest.mark.requirement("SCAN-047")
+def test_a_page_without_a_printed_number_has_the_one_that_follows_from_the_page_beside_it() -> None:
+    assert gives(photo(1, page(12, FOX), page(None, CROW))) == [(1, [given(12), given(13)])]
+    assert gives(photo(1, page(None, FOX), page(13, CROW))) == [(1, [given(12), given(13)])]
+    # No page comes before the first.
+    assert gives(photo(1, page(None, FOX), page(1, CROW))) == [(1, [given(None), given(1)])]
+
+
+@pytest.mark.requirement("SCAN-045")
+@pytest.mark.parametrize("number", [None, 12])
+def test_of_two_pages_of_a_photo_that_become_one_the_one_that_gives_it_is_named(
+    number: int | None,
+) -> None:
+    twice = photo(1, page(None, FOX), clipped(None, FOX))
+
+    assert gives(twice, photo(2, clipped(number, FOX))) == [
+        (1, [given(number), not_given(number)]),
+        (2, [not_given(number)]),
+    ]
+
+
+@pytest.mark.requirement("SCAN-045")
+def test_without_the_removed_better_photo_the_earlier_one_gives_its_page_again() -> None:
+    earlier = photo(1, clipped(12, FOX))
+    better = photo(2, page(12, FOX))
+
+    assert gives(earlier, better) == [(1, [not_given(12)]), (2, [given(12)])]
+    assert gives(earlier, removed(better)) == [(1, [given(12, "cut_off")])]
+
+
+@pytest.mark.requirement("SCAN-045")
+def test_only_a_photo_of_the_reading_session_with_pages_tells_what_it_gives() -> None:
+    elsewhere = photo(2, page(12, FOX), session=OTHER_SESSION)
+
+    assert gives(removed(photo(1, page(12, FOX))), elsewhere) == []
+    assert gives() == []

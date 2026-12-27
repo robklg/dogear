@@ -10,12 +10,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const MARKED = "Photo 1: Page 12. 11 words. A part of the page is missing.";
+const MARKED = "Photo 1: Page 12. 11 words. A part of page 12 is missing.";
 const READ = "Photo 1: Page 12. 11 words.";
 const NOT_USED = "Photo 1: Page 12. You have a better photo of this.";
-const HINT = "Tap the photo that says “Again?”.";
+const HINT = "Page 12 is better taken again. Tap its photo.";
 
-const RETAKING = "Take photo 1 again.";
+const RETAKING = "Take a new photo of page 12.";
 
 /** What the camera asks for, in the region that assistive technology announces. */
 function announced(): (string | null)[] {
@@ -50,6 +50,13 @@ function photos(): (string | null)[] {
   return Array.from(list.querySelectorAll("button"), (button) => button.getAttribute("aria-label"));
 }
 
+/** Wait until the screen says that the camera gives no picture. */
+async function noPicture(): Promise<void> {
+  await waitFor(() => {
+    expect(said().statuses).toContain("The camera gives no picture. Open it again, or choose a photo.");
+  });
+}
+
 /** A device whose first photo of the pages is cut off. */
 async function deviceWithAMark(take: () => Promise<void> = choosePhoto): Promise<Device & OpenApp> {
   const made = await deviceOfBookworm();
@@ -72,13 +79,13 @@ async function takeWithCamera(): Promise<void> {
 
 test("SCAN-021 a photo to take again is marked with the reason, and the retake ends the mark", async () => {
   const { server } = await deviceWithAMark();
-  expect(document.querySelector(".page-tag")?.textContent).toBe("Again?");
+  expect(document.querySelector(".page-tag")?.textContent).toBe("12 again?");
   expect(document.querySelector(".page-tag .icon")).not.toBeNull();
   expect(said().statuses).toContain(HINT);
   const thumbnail = screen.getByRole("button", { name: MARKED });
 
   press(MARKED);
-  expect(screen.getByRole("dialog", { name: "Photo 1" }).textContent).toContain("A part of the page is missing.");
+  expect(screen.getByRole("dialog", { name: "Photo 1" }).textContent).toContain("A part of page 12 is missing.");
   press("Take it again");
 
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -197,12 +204,47 @@ test("SCAN-021 a photo that is chosen after the camera gave no picture is still 
   press(MARKED);
   press("Take it again");
   press("Take photo");
+  await noPicture();
   await choosePhoto();
 
   await waitFor(() => {
     expect(server.scans).toHaveLength(2);
   });
   expect(server.scans[1]?.retakeOf).toBe(server.scans[0]?.scanId);
+});
+
+test("SCAN-043 a camera that gives no frame for a retake says so, and is not asked again by itself", async () => {
+  giveCamera();
+  const asked = vi.spyOn(navigator.mediaDevices, "getUserMedia");
+  await deviceWithAMark(takeWithCamera);
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) => {
+    callback(null);
+  });
+  press(MARKED);
+  press("Take it again");
+  asked.mockClear();
+
+  press("Take photo");
+
+  await noPicture();
+  expect(announced()).toContain(RETAKING);
+  expect(asked).not.toHaveBeenCalled();
+});
+
+test("SCAN-043 to take a photo again opens a camera that failed", async () => {
+  giveCamera();
+  await deviceWithAMark(takeWithCamera);
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) => {
+    callback(null);
+  });
+  await openCamera();
+  press("Take photo");
+  await noPicture();
+
+  press(MARKED);
+  press("Take it again");
+
+  expect(await screen.findByLabelText("What the camera sees of your book")).toBeDefined();
 });
 
 test("SCAN-021 a reader who leaves the pages takes no photo again", async () => {
@@ -227,9 +269,9 @@ test("SCAN-021 the summary screen warns of a marked photo beside the way on, and
   press("Done");
   await heading("What did you read?");
 
-  expect(said().statuses).toContain("One photo is better taken again.");
+  expect(said().statuses).toContain("Page 12 is better taken again.");
   // The bar of the primary action is in sight wherever the reader scrolled.
-  expect(document.querySelector(".actions")?.textContent).toContain("One photo is better taken again.");
+  expect(document.querySelector(".actions")?.textContent).toContain("Page 12 is better taken again.");
   press("Show photos");
   await heading("Show your pages");
   expect(photos()).toEqual([MARKED]);

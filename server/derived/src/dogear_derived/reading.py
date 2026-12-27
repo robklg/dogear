@@ -195,8 +195,16 @@ class Placed:
     page: Page
     # The photo that gives the page.
     given_by: ScanId
+    # The place of the page on the photo that gives it. `photos` holds only one for each
+    # photo, also where two of its pages became this one.
+    position: int
+    # Every page of a photo that is this page, by the photo and its place on it.
+    shown_at: frozenset[tuple[ScanId, int]]
     # The number that the photos show on this page and on another, where nothing tells which has it.
     number_in_doubt: int | None = None
+    # Whether only pages of poor legibility show the number, also where a readable one gives the
+    # page. Only the number that is told of a page depends on it.
+    has_poor_number: bool = False
 
 
 def badness(page: Page) -> int:
@@ -310,7 +318,15 @@ def _each_page_once(own: Mapping[ScanId, Scan], runs: Runs) -> list[Placed]:
         before = placed
         unmatched: list[Placed] = []
         shown = [
-            Placed(place + position, {scan.id: position}, page, scan.id)
+            Placed(
+                place=place + position,
+                photos={scan.id: position},
+                page=page,
+                given_by=scan.id,
+                position=position,
+                shown_at=frozenset({(scan.id, position)}),
+                has_poor_number=page.number is not None and page.legibility == "poor",
+            )
             for position, page in enumerate(scan.pages, 1)
         ]
         place += len(shown)
@@ -552,9 +568,18 @@ def joined(
         photos.update(entry.photos)
     first = min(entry.place for entry in (*earlier, new))
     page = replace(standing.page, number=number)
+    showing = [entry for entry in (*earlier, new) if entry.page.number == number]
     return [
         *(entry for entry in placed if entry not in earlier),
-        Placed(first, photos, page, standing.given_by),
+        Placed(
+            place=first,
+            photos=photos,
+            page=page,
+            given_by=standing.given_by,
+            position=standing.position,
+            shown_at=new.shown_at.union(*(entry.shown_at for entry in earlier)),
+            has_poor_number=number is not None and all(entry.has_poor_number for entry in showing),
+        ),
     ]
 
 
@@ -640,6 +665,151 @@ def photos_not_used(scans: Sequence[Scan], session: ReadingSessionId) -> Sequenc
     used = {entry.given_by for entry in placed_pages(scans, session, cache(word_runs))}
     return [
         scan.id for scan in scans if scan.session == session and scan.pages and scan.id not in used
+    ]
+
+
+@dataclass(frozen=True, slots=True)
+class PageOfPhoto:
+    """What a passage takes from one page of a photo."""
+
+    is_given: bool
+    # By `told_number` and `told_on_photo`, also where another photo gives the page.
+    number: int | None
+    # Only of a page that the photo gives.
+    reason: RetakeReason | None
+
+
+@dataclass(frozen=True, slots=True)
+class PagesOfPhoto:
+    """The pages of one photo, the left one first."""
+
+    scan: ScanId
+    pages: Sequence[PageOfPhoto]
+
+
+def has_certain_number(entry: Placed) -> bool:
+    """Whether a readable page shows the number of a page that is readable itself."""
+    is_readable = entry.page.legibility != "poor" and not entry.has_poor_number
+    return entry.page.number is not None and is_readable
+
+
+def two_sided_pages(placed: Sequence[Placed]) -> Sequence[Placed]:
+    """The pages that lie on the left of one photo of two pages and on the right of another.
+
+    Two pages were taken as one there, mostly by a number that was misread on
+    both, so its number holds for one of them at most. The same goes for the two
+    pages of one photo that became one, unless a readable page shows the number.
+    """
+    shown_by = Counter(photo for entry in placed for photo in entry.photos)
+
+    def is_two_sided(entry: Placed) -> bool:
+        sides = {position for photo, position in entry.shown_at if shown_by[photo] > 1}
+        is_whole_photo = len(entry.shown_at) > len(entry.photos)
+        return len(sides) > 1 or (is_whole_photo and not has_certain_number(entry))
+
+    return [entry for entry in placed if is_two_sided(entry)]
+
+
+def told_number(
+    entry: Placed,
+    readable: Sequence[Placed],
+    confirmed: Sequence[Placed],
+    two_sided: Sequence[Placed],
+) -> int | None:
+    """The number by which a reader is told of a page, from the pages whose number is certain.
+
+    A readable page with a number of its own comes before one with a confirmed
+    number.
+    """
+    if entry in two_sided:
+        return None
+    if entry in readable:
+        return entry.page.number
+    number = number_from_photo(entry, readable) or number_from_photo(entry, confirmed)
+    return number if number is not None and number > 0 else None
+
+
+def confirmed_pages(
+    placed: Sequence[Placed], readable: Sequence[Placed], two_sided: Sequence[Placed]
+) -> Sequence[Placed]:
+    """The pages with a number read on an unreadable page that another page confirms.
+
+    The number of an unreadable page is often wrong, also where a readable
+    photo of the page has it from there. The page beside it on a photo confirms
+    it, also an unreadable one, or a readable page photographed directly before
+    or after it. Two pages of one photo whose numbers do not fit each other are
+    both left out. A page on two photos that one of them confirms counts on the
+    other one too.
+    """
+    unsure = [
+        entry
+        for entry in placed
+        if entry.page.number is not None
+        and entry not in readable
+        and entry not in two_sided
+        and number_from_photo(entry, readable) in (None, entry.page.number)
+    ]
+    in_order = sorted(placed, key=lambda entry: entry.place)
+    likely = [
+        entry
+        for entry in unsure
+        if fits_facing_page([*readable, *unsure], entry)
+        or any(
+            entry in pair and fits_photo_order([each for each in pair if each in readable], entry)
+            for pair in pairwise(in_order)
+        )
+    ]
+    return [
+        entry
+        for entry in likely
+        if all(number_from_photo(entry, [other]) in (None, entry.page.number) for other in likely)
+    ]
+
+
+def told_on_photo(scan: Scan, position: int, number: int | None) -> int | None:
+    """The number told of a page on one photo, given the one told of the page of the passage.
+
+    The passage can take pages of two spreads as one, by a misread number or by
+    a retake. The readable numbers on the photo itself then say otherwise.
+    """
+    shown = {
+        place: page.number
+        for place, page in enumerate(scan.pages, 1)
+        if page.number is not None and page.legibility != "poor"
+    }
+    following = {beside + position - place for place, beside in shown.items() if place != position}
+    if number is None or not following or number in following:
+        return number
+    if position in shown:
+        return None
+    # No page comes before the first.
+    return next((each for each in following if each > 0), None)
+
+
+def pages_of_photos(scans: Sequence[Scan], session: ReadingSessionId) -> Sequence[PagesOfPhoto]:
+    """Return what each photo of a session with pages gives, in the order of the photos."""
+    placed = placed_pages(scans, session, cache(word_runs))
+    # Each page of each photo is one page of the passage.
+    entries = {shown: entry for entry in placed for shown in entry.shown_at}
+    reasons: dict[tuple[ScanId, int], RetakeReason] = {
+        (entry.given_by, entry.position): reason for entry, reason in flaws(placed)
+    }
+    two_sided = two_sided_pages(placed)
+    readable = [entry for entry in placed if has_certain_number(entry) and entry not in two_sided]
+    confirmed = confirmed_pages(placed, readable, two_sided)
+
+    def page_of(scan: Scan, position: int) -> PageOfPhoto:
+        entry = entries[(scan.id, position)]
+        is_given = (entry.given_by, entry.position) == (scan.id, position)
+        number = told_on_photo(scan, position, told_number(entry, readable, confirmed, two_sided))
+        return PageOfPhoto(is_given, number, reasons.get((scan.id, position)))
+
+    own = [scan for scan in scans if scan.session == session and scan.pages]
+    return [
+        PagesOfPhoto(
+            scan.id, [page_of(scan, position) for position in range(1, len(scan.pages) + 1)]
+        )
+        for scan in sorted(own, key=lambda scan: (scan.taken_at, scan.id))
     ]
 
 

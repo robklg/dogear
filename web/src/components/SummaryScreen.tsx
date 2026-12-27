@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 
 import type { CameraNote, Logic } from "../logic";
-import { fill, messages } from "../messages";
+import { fill, messages, sayOf } from "../messages";
 import { readOnOf } from "./read-on";
 import { ReadFor, SessionBook } from "./SessionBook";
 import { Button } from "./ui/Button";
@@ -10,7 +10,7 @@ import { ScreenFrame } from "./ui/ScreenFrame";
 
 /** A sentence about the photos in a live region, which stays while it is empty. */
 function Note({ note }: { readonly note: CameraNote | null }): JSX.Element {
-  return <p role="status">{note === null ? "" : fill(messages.value[note.message], note.values)}</p>;
+  return <p role="status">{note === null ? "" : sayOf(note)}</p>;
 }
 
 /** The way to say that the missing pages are fine, where it is offered. */

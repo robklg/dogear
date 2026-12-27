@@ -106,6 +106,46 @@ async def test_a_session_names_the_photos_that_are_not_used(
     assert session.json()["photosNotUsed"] == [SCAN.rpartition("/")[2]]
 
 
+@pytest.mark.requirement("SCAN-045")
+async def test_a_session_tells_what_each_photo_gives(
+    reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    _ = await stopped(reader)
+    before = await reader.get(SESSION)
+    pages = [
+        ReadPage(number=12, text=SENTENCE, framing="whole", legibility="clear"),
+        ReadPage(number=13, text="The end.", framing="whole", legibility="poor"),
+    ]
+    page_reader.answer = ReadPages(pages=pages, model="model-p")
+    _ = await reader.put(SCAN, json=BODY)
+    first = SCAN.rpartition("/")[2]
+
+    read = await reader.get(SESSION)
+    page = ReadPage(number=13, text="The end of it.", framing="whole", legibility="clear")
+    page_reader.answer = ReadPages(pages=[page], model="model-p")
+    retake = {**BODY, "takenAt": "2026-03-14T16:22:00Z", "retakeOf": first}
+    _ = await reader.put(f"{SESSION}/scans/{UUID(int=9)}", json=retake)
+    repaired = await reader.get(SESSION)
+
+    assert "photoPages" not in before.json()
+    assert read.json()["photoPages"] == [
+        {
+            "scanId": first,
+            "pages": [
+                {"given": True, "number": 12},
+                {"given": True, "number": 13, "reason": "unreadable"},
+            ],
+        }
+    ]
+    assert repaired.json()["photoPages"] == [
+        {
+            "scanId": first,
+            "pages": [{"given": True, "number": 12}, {"given": False, "number": 13}],
+        },
+        {"scanId": str(UUID(int=9)), "pages": [{"given": True, "number": 13}]},
+    ]
+
+
 @pytest.mark.requirement("SCAN-027")
 async def test_a_session_names_the_missing_pages_until_they_are_photographed(
     reader: httpx.AsyncClient, page_reader: ScriptedPageReader

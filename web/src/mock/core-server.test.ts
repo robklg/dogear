@@ -1411,6 +1411,44 @@ describe.each(standIns)("the statistics over time, as $name answers them", ({ op
   });
 });
 
+test("SCAN-012 SCAN-047 a page that prints no number is told with the one that follows from the page beside it", () => {
+  let household: Household = { ...EMPTY_HOUSEHOLD, accounts: [bookworm] };
+  const server = createCoreServer(
+    {
+      read: () => household,
+      write: (next) => {
+        household = next;
+      },
+    },
+    {
+      accountOf: () => bookworm,
+      isCutOff: () => false,
+      pagesOfScan: () => [{ number: 12, words: 10 }, { words: 10 }],
+    },
+  );
+  server.holdSignIn(bookworm);
+  const added = server.addBook(bookworm, { title: "The Fox and the Crow", language: "en" });
+  const bookId = added.kind === "confirmed" ? added.data.id : "";
+  server.startReadingSession(bookworm, first, { bookId, startedAt });
+  server.stopReading(bookworm, first, { stoppedAt });
+
+  server.scanPages(bookworm, first, second, { photo: "/9j/4A==", mediaType: "image/jpeg", takenAt: writtenAt });
+
+  expect(server.getReadingSession(bookworm, first)).toMatchObject({
+    data: {
+      photoPages: [
+        {
+          scanId: second,
+          pages: [
+            { given: true, number: 12 },
+            { given: true, number: 13 },
+          ],
+        },
+      ],
+    },
+  });
+});
+
 describe("the statistics over time of a reading session with pages of many words", () => {
   /** A stand-in on which each photo shows a page of 1000 words, on which bookworm is signed in with one book. */
   function made() {

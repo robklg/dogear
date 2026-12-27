@@ -390,6 +390,14 @@ export const ListUnfinishedReadingSessionsResponse = v.pipe(v.object({
   reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
 }), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
   photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  photoPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  pages: v.pipe(v.array(v.pipe(v.object({
+  given: v.pipe(v.boolean(), v.description('Whether the passage takes this page from this photo.')),
+  number: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page in the passage, also where another photo gives it, or the one that follows from the page beside it. It never contradicts the number that a readable page beside it shows on this photo. Absent where the page has none, and where nothing tells which number is right.'))),
+  reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
+}), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
+}), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
@@ -489,6 +497,14 @@ export const StartReadingSessionResponse = v.pipe(v.object({
   reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
 }), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
   photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  photoPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  pages: v.pipe(v.array(v.pipe(v.object({
+  given: v.pipe(v.boolean(), v.description('Whether the passage takes this page from this photo.')),
+  number: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page in the passage, also where another photo gives it, or the one that follows from the page beside it. It never contradicts the number that a readable page beside it shows on this photo. Absent where the page has none, and where nothing tells which number is right.'))),
+  reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
+}), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
+}), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
@@ -586,6 +602,14 @@ export const GetReadingSessionResponse = v.pipe(v.object({
   reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
 }), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
   photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  photoPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  pages: v.pipe(v.array(v.pipe(v.object({
+  given: v.pipe(v.boolean(), v.description('Whether the passage takes this page from this photo.')),
+  number: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page in the passage, also where another photo gives it, or the one that follows from the page beside it. It never contradicts the number that a readable page beside it shows on this photo. Absent where the page has none, and where nothing tells which number is right.'))),
+  reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
+}), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
+}), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
@@ -684,6 +708,14 @@ export const StopReadingResponse = v.pipe(v.object({
   reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
 }), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
   photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  photoPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  pages: v.pipe(v.array(v.pipe(v.object({
+  given: v.pipe(v.boolean(), v.description('Whether the passage takes this page from this photo.')),
+  number: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page in the passage, also where another photo gives it, or the one that follows from the page beside it. It never contradicts the number that a readable page beside it shows on this photo. Absent where the page has none, and where nothing tells which number is right.'))),
+  reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
+}), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
+}), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
@@ -782,6 +814,14 @@ export const RecordTimerResponse = v.pipe(v.object({
   reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
 }), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
   photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  photoPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  pages: v.pipe(v.array(v.pipe(v.object({
+  given: v.pipe(v.boolean(), v.description('Whether the passage takes this page from this photo.')),
+  number: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page in the passage, also where another photo gives it, or the one that follows from the page beside it. It never contradicts the number that a readable page beside it shows on this photo. Absent where the page has none, and where nothing tells which number is right.'))),
+  reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
+}), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
+}), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
@@ -892,6 +932,14 @@ export const SubmitSummaryResponse = v.pipe(v.object({
   reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
 }), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
   photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  photoPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  pages: v.pipe(v.array(v.pipe(v.object({
+  given: v.pipe(v.boolean(), v.description('Whether the passage takes this page from this photo.')),
+  number: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page in the passage, also where another photo gives it, or the one that follows from the page beside it. It never contradicts the number that a readable page beside it shows on this photo. Absent where the page has none, and where nothing tells which number is right.'))),
+  reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
+}), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
+}), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
@@ -990,6 +1038,14 @@ export const CompleteWithoutSummaryResponse = v.pipe(v.object({
   reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
 }), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
   photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  photoPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  pages: v.pipe(v.array(v.pipe(v.object({
+  given: v.pipe(v.boolean(), v.description('Whether the passage takes this page from this photo.')),
+  number: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page in the passage, also where another photo gives it, or the one that follows from the page beside it. It never contradicts the number that a readable page beside it shows on this photo. Absent where the page has none, and where nothing tells which number is right.'))),
+  reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
+}), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
+}), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
@@ -1288,6 +1344,14 @@ export const AnswerQuestionResponse = v.pipe(v.object({
   reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
 }), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
   photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  photoPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  pages: v.pipe(v.array(v.pipe(v.object({
+  given: v.pipe(v.boolean(), v.description('Whether the passage takes this page from this photo.')),
+  number: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page in the passage, also where another photo gives it, or the one that follows from the page beside it. It never contradicts the number that a readable page beside it shows on this photo. Absent where the page has none, and where nothing tells which number is right.'))),
+  reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
+}), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
+}), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
@@ -1416,6 +1480,14 @@ export const StateReadingTimeResponse = v.pipe(v.object({
   reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
 }), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
   photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  photoPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  pages: v.pipe(v.array(v.pipe(v.object({
+  given: v.pipe(v.boolean(), v.description('Whether the passage takes this page from this photo.')),
+  number: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page in the passage, also where another photo gives it, or the one that follows from the page beside it. It never contradicts the number that a readable page beside it shows on this photo. Absent where the page has none, and where nothing tells which number is right.'))),
+  reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
+}), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
+}), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),

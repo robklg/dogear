@@ -559,7 +559,7 @@ button.chip[aria-disabled="true"] {
   overflow-wrap: anywhere;
 }
 
-/* The choice of a photo, where the camera cannot be used. */
+/* The camera for a cover, where it cannot be used. */
 .camera {
   display: flex;
   flex-direction: column;
@@ -575,10 +575,54 @@ button.chip[aria-disabled="true"] {
   list-style: none;
 }
 
+/* The camera and the photos of the device share the width, and wrap where a text needs it. */
+.camera-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.camera-ways > * {
+  flex: 1 1 auto;
+}
+
+.camera-ways > button,
+.camera-ways > label.file-button {
+  padding-inline: var(--space-2);
+}
+
+/* While the viewfinder is open, what stands around it moves closer. */
+main:has(> .viewfinder) {
+  padding-top: var(--space-2);
+}
+
+main:has(> .viewfinder) .actions {
+  padding-top: var(--space-2);
+}
+
+main:has(> .viewfinder) > :not(:empty, .actions) {
+  margin-top: var(--space-2);
+}
+
+main:has(> .viewfinder) > :first-child {
+  margin-top: 0;
+}
+
 main:has(> .viewfinder) > .page-strip {
   flex: none;
   min-height: 5.5rem;
   margin-block: var(--space-2) 0;
+}
+
+/* In a window of a small phone the thumbnails give up height to the picture. */
+@media (max-height: 44rem) {
+  main:has(> .viewfinder) > .page-strip {
+    min-height: 4.5rem;
+  }
+
+  main:has(> .viewfinder) button.page-thumb {
+    height: 4.5rem;
+  }
 }
 
 .page-strip > li {
@@ -615,17 +659,13 @@ button.page-thumb.gap {
   font-weight: 700;
 }
 
+/* A tag with page numbers may take two lines; the sign stays on the first. */
 .page-tag {
   position: absolute;
   inset: auto 0 0;
   background: var(--paper);
   font-size: var(--text-small);
   line-height: 1.2;
-}
-
-/* The sign to take a photo again stands before the word, on one line in every language. */
-.page-tag:has(> .icon) {
-  white-space: nowrap;
 }
 
 .page-tag > .icon {
@@ -652,17 +692,12 @@ button.page-thumb.gap {
   background: transparent;
 }
 
-/* One line of help over the picture, where the title is hidden to the eye. */
+/* One line of help under the picture, where the title is hidden to the eye. */
 .viewfinder-note {
-  position: absolute;
-  inset: auto var(--space-2) var(--space-2);
   margin: 0;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius);
-  background: var(--paper);
   font-size: var(--text-small);
+  line-height: 1.3;
   text-align: center;
-  pointer-events: none;
 }
 
 /* The white of a photo that was taken. It shows only where motion is allowed. */
@@ -672,10 +707,6 @@ button.page-thumb.gap {
   background: var(--flash);
   opacity: 0;
   pointer-events: none;
-}
-
-main:has(> .page-strip) > button.quiet {
-  align-self: stretch;
 }
 
 /* A number that is not final yet. */
@@ -690,6 +721,7 @@ dialog.page-view {
 
 .page-view p {
   margin: 0;
+  text-align: center;
 }
 
 .page-view img {
@@ -923,6 +955,13 @@ main:has(> .viewfinder) > h1 {
 }
 
 .viewfinder {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.viewfinder-picture {
   position: relative;
   flex: 1;
   min-height: 12rem;
@@ -933,17 +972,19 @@ main:has(> .viewfinder) > h1 {
 
 /* In a short window the picture gives up height, so everything stays in one window. */
 @media (max-height: 40rem) {
-  .viewfinder {
+  .viewfinder-picture {
     min-height: 8rem;
   }
 }
 
-.viewfinder video {
+/* The whole picture that the photo will hold, with bars where the shapes differ. */
+.viewfinder-picture video,
+.viewfinder-picture img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 button.close-camera {
@@ -962,10 +1003,11 @@ button.text {
   text-underline-offset: 0.25em;
 }
 
-/* A link to another screen looks as a button does: an outline, or text. */
+/* A link to another screen looks as a button does, an outline or text, and so does the choice of photos. */
 a.quiet,
 a.text,
-a.account {
+a.account,
+label.file-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -976,12 +1018,38 @@ a.account {
 }
 
 a.quiet,
-a.text {
+a.text,
+label.file-button {
   gap: var(--space-2);
   padding: var(--space-2) var(--space-4);
   border: var(--border) solid var(--line);
   border-radius: var(--radius);
   text-decoration: none;
+}
+
+/* The transparent input lies over the whole button, so that a tap reaches the input itself. */
+label.file-button {
+  position: relative;
+  box-sizing: border-box;
+  font-size: var(--text-body);
+  text-align: center;
+  cursor: pointer;
+}
+
+label.file-button input {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* The focus of the input shows on the button. */
+label.file-button:focus-within {
+  outline: 0.1875rem solid var(--focus);
+  outline-offset: 0.125rem;
 }
 
 a.text {

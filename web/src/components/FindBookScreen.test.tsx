@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/preact";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { deviceOfBookworm, enter, follow, heading, openFindBook, press, said, submitIsHandled, valueOf } from "../test/app";
@@ -618,6 +618,59 @@ test("SCREEN-019 a camera that the reader refuses gives way to the choice of a p
   expect(camera.stopped()).toBe(0);
   press("Close");
   expect(screen.queryByLabelText("Choose a photo")).toBeNull();
+});
+
+test("SCAN-043 after a refusal the reader opens the camera for a cover again", async () => {
+  const camera = stubCamera();
+  camera.opened.mockImplementationOnce(async () => Promise.reject(new DOMException("No.", "NotAllowedError")));
+  await deviceOfBookworm();
+  await openFindBook();
+  press("Photo of the cover");
+  await screen.findByLabelText("Choose a photo");
+
+  press("Open the camera");
+
+  expect(await screen.findByLabelText(cameraLabel)).toBeDefined();
+});
+
+test("SCAN-043 a photo that is chosen after ten seconds without an answer closes the camera for a cover", async () => {
+  const camera = stubCamera();
+  let give = (): void => undefined;
+  let stopped = 0;
+  camera.opened.mockImplementationOnce(
+    async () =>
+      new Promise((resolve) => {
+        give = () => {
+          resolve({ getTracks: () => [{ stop: () => (stopped += 1) }] });
+        };
+      }),
+  );
+  const { server } = await deviceOfBookworm();
+  await openFindBook();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  press("Photo of the cover");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_000);
+  });
+  // Preact can hold the run of its effects in a faked timer. One that is dropped stops every later
+  // effect of this file, so the timers that are about to run do so first.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(100);
+  });
+  vi.useRealTimers();
+
+  fireEvent.change(await screen.findByLabelText("Choose a photo"), {
+    target: { files: [new File(["a photo"], "cover.jpg", { type: "image/jpeg" })] },
+  });
+  await act(async () => {
+    give();
+    await Promise.resolve();
+  });
+
+  await screen.findByRole("button", { name: "Choose A Tale of 2 Owls by Anna Tale" });
+  expect(server.recognisedPhotos).toHaveLength(1);
+  expect(stopped).toBe(1);
+  expect(screen.queryByLabelText(cameraLabel)).toBeNull();
 });
 
 test("SCREEN-019 a photo that cannot be read as an image is told, and the field keeps its text", async () => {

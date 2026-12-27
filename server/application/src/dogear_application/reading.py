@@ -33,8 +33,10 @@ from dogear_derived.missing import (
 )
 from dogear_derived.reading import (
     MissingPages,
+    PagesOfPhoto,
     PhotoToRetake,
     last_page,
+    pages_of_photos,
     photos_not_used,
     photos_to_retake,
     read_count,
@@ -132,6 +134,7 @@ class ReadingSessionView:
     last_page: int | None = None
     photos_to_retake: Sequence[PhotoToRetake] = ()
     photos_not_used: Sequence[ScanId] = ()
+    photo_pages: Sequence[PagesOfPhoto] = ()
     missing_pages: Sequence[MissingPages] = ()
     missing_between: Sequence[MissingBetween] = ()
     # What the word questions of the quiz ask about, for each word that is stored.
@@ -199,6 +202,7 @@ async def view_of(work: UnitOfWork, session: ReadingSession) -> ReadingSessionVi
         last_page=last_page(scans, session.id),
         photos_to_retake=photos_to_retake(scans, session.id),
         photos_not_used=photos_not_used(scans, session.id),
+        photo_pages=pages_of_photos(scans, session.id),
         missing_pages=missing_pages(scans, session.id, breaks),
         missing_between=missing_between_photos(scans, session.id, breaks),
         words=words,

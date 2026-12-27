@@ -625,17 +625,18 @@ window.
 Rationale: a reader sees that each photo was taken without scrolling.
 
 ### SCAN-012 A photo can be looked at and removed
-When a reader taps a thumbnail, the browser app shall show the photo with its
-page numbers and words, and let the reader remove it. A page that prints no
-number has the one that follows from the page beside it.
+When a reader taps a thumbnail, the browser app shall show the photo with the
+numbers and the words of the pages that count from it (SCAN-046), and let the
+reader remove it. A page that prints no number has the one that follows from the
+page beside it.
 Rationale: a reader checks a photo and takes a bad one again. A photo of two
 pages that names one looks as if the other was not read.
 
 ### SCAN-021 A marked photo can be taken again
 While the core server names a photo to take again, the browser app shall mark
-the photo, tell the reason, say so on the summary screen beside the primary
-action, let the reader take it again or keep it as it is, and hold back no
-reader.
+the photo, name the page by its number where it has one, tell the reason, say so
+on the summary screen beside the primary action, let the reader take it again or
+keep it as it is, and hold back no reader.
 Rationale: only the reader knows whether they stopped reading there, and the
 book is at hand only now.
 
@@ -652,6 +653,40 @@ While the core server names a photo as not used, the browser app shall say on
 its thumbnail that it is not used, and in its details, in place of the words
 (SCAN-012), that there is a better photo.
 Rationale: a reader sees that a bad photo does no harm and needs no repair.
+
+### SCAN-041 The viewfinder shows the whole photo
+While a camera of the browser app is open, the browser app shall show in the
+viewfinder the whole picture that a photo would hold, uncut.
+Rationale: a reader photographs only what they saw, and no text that they did not
+read enters the passage.
+
+### SCAN-042 The camera and the photos of the device
+While the scan screen is shown, the browser app shall offer the camera and the
+choice of one or more photos of the device, whatever the camera does, and add
+chosen photos in the order in which the device gives them.
+Rationale: a reader may have photographed the pages already. A camera that fails
+never leaves one way only.
+
+### SCAN-043 A camera that does not start
+If the camera does not start within 10 seconds, is refused, stops by itself or
+gives no picture, then the browser app shall say so and offer to open it again
+beside the choice of a photo.
+Rationale: a camera often fails for a moment only, and a reader with the book at
+hand tries again.
+
+### SCAN-044 The page of the start
+Where the bookmark of the book is of a reading session that stopped at or before
+the start of this one and has a page number, the scan screen shall say, while
+the camera asks for no other page, that the reader likely started at that page.
+Rationale: a reader who moved their bookmark does not remember where they
+started.
+
+### SCAN-046 A photo says what it gives
+While the core server tells which pages a photo gives the passage, the browser
+app shall name on its thumbnail only those, and in its details also each page of
+it that another photo shows better.
+Rationale: the best photo is chosen for each page, so two photos of one spread
+can each give one page. A thumbnail with both numbers hides that.
 
 ## Decisions
 
