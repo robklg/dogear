@@ -56,6 +56,8 @@ import type {
   StatisticList,
   StatisticsOverTime,
   ThemeChoice,
+  ThemeList,
+  ThemePurchase,
   TierSettings,
   Unavailable,
   UnknownWordPage,
@@ -433,6 +435,11 @@ export type setThemeResponse401 = {
   status: 401
 }
 
+export type setThemeResponse409 = {
+  data: Problem
+  status: 409
+}
+
 export type setThemeResponse422 = {
   data: RefusedResponse
   status: 422
@@ -446,7 +453,7 @@ export type setThemeResponse500 = {
 export type setThemeResponseSuccess = (setThemeResponse200) & {
   headers: Headers;
 };
-export type setThemeResponseError = (setThemeResponse401 | setThemeResponse422 | setThemeResponse500) & {
+export type setThemeResponseError = (setThemeResponse401 | setThemeResponse409 | setThemeResponse422 | setThemeResponse500) & {
   headers: Headers;
 };
 
@@ -461,7 +468,7 @@ export const getSetThemeUrl = () => {
 }
 
 /**
- * The theme replaces the earlier one. It is cleared when left out, and the device then decides.
+ * The theme replaces the earlier one. It is cleared when left out, and the device then decides. An account chooses only a theme that it owns.
  * @summary Set the theme of the account that is signed in
  */
 export const setTheme = async (themeChoice: ThemeChoice, options?: RequestInit): Promise<setThemeResponse> => {
@@ -478,6 +485,126 @@ export const setTheme = async (themeChoice: ThemeChoice, options?: RequestInit):
 
   const data: setThemeResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as setThemeResponse
+}
+
+
+
+export type listThemesResponse200 = {
+  data: ThemeList
+  status: 200
+}
+
+export type listThemesResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type listThemesResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type listThemesResponseSuccess = (listThemesResponse200) & {
+  headers: Headers;
+};
+export type listThemesResponseError = (listThemesResponse401 | listThemesResponse500) & {
+  headers: Headers;
+};
+
+export type listThemesResponse = (listThemesResponseSuccess | listThemesResponseError)
+
+export const getListThemesUrl = () => {
+
+
+
+
+  return `/api/account/themes`
+}
+
+/**
+ * Each theme beside the light and the dark one, with whether the account owns it, and the balance of the account.
+ * @summary List the further themes for the account that is signed in
+ */
+export const listThemes = async ( options?: RequestInit): Promise<listThemesResponse> => {
+
+  const res = await fetch(getListThemesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listThemesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listThemesResponse
+}
+
+
+
+export type buyThemeResponse200 = {
+  data: ThemeList
+  status: 200
+}
+
+export type buyThemeResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type buyThemeResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type buyThemeResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type buyThemeResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type buyThemeResponseSuccess = (buyThemeResponse200) & {
+  headers: Headers;
+};
+export type buyThemeResponseError = (buyThemeResponse401 | buyThemeResponse409 | buyThemeResponse422 | buyThemeResponse500) & {
+  headers: Headers;
+};
+
+export type buyThemeResponse = (buyThemeResponseSuccess | buyThemeResponseError)
+
+export const getBuyThemeUrl = () => {
+
+
+
+
+  return `/api/account/themes`
+}
+
+/**
+ * The account pays the price of the theme from its balance and owns it from then on. The price is the one that the person confirmed. The chosen theme of the account stays.
+ * @summary Buy a theme for the account that is signed in
+ */
+export const buyTheme = async (themePurchase: ThemePurchase, options?: RequestInit): Promise<buyThemeResponse> => {
+
+  const res = await fetch(getBuyThemeUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', themePurchase, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: buyThemeResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as buyThemeResponse
 }
 
 

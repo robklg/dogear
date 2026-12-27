@@ -22,7 +22,6 @@ from dogear_domain.accounts import (
     AccountRejection,
     BirthDateRejection,
     Role,
-    Theme,
     Tier,
     TierRejection,
     may_manage,
@@ -146,12 +145,6 @@ class AccountUseCases:
         async with self.database.begin() as work:
             await work.accounts.set_goals(principal.id, goals)
         return replace(principal, goals=goals)
-
-    async def set_theme(self, principal: Account, theme: Theme | None) -> Account:
-        """Replace the theme of the account that is signed in, and of no other. None clears it."""
-        async with self.database.begin() as work:
-            await work.accounts.set_theme(principal.id, theme)
-        return replace(principal, theme=theme)
 
     async def set_tier(
         self,

@@ -10,6 +10,7 @@ import type { LanguageCode } from "./languages";
 import type { Account, AccountApi } from "./ports";
 import type { ChangedValue, SignIn } from "./sign-in";
 import { createThemeEditor, type ThemeEditor } from "./theme-editor";
+import type { Theme } from "./themes";
 
 // The goals stand last: a reader without a goal gets the onboarding, so a
 // reload after the goal was saved has skipped no setting.
@@ -50,6 +51,8 @@ export interface SettingsPorts {
   readonly accountId: () => string | null;
   /** The language of the app, which stands for an account without book languages. */
   readonly fallback: ReadonlySignal<LanguageCode>;
+  /** The further themes that the device knows the account to own. Without it, none. */
+  readonly ownedThemes?: ReadonlySignal<readonly Theme[]>;
   readonly onConfirmed: SignIn["accountChanged"];
   /** Called when the core server answers a request with "not signed in". */
   readonly onNotSignedIn: () => void;
@@ -77,7 +80,12 @@ export function createSettings(ports: SettingsPorts): Settings {
       fallback,
       ...changeOf("bookLanguages"),
     }),
-    theme: createThemeEditor({ api, held: computed(() => account.value?.theme ?? null), ...changeOf("theme") }),
+    theme: createThemeEditor({
+      api,
+      held: computed(() => account.value?.theme ?? null),
+      ...(ports.ownedThemes === undefined ? {} : { owned: ports.ownedThemes }),
+      ...changeOf("theme"),
+    }),
     goals: createGoalsEditor({ api, held: computed(() => account.value?.goals ?? []), ...changeOf("goals") }),
   };
 }

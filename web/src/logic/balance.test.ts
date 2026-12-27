@@ -77,6 +77,24 @@ function device(account: Account = bookworm) {
 type Device = ReturnType<typeof device>;
 type Opened = Awaited<ReturnType<Device["open"]>>;
 
+test("SCREEN-060 a balance that another answer told takes over, with the streak, also on the device", async () => {
+  const made = device();
+  made.asked.mockResolvedValue({
+    kind: "confirmed",
+    data: { points: 240, streak: { days: 2, lastDay: "2026-03-14" } },
+  });
+  const { logic } = await made.open();
+
+  logic.balance.tell(40);
+
+  expect(logic.balance.line.value).toEqual({ message: "balanceMany", values: { count: "40" } });
+  expect(logic.balance.streak.value).not.toBeNull();
+  expect(made.storage.getItem(key)).toBe("40");
+
+  logic.balance.tell(0);
+  expect(logic.balance.line.value).toBeNull();
+});
+
 /** Read for twenty minutes and hand in a summary: 40 points for the time and 15 for the summary. */
 async function handIn(made: Device, { logic }: Opened): Promise<void> {
   logic.books.choose(fox.id);

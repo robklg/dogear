@@ -14,6 +14,7 @@ import type {
   TierSettings,
   Goals,
   ThemeChoice,
+  ThemePurchase,
   AppLanguage,
   BookFinished,
   BookPhoto,
@@ -149,6 +150,10 @@ const STATUS: Partial<Readonly<Record<ProblemCode, number>>> = {
   challenge_unknown: 404,
   challenge_answered: 409,
   challenge_replaced: 409,
+  theme_owned: 409,
+  theme_not_for_sale: 409,
+  balance_too_low: 409,
+  theme_not_owned: 409,
 };
 
 function respondWithCover(outcome: Outcome<Uint8Array>): Response {
@@ -209,6 +214,10 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
     ),
     http.put<PathParams, ThemeChoice>("*/account/theme", async ({ request }) =>
       respond(server.setTheme(server.signedIn(), await request.json())),
+    ),
+    http.get("*/account/themes", () => respond(server.listThemes(server.signedIn()))),
+    http.post<PathParams, ThemePurchase>("*/account/themes", async ({ request }) =>
+      respond(server.buyTheme(server.signedIn(), await request.json())),
     ),
     http.put<AccountPath, TierSettings>("*/accounts/:accountId/tier", async ({ params, request }) =>
       respond(server.setTier(server.signedIn(), params.accountId, await request.json())),

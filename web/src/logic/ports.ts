@@ -61,6 +61,10 @@ export const problemCodes = [
   "challenge_unknown",
   "challenge_answered",
   "challenge_replaced",
+  "theme_owned",
+  "theme_not_for_sale",
+  "balance_too_low",
+  "theme_not_owned",
 ] as const;
 
 export type ProblemCode = (typeof problemCodes)[number];
@@ -700,6 +704,37 @@ export interface BalanceApi {
   getBalance: () => Promise<Answer<AccountBalance>>;
 }
 
+/** What earns a theme that is not for sale, and how far the account is. */
+export interface ThemeCondition {
+  /** `streak_days`, `finished_books` or `met_challenges`. A kind can be unknown to the app. */
+  readonly kind: string;
+  readonly target: number;
+  readonly reached: number;
+}
+
+/** A further theme as the core server offers it to an account: for sale with a price, or earned by a condition. */
+export interface OfferedTheme {
+  /** A theme can be unknown to the app. */
+  readonly theme: string;
+  readonly owned: boolean;
+  readonly price?: number;
+  readonly condition?: ThemeCondition;
+}
+
+export interface ThemeList {
+  /** The balance of the account. */
+  readonly points: number;
+  /** In the order in which they are shown. */
+  readonly themes: readonly OfferedTheme[];
+}
+
+export interface ThemeApi {
+  /** The further themes of the signed-in account, with its balance. */
+  listThemes: () => Promise<Answer<ThemeList>>;
+  /** Buy a theme at the price that the person confirmed. The answer is the list after the purchase. */
+  buyTheme: (theme: Theme, price: number) => Promise<Answer<ThemeList>>;
+}
+
 /** Something extra that the app offers a reader. The unit of its numbers follows from its kind. */
 export interface Challenge {
   readonly id: string;
@@ -776,6 +811,7 @@ export type Api = AccountApi &
   FinishedBooksApi &
   BalanceApi &
   ChallengeApi &
+  ThemeApi &
   StatisticsApi &
   ScanApi &
   WordsApi;

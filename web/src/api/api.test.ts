@@ -118,6 +118,59 @@ describe("SCREEN-077 the operations of a challenge", () => {
   );
 });
 
+describe("SCREEN-083 the themes", () => {
+  const list = {
+    points: 240,
+    themes: [
+      { theme: "meadow", owned: false, price: 700 },
+      { theme: "campfire", owned: false, condition: { kind: "streak_days", target: 30, reached: 12 } },
+    ],
+  };
+
+  test("the themes of the account come with its balance", async () => {
+    mockApi.use(http.get("*/account/themes", () => HttpResponse.json(list)));
+
+    expect(await api.listThemes()).toEqual({ kind: "confirmed", data: list });
+  });
+
+  test("SCREEN-085 a purchase carries the theme and the confirmed price, and is answered with the list", async () => {
+    let body: unknown;
+    mockApi.use(
+      http.post("*/account/themes", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(list);
+      }),
+    );
+
+    expect(await api.buyTheme("meadow", 700)).toEqual({ kind: "confirmed", data: list });
+    expect(body).toEqual({ theme: "meadow", price: 700 });
+  });
+
+  test.each(["theme_owned", "theme_not_for_sale", "balance_too_low"])("a purchase refused with %s", async (code) => {
+    mockApi.use(http.post("*/account/themes", () => HttpResponse.json({ code }, { status: 409 })));
+
+    expect(await api.buyTheme("meadow", 700)).toEqual({ kind: "rejected", code });
+  });
+
+  test("a theme and a condition that the app does not know are confirmed", async () => {
+    const later = {
+      points: 0,
+      themes: [{ theme: "sepia", owned: false, condition: { kind: "pages", target: 9, reached: 0 } }],
+    };
+    mockApi.use(http.get("*/account/themes", () => HttpResponse.json(later)));
+
+    expect(await api.listThemes()).toEqual({ kind: "confirmed", data: later });
+  });
+
+  test("an answer outside the contract is a failure", async () => {
+    mockApi.use(http.get("*/account/themes", () => HttpResponse.json({ points: -1, themes: [] })));
+    takeFaults();
+
+    expect(await api.listThemes()).toEqual({ kind: "failed" });
+    expect(takeFaults()).toEqual([{ kind: "outsideContract", operation: "listThemes", status: 200 }]);
+  });
+});
+
 const readingSessionId = "00000000-0000-4000-8000-000000000001";
 const bookId = "00000000-0000-4000-8000-00000000000b";
 const account = {
@@ -256,6 +309,8 @@ const requests = [
   ["deleteBook", "delete", "*/books/:id", async () => deleteBook(book.id)],
   ["listBookmarks", "get", "*/bookmarks", async () => listBookmarks()],
   ["getBalance", "get", "*/balance", async () => getBalance()],
+  ["listThemes", "get", "*/account/themes", async () => api.listThemes()],
+  ["buyTheme", "post", "*/account/themes", async () => api.buyTheme("meadow", 700)],
   ["askChallenge", "post", "*/challenge", async () => api.askChallenge("2026-03-14")],
   [
     "answerChallenge",

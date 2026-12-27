@@ -47,6 +47,7 @@ from dogear_application.ports import (
     PasswordHasher,
     PendingAssessment,
     PendingStoryNotes,
+    Purchases,
     ReadingSessions,
     ReadPages,
     Recogniser,
@@ -68,7 +69,7 @@ from dogear_application.ports import (
     UnknownWords,
     WrittenNotes,
 )
-from dogear_domain.accounts import Account, AccountName, BirthDate, Theme, Tier
+from dogear_domain.accounts import Account, AccountName, BirthDate, Theme, ThemePurchase, Tier
 from dogear_domain.assessment import (
     Answer,
     Assessment,
@@ -421,6 +422,7 @@ class State:
     challenge_answers: dict[ChallengeId, tuple[ChallengeAnswer, ...]] = field(default_factory=dict)
     challenge_questions: dict[ChallengeId, tuple[Question, ...]] = field(default_factory=dict)
     challenge_question_answers: dict[QuestionId, Answer] = field(default_factory=dict)
+    purchases: dict[tuple[AccountId, Theme], ThemePurchase] = field(default_factory=dict)
     # The reading sessions that this unit of work held. The next one starts with none.
     held: list[ReadingSessionId] = field(default_factory=list)
 
@@ -449,6 +451,7 @@ class State:
             challenge_answers=dict(self.challenge_answers),
             challenge_questions=dict(self.challenge_questions),
             challenge_question_answers=dict(self.challenge_question_answers),
+            purchases=dict(self.purchases),
         )
 
     def forget_notes(self, session: ReadingSessionId) -> None:
@@ -1161,6 +1164,27 @@ class MemoryChallenges(Challenges):
 
 
 @dataclass(frozen=True, slots=True)
+class MemoryPurchases(Purchases):
+    state: State
+
+    @override
+    async def of_account(self, account: AccountId) -> Sequence[ThemePurchase]:
+        own = [each for each in self.state.purchases.values() if each.account == account]
+        return sorted(own, key=lambda each: (each.bought_at, each.theme))
+
+    @override
+    async def hold(self, account: AccountId) -> None:
+        """One unit of work runs at a time in a test, so there is nothing to hold."""
+
+    @override
+    async def add(self, purchase: ThemePurchase) -> None:
+        key = (purchase.account, purchase.theme)
+        if key in self.state.purchases:
+            raise ValueError(f"the account has bought {purchase.theme} already")
+        self.state.purchases[key] = purchase
+
+
+@dataclass(frozen=True, slots=True)
 class MemoryUnitOfWork(UnitOfWork):
     state: State
 
@@ -1213,6 +1237,11 @@ class MemoryUnitOfWork(UnitOfWork):
     @override
     def challenges(self) -> Challenges:
         return MemoryChallenges(self.state)
+
+    @property
+    @override
+    def purchases(self) -> Purchases:
+        return MemoryPurchases(self.state)
 
 
 @dataclass(slots=True)

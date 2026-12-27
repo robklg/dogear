@@ -5,6 +5,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 
 import { AskFirst } from "../components/AskFirst";
+import { BalanceBlock } from "../components/BooksScreen";
 import { CoverView } from "../components/CoverView";
 import { Findings } from "../components/Findings";
 import { Asked } from "../components/QuizScreen";
@@ -31,7 +32,9 @@ import {
   lookOf,
   scoreOf,
   statisticsOf,
+  themes,
   thicknessOf,
+  type Theme as ThemeName,
   type GoalsEditor,
   type ShownScore,
   type ShownFinding,
@@ -44,6 +47,7 @@ import type { MessageKey } from "../messages";
 import { ChallengeScreens } from "./Challenges";
 import "./gallery.css";
 import { GraphSamples, ProgressScreens } from "./Progress";
+import { ThemeSamples } from "./Themes";
 import { WordScreens } from "./Words";
 
 const nothing = (): void => undefined;
@@ -132,18 +136,18 @@ const allParts = scoreWith(
   ["right_answers", 4],
 );
 
-/** A books screen with these lines above the current book. */
-function BooksSample({ title, lines }: { readonly title: string; readonly lines: readonly string[] }): JSX.Element {
+interface BooksSampleProps {
+  readonly title: string;
+  readonly balance: string;
+  readonly streak?: string;
+}
+
+/** A books screen with its balance and its streak above the current book. */
+function BooksSample({ title, balance, streak }: BooksSampleProps): JSX.Element {
   return (
     <Window>
       <ScreenFrame title={title} primary={{ label: "Open the book", act: nothing }}>
-        <div>
-          {lines.map((line) => (
-            <p key={line} class="hint">
-              {line}
-            </p>
-          ))}
-        </div>
+        <BalanceBlock balance={balance} streak={streak ?? null} href="/themes" open={nothing} />
         <section class="current-book">
           <Cover url={picture} title="The Fox and the Crow" size="large" />
         </section>
@@ -202,9 +206,9 @@ function PracticeScreens(): JSX.Element {
           <Findings findings={findings} heading="h3" />
         </ScreenFrame>
       </Window>
-      <BooksSample title="Books with a streak" lines={["You have 240 dog-ears.", "Your reading streak: 4 days."]} />
-      <BooksSample title="Books without a streak" lines={["You have 240 dog-ears."]} />
-      <BooksSample title="Books with a streak of one day" lines={["You have 45 dog-ears.", "Your reading streak: 1 day."]} />
+      <BooksSample title="Books with a streak" balance="You have 240 dog-ears." streak="Your reading streak: 4 days." />
+      <BooksSample title="Books without a streak" balance="You have 240 dog-ears." />
+      <BooksSample title="Books with a streak of one day" balance="You have 45 dog-ears." streak="Your reading streak: 1 day." />
     </>
   );
 }
@@ -243,6 +247,7 @@ function goalsEditor(chosen: readonly Skill[], failure: MessageKey | null): Goal
 
 const themeEditor: ThemeEditor = {
   chosen: signal(""),
+  options: signal(["light", "dark"] as const),
   pending: signal(false),
   failure: signal(null),
   clearFailure: nothing,
@@ -401,6 +406,7 @@ function Components(): JSX.Element {
         <Goals editor={goalsEditor(["vocabulary", "reading_speed"], null)} />
         <Goals editor={goalsEditor(["comprehension"], "rejectionGoalsEmpty")} />
         <Theme editor={themeEditor} />
+        <ThemeSamples />
         <Window>
           <OnboardingStep
             question="What do you want to get better at?"
@@ -660,7 +666,12 @@ function Components(): JSX.Element {
   );
 }
 
-export function Gallery(): JSX.Element {
+interface GalleryProps {
+  /** The themes to show the components in, one section each. */
+  readonly themes?: readonly ThemeName[];
+}
+
+export function Gallery({ themes: shown = ["light", "dark"] }: GalleryProps): JSX.Element {
   const title = useRef<HTMLHeadingElement>(null);
   // Each sample of a screen takes the focus, and the page would scroll to the last one.
   useLayoutEffect(() => title.current?.focus(), []);
@@ -669,13 +680,20 @@ export function Gallery(): JSX.Element {
       <h1 ref={title} tabIndex={-1}>
         Gallery
       </h1>
+      <p class="row">
+        <a href="/gallery">light and dark</a>
+        {themes.map(({ value }) => (
+          <a key={value} href={`/gallery?theme=${value}`}>
+            {value}
+          </a>
+        ))}
+      </p>
       <div class="themes">
-        <section data-theme="light" aria-label="The light theme">
-          <Components />
-        </section>
-        <section data-theme="dark" aria-label="The dark theme">
-          <Components />
-        </section>
+        {shown.map((theme) => (
+          <section key={theme} data-theme={theme} aria-label={`The ${theme} theme`}>
+            <Components />
+          </section>
+        ))}
       </div>
     </div>
   );

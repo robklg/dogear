@@ -143,6 +143,19 @@ else say that it was not saved and let the reader answer again.
 Rationale: a kept yes can meet a newer offer or a skip of another device. A right
 option that shows before its answer is stored gives the answer away.
 
+### DEVICE-022 The themes are kept on the device
+The browser app shall keep the themes that the core server answered last, for
+the account that signed in last, until it is signed out.
+Rationale: a reader sees and finds the themes that they own also without a
+connection.
+
+### DEVICE-023 A purchase needs a connection
+When a reader buys a theme, the browser app shall show it as owned only once the
+core server has stored the purchase, and else say that it is not known to be
+bought and ask for the themes again.
+Rationale: another device can have spent the dog-ears. An answer that was lost
+shows at the next one.
+
 ### STAT-006 Moving average
 While five or more reading sessions of the last 52 weeks count for a line of a
 graph other than the words learned (STAT-010), the browser app shall draw it as

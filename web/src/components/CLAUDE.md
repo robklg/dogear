@@ -436,10 +436,37 @@ Rationale: a reader sees the app as they chose it, on every device and without
 a connection.
 
 ### SCREEN-055 The theme is a choice
-The account screen shall offer the theme of the device and each theme of the
-app.
+The account screen shall offer the theme of the device and each theme that the
+account owns.
 Rationale: a device follows one person or the time of day, and several readers
-share it.
+share it. The themes screen shows the other themes.
+
+### SCREEN-083 The themes screen shows each theme in its colours
+The themes screen shall show the balance and each further theme in its own
+colours, with its price or its condition, how far the reader is, and whether it
+is owned or chosen.
+Rationale: a reader sees what they save or read for before they have it.
+
+### SCREEN-084 The balance leads to the themes
+While the books screen shows the balance (SCREEN-060), the books screen shall
+lead from it to the themes screen. While no onboarding is open, the account
+screen shall lead to the themes screen from the setting of the theme, whatever
+the balance.
+Rationale: a reader who sees their dog-ears finds what they are for, and no line
+is added to the books screen. One who has none still finds what they can save or
+read for.
+
+### SCREEN-085 A purchase is confirmed
+When a reader chooses to buy a theme, the browser app shall ask first, with the
+price and what is left of the balance, and offer the purchase only while the
+balance covers it.
+Rationale: a purchase cannot be undone, and weeks of reading are in it.
+
+### SCREEN-086 Every theme can be read
+The browser app shall keep in each theme a contrast of 7:1 between a text and
+its background, and of 3:1 between a line or the focus and the paper.
+Rationale: a reader who cannot read the app in the colours they saved for has
+lost both.
 
 ### SCREEN-056 What a summary lacks is shown
 Where the core server tells findings about a summary, the browser app shall

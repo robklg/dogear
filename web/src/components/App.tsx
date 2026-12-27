@@ -19,6 +19,7 @@ import { ScanScreen } from "./ScanScreen";
 import { SignInScreen } from "./SignInScreen";
 import { SubmittedScreen } from "./SubmittedScreen";
 import { SummaryScreen } from "./SummaryScreen";
+import { ThemesScreen } from "./ThemesScreen";
 import { StatisticsScreen } from "./StatisticsScreen";
 import { WordsScreen } from "./WordsScreen";
 import { Icon } from "./ui/Icon";
@@ -38,6 +39,7 @@ const screens: Readonly<Record<Screen, (props: { readonly logic: Logic }) => JSX
   checkBook: CheckBookScreen,
   account: AccountScreen,
   household: HouseholdScreen,
+  themes: ThemesScreen,
   statistics: StatisticsScreen,
   collection: CollectionScreen,
   challenge: ChallengeScreen,

@@ -100,6 +100,8 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.setAppLanguage(first, null)).toEqual(notSignedIn);
   expect(await api.setGoals(["vocabulary"])).toEqual(notSignedIn);
   expect(await api.setTheme(null)).toEqual(notSignedIn);
+  expect(await api.listThemes()).toEqual(notSignedIn);
+  expect(await api.buyTheme("meadow", 700)).toEqual(notSignedIn);
   expect(await api.completeWithoutSummary(first, { completedAt: writtenAt })).toEqual(notSignedIn);
   expect(await api.listBookmarks()).toEqual(notSignedIn);
   expect(await api.listFinishedBooks()).toEqual(notSignedIn);

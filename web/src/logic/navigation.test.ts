@@ -44,6 +44,15 @@ test.each([
   expect(navigation.route.value).toBe(path === "/books/new" ? "checkBook" : path === "/account" ? "account" : "findBook");
 });
 
+test("SCREEN-084 the themes screen stands after the account screen", () => {
+  const history = fakeHistory("/themes");
+
+  const navigation = createNavigation(history);
+
+  expect(navigation.route.value).toBe("themes");
+  expect(history.entries().map((entry) => entry.path)).toEqual(["/", "/account", "/themes"]);
+});
+
 test("a page that a reload shows again keeps its entries", () => {
   const history = fakeHistory("/books/new");
   createNavigation(history);

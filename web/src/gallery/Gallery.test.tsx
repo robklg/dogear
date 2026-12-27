@@ -32,6 +32,26 @@ test("the gallery shows every component in the light and in the dark theme", () 
   }
 });
 
+test("SCREEN-084 the books screens of the gallery show the balance as the way to the themes", () => {
+  render(<Gallery themes={["light"]} />);
+
+  // Three samples of the books screen with a balance of 240 or 45, and the one with a challenge.
+  const ways = screen.getAllByRole("link", { name: /^You have \d+ dog-ears\.$/ });
+
+  expect(ways).toHaveLength(4);
+});
+
+test("the gallery shows one section in a theme that is asked for, and leads to each theme", () => {
+  render(<Gallery themes={["deep_sea"]} />);
+
+  expect(screen.getAllByRole("region", { name: /^The .* theme$/ }).map((section) => section.dataset["theme"])).toEqual([
+    "deep_sea",
+  ]);
+  expect(screen.getByRole("link", { name: "northern_lights" }).getAttribute("href")).toBe(
+    "/gallery?theme=northern_lights",
+  );
+});
+
 test("the gallery opens at its top, although its samples of a screen take the focus", () => {
   render(<Gallery />);
 

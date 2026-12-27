@@ -11,6 +11,7 @@ from dogear_api.server import HTTPResult
 from dogear_api.server.services import AccountsService
 from dogear_api.services.problems import refused
 from dogear_application.accounts import SIGN_IN_LIFETIME, AccountUseCases
+from dogear_application.rewards import OfferedTheme, ThemesView, ThemeUseCases
 from dogear_domain.accounts import Account
 from dogear_domain.identifiers import AccountId
 from dogear_domain.rejection import Rejected
@@ -42,6 +43,22 @@ def account_model(account: Account, viewer: Account, use_cases: AccountUseCases)
     return model
 
 
+def theme_model(offered: OfferedTheme) -> models.OfferedTheme:
+    model = models.OfferedTheme(theme=offered.theme, owned=offered.owned)
+    if offered.price is not None:
+        model.price = offered.price
+    condition = offered.condition
+    if condition is not None:
+        model.condition = models.ThemeCondition(
+            kind=condition.kind, target=condition.target, reached=condition.reached
+        )
+    return model
+
+
+def themes_model(view: ThemesView) -> models.ThemeList:
+    return models.ThemeList(points=view.points, themes=[theme_model(each) for each in view.themes])
+
+
 def sets_null(body: models.AppLanguage | models.ThemeChoice | models.TierSettings) -> bool:
     """A value is cleared by leaving it out: the contract knows no null."""
     return any(getattr(body, name) is None for name in body.model_fields_set)
@@ -67,6 +84,7 @@ class SignInCookie:
 @dataclass(frozen=True, slots=True)
 class Accounts(AccountsService[Account]):
     use_cases: AccountUseCases
+    themes: ThemeUseCases
     cookie: SignInCookie
 
     @override
@@ -113,8 +131,25 @@ class Accounts(AccountsService[Account]):
         if sets_null(body):
             return refused("request_malformed")
         theme = None if body.theme is None else body.theme.root
-        changed = await self.use_cases.set_theme(principal, theme)
+        changed = await self.themes.choose(principal, theme)
+        if isinstance(changed, Rejected):
+            return refused(changed.code)
         return account_model(changed, principal, self.use_cases)
+
+    @override
+    async def list_themes(
+        self, *, principal: Account
+    ) -> models.ThemeList | HTTPResult[models.ThemeList | models.Problem | models.Fault] | Response:
+        return themes_model(await self.themes.of_account(principal))
+
+    @override
+    async def buy_theme(
+        self, *, principal: Account, body: models.ThemePurchase
+    ) -> models.ThemeList | HTTPResult[models.ThemeList | models.Problem | models.Fault] | Response:
+        bought = await self.themes.buy(principal, body.theme.root, body.price)
+        if isinstance(bought, Rejected):
+            return refused(bought.code)
+        return themes_model(bought)
 
     @override
     async def list_accounts(

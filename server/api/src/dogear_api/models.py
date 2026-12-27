@@ -77,6 +77,10 @@ class Problem(ContractModel):
             "challenge_unknown",
             "challenge_answered",
             "challenge_replaced",
+            "theme_owned",
+            "theme_not_for_sale",
+            "balance_too_low",
+            "theme_not_owned",
         ],
         Field(description="The reason of the refusal.", examples=["book_title_blank"]),
     ]
@@ -132,10 +136,35 @@ class Skill(RootModel[Literal["vocabulary", "comprehension", "reading_speed"]]):
     ]
 
 
-class Theme(RootModel[Literal["light", "dark"]]):
+class Theme(
+    RootModel[
+        Literal[
+            "light",
+            "dark",
+            "meadow",
+            "deep_sea",
+            "strawberry",
+            "campfire",
+            "treasure_map",
+            "northern_lights",
+        ]
+    ]
+):
     root: Annotated[
-        Literal["light", "dark"],
-        Field(description="The colours in which an account sees the app.", examples=["dark"]),
+        Literal[
+            "light",
+            "dark",
+            "meadow",
+            "deep_sea",
+            "strawberry",
+            "campfire",
+            "treasure_map",
+            "northern_lights",
+        ],
+        Field(
+            description="The colours in which an account sees the app. Only requests use this list. An answer gives a theme as a string.",
+            examples=["dark"],
+        ),
     ]
 
 
@@ -157,6 +186,47 @@ class ThemeChoice(ContractModel):
         extra="forbid",
     )
     theme: Theme | None = None
+
+
+class ThemePurchase(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    theme: Theme
+    price: Annotated[
+        int,
+        Field(
+            description="The price in points that the person confirmed.",
+            examples=[700],
+            ge=1,
+            le=100000000,
+        ),
+    ]
+
+
+class ThemeCondition(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Annotated[
+        str,
+        Field(
+            description="What is counted: streak_days, finished_books or met_challenges. A client skips a theme with a condition that it does not know.",
+            examples=["streak_days"],
+        ),
+    ]
+    target: Annotated[
+        int, Field(description="The number that earns the theme.", examples=[30], ge=1, le=100000)
+    ]
+    reached: Annotated[
+        int,
+        Field(
+            description="The number that the account has. It may be above the target.",
+            examples=[12],
+            ge=0,
+            le=100000,
+        ),
+    ]
 
 
 class TierSettings(ContractModel):
@@ -1371,6 +1441,32 @@ class Account(ContractModel):
     tierByAge: Tier | None = None
 
 
+class OfferedTheme(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    theme: Annotated[
+        str,
+        Field(
+            description="A theme, as Theme lists it. A client skips one that it does not know.",
+            examples=["meadow"],
+        ),
+    ]
+    owned: Annotated[
+        bool, Field(description="Whether the account can choose it.", examples=[False])
+    ]
+    price: Annotated[
+        int | None,
+        Field(
+            description="What the theme costs, in points. Present for a theme that is for sale.",
+            examples=[700],
+            ge=1,
+            le=100000000,
+        ),
+    ] = None
+    condition: ThemeCondition | None = None
+
+
 class Completion(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -1600,6 +1696,29 @@ class ChallengeOfDay(ContractModel):
         extra="forbid",
     )
     challenge: Challenge | None = None
+
+
+class ThemeList(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    points: Annotated[
+        int,
+        Field(
+            description="The balance of the account, as Balance gives it.",
+            examples=[740],
+            ge=0,
+            le=100000000,
+        ),
+    ]
+    themes: Annotated[
+        list[OfferedTheme],
+        Field(
+            description="The themes beside the light and the dark one, in the order in which they are shown.",
+            examples=[[{"theme": "meadow", "owned": False, "price": 700}]],
+            max_length=50,
+        ),
+    ]
 
 
 class ReadingSession(ContractModel):

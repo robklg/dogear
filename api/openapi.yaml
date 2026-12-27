@@ -206,7 +206,7 @@ paths:
       summary: Set the theme of the account that is signed in
       description: >-
         The theme replaces the earlier one. It is cleared when left out, and
-        the device then decides.
+        the device then decides. An account chooses only a theme that it owns.
       tags: [accounts]
       requestBody:
         description: The theme of the account.
@@ -234,6 +234,92 @@ paths:
                 theme: dark
         "401":
           $ref: "#/components/responses/NotSignedIn"
+        "409":
+          description: The account does not own the theme.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: theme_not_owned
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
+  /account/themes:
+    get:
+      operationId: listThemes
+      summary: List the further themes for the account that is signed in
+      description: >-
+        Each theme beside the light and the dark one, with whether the account
+        owns it, and the balance of the account.
+      tags: [accounts]
+      responses:
+        "200":
+          description: The further themes and the balance.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThemeList"
+              example:
+                points: 740
+                themes:
+                  - theme: meadow
+                    owned: false
+                    price: 700
+                  - theme: campfire
+                    owned: false
+                    condition:
+                      kind: streak_days
+                      target: 30
+                      reached: 12
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "500":
+          $ref: "#/components/responses/Fault"
+    post:
+      operationId: buyTheme
+      summary: Buy a theme for the account that is signed in
+      description: >-
+        The account pays the price of the theme from its balance and owns it
+        from then on. The price is the one that the person confirmed. The
+        chosen theme of the account stays.
+      tags: [accounts]
+      requestBody:
+        description: The theme and its price.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ThemePurchase"
+            example:
+              theme: meadow
+              price: 700
+      responses:
+        "200":
+          description: The further themes and the balance after the purchase.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThemeList"
+              example:
+                points: 40
+                themes:
+                  - theme: meadow
+                    owned: true
+                    price: 700
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "409":
+          description: >-
+            The account owns the theme, the theme has no price or another one,
+            or the balance does not cover the price.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: balance_too_low
         "422":
           $ref: "#/components/responses/Refused"
         "500":
@@ -1952,6 +2038,10 @@ components:
             - challenge_unknown
             - challenge_answered
             - challenge_replaced
+            - theme_owned
+            - theme_not_for_sale
+            - balance_too_low
+            - theme_not_owned
           example: book_title_blank
     Unavailable:
       type: object
@@ -2060,8 +2150,18 @@ components:
       example: comprehension
     Theme:
       type: string
-      enum: [light, dark]
-      description: The colours in which an account sees the app.
+      enum:
+        - light
+        - dark
+        - meadow
+        - deep_sea
+        - strawberry
+        - campfire
+        - treasure_map
+        - northern_lights
+      description: >-
+        The colours in which an account sees the app. Only requests use this
+        list. An answer gives a theme as a string.
       example: dark
     Goals:
       type: object
@@ -2082,6 +2182,93 @@ components:
       properties:
         theme:
           $ref: "#/components/schemas/Theme"
+    ThemePurchase:
+      type: object
+      description: A theme that an account buys, at the price that the person confirmed.
+      additionalProperties: false
+      required: [theme, price]
+      properties:
+        theme:
+          $ref: "#/components/schemas/Theme"
+        price:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100000000
+          description: The price in points that the person confirmed.
+          example: 700
+    ThemeList:
+      type: object
+      description: The further themes for an account, and its balance.
+      additionalProperties: false
+      required: [points, themes]
+      properties:
+        points:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000000
+          description: The balance of the account, as Balance gives it.
+          example: 740
+        themes:
+          type: array
+          maxItems: 50
+          description: The themes beside the light and the dark one, in the order in which they are shown.
+          example:
+            - theme: meadow
+              owned: false
+              price: 700
+          items:
+            $ref: "#/components/schemas/OfferedTheme"
+    OfferedTheme:
+      type: object
+      description: A theme that an account buys or earns. One for sale has a price, and one that is earned a condition.
+      additionalProperties: false
+      required: [theme, owned]
+      properties:
+        theme:
+          type: string
+          description: A theme, as Theme lists it. A client skips one that it does not know.
+          example: meadow
+        owned:
+          type: boolean
+          description: Whether the account can choose it.
+          example: false
+        price:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100000000
+          description: What the theme costs, in points. Present for a theme that is for sale.
+          example: 700
+        condition:
+          $ref: "#/components/schemas/ThemeCondition"
+    ThemeCondition:
+      type: object
+      description: What earns a theme that is not for sale, and how far the account is.
+      additionalProperties: false
+      required: [kind, target, reached]
+      properties:
+        kind:
+          type: string
+          description: >-
+            What is counted: streak_days, finished_books or met_challenges. A
+            client skips a theme with a condition that it does not know.
+          example: streak_days
+        target:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100000
+          description: The number that earns the theme.
+          example: 30
+        reached:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100000
+          description: The number that the account has. It may be above the target.
+          example: 12
     TierSettings:
       type: object
       description: The birth date of a reader and the tier a parent gives. A value that is left out is cleared.

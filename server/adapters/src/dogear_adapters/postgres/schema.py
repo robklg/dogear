@@ -459,6 +459,20 @@ challenge_question_answers = Table(
     CheckConstraint("chosen_option BETWEEN 0 AND 2", name="chosen_option_in_range"),
 )
 
+purchase_account: Column[UUID] = Column("account_id", ForeignKey(account_id), primary_key=True)
+purchase_theme: Column[str] = Column("theme", Text, primary_key=True)
+purchase_price: Column[int] = Column("price", Integer, nullable=False)
+purchase_bought_at: Column[datetime] = Column("bought_at", DateTime(timezone=True), nullable=False)
+theme_purchases = Table(
+    "theme_purchases",
+    metadata,
+    purchase_account,
+    purchase_theme,
+    purchase_price,
+    purchase_bought_at,
+    CheckConstraint("price > 0", name="price_above_zero"),
+)
+
 page_scan: Column[UUID] = Column("scan_id", ForeignKey(scan_id), primary_key=True)
 page_position: Column[int] = Column("position", Integer, primary_key=True)
 page_number: Column[int | None] = Column("number", Integer, nullable=True)

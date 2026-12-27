@@ -10,7 +10,8 @@
   margin: var(--space-4) 0;
 }
 
-.gallery [data-theme] {
+/* A card of a theme has its own padding, as in the app. */
+.gallery [data-theme]:not(.theme-card) {
   padding: 0 var(--space-4) var(--space-5);
   border: var(--border) solid var(--line);
 }

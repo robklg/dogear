@@ -1,0 +1,12 @@
+[data-theme="campfire"]:not(:has(#app > main[data-theme="dark"])) {
+  color-scheme: dark;
+  --paper: #2a1410;
+  --ink: #fdeadb;
+  --quiet: #e6c3ab;
+  --line: #b08668;
+  --soft: #47251b;
+  --accent: #ff9d3c;
+  --on-accent: #2a1410;
+  --alert: #ffb9ae;
+  --focus: #ffe08a;
+}

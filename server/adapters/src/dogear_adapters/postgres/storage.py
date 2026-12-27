@@ -151,6 +151,10 @@ from dogear_adapters.postgres.schema import (
     pending_reading_session_assessments,
     pending_story_notes,
     pending_summary,
+    purchase_account,
+    purchase_bought_at,
+    purchase_price,
+    purchase_theme,
     question_assessment,
     question_first,
     question_kind,
@@ -215,6 +219,7 @@ from dogear_adapters.postgres.schema import (
     summary_session,
     summary_text,
     summary_written_at,
+    theme_purchases,
     unknown_words,
     word_explanations,
     word_id,
@@ -241,6 +246,7 @@ from dogear_application.ports import (
     PasswordHash,
     PendingAssessment,
     PendingStoryNotes,
+    Purchases,
     ReadingSessions,
     Retellings,
     StoredChallenge,
@@ -255,6 +261,7 @@ from dogear_domain.accounts import (
     BirthDate,
     Role,
     Theme,
+    ThemePurchase,
     Tier,
     role_named,
     theme_named,
@@ -2188,6 +2195,42 @@ class PostgresChallenges(Challenges):
 
 
 @dataclass(frozen=True, slots=True)
+class PostgresPurchases(Purchases):
+    connection: AsyncConnection
+
+    @override
+    async def of_account(self, account: AccountId) -> Sequence[ThemePurchase]:
+        statement = (
+            select(purchase_theme, purchase_price, purchase_bought_at)
+            .where(purchase_account == account)
+            .order_by(purchase_bought_at, purchase_theme)
+        )
+        rows = (await self.connection.execute(statement)).all()
+        return [
+            ThemePurchase(account, theme_stored(theme), price, utc(bought_at))
+            for theme, price, bought_at in rows
+        ]
+
+    @override
+    async def hold(self, account: AccountId) -> None:
+        _ = await self.connection.execute(
+            select(account_id).where(account_id == account).with_for_update()
+        )
+
+    @override
+    async def add(self, purchase: ThemePurchase) -> None:
+        statement = insert(theme_purchases).values(
+            {
+                purchase_account: purchase.account,
+                purchase_theme: purchase.theme,
+                purchase_price: purchase.price,
+                purchase_bought_at: purchase.bought_at,
+            }
+        )
+        _ = await self.connection.execute(statement)
+
+
+@dataclass(frozen=True, slots=True)
 class PostgresUnitOfWork(UnitOfWork):
     connection: AsyncConnection
 
@@ -2240,6 +2283,11 @@ class PostgresUnitOfWork(UnitOfWork):
     @override
     def challenges(self) -> Challenges:
         return PostgresChallenges(self.connection)
+
+    @property
+    @override
+    def purchases(self) -> Purchases:
+        return PostgresPurchases(self.connection)
 
 
 @dataclass(frozen=True, slots=True)

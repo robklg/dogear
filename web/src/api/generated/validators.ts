@@ -81,7 +81,7 @@ export const SetGoalsResponse = v.pipe(v.object({
 
 
 /**
- * The theme replaces the earlier one. It is cleared when left out, and the device then decides.
+ * The theme replaces the earlier one. It is cleared when left out, and the device then decides. An account chooses only a theme that it owns.
  * @summary Set the theme of the account that is signed in
  */
 export const SetThemeResponse = v.pipe(v.object({
@@ -97,6 +97,44 @@ export const SetThemeResponse = v.pipe(v.object({
   givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
   tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
+
+
+/**
+ * Each theme beside the light and the dark one, with whether the account owns it, and the balance of the account.
+ * @summary List the further themes for the account that is signed in
+ */
+export const ListThemesResponse = v.pipe(v.object({
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The balance of the account, as Balance gives it.')),
+  themes: v.pipe(v.array(v.pipe(v.object({
+  theme: v.pipe(v.string(), v.description('A theme, as Theme lists it. A client skips one that it does not know.')),
+  owned: v.pipe(v.boolean(), v.description('Whether the account can choose it.')),
+  price: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('What the theme costs, in points. Present for a theme that is for sale.'))),
+  condition: v.exactOptional(v.pipe(v.object({
+  kind: v.pipe(v.string(), v.description('What is counted: streak_days, finished_books or met_challenges. A client skips a theme with a condition that it does not know.')),
+  target: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number that earns the theme.')),
+  reached: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000), v.description('The number that the account has. It may be above the target.'))
+}), v.description('What earns a theme that is not for sale, and how far the account is.')))
+}), v.description('A theme that an account buys or earns. One for sale has a price, and one that is earned a condition.'))), v.maxLength(50), v.description('The themes beside the light and the dark one, in the order in which they are shown.'))
+}), v.description('The further themes for an account, and its balance.'))
+
+
+/**
+ * The account pays the price of the theme from its balance and owns it from then on. The price is the one that the person confirmed. The chosen theme of the account stays.
+ * @summary Buy a theme for the account that is signed in
+ */
+export const BuyThemeResponse = v.pipe(v.object({
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The balance of the account, as Balance gives it.')),
+  themes: v.pipe(v.array(v.pipe(v.object({
+  theme: v.pipe(v.string(), v.description('A theme, as Theme lists it. A client skips one that it does not know.')),
+  owned: v.pipe(v.boolean(), v.description('Whether the account can choose it.')),
+  price: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('What the theme costs, in points. Present for a theme that is for sale.'))),
+  condition: v.exactOptional(v.pipe(v.object({
+  kind: v.pipe(v.string(), v.description('What is counted: streak_days, finished_books or met_challenges. A client skips a theme with a condition that it does not know.')),
+  target: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number that earns the theme.')),
+  reached: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000), v.description('The number that the account has. It may be above the target.'))
+}), v.description('What earns a theme that is not for sale, and how far the account is.')))
+}), v.description('A theme that an account buys or earns. One for sale has a price, and one that is earned a condition.'))), v.maxLength(50), v.description('The themes beside the light and the dark one, in the order in which they are shown.'))
+}), v.description('The further themes for an account, and its balance.'))
 
 
 /**

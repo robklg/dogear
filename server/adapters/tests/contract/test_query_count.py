@@ -15,13 +15,14 @@ from dogear_application.bookmarks import BookmarkUseCases
 from dogear_application.challenges import ChallengeUseCases, ChallengeView
 from dogear_application.ports import PasswordHash, RetellerRejection
 from dogear_application.reading import ReadingSessionView, view_of
-from dogear_application.rewards import RewardUseCases
+from dogear_application.rewards import RewardUseCases, ThemeUseCases
 from dogear_application.statistics import StatisticsUseCases
 from dogear_application.words import WordUseCases
 from dogear_derived.challenges import may_be_due
 from dogear_derived.streak import Streak
-from dogear_domain.accounts import Account, AccountName
+from dogear_domain.accounts import Account, AccountName, Theme, ThemePurchase
 from dogear_domain.assessment import (
+    Answer,
     Assessment,
     Explanation,
     ModelId,
@@ -45,6 +46,7 @@ from dogear_domain.language import Language
 from dogear_domain.reading import (
     AwaitingSummary,
     CompletedWithoutSummary,
+    FinishedBook,
     NoteContent,
     Page,
     PageDigest,
@@ -432,6 +434,86 @@ async def test_the_balance_takes_as_many_queries_for_ten_challenges_as_for_one(
     many, _ = await queries_of(balance)
 
     assert few == many
+
+
+@pytest.mark.requirement("SCORE-005")
+async def test_the_balance_takes_as_many_queries_for_three_purchases_as_for_one(
+    postgres: PostgresDatabase,
+) -> None:
+    async with postgres.begin() as work:
+        assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+    balance = partial(RewardUseCases(postgres).balance, ACCOUNT)
+
+    async def buy(theme: Theme) -> None:
+        async with postgres.begin() as work:
+            await work.purchases.add(ThemePurchase(ACCOUNT.id, theme, 700, NOW))
+
+    await buy("meadow")
+    one, _ = await queries_of(balance)
+    await buy("deep_sea")
+    await buy("strawberry")
+    three, _ = await queries_of(balance)
+
+    assert one == three
+
+
+async def finish_a_book_and_meet_a_challenge(database: PostgresDatabase, number: int) -> None:
+    """Also a finished book and a challenge that was accepted and met, each of its own."""
+    book = await add_book(database, 100 + number)
+    day = date(2026, 2, 1) + timedelta(days=number)
+    offer = ChallengeOffer(
+        ChallengeId(UUID(int=9000 + number)), ACCOUNT.id, "earlier_words", NOW, day, target=1
+    )
+    question = Question(
+        QuestionId(UUID(int=9500 + number)), "What?", ("a", "b", "c"), 0, "A fox.", 12, "word"
+    )
+    async with database.begin() as work:
+        await work.pages.finish(FinishedBook(ACCOUNT.id, book, NOW))
+        assert await work.challenges.add(offer, (question,))
+        await work.challenges.add_answer(offer.id, ChallengeAnswer("accepted", NOW, day))
+        await work.challenges.add_question_answer(Answer(question.id, 0, NOW))
+
+
+@pytest.mark.requirement("THEME-005", "THEME-006")
+async def test_the_themes_and_a_purchase_take_as_many_queries_however_much_was_read(
+    postgres: PostgresDatabase,
+) -> None:
+    async with postgres.begin() as work:
+        assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+    book = await add_book(postgres, 0)
+    use_cases = ThemeUseCases(postgres, FixedClock(NOW))
+    themes = partial(use_cases.of_account, ACCOUNT)
+    # A price that no theme has: the purchase is refused after every read of one.
+    purchase = partial(use_cases.buy, ACCOUNT, "meadow", 1)
+
+    for number in range(3):
+        await read_on_a_day(postgres, book, number)
+    await finish_a_book_and_meet_a_challenge(postgres, 0)
+    few, _ = await queries_of(themes)
+    few_to_buy, _ = await queries_of(purchase)
+
+    for number in range(3, 30):
+        await read_on_a_day(postgres, book, number)
+    for number in range(1, 10):
+        await finish_a_book_and_meet_a_challenge(postgres, number)
+    many, found = await queries_of(themes)
+    many_to_buy, refused = await queries_of(purchase)
+
+    assert [each.condition.reached for each in found.themes if each.condition] == [30, 10, 10]
+    assert refused == Rejected("theme_not_for_sale")
+    assert (few, few_to_buy) == (many, many_to_buy)
+
+
+@pytest.mark.requirement("THEME-007")
+async def test_choosing_light_reads_no_reading_session(postgres: PostgresDatabase) -> None:
+    async with postgres.begin() as work:
+        assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+    use_cases = ThemeUseCases(postgres, FixedClock(NOW))
+
+    statements, chosen = await queries_of(partial(use_cases.choose, ACCOUNT, "light"))
+
+    assert statements == 1
+    assert chosen == replace(ACCOUNT, theme="light")
 
 
 @pytest.mark.requirement("WORD-005")

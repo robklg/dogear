@@ -52,12 +52,6 @@ Three rules hold for all of them:
 
 The entries:
 
-- **Themes.** The app has a light and a dark theme. A reader buys further
-  themes with dog-ears, and the purchase stores the price paid. Some themes
-  are only earned: by a streak of 30 days, a fifth finished book or a rare
-  challenge. A price is set in days of regular reading, about two weeks for
-  the first theme and four to six for a later one. Nothing for sale changes
-  what is asked or measured. Later: looks of the shelf and of the spines.
 - **A finished book is celebrated.** When a reader finishes a book, the app
   celebrates it and shows the book progress: the days read, the reading
   sessions, the pages of a reading session on average, the reading time,
@@ -74,6 +68,9 @@ The entries:
   account today (ACC-007).
 - **Dog-ears keep a streak.** A reader spends dog-ears to keep a streak over a
   missed day. Decide the price, and what is stored of it.
+- **Looks of the shelf and of the spines.** A reader buys them with dog-ears, as
+  a theme. Decide what a look changes, because the colour and the thickness of a
+  spine tell its book (SCREEN-046).
 - **Read on in an unfinished reading session.** After "Finish later", "Go on"
   leads to the photos or the summary only, so a reader who wants to read
   further in the same reading session cannot start the timer again. Offer
@@ -133,6 +130,8 @@ The entries:
   `GET /balance` derives the score of every reading session of the account,
   and the browser app asks for it on the screen of a submitted reading session
   too. `POST /challenge` derives the same facts while a challenge runs or one
-  is due. A stored sum would have to follow every corrected fact.
+  is due, and `GET /account/themes` and `POST /account/themes` derive them for
+  the account screen, the onboarding and the themes screen. A stored sum would
+  have to follow every corrected fact.
 - **A code for each refusal of the assessment worker.** A refusal by the web
   framework other than 404 and 405 gets the code `request_malformed`.

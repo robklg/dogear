@@ -137,7 +137,7 @@ test("a reader goes through the first flow against the mock API", async () => {
   press("Next");
   await heading("Which languages do you read in?");
   press("Next");
-  await heading("Light or dark?");
+  await heading("Which colours should the app have?");
   press("Next");
   await heading("What do you want to get better at?");
   screen.getByRole("checkbox", { name: "Understanding what I read" }).click();

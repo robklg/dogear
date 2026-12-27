@@ -52,7 +52,7 @@ async function toTheGoals(): Promise<void> {
   press("Next");
   await heading("Which languages do you read in?");
   press("Next");
-  await heading("Light or dark?");
+  await heading("Which colours should the app have?");
   press("Next");
   await heading(goalsQuestion);
 }
@@ -81,7 +81,7 @@ test("SCREEN-049 SCREEN-050 a reader without a goal chooses each setting, one at
     expect((await held(made)).bookLanguages).toContain("fr");
   });
   press("Volgende");
-  await heading("Licht of donker?");
+  await heading("Welke kleuren moet de app hebben?");
   choose("Kleuren van de app", "Donker");
   await waitFor(async () => {
     expect((await held(made)).theme).toBe("dark");
@@ -118,8 +118,42 @@ test("SCREEN-049 SCREEN-001 Back shows the step before, and each step takes the 
   }
   press("Back");
 
-  expect(document.activeElement).toBe(await heading("Light or dark?"));
+  expect(document.activeElement).toBe(await heading("Which colours should the app have?"));
 });
+
+test.each([
+  ["en", "Which colours should the app have?", "Colours of the app", ["Light or dark, as this device", "Light", "Dark", "Meadow"]],
+  ["nl", "Welke kleuren moet de app hebben?", "Kleuren van de app", ["Licht of donker, zoals dit apparaat", "Licht", "Donker", "Bloemenwei"]],
+] as const)(
+  "SCREEN-049 SCREEN-055 the step of the theme in %s offers what the account owns and names no other",
+  async (language, question, label, choices) => {
+    const { server, open } = newDevice();
+    server.holdSignIn(newcomer);
+    server.giveTheme(newcomer, "meadow");
+    const { logic } = await open();
+    onTestFinished(() => {
+      locale.value = "en";
+    });
+    locale.value = language;
+    for (const id of settingIds) {
+      if (id === "theme") {
+        break;
+      }
+      await heading(messages.value[settingQuestions[id]]);
+      press(messages.value.onboardingNext);
+    }
+
+    await heading(question);
+
+    await waitFor(() => {
+      expect(
+        [...screen.getByRole<HTMLSelectElement>("combobox", { name: label }).options].map((option) => option.text),
+      ).toEqual(choices);
+    });
+    expect(screen.queryByRole("link", { name: messages.value.themesLink })).toBeNull();
+    expect(logic.view.screen.value).toBe("onboarding");
+  },
+);
 
 test("SCREEN-049 the onboarding follows a sign-in", async () => {
   const { open } = newDevice();

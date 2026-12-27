@@ -1,22 +1,34 @@
 """What holds for PostgreSQL only: the locks between units of work, and its errors."""
 
+import asyncio
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
 from sqlalchemy import make_url, text
 from sqlalchemy.exc import IntegrityError
 
+from dogear_adapters.fakes import FixedClock
 from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
 from dogear_application.ports import PasswordHash
-from dogear_domain.accounts import Account, AccountName
-from dogear_domain.assessment import Assessment, ModelId, Origin, Question, RubricVersion
+from dogear_application.rewards import ThemeUseCases
+from dogear_domain.accounts import Account, AccountName, Theme, ThemePurchase
+from dogear_domain.assessment import (
+    Answer,
+    Assessment,
+    ModelId,
+    Origin,
+    Question,
+    RubricVersion,
+)
 from dogear_domain.books import Book, BookTitle
+from dogear_domain.challenges import ChallengeAnswer, ChallengeOffer
 from dogear_domain.identifiers import (
     AccountId,
     AssessmentId,
     BookId,
+    ChallengeId,
     QuestionId,
     ReadingSessionId,
     ScanId,
@@ -34,6 +46,7 @@ from dogear_domain.reading import (
     Summary,
     SummaryText,
 )
+from dogear_domain.rejection import Rejected
 from dogear_logs.lines import line_of
 
 NOW = datetime(2026, 3, 14, 16, 0, tzinfo=UTC)
@@ -205,6 +218,71 @@ async def test_a_stored_choice_that_is_on_no_list_is_a_fault(
     with pytest.raises(ValueError, match=fault):
         async with postgres.begin() as work:
             _ = await work.accounts.account(ACCOUNT.id)
+
+
+@pytest.mark.requirement("THEME-001")
+async def test_a_stored_purchase_of_an_unknown_theme_is_a_fault(
+    postgres: PostgresDatabase,
+) -> None:
+    async with postgres.begin() as work:
+        _ = await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+        await work.purchases.add(ThemePurchase(ACCOUNT.id, "meadow", 700, NOW))
+    async with postgres.engine.begin() as connection:
+        _ = await connection.execute(text("UPDATE theme_purchases SET theme = 'sepia'"))
+
+    with pytest.raises(ValueError, match="unknown theme"):
+        async with postgres.begin() as work:
+            _ = await work.purchases.of_account(ACCOUNT.id)
+
+
+@pytest.mark.requirement("THEME-006")
+@pytest.mark.parametrize(
+    ("second", "refusal"),
+    [("deep_sea", "balance_too_low"), ("meadow", "theme_owned")],
+    ids=["of two themes", "of the same theme"],
+)
+async def test_two_purchases_at_once_store_one_and_spend_no_more_than_the_balance(
+    postgres: PostgresDatabase, second: Theme, refusal: str
+) -> None:
+    await store_points_for_one_theme(postgres)
+    first = ThemeUseCases(postgres, FixedClock(NOW))
+    prices: dict[Theme, int] = {"meadow": 700, "deep_sea": 1400}
+
+    results = await asyncio.gather(
+        first.buy(ACCOUNT, "meadow", 700), first.buy(ACCOUNT, second, prices[second])
+    )
+
+    bought = [each for each in results if not isinstance(each, Rejected)]
+    refused = [each for each in results if isinstance(each, Rejected)]
+    assert len(bought) == 1
+    async with postgres.begin() as work:
+        stored = await work.purchases.of_account(ACCOUNT.id)
+    assert len(stored) == 1
+    # Either of the two comes first. The other one is refused for what it then finds.
+    assert [each.code for each in refused] == [refusal]
+    assert bought[0].points == 1410 - stored[0].price
+
+
+async def store_points_for_one_theme(database: PostgresDatabase) -> None:
+    """Met checks of words worth 1410 points: enough for either theme and not for both."""
+    day = NOW.date()
+    async with database.begin() as work:
+        _ = await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+        for number in range(94):
+            offer = ChallengeOffer(
+                ChallengeId(UUID(int=9000 + number)),
+                ACCOUNT.id,
+                "earlier_words",
+                NOW,
+                day + timedelta(days=number),
+                target=1,
+            )
+            question = Question(
+                QuestionId(UUID(int=9500 + number)), "What?", ("a", "b", "c"), 0, "A.", 1, "word"
+            )
+            assert await work.challenges.add(offer, (question,))
+            await work.challenges.add_answer(offer.id, ChallengeAnswer("accepted", NOW, day))
+            await work.challenges.add_question_answer(Answer(question.id, 0, NOW))
 
 
 @pytest.mark.requirement("QUIZ-007")

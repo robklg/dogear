@@ -239,6 +239,30 @@ apart from every score and beyond the limit of the day: 30 for a reading speed,
 Rationale: a week or a check of words is no single reading session. A challenge a
 week earns far less than daily reading does.
 
+### THEME-002 Owned themes
+The core server shall take a theme as owned by an account where it is the light
+or the dark one, where the account bought it, or where the reading of the account
+meets its condition (THEME-003).
+Rationale: a changed rule or a corrected fact counts for every reader, so what is
+earned is derived and not stored.
+
+### THEME-003 The conditions of the earned themes
+The core server shall take the condition of a theme as met by a streak of 30 days
+that the reader had at any time, by five different books that the reader
+finished, whatever they read in them since, or by five met challenges of any
+kind.
+Rationale: a missed day or a book that is read again takes no theme away. A
+challenge comes about every ten days, so five met ones are rare, and each reader
+can reach them whatever their goals.
+
+### THEME-004 Prices
+The core server shall derive the price of a theme from the weeks of regular
+reading that it takes, at 350 points a week: two weeks for the first theme and
+four and six for the later ones.
+Rationale: 20 minutes a day earn 40 points, a day in a streak 5, and the
+questions and a practice the rest. A price in weeks stays right when the points
+change.
+
 ### SCAN-002 Every page of a passage counts
 The core server shall count for a reading session the words of each page of its
 passage, also of a page that another reading session holds.

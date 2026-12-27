@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 
-import { themes, type ThemeEditor } from "../logic";
+import { labelOfTheme, type ThemeEditor } from "../logic";
 import { messages } from "../messages";
 import { SelectField } from "./ui/Field";
 import { Alert } from "./ui/Notice";
@@ -15,7 +15,7 @@ export function Theme({ editor }: { readonly editor: ThemeEditor }): JSX.Element
         value={editor.chosen.value}
         options={[
           { value: "", label: text.themeDevice },
-          ...themes.map(({ value, label }) => ({ value, label: text[label] })),
+          ...editor.options.value.map((value) => ({ value, label: text[labelOfTheme(value)] })),
         ]}
         onChange={(value) => void editor.choose(value)}
       />

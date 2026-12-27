@@ -195,6 +195,13 @@ or a word question.
 Rationale: understanding counts one kind, and the right answers of each kind are
 a statistic of their own.
 
+### THEME-001 A purchase keeps its price
+When an account buys a theme, the core server shall record the theme, the price
+paid and the moment, once for each theme, and keep them whatever the theme costs
+later.
+Rationale: what a reader spent is a fact. A changed price takes nothing from a
+reader and gives nothing back.
+
 ### CHAL-001 An offer keeps its numbers
 When the core server offers a challenge, the core server shall store its kind,
 its day, the number that it asks, the reader's usual number that it names, and

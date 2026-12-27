@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/preact";
 import { expect, test } from "vitest";
 
 import type { Account } from "../logic";
-import { bookworm, device, follow, fox, heading, said } from "../test/app";
+import { bookworm, choose, device, follow, fox, heading, said, valueOf } from "../test/app";
 
 const parent: Account = { ...bookworm, id: "00000000-0000-4000-8000-00000000000c", name: "Storyteller", role: "parent", goals: [] };
 
@@ -50,6 +50,52 @@ test("SCREEN-053 SCREEN-055 each skill is a goal to choose, and each theme a cho
 
   await waitFor(() => {
     expect(goals.getByRole("checkbox", { name: "Reading faster", checked: true })).toBeDefined();
+  });
+});
+
+test("SCREEN-084 the account screen leads to the themes from the setting of the theme, also with a balance of zero", async () => {
+  await openAccount(bookworm);
+
+  const link = screen.getByRole("link", { name: "Get more colours" });
+  expect(screen.getByRole("combobox", { name: "Colours of the app" }).compareDocumentPosition(link)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  follow("Get more colours");
+
+  await heading("Colours");
+  await waitFor(() => {
+    // The sentence also holds for a reader who spent everything.
+    expect(screen.getByRole("main").textContent).toContain("You have no dog-ears.");
+  });
+});
+
+test("SCREEN-084 the account screen has no way to the themes while the onboarding is open", async () => {
+  const newcomer: Account = { ...bookworm, goals: [] };
+  const { server, open } = device([fox], newcomer);
+  server.holdSignIn(newcomer);
+  await open();
+  await heading("Which language should the app speak?");
+
+  follow("Your account");
+  await heading("Your account");
+
+  expect(screen.queryByRole("link", { name: "Get more colours" })).toBeNull();
+});
+
+test("SCREEN-055 the setting offers a bought theme", async () => {
+  const { server, open } = device([fox]);
+  server.holdSignIn(bookworm);
+  server.giveTheme(bookworm, "meadow");
+  await open();
+  await heading("Books");
+
+  follow("Your account");
+  await heading("Your account");
+
+  await screen.findByRole("option", { name: "Meadow" });
+  choose("Colours of the app", "Meadow");
+  await waitFor(() => {
+    expect(valueOf("Colours of the app")).toBe("meadow");
   });
 });
 

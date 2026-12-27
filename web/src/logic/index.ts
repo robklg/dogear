@@ -13,6 +13,7 @@ import { createBookProgress, type BookProgress } from "./book-progress";
 import { createBooks, type Books } from "./books";
 import { createBalance, type Balance } from "./balance";
 import { createChallenge, type ChallengeState } from "./challenge";
+import { createThemeShop, type ThemeShop } from "./theme-shop";
 import { createFaultNotices, type FaultNotices } from "./faults";
 import { createFinishedBooks, type FinishedBooks } from "./finished-books";
 import { createSpines, type Spines } from "./spines";
@@ -88,7 +89,8 @@ export type { GoalsEditor } from "./goals-editor";
 export type { Onboarding } from "./onboarding";
 export { settingIds, settingQuestions, type SettingId, type Settings } from "./settings";
 export { skills, type Skill } from "./skills";
-export { themes, type Theme } from "./themes";
+export { freeThemes, labelOfTheme, themes, type Theme } from "./themes";
+export type { ThemeCard, ThemeShop, ThemeState } from "./theme-shop";
 export type { ThemeEditor } from "./theme-editor";
 export type { TierEditor } from "./tier-editor";
 export type {
@@ -208,6 +210,8 @@ export interface Logic {
   readonly spines: Spines;
   /** What the account has earned and not spent, and its streak. */
   readonly balance: Balance;
+  /** The further themes: what each takes, and buying one. */
+  readonly themeShop: ThemeShop;
   /** The challenge of the account. */
   readonly challenge: ChallengeState;
   /** The graphs of the account over a year. */
@@ -440,6 +444,8 @@ export function createLogic(ports: LogicPorts): Logic {
     account: deviceAccount,
     accountId: () => signedInAccount.peek()?.id ?? null,
     fallback: appLanguage,
+    // `themeShop` is made below, and is read only once it is.
+    ownedThemes: computed(() => themeShop.owned.value),
     onConfirmed: signIn.accountChanged,
     onNotSignedIn: signIn.expire,
   });
@@ -527,6 +533,24 @@ export function createLogic(ports: LogicPorts): Logic {
     maySend: computed(() => owner.value?.maySend === true),
     signedOut: computed(() => signIn.state.value.kind === "signedOut"),
     onNotSignedIn: signIn.expire,
+  });
+  // Asked for only while a screen shows something of them: the core server derives them from every reading session.
+  const themeShop = createThemeShop({
+    api,
+    storage,
+    scheduler,
+    reading,
+    shown: computed(() => {
+      const screen = view.screen.value;
+      return screen === "account" || screen === "onboarding" || screen === "themes" ? screen : null;
+    }),
+    chosen: computed(() => deviceAccount.value?.theme ?? null),
+    editor: settings.theme,
+    maySend: sender,
+    signedOut: computed(() => signIn.state.value.kind === "signedOut"),
+    unanswered: signIn.unanswered,
+    onNotSignedIn: signIn.expire,
+    onBalance: balance.tell,
   });
   // Asked for only while a screen shows something of it.
   const challenge = createChallenge({
@@ -680,7 +704,7 @@ export function createLogic(ports: LogicPorts): Logic {
     await signIn.check();
     scanning.wake();
     spines.wake();
-    await Promise.all([reading.wake(), books.wake(), quiz.wake(), unfinished.wake(), bookmarks.wake(), bookProgress.wake(), finishedBooks.wake(), balance.wake(), statisticsOverTime.wake(), wordNaming.wake(), collection.wake(), challenge.wake()]);
+    await Promise.all([reading.wake(), books.wake(), quiz.wake(), unfinished.wake(), bookmarks.wake(), bookProgress.wake(), finishedBooks.wake(), balance.wake(), themeShop.wake(), statisticsOverTime.wake(), wordNaming.wake(), collection.wake(), challenge.wake()]);
   }
 
   return {
@@ -711,6 +735,7 @@ export function createLogic(ports: LogicPorts): Logic {
     finishedBooks,
     spines,
     balance,
+    themeShop,
     challenge,
     statisticsOverTime,
     wordNaming,

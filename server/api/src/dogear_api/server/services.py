@@ -92,6 +92,27 @@ class AccountsService(Protocol[PrincipalT_contra]):
         """
 
     @abstractmethod
+    async def list_themes(
+        self,
+        *,
+        principal: PrincipalT_contra,
+    ) -> models.ThemeList | HTTPResult[models.ThemeList | models.Problem | models.Fault] | Response:
+        """
+        Handle GET /account/themes.
+        """
+
+    @abstractmethod
+    async def buy_theme(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        body: models.ThemePurchase,
+    ) -> models.ThemeList | HTTPResult[models.ThemeList | models.Problem | models.Fault] | Response:
+        """
+        Handle POST /account/themes.
+        """
+
+    @abstractmethod
     async def list_accounts(
         self,
         *,

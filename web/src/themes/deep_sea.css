@@ -1,0 +1,12 @@
+[data-theme="deep_sea"]:not(:has(#app > main[data-theme="dark"])) {
+  color-scheme: dark;
+  --paper: #062a3a;
+  --ink: #e6f5f7;
+  --quiet: #b5d8de;
+  --line: #6fa3ae;
+  --soft: #0e4254;
+  --accent: #4fd6c4;
+  --on-accent: #062a3a;
+  --alert: #ffbdb0;
+  --focus: #ffd166;
+}

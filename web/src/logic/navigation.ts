@@ -4,7 +4,17 @@ import type { BrowserHistory } from "./ports";
 
 /** The screens that a person chooses. Each has a path, and Back goes to its parent. */
 export type Route =
-  "books" | "book" | "questions" | "findBook" | "checkBook" | "account" | "household" | "statistics" | "collection" | "challenge";
+  | "books"
+  | "book"
+  | "questions"
+  | "findBook"
+  | "checkBook"
+  | "account"
+  | "household"
+  | "themes"
+  | "statistics"
+  | "collection"
+  | "challenge";
 
 const table: Readonly<Record<Route, { readonly path: string; readonly parent: Route | null }>> = {
   books: { path: "/", parent: null },
@@ -14,6 +24,7 @@ const table: Readonly<Record<Route, { readonly path: string; readonly parent: Ro
   checkBook: { path: "/books/new", parent: "findBook" },
   account: { path: "/account", parent: "books" },
   household: { path: "/household", parent: "account" },
+  themes: { path: "/themes", parent: "account" },
   statistics: { path: "/statistics", parent: "books" },
   collection: { path: "/words", parent: "books" },
   challenge: { path: "/challenge", parent: "books" },

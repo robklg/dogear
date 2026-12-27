@@ -1,0 +1,12 @@
+[data-theme="northern_lights"]:not(:has(#app > main[data-theme="dark"])) {
+  color-scheme: dark;
+  --paper: #17123a;
+  --ink: #ece9ff;
+  --quiet: #c6c0ee;
+  --line: #8b83c4;
+  --soft: #2a2360;
+  --accent: #6ef0a8;
+  --on-accent: #17123a;
+  --alert: #ffb8c4;
+  --focus: #ffd86b;
+}

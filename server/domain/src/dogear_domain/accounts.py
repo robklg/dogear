@@ -2,7 +2,7 @@
 
 from calendar import isleap
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Final, Literal, NewType, assert_never
 
 from dogear_domain.identifiers import AccountId
@@ -25,8 +25,31 @@ type Tier = Literal["starter", "explorer", "navigator"]
 TIERS: Final[tuple[Tier, ...]] = ("starter", "explorer", "navigator")
 OLDEST_AGE = 120
 # The colours in which an account sees the app.
-type Theme = Literal["light", "dark"]
-THEMES: Final[tuple[Theme, ...]] = ("light", "dark")
+type Theme = Literal[
+    "light",
+    "dark",
+    "meadow",
+    "deep_sea",
+    "strawberry",
+    "campfire",
+    "treasure_map",
+    "northern_lights",
+]
+# A theme that was sold stays on the list, because a purchase names it.
+THEMES: Final[tuple[Theme, ...]] = (
+    "light",
+    "dark",
+    "meadow",
+    "deep_sea",
+    "strawberry",
+    "campfire",
+    "treasure_map",
+    "northern_lights",
+)
+# The themes of every account.
+FREE_THEMES: Final[tuple[Theme, ...]] = ("light", "dark")
+type ThemePurchaseRejection = Literal["theme_owned", "theme_not_for_sale", "balance_too_low"]
+type ThemeRejection = Literal["theme_not_owned"]
 
 BirthDate = NewType("BirthDate", date)
 type BirthDateRejection = Literal["birth_date_out_of_range"]
@@ -58,6 +81,16 @@ class Account:
     goals: tuple[Skill, ...] = ()
     # Without one, each device decides.
     theme: Theme | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ThemePurchase:
+    """The fact that an account bought a theme, with the price in points that it paid."""
+
+    account: AccountId
+    theme: Theme
+    price: int
+    bought_at: datetime
 
 
 def may_manage(principal: Account, account: AccountId) -> bool:

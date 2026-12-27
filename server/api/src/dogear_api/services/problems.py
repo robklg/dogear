@@ -63,6 +63,10 @@ type ProblemCode = Literal[
     "challenge_unknown",
     "challenge_answered",
     "challenge_replaced",
+    "theme_owned",
+    "theme_not_for_sale",
+    "balance_too_low",
+    "theme_not_owned",
 ]
 
 UNAUTHORIZED = 401
@@ -98,6 +102,10 @@ STATUS: Mapping[ProblemCode, int] = {
     "challenge_unknown": NOT_FOUND,
     "challenge_answered": CONFLICT,
     "challenge_replaced": CONFLICT,
+    "theme_owned": CONFLICT,
+    "theme_not_for_sale": CONFLICT,
+    "balance_too_low": CONFLICT,
+    "theme_not_owned": CONFLICT,
 }
 
 

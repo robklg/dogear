@@ -263,9 +263,117 @@ def _add_set_theme(
         operation_id="setTheme",
         tags=["accounts"],
         summary="Set the theme of the account that is signed in",
-        description="The theme replaces the earlier one. It is cleared when left out, and the device then decides.",
+        description="The theme replaces the earlier one. It is cleared when left out, and the device then decides. An account chooses only a theme that it owns.",
         response_description="The account with its new theme.",
         dependencies=wiring.dependencies.get("set_theme"),
+    )
+
+
+def _add_list_themes(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    accounts: AccountsService[PrincipalT] = wiring.services["accounts"]
+    list_themes_handler = checked(
+        accounts.list_themes,
+        "The accounts.list_themes method of GET /account/themes",
+        ("principal",),
+        asynchronous=True,
+    )
+
+    list_themes_authorize = wiring.authorizer()
+
+    async def list_themes_principal(
+        *,
+        sign_in: Annotated[str | None, Security(sign_in_1)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in},
+            list_themes_authorize,
+            "APIKey",
+        )
+
+    async def list_themes(
+        *,
+        principal: Annotated[PrincipalT, Depends(list_themes_principal)],
+    ) -> object:
+        return dispatch(
+            await list_themes_handler(
+                principal=principal,
+            ),
+            contract.ListThemes.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/account/themes",
+        list_themes,
+        methods=["GET"],
+        status_code=200,
+        response_model=models.ThemeList,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="listThemes",
+        tags=["accounts"],
+        summary="List the further themes for the account that is signed in",
+        description="Each theme beside the light and the dark one, with whether the account owns it, and the balance of the account.",
+        response_description="The further themes and the balance.",
+        dependencies=wiring.dependencies.get("list_themes"),
+    )
+
+
+def _add_buy_theme(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    accounts: AccountsService[PrincipalT] = wiring.services["accounts"]
+    buy_theme_handler = checked(
+        accounts.buy_theme,
+        "The accounts.buy_theme method of POST /account/themes",
+        ("principal", "body"),
+        asynchronous=True,
+    )
+
+    buy_theme_authorize = wiring.authorizer()
+
+    async def buy_theme_principal(
+        *,
+        sign_in: Annotated[str | None, Security(sign_in_1)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in},
+            buy_theme_authorize,
+            "APIKey",
+        )
+
+    async def buy_theme(
+        *,
+        principal: Annotated[PrincipalT, Depends(buy_theme_principal)],
+        body: Annotated[models.ThemePurchase, Body(media_type="application/json")],
+    ) -> object:
+        return dispatch(
+            await buy_theme_handler(
+                principal=principal,
+                body=body,
+            ),
+            contract.BuyTheme.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/account/themes",
+        buy_theme,
+        methods=["POST"],
+        status_code=200,
+        response_model=models.ThemeList,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="buyTheme",
+        tags=["accounts"],
+        summary="Buy a theme for the account that is signed in",
+        description="The account pays the price of the theme from its balance and owns it from then on. The price is the one that the person confirmed. The chosen theme of the account stays.",
+        response_description="The further themes and the balance after the purchase.",
+        dependencies=wiring.dependencies.get("buy_theme"),
     )
 
 
@@ -505,6 +613,8 @@ LITERAL_ROUTES: Final = (
     ("get_account", _add_get_account),
     ("set_goals", _add_set_goals),
     ("set_theme", _add_set_theme),
+    ("list_themes", _add_list_themes),
+    ("buy_theme", _add_buy_theme),
     ("list_accounts", _add_list_accounts),
 )
 TEMPLATED_ROUTES: Final = (

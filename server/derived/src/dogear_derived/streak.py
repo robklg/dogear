@@ -35,6 +35,11 @@ def streaks(days: Iterable[date]) -> Sequence[Streak]:
     return found
 
 
+def longest_streak(days: Iterable[date]) -> int:
+    """The days of the longest run, however long ago, and 0 without a day."""
+    return max((each.days for each in streaks(days)), default=0)
+
+
 def last_streak(days: Iterable[date]) -> Streak | None:
     found = streaks(days)
     return found[-1] if found else None

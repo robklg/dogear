@@ -87,6 +87,8 @@ LOOK_ROOT = "web/src/"
 LOOK_SUFFIXES = (".css", ".tsx")
 # The stylesheet that declares the tokens.
 MAIN_STYLESHEET = "web/src/app.css"
+# A stylesheet here holds the tokens of one further theme, apart from index.css.
+FURTHER_THEMES = "web/src/themes/"
 SCREENS = "web/src/components/"
 SCREEN_PARTS = "web/src/components/ui/"
 BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
@@ -332,8 +334,21 @@ def themes_of(values: Sequence[str]) -> tuple[str, str] | None:
     return (light, dark) if HEX_COLOUR.fullmatch(light) and HEX_COLOUR.fullmatch(dark) else None
 
 
-def contrast_flags(stylesheet: str, pairs: Sequence[Pair]) -> list[str]:
-    """Compare the colour tokens that a stylesheet declares, in both themes."""
+def theme_of_stylesheet(path: str) -> str | None:
+    """Return the theme that a stylesheet of one further theme holds, or None for another file."""
+    name = path.removeprefix(FURTHER_THEMES)
+    if name in (path, "index.css") or not name.endswith(".css"):
+        return None
+    return name.removesuffix(".css")
+
+
+def contrast_flags(stylesheet: str, pairs: Sequence[Pair], theme: str | None = None) -> list[str]:
+    """Compare the colour tokens that a stylesheet declares.
+
+    Without a theme the stylesheet holds the light and the dark one, else that theme alone.
+    """
+    themes = THEMES if theme is None else (theme,)
+    meant = "each theme" if theme is None else f"the {theme} theme"
     declared: dict[str, list[str]] = {}
     for match in TOKEN_DECLARATION.finditer(BLOCK_COMMENT.sub("", stylesheet)):
         declared.setdefault(match.group(1), []).append(match.group(2).strip())
@@ -342,7 +357,7 @@ def contrast_flags(stylesheet: str, pairs: Sequence[Pair]) -> list[str]:
     names = list(dict.fromkeys(name for pair in pairs for name in (pair.front, pair.back)))
     colours = {name: themes_of(declared.get(name, [])) for name in names}
     lines = [
-        f"- {code(name)}: no single colour for each theme that this report can read"
+        f"- {code(name)}: no single colour for {meant} that this report can read"
         for name in names
         if colours[name] is None
     ]
@@ -350,13 +365,14 @@ def contrast_flags(stylesheet: str, pairs: Sequence[Pair]) -> list[str]:
         front, back = colours[pair.front], colours[pair.back]
         if front is None or back is None:
             continue
-        for theme, one, other in zip(THEMES, front, back):
+        # A stylesheet of one theme has one colour for each token, which stands first.
+        for name, one, other in zip(themes, front, back):
             ratio = contrast(one, other)
             if ratio < pair.bound:
                 # Rounded down, so that a ratio below the bound never reads as the bound.
                 shown = f"{math.floor(ratio * 100) / 100:.2f}:1, below {pair.bound:g}:1"
                 lines.append(
-                    f"- {code(pair.front)} on {code(pair.back)} in the {theme} theme:"
+                    f"- {code(pair.front)} on {code(pair.back)} in the {name} theme:"
                     f" contrast {shown}"
                 )
     lines.extend(
@@ -386,8 +402,9 @@ def look_of(
         actions = primary_actions(text) if is_screen(path) else 0
         if actions > 1:
             lines.append(f"- {code(path)}: {counted(actions, 'primary action')}")
-        if path == MAIN_STYLESHEET:
-            lines.extend(contrast_flags(text, PAIRS))
+        theme = theme_of_stylesheet(path)
+        if path == MAIN_STYLESHEET or theme is not None:
+            lines.extend(contrast_flags(text, PAIRS, theme))
     return Look(lines=tuple(lines))
 
 

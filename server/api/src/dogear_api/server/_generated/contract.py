@@ -21,6 +21,8 @@ OperationDependencies = TypedDict(
         "get_account": Sequence[params.Depends],
         "set_goals": Sequence[params.Depends],
         "set_theme": Sequence[params.Depends],
+        "list_themes": Sequence[params.Depends],
+        "buy_theme": Sequence[params.Depends],
         "list_accounts": Sequence[params.Depends],
         "set_book_languages": Sequence[params.Depends],
         "set_app_language": Sequence[params.Depends],
@@ -143,6 +145,33 @@ class SetTheme:
         responses={
             "200": Declared(media_type="application/json", model=models.Account),
             "401": Declared(media_type="application/json", model=models.Problem),
+            "409": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class ListThemes:
+    """Plans of the list_themes operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.ThemeList),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class BuyTheme:
+    """Plans of the buy_theme operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.ThemeList),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "409": Declared(media_type="application/json", model=models.Problem),
             "422": Declared(media_type="application/json", model=models.Problem),
             "500": Declared(media_type="application/json", model=models.Fault),
         },

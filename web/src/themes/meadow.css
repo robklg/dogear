@@ -1,0 +1,12 @@
+[data-theme="meadow"]:not(:has(#app > main[data-theme="dark"])) {
+  color-scheme: light;
+  --paper: #f1f8ea;
+  --ink: #17261a;
+  --quiet: #2c4735;
+  --line: #55775b;
+  --soft: #d6e8c8;
+  --accent: #e8a300;
+  --on-accent: #17261a;
+  --alert: #8a1a1a;
+  --focus: #9a3d00;
+}

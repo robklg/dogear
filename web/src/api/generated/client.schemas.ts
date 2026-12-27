@@ -84,6 +84,10 @@ export const ProblemCode = {
   challenge_unknown: 'challenge_unknown',
   challenge_answered: 'challenge_answered',
   challenge_replaced: 'challenge_replaced',
+  theme_owned: 'theme_owned',
+  theme_not_for_sale: 'theme_not_for_sale',
+  balance_too_low: 'balance_too_low',
+  theme_not_owned: 'theme_not_owned',
 } as const;
 
 /**
@@ -202,7 +206,7 @@ export const Skill = {
 } as const;
 
 /**
- * The colours in which an account sees the app.
+ * The colours in which an account sees the app. Only requests use this list. An answer gives a theme as a string.
  */
 export type Theme = typeof Theme[keyof typeof Theme];
 
@@ -210,6 +214,12 @@ export type Theme = typeof Theme[keyof typeof Theme];
 export const Theme = {
   light: 'light',
   dark: 'dark',
+  meadow: 'meadow',
+  deep_sea: 'deep_sea',
+  strawberry: 'strawberry',
+  campfire: 'campfire',
+  treasure_map: 'treasure_map',
+  northern_lights: 'northern_lights',
 } as const;
 
 /**
@@ -225,6 +235,73 @@ export interface Goals {
  */
 export interface ThemeChoice {
   theme?: Theme;
+}
+
+/**
+ * A theme that an account buys, at the price that the person confirmed.
+ */
+export interface ThemePurchase {
+  theme: Theme;
+  /**
+     * The price in points that the person confirmed.
+     * @minimum 1
+     * @maximum 100000000
+     */
+  price: number;
+}
+
+/**
+ * What earns a theme that is not for sale, and how far the account is.
+ */
+export interface ThemeCondition {
+  /** What is counted: streak_days, finished_books or met_challenges. A client skips a theme with a condition that it does not know. */
+  kind: string;
+  /**
+     * The number that earns the theme.
+     * @minimum 1
+     * @maximum 100000
+     */
+  target: number;
+  /**
+     * The number that the account has. It may be above the target.
+     * @minimum 0
+     * @maximum 100000
+     */
+  reached: number;
+}
+
+/**
+ * A theme that an account buys or earns. One for sale has a price, and one that is earned a condition.
+ */
+export interface OfferedTheme {
+  /** A theme, as Theme lists it. A client skips one that it does not know. */
+  theme: string;
+  /** Whether the account can choose it. */
+  owned: boolean;
+  /**
+     * What the theme costs, in points. Present for a theme that is for sale.
+     * @minimum 1
+     * @maximum 100000000
+     */
+  price?: number;
+  condition?: ThemeCondition;
+}
+
+/**
+ * The further themes for an account, and its balance.
+ */
+export interface ThemeList {
+  /**
+     * The balance of the account, as Balance gives it.
+     * @minimum 0
+     * @maximum 100000000
+     */
+  points: number;
+  /**
+     * The themes beside the light and the dark one, in the order in which they are shown.
+     * @maxItems 50
+     */
+  themes: OfferedTheme[];
 }
 
 /**

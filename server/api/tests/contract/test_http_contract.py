@@ -48,7 +48,7 @@ from dogear_application.accounts import SignedIn
 from dogear_application.books import BookDetails
 from dogear_application.ports import Candidate, ReadPages
 from dogear_application.reading import ReadingSessionView
-from dogear_domain.accounts import Account
+from dogear_domain.accounts import THEMES, Account
 from dogear_domain.assessment import Question
 from dogear_domain.books import Author, Book, BookTitle, Recognition, new_cover
 from dogear_domain.challenges import ChallengeAnswer, ChallengeOffer
@@ -185,6 +185,8 @@ RETELLING = "PUT /reading-sessions/{readingSessionId}/retellings/{language}"
 FINISHED_BOOK = "PUT /books/{bookId}/finished"
 BOOK_PROGRESS = "GET /books/{bookId}/progress"
 DELETED_BOOK = "DELETE /books/{bookId}"
+# The most that the contract allows as a price.
+MOST_PRICE = 100_000_000
 # The cover of the household's book, and the cover of the catalogue, are found by
 # an identifier of the last kind and an odd one.
 COVER_OF_A_BOOK = "GET /books/{bookId}/cover"
@@ -211,6 +213,29 @@ def kind_of(identifier: object) -> int:
 def is_odd(identifier: str) -> bool:
     """Whether a generated identifier is a number and odd. A malformed one is not."""
     return identifier.isascii() and identifier.isdecimal() and int(identifier) % 2 == 1
+
+
+BUY_THEME = "POST /account/themes"
+# The first theme, at its price, and the reading that earns it: days in a row of
+# 30 minutes, 60 points on the first and 65 on each later one.
+PRICE_OF_THE_FIRST = 700
+PURCHASE: dict[str, str | int] = {"theme": "meadow", "price": PRICE_OF_THE_FIRST}
+DAYS_THAT_EARN_A_THEME = 11
+READ_FOR_A_THEME = timedelta(minutes=30)
+
+
+def is_a_purchase(body: object) -> bool:
+    """Whether a generated body is a purchase that the contract allows."""
+    match body:
+        case {"theme": str(theme), "price": int(price), **others}:
+            return (
+                not others
+                and theme in THEMES
+                and not isinstance(price, bool)
+                and 1 <= price <= MOST_PRICE
+            )
+        case _:
+            return False
 
 
 ANSWER_CHALLENGE = "PUT /challenges/{challengeId}/answer"
@@ -325,6 +350,8 @@ class Household:
             case.body["bookId"] = str(self.book.id)
         await self.prepare_book_path(case)
         await self.prepare_challenge_path(case)
+        if label_of(case) == BUY_THEME and is_a_purchase(case.body):
+            case.body = dict(PURCHASE)
         if (
             label_of(case)
             in {
@@ -430,6 +457,21 @@ def app(wiring: Wiring) -> FastAPI:
     return build_app(wiring)
 
 
+async def read_for_a_theme(wiring: Wiring, reader: Account) -> None:
+    """Handed-in reading sessions with a day, in a book of their own."""
+    book = await wiring.books.add(reader.id, "The Owl", "en", None)
+    assert isinstance(book, Book)
+    for number in range(DAYS_THAT_EARN_A_THEME):
+        session = ReadingSessionId(wiring.identifiers.new())
+        start = STARTED - timedelta(days=DAYS_THAT_EARN_A_THEME - number)
+        stop = start + READ_FOR_A_THEME
+        _ = await wiring.reading.start(reader.id, session, book.id, start)
+        _ = await wiring.reading.stop(reader.id, session, stop)
+        _ = await wiring.reading.complete_without_summary(reader.id, session, stop)
+        assert await wiring.reading.pages_complete(reader.id, session, "en") is None
+    assert await wiring.rewards.balance(reader) >= PRICE_OF_THE_FIRST
+
+
 @pytest.fixture(scope="session")
 def household(wiring: Wiring) -> Household:
     async def prepare() -> Household:
@@ -444,6 +486,7 @@ def household(wiring: Wiring) -> Household:
         book = await wiring.books.add(reader.id, "The Fox and the Crow", "en", 48, details)
         assert isinstance(book, Book)
         assert book.has_cover
+        await read_for_a_theme(wiring, reader)
         return Household(wiring, reader, book)
 
     return asyncio.run(prepare())

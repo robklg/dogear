@@ -4,7 +4,13 @@ from datetime import date, timedelta
 
 import pytest
 
-from dogear_derived.streak import Streak, last_streak, makes_streak_day, streaks
+from dogear_derived.streak import (
+    Streak,
+    last_streak,
+    longest_streak,
+    makes_streak_day,
+    streaks,
+)
 
 
 def march(day: int) -> date:
@@ -66,3 +72,18 @@ def test_the_days_can_be_in_any_order_and_twice() -> None:
 )
 def test_a_streak_runs_over_the_end_of_a_month_and_a_year(days: tuple[date, ...]) -> None:
     assert streaks(days) == [Streak(len(days), days[-1])]
+
+
+@pytest.mark.requirement("THEME-003")
+@pytest.mark.parametrize(
+    ("days", "longest"),
+    [
+        ([], 0),
+        ([march(14)], 1),
+        ([march(1), march(3), march(4), march(5), march(9), march(10)], 3),
+        ([march(14), march(14), march(15)], 2),
+    ],
+    ids=["none", "one day", "in the middle", "a day twice"],
+)
+def test_the_longest_streak_is_the_longest_run_of_days(days: list[date], longest: int) -> None:
+    assert longest_streak(days) == longest

@@ -2,22 +2,25 @@ import { render } from "preact";
 
 import * as api from "./api";
 import "./app.css";
+import "./themes/index.css";
 import { browserCoverPixels } from "./cover-pixels";
 import { browserCoverStore } from "./cover-store";
 import { uuidSource } from "./logic";
+import { isTheme } from "./logic/themes";
 import { browserHistory } from "./history";
 import { keepOfflineCopy } from "./offline-copy";
 import { browserPhotoScaler } from "./photo-scaler";
 import { browserPhotoStore } from "./photo-store";
 import { startApp } from "./start";
-import { pageTheme } from "./theme";
+import { pageTheme, paperOf } from "./theme";
 import { followKeyboard } from "./viewport";
 
 async function start(): Promise<void> {
   const root = document.getElementById("app");
   if (import.meta.env.DEV && location.pathname === "/gallery" && root !== null) {
     const { Gallery } = await import("./gallery/Gallery");
-    render(<Gallery />, root);
+    const chosen = new URLSearchParams(location.search).get("theme");
+    render(<Gallery {...(isTheme(chosen) ? { themes: [chosen] } : {})} />, root);
     return;
   }
   if (import.meta.env.VITE_MOCK_API === "true") {
@@ -59,7 +62,11 @@ async function start(): Promise<void> {
     languages: navigator.languages,
     isVisible: () => document.visibilityState === "visible",
     page: document.documentElement,
-    showTheme: pageTheme(document.documentElement, document.querySelectorAll('meta[name="theme-color"]')),
+    showTheme: pageTheme(
+      document.documentElement,
+      document.querySelectorAll('meta[name="theme-color"]'),
+      paperOf(document),
+    ),
     root,
     now: () => Date.now(),
     // Over plain HTTP on a home network the browser offers no randomUUID.

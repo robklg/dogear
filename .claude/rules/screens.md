@@ -3,6 +3,7 @@ paths:
   - "web/src/components/**"
   - "web/src/gallery/**"
   - "web/src/app.css"
+  - "web/src/themes/**"
 ---
 
 # The look and UX of a screen
@@ -19,13 +20,15 @@ that make a screen do that, and the components give most of them.
 3. Every other control is a part of `web/src/components/ui`: a quiet or a
    text button, a field, a notice, a cover.
 4. A colour, a size, a space and a radius is a token of `web/src/app.css`. A
-   new colour has a value for both themes in one `light-dark()`. A text
-   keeps a contrast of 7:1 with its background.
+   new colour has a value for light and for dark in one `light-dark()`, and
+   each further theme of `web/src/themes` gives its own value. A text keeps
+   a contrast of 7:1 with its background.
 5. One layout serves a phone and a desktop. A wider window gives more room
    and no other behaviour.
 6. Nothing moves while a reader reads or writes.
 7. A new component or state joins `web/src/gallery/Gallery.tsx`. `make
-   run-web` serves it at `/gallery`, in both themes.
+   run-web` serves it at `/gallery` in the light and the dark theme, and at
+   `/gallery?theme=<theme>` in a further one.
 8. An action is on the screen of the thing it acts on. The books screen
    chooses a book; what is done with one book is on the book screen.
 9. Actions that end or remove something sit together at the end of the

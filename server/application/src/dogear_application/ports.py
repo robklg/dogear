@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from typing import Literal, NewType, Protocol, runtime_checkable
 from uuid import UUID
 
-from dogear_domain.accounts import Account, AccountName, BirthDate, Theme, Tier
+from dogear_domain.accounts import Account, AccountName, BirthDate, Theme, ThemePurchase, Tier
 from dogear_domain.assessment import (
     Answer,
     Assessment,
@@ -788,6 +788,27 @@ class Challenges(Protocol):
 
 
 @runtime_checkable
+class Purchases(Protocol):
+    """The themes that accounts bought."""
+
+    async def of_account(self, account: AccountId) -> Sequence[ThemePurchase]:
+        """The purchases of the account, in the order of their moments."""
+        ...
+
+    async def hold(self, account: AccountId) -> None:
+        """Hold the purchases of a stored account until the unit of work ends.
+
+        A second unit of work that asks for the same one waits, so two purchases of
+        one account never interleave.
+        """
+        ...
+
+    async def add(self, purchase: ThemePurchase) -> None:
+        """Store the purchase. One of a theme that the account bought already is a fault."""
+        ...
+
+
+@runtime_checkable
 class UnitOfWork(Protocol):
     @property
     def accounts(self) -> Accounts: ...
@@ -818,6 +839,9 @@ class UnitOfWork(Protocol):
 
     @property
     def challenges(self) -> Challenges: ...
+
+    @property
+    def purchases(self) -> Purchases: ...
 
 
 @runtime_checkable

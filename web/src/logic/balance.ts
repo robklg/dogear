@@ -26,6 +26,8 @@ export interface Balance {
   readonly refresh: () => Promise<void>;
   /** Ask once more: when the network returns. */
   readonly wake: () => Promise<void>;
+  /** Take over a balance that another answer of the core server told. */
+  readonly tell: (points: number) => void;
 }
 
 export interface BalancePorts {
@@ -128,6 +130,9 @@ export function createBalance(ports: BalancePorts): Balance {
           };
     }),
     streak,
+    tell: (points) => {
+      read.update((balance) => ({ ...balance, points }));
+    },
     streakOfSession: computed(() => {
       const start = ports.submittedStart.value;
       return start !== null && read.value.value?.streak?.lastDay === dayOf(Date.parse(start)) ? streak.value : null;

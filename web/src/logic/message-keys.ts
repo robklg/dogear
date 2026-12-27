@@ -57,6 +57,10 @@ export const rejectionMessage: Readonly<Record<RejectionCode, MessageKey>> = {
   challenge_unknown: "rejectionChallengeUnknown",
   challenge_answered: "rejectionChallengeAnswered",
   challenge_replaced: "rejectionChallengeReplaced",
+  theme_owned: "rejectionThemeOwned",
+  theme_not_for_sale: "rejectionThemeNotForSale",
+  balance_too_low: "rejectionBalanceTooLow",
+  theme_not_owned: "rejectionThemeNotOwned",
 };
 
 /** What to tell a person whose request the core server did not confirm, or null when it did. */

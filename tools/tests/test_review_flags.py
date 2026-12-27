@@ -326,6 +326,24 @@ TOKENS = """\
 """
 
 
+MEADOW_STYLESHEET = "web/src/themes/meadow.css"
+# The raw colours of a theme are its tokens, so the report on raw colours leaves them out.
+MEADOW = """\
+[data-theme="meadow"] {
+  color-scheme: light;
+  --paper: #ffffff;
+  --ink: #000000;
+  --quiet: #000000;
+  --line: #000000;
+  --soft: #ffffff;
+  --accent: #ffffff;
+  --on-accent: #000000;
+  --alert: #000000;
+  --focus: #000000;
+}
+"""
+
+
 def look(path: str, before: str, after: str) -> list[str]:
     """Return the lines of the report on the look for a change of one file."""
     found = look_of([Change(path, "changed")], lambda _path: before, lambda _path: after)
@@ -444,6 +462,29 @@ class LookAndUx(unittest.TestCase):
 
     def test_a_removed_stylesheet_has_no_contrast(self) -> None:
         self.assertEqual(look(STYLESHEET, TOKENS, ""), [])
+
+    def test_a_low_pair_of_a_theme_stylesheet_is_listed_once_with_the_name_of_the_theme(
+        self,
+    ) -> None:
+        after = MEADOW.replace("--quiet: #000000", "--quiet: #777777")
+        self.assertEqual(
+            look(MEADOW_STYLESHEET, MEADOW, after),
+            [
+                "- `--quiet` on `--paper` in the meadow theme: contrast 4.47:1, below 7:1",
+                "- `--quiet` on `--soft` in the meadow theme: contrast 4.47:1, below 7:1",
+            ],
+        )
+
+    def test_a_token_that_a_theme_stylesheet_lacks_is_named_with_the_theme(self) -> None:
+        after = MEADOW.replace("  --focus: #000000;\n", "")
+        self.assertEqual(
+            look(MEADOW_STYLESHEET, MEADOW, after),
+            ["- `--focus`: no single colour for the meadow theme that this report can read"],
+        )
+
+    def test_the_stylesheet_that_imports_the_themes_has_no_contrast(self) -> None:
+        index = '@import "./meadow.css";\n'
+        self.assertEqual(look("web/src/themes/index.css", "", index), [])
 
 
 def contexts(path: str, text: str, kind: str = "changed") -> list[str]:

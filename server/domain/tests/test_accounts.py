@@ -1,9 +1,10 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from uuid import uuid4
 
 import pytest
 
 from dogear_domain.accounts import (
+    FREE_THEMES,
     NAME_MAX_LENGTH,
     ROLES,
     THEMES,
@@ -13,6 +14,7 @@ from dogear_domain.accounts import (
     BirthDate,
     Role,
     Theme,
+    ThemePurchase,
     Tier,
     listed_role,
     may_manage,
@@ -141,3 +143,29 @@ def test_a_theme_is_found_by_its_name(theme: Theme) -> None:
 @pytest.mark.requirement("ACC-011")
 def test_an_unknown_name_names_no_theme() -> None:
     assert theme_named("sepia") is None
+
+
+@pytest.mark.requirement("ACC-011")
+def test_the_themes_are_light_dark_and_six_further_ones() -> None:
+    assert THEMES == (
+        "light",
+        "dark",
+        "meadow",
+        "deep_sea",
+        "strawberry",
+        "campfire",
+        "treasure_map",
+        "northern_lights",
+    )
+    assert FREE_THEMES == ("light", "dark")
+
+
+@pytest.mark.requirement("THEME-001")
+def test_a_purchase_holds_the_price_that_was_paid_and_its_moment() -> None:
+    moment = datetime(2026, 3, 14, 17, 0, tzinfo=UTC)
+    account = AccountId(uuid4())
+
+    purchase = ThemePurchase(account, "meadow", 700, moment)
+
+    assert (purchase.account, purchase.theme) == (account, "meadow")
+    assert (purchase.price, purchase.bought_at) == (700, moment)

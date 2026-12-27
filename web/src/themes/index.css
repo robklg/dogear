@@ -1,0 +1,17 @@
+/*
+ * The further themes, one file each. A file holds one rule: its `color-scheme` and the nine tokens of
+ * src/app.css as hex colours. `make review-flags` compares their contrast.
+ *
+ * Each selector ends in `:not(:has(...))`: while the reading screen shows, a further theme does not
+ * match the root, so the page behind the dark screen takes the default tokens in their dark values.
+ *
+ * `:has` never joins the selector list of the tokens in src/app.css. The build writes a list with
+ * `:has` as one `:is(...)`, which gives the whole list the weight of `:has`, and the default tokens
+ * would then win over every further theme.
+ */
+@import "./meadow.css";
+@import "./deep_sea.css";
+@import "./strawberry.css";
+@import "./campfire.css";
+@import "./treasure_map.css";
+@import "./northern_lights.css";

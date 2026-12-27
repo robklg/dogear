@@ -1,7 +1,7 @@
 import { createRef, type JSX } from "preact";
 import { useId, useLayoutEffect } from "preact/hooks";
 
-import type { Book, Logic } from "../logic";
+import type { Book, Line, Logic } from "../logic";
 import { fill, messages } from "../messages";
 import { changeScreen } from "../motion";
 import { ChallengeOnBooks } from "./ChallengeNote";
@@ -134,17 +134,50 @@ function FinishedShelf({ logic }: { readonly logic: Logic }): JSX.Element | null
   );
 }
 
-/** What the account has and its streak, as quiet lines of one block, each while there is something. */
-function BalanceLines({ logic }: { readonly logic: Logic }): JSX.Element | null {
-  const lines = [logic.balance.line.value, logic.balance.streak.value].flatMap((line) => line ?? []);
-  return lines.length === 0 ? null : (
-    <div>
-      {lines.map(({ message, values }) => (
-        <p key={message} class="hint">
-          {fill(messages.value[message], values)}
-        </p>
-      ))}
+interface BalanceBlockProps {
+  /** The balance in a sentence, or null while there is nothing to tell. */
+  readonly balance: string | null;
+  readonly streak: string | null;
+  /** The path of the themes screen, and how to show it. */
+  readonly href: string;
+  readonly open: () => void;
+}
+
+/**
+ * What the account has and its streak, as quiet lines of one block. The balance
+ * leads to what it is for: the themes (SCREEN-084).
+ */
+export function BalanceBlock({ balance, streak, href, open }: BalanceBlockProps): JSX.Element {
+  return (
+    <div class="balance">
+      {balance === null ? null : (
+        <Link variant="text" href={href} open={open}>
+          {balance}
+        </Link>
+      )}
+      {streak === null ? null : <p class="hint">{streak}</p>}
     </div>
+  );
+}
+
+function told(line: Line | null): string | null {
+  return line === null ? null : fill(messages.value[line.message], line.values);
+}
+
+/** The block of the balance, while there is something to say in it. */
+function BalanceLines({ logic }: { readonly logic: Logic }): JSX.Element | null {
+  const { navigation } = logic;
+  const balance = told(logic.balance.line.value);
+  const streak = told(logic.balance.streak.value);
+  return (balance ?? streak) === null ? null : (
+    <BalanceBlock
+      balance={balance}
+      streak={streak}
+      href={navigation.pathOf("themes")}
+      open={() => {
+        navigation.open("themes");
+      }}
+    />
   );
 }
 

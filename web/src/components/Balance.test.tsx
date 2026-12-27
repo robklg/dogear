@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/preact";
+import { fireEvent, screen, waitFor } from "@testing-library/preact";
 import { expect, test, vi } from "vitest";
 
 import { settled } from "../test/fakes";
@@ -57,6 +57,38 @@ test("SCREEN-060 the screen of a household without books shows no balance", asyn
 });
 
 const day = 24 * 60 * minutes;
+
+test("SCREEN-084 the balance leads to the themes, and Back returns to the books", async () => {
+  const made = device();
+  made.server.holdSignIn(bookworm);
+  made.server.givePoints(bookworm, 240);
+  await made.open();
+  await heading("Books");
+
+  fireEvent.click(await screen.findByRole("link", { name: "You have 240 dog-ears." }));
+  await heading("Colours");
+  press("Back");
+
+  expect(await heading("Books")).toBeDefined();
+});
+
+test.each([
+  ["has earned nothing", 0],
+  ["spent everything", 700],
+])("SCREEN-084 for a reader who %s the books screen has no balance and no way to the themes", async (_told, given) => {
+  const made = device();
+  made.server.holdSignIn(bookworm);
+  if (given > 0) {
+    made.server.givePoints(bookworm, given);
+    await made.server.buyTheme("meadow", given);
+  }
+  await made.open();
+  await heading("Books");
+  await settled();
+
+  expect(main()).not.toContain("dog-ear");
+  expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).not.toContain("/themes");
+});
 
 test("SCREEN-061 the screen of a household without books shows no streak", async () => {
   const made = device([]);

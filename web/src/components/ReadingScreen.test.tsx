@@ -82,6 +82,19 @@ test("SCREEN-008 SCREEN-054 the reading screen stays dark for an account with th
   expect(screen.getByRole("main").getAttribute("data-theme")).toBe("dark");
 });
 
+test("SCREEN-008 SCREEN-054 the reading screen is dark for an account with a further theme", async () => {
+  const account = { ...bookworm, theme: "meadow" };
+  const { server, open } = device([fox], account);
+  server.holdSignIn(account);
+  const { logic } = await open();
+  await heading("Books");
+  await startReading();
+
+  expect(logic.theme.value).toBe("meadow");
+  // The rule of a further theme stands aside while this screen shows (src/themes/index.css).
+  expect(screen.getByRole("main").getAttribute("data-theme")).toBe("dark");
+});
+
 test("a reader who stops reading is asked for a summary", async () => {
   await deviceOfReader();
 

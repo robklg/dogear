@@ -306,6 +306,35 @@ If an account does not see the book of its challenge of a reading speed
 Rationale: a deleted book takes its reading sessions along (BOOK-017), so the
 challenge cannot be met, and its text has no title.
 
+### THEME-005 The themes of an account
+When an account asks for its themes, the core server shall answer with its
+balance and with each further theme, whether the account owns it, and its price
+or its condition with how far the account is.
+Rationale: a reader sees what a theme takes. An account sees only its own.
+
+### THEME-006 A purchase that is refused
+If an account buys a theme that it owns, that has no price or another one than
+the account confirmed, or that costs more than its balance, then the core server
+shall refuse it and record nothing. It shall store one purchase of an account at
+a time.
+Rationale: a reader pays what they agreed to, once. Two devices together never
+spend more than the balance.
+
+### THEME-007 Only an owned theme is chosen
+If an account chooses a theme that it does not own, then the core server shall
+refuse it with `theme_not_owned`. It shall keep a chosen theme until the account
+chooses another.
+Rationale: a theme is worth saving for only while it has to be bought or earned.
+Colours do not change by themselves when a deleted book lowers what the reader
+reached.
+
+### THEME-008 A theme changes nothing but colours
+The core server shall give an account the same questions, scores, streak,
+statistics and challenges whatever themes it bought or chose, and lower only the
+balance by the price.
+Rationale: dog-ears buy looks. What a reader is asked and what is measured stay
+the same for every reader.
+
 ### SYS-001 No request for a core server without its database
 While the database gives no answer, the core server shall answer a request
 for its readiness with status 503 and the code `database_unreachable`.

@@ -28,6 +28,7 @@ import type {
   RejectionCode,
   ScanApi,
   ScannedPage,
+  ThemeApi,
   StatisticsApi,
   WordsApi,
   Recognition,
@@ -292,9 +293,14 @@ export interface FakeCoreServer
     FinishedBooksApi,
     BalanceApi,
     ChallengeApi,
+    ThemeApi,
     StatisticsApi,
     ScanApi,
     WordsApi {
+  /** Give the account points beside those that it earned. */
+  givePoints: (account: Account, points: number) => void;
+  /** Let the account own a theme, as if it had bought it for nothing. */
+  giveTheme: (account: Account, theme: string) => void;
   /** Put a challenge into the household for the account, with its questions, as if the core server had offered it. */
   offerChallenge: (account: Account, challenge: Challenge) => void;
   /** Make every recorded reading session one without a day, as one that was stored before days were. */
@@ -646,6 +652,15 @@ export function fakeCoreServer(
       answer((sender) => core.answerChallenge(sender, challengeId, { ...chosen })),
     answerChallengeQuestion: async (challengeId, questionId, chosen) =>
       answer((sender) => core.answerChallengeQuestion(sender, challengeId, questionId, { ...chosen })),
+    listThemes: async () => answer(core.listThemes),
+    buyTheme: async (theme, price) => answer((sender) => core.buyTheme(sender, { theme, price })),
+    givePoints: (account, points) => {
+      household = { ...household, gifts: [...(household.gifts ?? []), { accountId: account.id, points }] };
+    },
+    giveTheme: (account, theme) => {
+      const purchase = { accountId: account.id, theme, price: 0 };
+      household = { ...household, purchases: [...(household.purchases ?? []), purchase] };
+    },
     offerChallenge: (account, challenge) => {
       const challenges = [...(household.challenges ?? []), { accountId: account.id, challenge }];
       household = { ...household, challenges };

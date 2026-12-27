@@ -21,6 +21,7 @@ import {
   getAnswerChallengeResponseMock,
   getAnswerQuestionResponseMock,
   getAskChallengeResponseMock,
+  getBuyThemeResponseMock,
   getCompleteWithoutSummaryResponseMock,
   getGetAccountResponseMock,
   getGetBalanceResponseMock,
@@ -35,6 +36,7 @@ import {
   getListBookmarksResponseMock,
   getListBooksResponseMock,
   getListFinishedBooksResponseMock,
+  getListThemesResponseMock,
   getListUnfinishedReadingSessionsResponseMock,
   getListUnknownWordsResponseMock,
   getRecogniseBookPhotoResponseMock,
@@ -94,12 +96,14 @@ import type {
   StatisticList,
   StatisticsOverTime,
   ThemeChoice,
+  ThemeList,
+  ThemePurchase,
   TierSettings,
   UnknownWordPage,
   WordSuggestions
 } from './client.schemas';
 
-export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getSetGoalsResponseMock, getSetThemeResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getSetAppLanguageResponseMock, getSetTierResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookProgressResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getListUnfinishedReadingSessionsResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getScanPagesResponseMock, getSubmitSummaryResponseMock, getCompleteWithoutSummaryResponseMock, getListBookmarksResponseMock, getGetBalanceResponseMock, getAskChallengeResponseMock, getAnswerChallengeResponseMock, getAnswerChallengeQuestionResponseMock, getListFinishedBooksResponseMock, getGetStatisticsResponseMock, getTellAgainResponseMock, getAnswerQuestionResponseMock, getSuggestWordsResponseMock, getListUnknownWordsResponseMock, getStateReadingTimeResponseMock } from './client.faker';
+export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getSetGoalsResponseMock, getSetThemeResponseMock, getListThemesResponseMock, getBuyThemeResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getSetAppLanguageResponseMock, getSetTierResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookProgressResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getListUnfinishedReadingSessionsResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getScanPagesResponseMock, getSubmitSummaryResponseMock, getCompleteWithoutSummaryResponseMock, getListBookmarksResponseMock, getGetBalanceResponseMock, getAskChallengeResponseMock, getAnswerChallengeResponseMock, getAnswerChallengeQuestionResponseMock, getListFinishedBooksResponseMock, getGetStatisticsResponseMock, getTellAgainResponseMock, getAnswerQuestionResponseMock, getSuggestWordsResponseMock, getListUnknownWordsResponseMock, getStateReadingTimeResponseMock } from './client.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -179,6 +183,30 @@ export const getSetThemeMockHandler = (overrideResponse?: Account | ((info: Para
     return HttpResponse.json(overrideResponse !== undefined
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getSetThemeResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getListThemesMockHandler = (overrideResponse?: ThemeList | ((info: Parameters<HttpResponseResolver>[0]) => Promise<ThemeList> | ThemeList), options?: RequestHandlerOptions) => {
+  return http.get('*/account/themes', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListThemesResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getBuyThemeMockHandler = (overrideResponse?: ThemeList | ((info: Parameters<HttpResponseResolver<PathParams, ThemePurchase>>[0]) => Promise<ThemeList> | ThemeList), options?: RequestHandlerOptions) => {
+  return http.post<PathParams, ThemePurchase>('*/account/themes', async (info: Parameters<HttpResponseResolver<PathParams, ThemePurchase>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getBuyThemeResponseMock(),
       { status: 200
       })
   }, options)
@@ -615,6 +643,8 @@ export const getDogearMock = () => [
   getGetAccountMockHandler(),
   getSetGoalsMockHandler(),
   getSetThemeMockHandler(),
+  getListThemesMockHandler(),
+  getBuyThemeMockHandler(),
   getListAccountsMockHandler(),
   getSetBookLanguagesMockHandler(),
   getSetAppLanguageMockHandler(),

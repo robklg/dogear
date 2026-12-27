@@ -17,6 +17,8 @@ import {
   getGetAccountResponseMock,
   getGetBalanceMockHandler,
   getAskChallengeMockHandler,
+  getBuyThemeMockHandler,
+  getListThemesMockHandler,
   getGetBookProgressMockHandler,
   getGetReadingSessionMockHandler,
   getGetReadingSessionResponseMock,
@@ -111,6 +113,9 @@ export function mockApiHandlers(): RequestHandler[] {
     getGetReadingSessionMockHandler(() => withEarned(getGetReadingSessionResponseMock())),
     // A random balance is in the hundred millions.
     getGetBalanceMockHandler({ points: 240 }),
+    // A random theme is none that the app knows.
+    getListThemesMockHandler({ points: 240, themes: [{ theme: "meadow", owned: false, price: 700 }] }),
+    getBuyThemeMockHandler({ points: 240, themes: [{ theme: "meadow", owned: true, price: 700 }] }),
     // A random challenge is of no kind that the app knows: there is none.
     getAskChallengeMockHandler({}),
     // Random words are no words, and no page of a random collection ends.

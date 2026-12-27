@@ -27,6 +27,7 @@ import type {
   TierSettings,
   Goals,
   ThemeChoice,
+  ThemePurchase,
   Bookmark,
   Retelling,
   Answer as AnswerOfQuestion,
@@ -69,7 +70,8 @@ import {
   type Scored,
 } from "./quiz";
 import { languageCodeOf, type LanguageCode } from "../logic/languages";
-import type { Account, Book, CandidatePage, FinishedBook, ReadingSessionStatistics } from "../logic/ports";
+import type { Account, Book, CandidatePage, FinishedBook, ReadingSessionStatistics, ThemeList } from "../logic/ports";
+import { isOwned, offeredThemes, purchaseRefusal, type Reached } from "./themes";
 import { skillsOf } from "../logic/skills";
 import { tiers, type Tier } from "../logic/tiers";
 import { candidatesFor, knowsCover } from "./catalogue";
@@ -126,6 +128,10 @@ export interface Household {
   readonly finishes?: readonly { readonly accountId: string; readonly bookId: string; readonly finishedAt: string }[];
   /** The challenges that were put into the household, the one offered last at the end. */
   readonly challenges?: readonly HeldChallenge[];
+  /** The themes that accounts bought, each with the price paid. */
+  readonly purchases?: readonly { readonly accountId: string; readonly theme: string; readonly price: number }[];
+  /** Points that a test gave an account beside those that it earned. */
+  readonly gifts?: readonly { readonly accountId: string; readonly points: number }[];
 }
 
 export const EMPTY_HOUSEHOLD: Household = {
@@ -491,13 +497,54 @@ function daysFrom(day: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** The streak that ends on the last streak day of the account, or undefined where no day counts. */
-function streakOf(household: Household, accountId: string): Balance["streak"] {
-  const counted = new Set(
+/** The streak days of the account. */
+function streakDaysOf(household: Household, accountId: string): ReadonlySet<string> {
+  return new Set(
     household.readingSessions
       .flatMap((found) => (found.accountId === accountId ? (found.day ?? []) : []))
       .filter((day) => isStreakDay(handedInOn(household, accountId, day))),
   );
+}
+
+/** The most streak days that followed each other. */
+function longestStreak(days: ReadonlySet<string>): number {
+  let longest = 0;
+  for (const day of days) {
+    let length = 1;
+    while (days.has(daysFrom(day, length))) {
+      length += 1;
+    }
+    longest = Math.max(longest, length);
+  }
+  return longest;
+}
+
+/** What the account has reached of the conditions of the earned themes. */
+function reachedBy(household: Household, accountId: string): Reached {
+  const finished = (household.finishes ?? []).filter((finish) => finish.accountId === accountId);
+  return {
+    streak_days: longestStreak(streakDaysOf(household, accountId)),
+    finished_books: new Set(finished.map((finish) => finish.bookId)).size,
+    met_challenges: (household.challenges ?? []).filter(
+      (held) => held.accountId === accountId && held.challenge.state === "met",
+    ).length,
+  };
+}
+
+function boughtBy({ purchases = [] }: Household, accountId: string): readonly string[] {
+  return purchases.filter((purchase) => purchase.accountId === accountId).map((purchase) => purchase.theme);
+}
+
+function themesOf(household: Household, accountId: string): ThemeList {
+  return {
+    points: balanceOf(household, accountId),
+    themes: offeredThemes(boughtBy(household, accountId), reachedBy(household, accountId)),
+  };
+}
+
+/** The streak that ends on the last streak day of the account, or undefined where no day counts. */
+function streakOf(household: Household, accountId: string): Balance["streak"] {
+  const counted = streakDaysOf(household, accountId);
   const lastDay = [...counted].sort().at(-1);
   if (lastDay === undefined) {
     return undefined;
@@ -525,14 +572,18 @@ function scoredOf(household: Household, found: RecordedReadingSession): Scored {
   };
 }
 
-/** What all handed-in reading sessions and met challenges of the account earned. Nothing can be bought yet. */
+/** What all handed-in reading sessions and met challenges of the account earned, less what it spent, at least zero. */
 function balanceOf(household: Household, accountId: string): number {
   const ofSessions = sumOf(
     household.readingSessions
       .filter((found) => found.accountId === accountId && found.readingSession.state === "completed")
       .map((found) => earnedOf(scoredOf(household, found))?.points ?? 0),
   );
-  return ofSessions + pointsOfChallenges(household.challenges ?? [], accountId);
+  const own = <Entry extends { readonly accountId: string }>(entries: readonly Entry[] = []): readonly Entry[] =>
+    entries.filter((entry) => entry.accountId === accountId);
+  const given = sumOf(own(household.gifts).map(({ points }) => points));
+  const spent = sumOf(own(household.purchases).map(({ price }) => price));
+  return Math.max(0, ofSessions + pointsOfChallenges(household.challenges ?? [], accountId) + given - spent);
 }
 
 function readingTimeField(scored: Scored): Pick<Bookmark, "readingTime"> {
@@ -762,8 +813,12 @@ export interface CoreServer {
   readonly setAppLanguage: (sender: Account | null, accountId: string, body: AppLanguage) => Outcome<Account>;
   /** An account sets its own goals: at least one, each once, in the order of the skills. */
   readonly setGoals: (sender: Account | null, body: Goals) => Outcome<Account>;
-  /** An account sets its own theme. A theme that is left out is cleared. */
+  /** An account sets its own theme, one that it owns. A theme that is left out is cleared. */
   readonly setTheme: (sender: Account | null, body: ThemeChoice) => Outcome<Account>;
+  /** The further themes of the sender, with its balance. */
+  readonly listThemes: (sender: Account | null) => Outcome<ThemeList>;
+  /** The sender buys a theme at the price that they confirmed, and is answered with the list. */
+  readonly buyTheme: (sender: Account | null, purchase: ThemePurchase) => Outcome<ThemeList>;
   /** A reader gets their own books, and a parent every book. */
   readonly listBooks: (sender: Account | null) => Outcome<readonly Book[]>;
   readonly addBook: (sender: Account | null, book: NewBook) => Outcome<Book>;
@@ -1187,7 +1242,32 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         return chosen.length === 0 ? refused("goals_empty") : ownChanged({ ...currentOf(account), goals: chosen });
       }),
     setTheme: (sender, { theme }) =>
-      asSignedIn(sender, (account) => ownChanged(withTheme(currentOf(account), theme))),
+      asSignedIn(sender, (account) => {
+        const household = store.read();
+        const isChoosable =
+          theme === undefined || isOwned(theme, boughtBy(household, account.id), reachedBy(household, account.id));
+        return isChoosable ? ownChanged(withTheme(currentOf(account), theme)) : refused("theme_not_owned");
+      }),
+    listThemes: (sender) => asSignedIn(sender, (account) => confirmed(themesOf(store.read(), account.id))),
+    buyTheme: (sender, { theme, price }) =>
+      asSignedIn(sender, (account) => {
+        const household = store.read();
+        const code = purchaseRefusal(
+          theme,
+          price,
+          boughtBy(household, account.id),
+          reachedBy(household, account.id),
+          balanceOf(household, account.id),
+        );
+        if (code !== null) {
+          return refused(code);
+        }
+        change((held) => ({
+          ...held,
+          purchases: [...(held.purchases ?? []), { accountId: account.id, theme, price }],
+        }));
+        return confirmed(themesOf(store.read(), account.id));
+      }),
     setTier: (sender, accountId, settings) =>
       asSignedIn(sender, (account) => {
         if (account.role !== "parent") {

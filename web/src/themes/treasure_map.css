@@ -1,0 +1,12 @@
+[data-theme="treasure_map"]:not(:has(#app > main[data-theme="dark"])) {
+  color-scheme: light;
+  --paper: #f6e8c6;
+  --ink: #2e1f0c;
+  --quiet: #4a3818;
+  --line: #7f6638;
+  --soft: #e8d3a0;
+  --accent: #9c2f1c;
+  --on-accent: #fffaf0;
+  --alert: #821616;
+  --focus: #1f5673;
+}

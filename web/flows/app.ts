@@ -93,7 +93,7 @@ async function completeOnboarding(page: Page): Promise<void> {
   await button(page, "Next").click();
   await expectScreen(page, "Which languages do you read in?");
   await button(page, "Next").click();
-  await expectScreen(page, "Light or dark?");
+  await expectScreen(page, "Which colours should the app have?");
   await button(page, "Next").click();
   await expectScreen(page, "What do you want to get better at?");
   // A click: the box shows the goal once the app has taken it.

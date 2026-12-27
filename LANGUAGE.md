@@ -20,7 +20,10 @@ _Avoid_: user, login
 
 **App language**: The language in which an account uses the app. While it has none, the browser decides.
 
-**Theme**: The colours in which an account sees the app, such as light or dark. While it has none, the device decides.
+**Theme**: The colours in which an account sees the app. The light and the dark theme belong to every account; a further theme is bought or earned. While an account has chosen none, the device decides between light and dark.
+
+**Owned theme**: A theme that an account can choose: light, dark, one that it bought, or one whose condition its reading meets.
+_Avoid_: unlocked
 
 **Setting**: A choice on the account screen about how an account uses the app: the app language, the book languages, the theme or the goals.
 
@@ -162,7 +165,13 @@ _Avoid_: chart, diagram
 **Collection**: The unknown words of a reader, each once, with its explanation and whether it is learned.
 _Avoid_: glossary
 
-**Balance**: The points that an account has: what all its reading sessions and met challenges earned, less what it spent.
+**Balance**: The points that an account has: what all its reading sessions and met challenges earned, less the prices of its purchases.
+
+**Price**: What a theme costs, in points.
+
+**Purchase**: The fact that an account bought a theme, with the price it paid.
+
+**Condition**: What earns a theme that is not for sale, such as a streak of 30 days.
 
 **Challenge**: Something extra that the app offers a reader now and then, with what it asks, when it is met, what it earns and the goal it belongs to, if any.
 _Avoid_: quest, mission
@@ -175,7 +184,7 @@ _Avoid_: quest, mission
 
 **Met challenge**: An accepted challenge whose condition the facts of its run fulfil. It is a derived value.
 
-**Reward**: Something a reader earns from derived values, such as points or a badge.
+**Reward**: Something a reader earns from derived values, such as points or a theme.
 _Avoid_: prize, achievement, trophy
 
 ## Project

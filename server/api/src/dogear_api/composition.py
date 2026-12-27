@@ -66,7 +66,7 @@ from dogear_application.ports import (
     UnderlineFinder,
 )
 from dogear_application.reading import ReadingUseCases
-from dogear_application.rewards import RewardUseCases
+from dogear_application.rewards import RewardUseCases, ThemeUseCases
 from dogear_application.statistics import StatisticsUseCases
 from dogear_application.story_notes import ATTEMPT_TIME_LIMIT as STORY_NOTE_TIME_LIMIT
 from dogear_application.story_notes import StoryNoteUseCases
@@ -177,6 +177,10 @@ class Wiring:
         return RewardUseCases(database=self.database)
 
     @property
+    def themes(self) -> ThemeUseCases:
+        return ThemeUseCases(database=self.database, clock=self.clock)
+
+    @property
     def challenges(self) -> ChallengeUseCases:
         return ChallengeUseCases(
             database=self.database, clock=self.clock, identifiers=self.identifiers
@@ -243,7 +247,7 @@ def build_app(
     accounts = wiring.accounts
     app = server.create_app(
         system=System(SystemUseCases(wiring.database), background or BackgroundWork()),
-        accounts=Accounts(accounts, SignInCookie(secure=secure_cookie)),
+        accounts=Accounts(accounts, wiring.themes, SignInCookie(secure=secure_cookie)),
         books=Books(wiring.books),
         reading=ReadingSessions(
             wiring.reading,

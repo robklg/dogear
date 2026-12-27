@@ -1,6 +1,7 @@
 // The samples of the challenges: the challenge screen in each of its states, and the lines on the other screens.
 import type { JSX } from "preact";
 
+import { BalanceBlock } from "../components/BooksScreen";
 import { ChallengeFrame, type ChallengeActions } from "../components/ChallengeScreen";
 import { ChallengeNote, ChallengeWay } from "../components/ChallengeNote";
 import { Button } from "../components/ui/Button";
@@ -114,10 +115,12 @@ function OtherScreens(): JSX.Element {
     <>
       <div class="window" data-sample="books-line">
         <ScreenFrame title="Books with a challenge" primary={{ label: "Open the book", act: nothing }}>
-          <div>
-            <p class="hint">You have 240 dog-ears.</p>
-            <p class="hint">Your reading streak: 4 days.</p>
-          </div>
+          <BalanceBlock
+            balance="You have 240 dog-ears."
+            streak="Your reading streak: 4 days."
+            href="/themes"
+            open={nothing}
+          />
           <ChallengeWay line={booksLineOf(speed, false)} open={nothing} />
           <section class="current-book">
             <Cover url={null} title="The Fox and the Crow" size="large" />

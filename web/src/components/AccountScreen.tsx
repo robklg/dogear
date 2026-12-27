@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import { Fragment, type JSX } from "preact";
 
 import { settingIds, type Logic } from "../logic";
 import { fill, messages } from "../messages";
@@ -9,6 +9,22 @@ import { Link } from "./ui/Link";
 import { Alert } from "./ui/Notice";
 import { ScreenFrame } from "./ui/ScreenFrame";
 
+/** The way to the themes. While the onboarding is open, it stands in the place of that screen. */
+function ThemesLink({ logic }: { readonly logic: Logic }): JSX.Element | null {
+  const { navigation, onboarding } = logic;
+  return onboarding.isOpen.value ? null : (
+    <Link
+      variant="text"
+      href={navigation.pathOf("themes")}
+      open={() => {
+        navigation.open("themes");
+      }}
+    >
+      {messages.value.themesLink}
+    </Link>
+  );
+}
+
 export function AccountScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
   const { signOut, navigation } = logic;
@@ -16,7 +32,10 @@ export function AccountScreen({ logic }: { readonly logic: Logic }): JSX.Element
     <ScreenFrame title={text.accountTitle} back={logic.navigation.back}>
       <p>{fill(text.greeting, { name: signOut.accountName.value ?? "" })}</p>
       {settingIds.map((id) => (
-        <Setting key={id} id={id} settings={logic.settings} />
+        <Fragment key={id}>
+          <Setting id={id} settings={logic.settings} />
+          {id === "theme" ? <ThemesLink logic={logic} /> : null}
+        </Fragment>
       ))}
       {logic.view.isParent.value ? (
         <Link

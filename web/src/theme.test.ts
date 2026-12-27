@@ -1,6 +1,6 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
-import { pageTheme } from "./theme";
+import { pageTheme, paperOf } from "./theme";
 
 /** The elements of the page that carry the theme, as index.html has them. */
 function page(): { readonly root: HTMLElement; readonly bars: readonly HTMLMetaElement[] } {
@@ -35,6 +35,59 @@ test("SCREEN-054 without a theme the device decides again", () => {
 
   expect(root.hasAttribute("data-theme")).toBe(false);
   expect(bars.map((bar) => bar.getAttribute("content"))).toEqual(["#fdfcf8", "#17181b"]);
+});
+
+test("SCREEN-054 a further theme marks the page and gives both bars the colour of its paper", () => {
+  const { root, bars } = page();
+  const show = pageTheme(root, bars, (theme) => `paper of ${theme}`);
+
+  show("meadow");
+
+  expect(root.getAttribute("data-theme")).toBe("meadow");
+  expect(bars.map((bar) => bar.getAttribute("content"))).toEqual(["paper of meadow", "paper of meadow"]);
+});
+
+test.each(["light", "dark", null] as const)(
+  "SCREEN-054 after a further theme, %s is as before and reads no paper",
+  (chosen) => {
+    const { root, bars } = page();
+    const paperOf = vi.fn(() => "#062a3a");
+    const show = pageTheme(root, bars, paperOf);
+    show("deep_sea");
+    paperOf.mockClear();
+
+    show(chosen);
+
+    const content = bars.map((bar) => bar.getAttribute("content"));
+    expect(content).toEqual(
+      chosen === "light" ? ["#fdfcf8", "#fdfcf8"] : chosen === "dark" ? ["#17181b", "#17181b"] : ["#fdfcf8", "#17181b"],
+    );
+    expect(paperOf).not.toHaveBeenCalled();
+  },
+);
+
+test("SCREEN-054 a bar without a media query takes no paper for light or dark", () => {
+  const meta = document.createElement("meta");
+  meta.setAttribute("content", "#abcdef");
+  const paperOf = vi.fn(() => "#062a3a");
+  const show = pageTheme(document.createElement("html"), [meta], paperOf);
+
+  show("dark");
+
+  expect(meta.getAttribute("content")).toBe("#abcdef");
+  expect(paperOf).not.toHaveBeenCalled();
+});
+
+test("SCREEN-054 the element that the paper is read from is gone again", () => {
+  const before = document.body.childElementCount;
+  const style = document.createElement("style");
+  style.textContent = '[data-theme="meadow"] { background-color: rgb(1, 2, 3); }';
+  document.head.append(style);
+
+  expect(paperOf(document)("meadow")).toBe("rgb(1, 2, 3)");
+
+  expect(document.body.childElementCount).toBe(before);
+  style.remove();
 });
 
 test("a page without a colour for the theme keeps the bar of the browser", () => {

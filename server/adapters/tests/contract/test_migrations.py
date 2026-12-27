@@ -152,6 +152,28 @@ def test_an_account_and_a_reading_session_of_before_goals_have_none(
     assert (tuple(account), tuple(session)) == (([], None), ([],))
 
 
+@pytest.mark.requirement("THEME-001")
+@pytest.mark.requirement("MIG-002")
+def test_an_account_of_before_purchases_keeps_its_theme_and_has_none(
+    alembic_runner: MigrationContext, alembic_engine: Engine
+) -> None:
+    _ = alembic_runner.migrate_up_before("0026")
+    with alembic_engine.begin() as connection:
+        _ = connection.execute(
+            text(
+                "INSERT INTO accounts (id, name, name_key, role, password_hash, theme) "
+                "VALUES (gen_random_uuid(), 'Bookworm', 'bookworm', 'reader', 'a hash', 'dark')"
+            )
+        )
+
+    _ = alembic_runner.migrate_up_to("heads")
+
+    with alembic_engine.connect() as connection:
+        account = connection.execute(text("SELECT name, theme FROM accounts")).one()
+        purchases = connection.execute(text("SELECT theme FROM theme_purchases")).all()
+    assert (tuple(account), len(purchases)) == (("Bookworm", "dark"), 0)
+
+
 @pytest.mark.requirement("SES-015")
 @pytest.mark.requirement("SCORE-006")
 @pytest.mark.requirement("MIG-002")

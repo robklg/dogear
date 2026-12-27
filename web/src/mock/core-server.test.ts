@@ -1020,6 +1020,70 @@ describe.each(standIns)("the goals and the theme, as $name answers them", ({ ope
 
     expect(await server.setGoals(["vocabulary"])).toEqual(notSignedIn);
     expect(await server.setTheme("dark")).toEqual(notSignedIn);
+    expect(await server.listThemes()).toEqual(notSignedIn);
+    expect(await server.buyTheme("meadow", 700)).toEqual(notSignedIn);
+  });
+
+  /** Read twenty minutes on each of so many days: 40 dog-ears a day for the time, and five from the second day. */
+  async function readDays(server: Api, days: number): Promise<void> {
+    const book = await dataOf(server.addBook({ title: "The Fox and the Crow", language: knownLanguage("en") }));
+    for (let day = 0; day < days; day += 1) {
+      const date = new Date(Date.UTC(2026, 0, 1 + day, 16));
+      const id = `00000000-0000-4000-8000-0000000001${String(day).padStart(2, "0")}`;
+      const stopped = new Date(date.getTime() + 20 * 60_000).toISOString();
+      await dataOf(server.startReadingSession(id, { bookId: book.id, startedAt: date.toISOString() }) as Promise<Answer<unknown>>);
+      await dataOf(server.stopReading(id, { stoppedAt: stopped }) as Promise<Answer<unknown>>);
+      await dataOf(server.completeWithoutSummary(id, { completedAt: stopped }) as Promise<Answer<unknown>>);
+    }
+  }
+
+  test("THEME-005 a new account has a balance of zero and owns none of the six further themes", async () => {
+    const server = await signedIn();
+
+    const { points, themes } = await dataOf(server.listThemes());
+
+    expect(points).toBe(0);
+    expect(themes).toEqual([
+      { theme: "meadow", owned: false, price: 700 },
+      { theme: "deep_sea", owned: false, price: 1400 },
+      { theme: "strawberry", owned: false, price: 2100 },
+      { theme: "campfire", owned: false, condition: { kind: "streak_days", target: 30, reached: 0 } },
+      { theme: "treasure_map", owned: false, condition: { kind: "finished_books", target: 5, reached: 0 } },
+      { theme: "northern_lights", owned: false, condition: { kind: "met_challenges", target: 5, reached: 0 } },
+    ]);
+  });
+
+  test("THEME-006 THEME-007 a purchase is refused until the balance covers it, and happens once", async () => {
+    const server = await signedIn();
+
+    expect(await server.buyTheme("meadow", 700)).toEqual(rejected("balance_too_low"));
+    expect(await server.buyTheme("meadow", 600)).toEqual(rejected("theme_not_for_sale"));
+    expect(await server.buyTheme("campfire", 700)).toEqual(rejected("theme_not_for_sale"));
+    expect(await server.buyTheme("dark", 700)).toEqual(rejected("theme_owned"));
+    expect(await server.setTheme("meadow")).toEqual(rejected("theme_not_owned"));
+
+    await readDays(server, 16);
+    const { points } = await dataOf(server.listThemes());
+    const bought = await dataOf(server.buyTheme("meadow", 700));
+
+    expect(bought.points).toBe(points - 700);
+    expect(bought.themes[0]).toEqual({ theme: "meadow", owned: true, price: 700 });
+    expect((await dataOf(server.getBalance())).points).toBe(points - 700);
+    expect(await server.buyTheme("meadow", 700)).toEqual(rejected("theme_owned"));
+    expect(await dataOf(server.setTheme("meadow"))).toMatchObject({ theme: "meadow" });
+  });
+
+  test("THEME-003 a streak of 30 days earns its theme", async () => {
+    const server = await signedIn();
+
+    await readDays(server, 30);
+
+    const { themes } = await dataOf(server.listThemes());
+    expect(themes[3]).toEqual({
+      theme: "campfire",
+      owned: true,
+      condition: { kind: "streak_days", target: 30, reached: 30 },
+    });
   });
 
   test("SES-014 a reading session records the goals of its first start, and none where the start gives none", async () => {

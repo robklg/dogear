@@ -29,6 +29,7 @@ import {
   type SearchRequest,
   type SessionOperation,
   type Statistic,
+  type ThemeList,
 } from "../logic/ports";
 import { base64Of } from "../logic/base64";
 import type { Skill } from "../logic/skills";
@@ -303,6 +304,21 @@ export async function setTheme(theme: Theme | null): Promise<Answer<Account>> {
     async () => client.setTheme(theme === null ? {} : { theme }, inTime()),
     200,
     shaped(accountSchema),
+  );
+}
+
+/** The further themes of the account that is signed in, with its balance. */
+export async function listThemes(): Promise<Answer<ThemeList>> {
+  return answerTo("listThemes", async () => client.listThemes(inTime()), 200, shaped(contract.ListThemesResponse));
+}
+
+/** Buy a theme at the price that the person confirmed. */
+export async function buyTheme(theme: Theme, price: number): Promise<Answer<ThemeList>> {
+  return answerTo(
+    "buyTheme",
+    async () => client.buyTheme({ theme, price }, inTime()),
+    200,
+    shaped(contract.BuyThemeResponse),
   );
 }
 
