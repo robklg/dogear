@@ -31,26 +31,15 @@ nothing about people.
   asks of a judgement that does not reproduce: a second reading before a
   reader is asked, a judgement from the text itself, such as a line that
   breaks off, or a mark that asks less.
-- **Explanations that fit the sentence.** Four things go wrong with unknown
-  words. An underlined term of several words that runs over the end of a line
-  comes back as two words: a line that goes on under the next line of print
-  is one entry. A typed word with a typing mistake is not found in the stored
-  text and gets no explanation: decide whether a word that nearly matches a
-  word of the passage is taken as that word or put to the reader as a
-  question. An explanation gives the general meaning also where the author
-  does something with the word in its sentence, such as a play with another
-  word of it: it says what the word means there, and names the other word
-  where the meaning depends on it. The browser app writes the word and
-  "means:" before an explanation that itself starts with "This means": one of
-  the two goes, and stored explanations stay readable.
 - **A dictionary for unknown words.** An explanation is what a model writes,
   and nobody notices a wrong one. An unknown word is looked up in a
   dictionary outside the instance, and what it says goes to the model, which
   still decides what the word means in its sentence. Only the word and its
   language leave the instance, and without an answer of the dictionary the
-  model explains as today. A word that the stored text does not hold gets no
-  explanation and no word question (WORD-005), stays in the collection and
-  can never be learned: it gets a general explanation, marked as general.
+  model explains as today. A word that the stored text does not hold and that
+  has no near match there gets no explanation and no word question (WORD-005),
+  stays in the collection and can never be learned: it gets a general
+  explanation, marked as general.
   Decide the dictionary by its licence and its coverage of Dutch and English,
   whether a general explanation has a word question, and what an evaluation
   measures.
@@ -106,6 +95,14 @@ nothing about people.
 
 ## Later
 
+- **A word of an expression that its sentence plays with.** An explanation
+  says what a word does in its sentence, and names the other word. Where the
+  word stands in a fixed expression and the sentence does more with it, such
+  as a character who takes it literally, the explanation gives the expression
+  and leaves out the rest: 1 of 6 such explanations of the evaluation told
+  both, and 12 of 12 of the other words whose sentence does something with
+  them (`evals/results.md`). Decide whether the instructions repair it, or the
+  key of the evaluation, which asks for words of the passage.
 - **Questions or a report about a whole book.** A finished book ends with its
   celebration. Decide whether a reader can also ask for a few questions or a
   short report about the whole book, later and only when they want to. Decide

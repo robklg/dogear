@@ -23,6 +23,12 @@ that photo are lost.
 
 Of the models that pass, the cheaper one wins. When none passes,
 `FIND_UNDERLINES` stays off.
+
+A second rule, `joins_lines`, says whether a model reads a line that goes on
+under the next line of print as one entry. The key names the entries that go on
+over a line end. Of those of the three repetitions together, on the answered
+photos, at least 80 % come back as one entry with exactly their words. Without
+such an entry nothing is decided about it.
 """
 
 from collections.abc import Sequence
@@ -56,6 +62,9 @@ class Repetition:
     longest_seconds: float
     # Dollars, for all photos.
     cost: float
+    # The entries over a line end of the answered photos, and those that came back as one.
+    over_line_end: int = 0
+    joined: int = 0
 
     @property
     def missed(self) -> int:
@@ -84,6 +93,15 @@ def passes_once(held: Repetition) -> bool:
 
 def passes(held: UnderlineStanding) -> bool:
     return len(held.repetitions) == REPETITIONS and all(map(passes_once, held.repetitions))
+
+
+def joins_lines(held: UnderlineStanding) -> bool | None:
+    """Whether the second rule holds, or None where nothing is decided about it."""
+    total = sum(one.over_line_end for one in held.repetitions)
+    if len(held.repetitions) != REPETITIONS or not total:
+        return None
+    # At least 80 %.
+    return 5 * sum(one.joined for one in held.repetitions) >= 4 * total
 
 
 def choose(standings: Sequence[UnderlineStanding]) -> UnderlineStanding | None:

@@ -308,7 +308,11 @@ class UnknownWord(ContractModel):
         ),
     ]
     text: Annotated[
-        str, Field(description="The word, as the reader named it.", examples=["flattery"])
+        str,
+        Field(
+            description="The word as the reader named it, or as the book prints it where a typed word was taken as a near match.",
+            examples=["flattery"],
+        ),
     ]
     language: Annotated[
         str,
@@ -1170,7 +1174,7 @@ class WordQuestion(ContractModel):
     word: Annotated[
         str | None,
         Field(
-            description="The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.",
+            description="The word that is asked about, as the book prints it where a typed word was taken as a near match. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.",
             examples=["flattery"],
         ),
     ] = None

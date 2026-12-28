@@ -228,6 +228,37 @@ class UnknownWordContract:
         assert stored == scan
         assert cleared == replace(scan, pages=(), underlined=())
 
+    @pytest.mark.requirement("WORD-013")
+    async def test_a_near_match_is_read_back_and_is_the_word_from_then_on(
+        self, database: Database
+    ) -> None:
+        near = Explanation(FLATTERY, "Sweet words.", "by the flattery", 12, "Flattery")
+        question = replace(QUESTION, id=QuestionId(UUID(int=32)), word=FLATTERY)
+        typed = replace(NAMED, words=(UnknownWord(FLATTERY, "flatery", "typed"),))
+        async with database.begin() as work:
+            assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
+        await hand_in(database, FIRST, NOW)
+        async with database.begin() as work:
+            await work.unknown_words.add(typed)
+            await work.assessments.record(
+                replace(assessment(FIRST, 40, question), explanations=(near,))
+            )
+
+        async with database.begin() as work:
+            explanations = await work.unknown_words.explanations([FLATTERY])
+            recorded = await work.unknown_words.of_reader(ACCOUNT.id)
+            asked = await work.unknown_words.asked_in(FIRST)
+            named = await work.unknown_words.named([FLATTERY])
+            of_sessions = await work.unknown_words.of_sessions([FIRST])
+
+        assert explanations == {FLATTERY: near}
+        assert [word.text for word in recorded] == ["Flattery"]
+        printed = AskedWord(FLATTERY, "Flattery", FIRST, BOOK.id, near.text)
+        assert asked == {FLATTERY: printed}
+        assert named == {FLATTERY: printed}
+        assert of_sessions == {FIRST: typed}
+
 
 class TestMemoryUnknownWords(UnknownWordContract):
     @pytest.fixture

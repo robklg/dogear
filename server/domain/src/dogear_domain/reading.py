@@ -37,6 +37,8 @@ HYPHENATION = re.compile(r"(?<=\w)-\n\s*(?=\w)")
 DIVIDED_AT_END = re.compile(r"(?<=\w)-$")
 # An en dash or an em dash.
 DASH = re.compile("[\u2013\u2014]")
+# A mark that ends a sentence or a part of one. A hyphen at a word is none: "two- and three-legged".
+CLAUSE_ENDS = frozenset(".,;:!?\u2026\u2013\u2014")
 
 type Framing = Literal["whole", "partial", "clipped"]
 type Legibility = Literal["clear", "partly", "poor"]
@@ -414,11 +416,12 @@ def count_words(text: str) -> int:
 def text_words(text: str) -> Sequence[str]:
     """The words of a text in order. Case, punctuation and line breaks do not change them."""
     joined = HYPHENATION.sub("", normalize("NFC", text))
-    return [
-        word
-        for run in joined.split()
-        if (word := "".join(letter for letter in run.casefold() if letter.isalnum()))
-    ]
+    return [word for run in joined.split() if (word := folded(run))]
+
+
+def folded(run: str) -> str:
+    """A run between spaces as it is compared: its letters and digits, without case."""
+    return "".join(letter for letter in run.casefold() if letter.isalnum())
 
 
 def word_runs(text: str) -> frozenset[str]:
@@ -503,15 +506,37 @@ def words_of(pages: Sequence[Page]) -> Words:
 
     A word that a page break divides is one word, of the page where it starts.
     """
+    return [(folded(word), number) for word, number in printed_words(pages)]
+
+
+def printed_words(pages: Sequence[Page]) -> Words:
+    """The words of `words_of` as they are printed, each with the number of its page.
+
+    A word that a line break or a page break divides is one word, without its hyphen.
+    A dash separates two words. A mark that ends a clause and stands apart, a dash
+    too, is kept with the word before it. A hyphen that stands apart is a dash, and is
+    kept as an en dash, which tells it from the hyphen of a word.
+    """
     words: Words = []
     divided = False
     for page in pages:
         text = page.text or ""
-        found = [(word, page.number) for word in quoted_words(text)]
-        if divided and found and words:
-            (start, number), (end, _) = words[-1], found.pop(0)
-            words[-1] = (start + end, number)
-        words.extend(found)
+        spaced = DASH.sub(r" \g<0> ", text)
+        joined = HYPHENATION.sub("", normalize("NFC", spaced))
+        for run in joined.split():
+            if not folded(run):
+                # The word before can be on the page before.
+                marks = run.replace("-", "\u2013")
+                if words and not divided and not CLAUSE_ENDS.isdisjoint(marks):
+                    word, number = words[-1]
+                    words[-1] = (word + marks, number)
+            elif divided and words:
+                start, number = words[-1]
+                words[-1] = (start.removesuffix("-") + run, number)
+                divided = False
+            else:
+                words.append((run, page.number))
+                divided = False
         divided = DIVIDED_AT_END.search(text.rstrip()) is not None
     return words
 

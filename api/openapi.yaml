@@ -2530,7 +2530,7 @@ components:
           example: 018f4ea1-6f7a-7b8c-8d9e-0f1a2b3c4d5e
         text:
           type: string
-          description: The word, as the reader named it.
+          description: The word as the reader named it, or as the book prints it where a typed word was taken as a near match.
           example: flattery
         language:
           type: string
@@ -3770,7 +3770,7 @@ components:
           example: false
         word:
           type: string
-          description: The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.
+          description: The word that is asked about, as the book prints it where a typed word was taken as a near match. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.
           example: flattery
         explanation:
           type: string

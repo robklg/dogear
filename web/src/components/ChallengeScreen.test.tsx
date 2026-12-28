@@ -242,6 +242,21 @@ test("SCREEN-082 a check asks one question, explains it after the answer and cou
   });
 });
 
+test("SCREEN-073 SCREEN-082 an answered question of a check shows the word with its explanation below it", async () => {
+  await opened(words);
+  await toChallenge("Your challenge");
+  expect(screen.queryByRole("term")).toBeNull();
+
+  press("Thirsty");
+
+  await waitFor(() => {
+    expect(screen.getByRole("term").textContent).toBe("perched");
+  });
+  expect(screen.getByRole("term").getAttribute("lang")).toBe("en");
+  expect(screen.getByRole("definition").textContent).toBe("What “perched” means.");
+  expect(main()).not.toContain("means:");
+});
+
 test("SCREEN-082 DEVICE-021 an answer that is stored after the run shows, and so does the count", async () => {
   const made = await opened({ ...words, lastDay: "2026-03-14" });
   await toChallenge("Your challenge");

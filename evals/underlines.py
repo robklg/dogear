@@ -14,6 +14,7 @@ from pydantic import ValidationError
 
 from dogear_domain.reading import quoted_words
 from dogear_worker.underline_instructions import (
+    DEFAULT_MODEL,
     EFFORT,
     MAX_TOKENS,
     UNDERLINES,
@@ -27,11 +28,14 @@ from evals.underline_decision import (
     Repetition,
     UnderlineStanding,
     choose,
+    joins_lines,
 )
 
 # The model that reads the pages, and a larger one, because a faint line may need it.
 MODELS = (HAIKU, SONNET)
 KEY_FILE = "key.json"
+# The fewest words of an entry that goes on over a line end.
+LEAST_OVER_LINE_END = 2
 MEDIA_TYPES = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
@@ -48,6 +52,8 @@ class KeyedPhoto(Record):
     file: str
     underlined: tuple[str, ...]
     faint: tuple[str, ...]
+    # The entries of `underlined` that go on over a line end.
+    over_line_end: tuple[str, ...] = ()
 
 
 class Key(Record):
@@ -61,6 +67,7 @@ class Photo:
     content: bytes = field(repr=False)
     underlined: tuple[str, ...] = field(repr=False)
     faint: tuple[str, ...] = field(repr=False)
+    over_line_end: tuple[str, ...] = field(default=(), repr=False)
 
     @property
     def label(self) -> str:
@@ -68,7 +75,10 @@ class Photo:
 
 
 def _key_of(directory: Path) -> Key:
-    broken = f"{KEY_FILE} is broken: it lists photos, each with file, underlined and faint."
+    broken = (
+        f"{KEY_FILE} is broken: it lists photos, each with file, underlined and faint, and "
+        "in over_line_end only entries of underlined with two words or more."
+    )
     try:
         key = Key.model_validate_json((directory / KEY_FILE).read_bytes())
     except FileNotFoundError:
@@ -80,6 +90,12 @@ def _key_of(directory: Path) -> Key:
         raise PhotosError(broken) from None
     entries = [entry for photo in key.photos for entry in (*photo.underlined, *photo.faint)]
     if not key.photos or not all(map(quoted_words, entries)):
+        raise PhotosError(broken)
+    if any(
+        entry not in photo.underlined or len(quoted_words(entry)) < LEAST_OVER_LINE_END
+        for photo in key.photos
+        for entry in photo.over_line_end
+    ):
         raise PhotosError(broken)
     return key
 
@@ -95,7 +111,7 @@ def _photo(directory: Path, number: int, keyed: KeyedPhoto) -> Photo:
         content = (directory / name).read_bytes()
     except OSError:
         raise PhotosError(f"The file of photo {number} is missing or cannot be read.") from None
-    return Photo(number, media_type, content, keyed.underlined, keyed.faint)
+    return Photo(number, media_type, content, keyed.underlined, keyed.faint, keyed.over_line_end)
 
 
 def load_photos(named: str) -> tuple[Photo, ...]:
@@ -117,9 +133,16 @@ class Matched:
     faint_found: int = 0
     faint: int = 0
     false_finds: int = 0
+    # The entries over a line end that are one find with exactly their words.
+    joined: int = 0
 
 
-def matched(underlined: Sequence[str], faint: Sequence[str], finds: Sequence[str]) -> Matched:
+def matched(
+    underlined: Sequence[str],
+    faint: Sequence[str],
+    finds: Sequence[str],
+    over_line_end: Sequence[str] = (),
+) -> Matched:
     """Compare what a model found on a photo with its key, as `underline_decision.py` says."""
     said = {words for find in finds if (words := tuple(quoted_words(find)))}
     marked = [tuple(quoted_words(entry)) for entry in underlined]
@@ -141,6 +164,7 @@ def matched(underlined: Sequence[str], faint: Sequence[str], finds: Sequence[str
         faint_found=faint_found,
         faint=sum(map(len, faintly)),
         false_finds=len(said - allowed),
+        joined=sum(tuple(quoted_words(entry)) in said for entry in over_line_end),
     )
 
 
@@ -175,7 +199,8 @@ def _repetition(number: int, reads: Sequence[Read]) -> Repetition:
         answer = read.row.parsed(UnderlineAnswer)
         if answer is not None:
             photo = read.photo
-            held.append((photo, matched(photo.underlined, photo.faint, answer.words)))
+            found = matched(photo.underlined, photo.faint, answer.words, photo.over_line_end)
+            held.append((photo, found))
             seconds.append(read.row.seconds)
     return Repetition(
         number=number,
@@ -191,6 +216,8 @@ def _repetition(number: int, reads: Sequence[Read]) -> Repetition:
         median_seconds=statistics.median(seconds) if seconds else 0.0,
         longest_seconds=max(seconds, default=0.0),
         cost=sum(read.row.cost for read in reads),
+        over_line_end=sum(len(photo.over_line_end) for photo, _ in held),
+        joined=sum(one.joined for _, one in held),
     )
 
 
@@ -224,6 +251,13 @@ class UnderlineResults:
     def choice(self) -> UnderlineStanding | None:
         """The winner of a run that is complete."""
         return None if self.stopped else choose(self.standings())
+
+    def joins(self) -> bool | None:
+        """The second rule for the model of the worker, in a run that is complete."""
+        if self.stopped:
+            return None
+        (held,) = (one for one in self.standings() if one.model == DEFAULT_MODEL)
+        return joins_lines(held)
 
 
 async def evaluate_underlines(session: Session, photos: Sequence[Photo]) -> UnderlineResults:

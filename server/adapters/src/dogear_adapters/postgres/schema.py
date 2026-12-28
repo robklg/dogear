@@ -382,6 +382,8 @@ explanation_text: Column[str] = Column("explanation", Text, nullable=False)
 explanation_quote: Column[str] = Column("quote", Text, nullable=False)
 # Absent where the page of the quote has no number.
 explanation_page: Column[int | None] = Column("page", Integer, nullable=True)
+# The word as the book prints it, where the typed word was taken as it.
+explanation_near_match: Column[str | None] = Column("near_match", Text, nullable=True)
 word_explanations = Table(
     "word_explanations",
     metadata,
@@ -389,6 +391,7 @@ word_explanations = Table(
     explanation_text,
     explanation_quote,
     explanation_page,
+    explanation_near_match,
 )
 
 # A challenge as it was offered. The database checks no list of kinds: the domain holds it.

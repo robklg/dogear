@@ -11,7 +11,7 @@ from typing import Literal
 from dogear_worker.story_note_instructions import ABSENT, MATERIAL, language_name
 from dogear_worker_contract.assessment import AssessmentRequest
 
-VERSION = "assessment-3"
+VERSION = "assessment-4"
 # Room for the thought on a passage of many pages.
 MAX_TOKENS = 16_000
 EFFORT: Literal["low", "medium", "high"] = "medium"
@@ -62,11 +62,17 @@ QUESTIONS = (
 )
 WORDS = (
     "The child did not know these words of the passage: they stand in <words>. In words, write "
-    "for each of them, as given: explanation, what it means as this passage uses it, in {own}, in "
-    "one or two short sentences that a child {ages} reads easily, without the word itself; "
-    "passage_quote, the sentence of the passage that holds it, copied literally; question, which "
-    "asks what the word means in that sentence and names the word; three options, each a short "
-    "meaning, of which one fits; and answer. No other question asks what a word means. "
+    "for each of them, as given: explanation, with which the child understands the sentence of "
+    "the passage that holds the word: what the word says here, in this sentence. Where the usual "
+    "meaning makes the sentence clear, give that. Where it does not, say what the word does in "
+    "this sentence, and name the other word of the sentence that it does this with or that "
+    "shows it, as the passage prints it. "
+    "Write it in {own}, in one or two short sentences that a child {ages} reads easily, and do "
+    "not explain the word with itself; the child reads it right below the word. Then "
+    "passage_quote, the sentence of the passage that holds the word, copied literally; "
+    "question, which asks what the word means in that sentence and names the word; three "
+    "options, each a short meaning, of which one fits that sentence; and answer. No other "
+    "question asks what a word means. "
 )
 ABSENT_PAGES = (
     f" Where the passage says {ABSENT}, pages of the book are missing. Nothing is known of them, "

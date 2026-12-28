@@ -16,7 +16,7 @@ from dogear_adapters.fakes import (
 )
 from dogear_application.assessment import AssessmentUseCases, Stale
 from dogear_application.books import BookUseCases
-from dogear_application.kept import KeptUseCases, RetentionPeriod
+from dogear_application.kept import KeptUseCases, RetentionPeriod, Wanted
 from dogear_application.ports import (
     Judgement,
     KeptAnswer,
@@ -25,7 +25,7 @@ from dogear_application.ports import (
     ReadPages,
     ToldToModel,
 )
-from dogear_application.reading import ReadingUseCases, Retake
+from dogear_application.reading import GivenWords, ReadingUseCases, Retake
 from dogear_domain.accounts import Account, AccountName, BirthDate
 from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
@@ -327,6 +327,21 @@ async def hand_in(app: App, goals: Sequence[Skill] = ()) -> None:
     _ = await stop_session(app, goals=goals)
     _ = await app.reading.submit_summary(READER, SESSION, "A fox waits.", NOW)
     _ = await app.reading.pages_complete(READER, SESSION, "nl")
+
+
+@pytest.mark.requirement("KEPT-002", "WORD-013")
+@pytest.mark.parametrize("word", ["riverr", "River!"], ids=["as typed", "as printed"])
+async def test_a_reading_session_is_found_by_either_spelling_of_a_word(app: App, word: str) -> None:
+    _ = await stop_session(app, goals=("vocabulary",))
+    _ = await app.scan()
+    words: GivenWords = [("riverr", "typed")]
+    _ = await app.reading.submit_summary(READER, SESSION, "A fox waits.", NOW, words)
+    _ = await app.reading.pages_complete(READER, SESSION, "nl")
+    _ = await app.assessment.assess_next()
+
+    found = await app.kept().find(Wanted(word=word))
+
+    assert [each.session.id for each in found] == [SESSION]
 
 
 @pytest.mark.requirement("PRIV-008")

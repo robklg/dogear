@@ -26,6 +26,7 @@ from dogear_application.ports import (
     UnitOfWork,
 )
 from dogear_application.retries import retry_delay
+from dogear_derived.near_match import near_match, quote_holds
 from dogear_derived.tiers import ages_of, tier_of
 from dogear_derived.words import day_of, held_by, to_ask_again
 from dogear_domain.assessment import (
@@ -47,7 +48,7 @@ from dogear_domain.reading import (
     Page,
     Reading,
     Words,
-    holds,
+    printed_words,
     quote_start,
     word_key,
     words_of,
@@ -105,11 +106,21 @@ type AssessmentOutcome = Assessed | Dropped | Stale | Postponed | GivenUp
 
 
 @dataclass(frozen=True, slots=True)
+class SentWord:
+    """An unknown word of the reading session that the model is asked about."""
+
+    word: UnknownWord
+    # The text by which the model is asked.
+    text: str
+    near_match: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Material:
     parts: Sequence[Sequence[Page]]
     request: AssessmentRequest
-    # The unknown words of the reading session that the passage holds, as the request names them.
-    words: Sequence[UnknownWord] = ()
+    # The unknown words that the passage holds or that have a near match there.
+    words: Sequence[SentWord] = ()
 
 
 async def material(work: UnitOfWork, pending: PendingAssessment, today: date) -> Material | None:
@@ -128,8 +139,10 @@ async def material(work: UnitOfWork, pending: PendingAssessment, today: date) ->
     youngest, oldest = ages_of(tier)
     asked = questions_asked(session.goals)
     named = (await work.unknown_words.of_sessions([session.id])).get(session.id)
-    text = [words_of(part) for part in story.parts]
-    words = [word for word in (named.words if named else ()) if held_by(text, word.text)]
+    words = sent_words(story.parts, named.words if named else ())
+    asked_texts: dict[str, str] = {}
+    for word in words:
+        _ = asked_texts.setdefault(word_key(word.text), word.text)
     request = AssessmentRequest(
         story=story.request,
         summary=summary,
@@ -139,15 +152,33 @@ async def material(work: UnitOfWork, pending: PendingAssessment, today: date) ->
         oldest=oldest,
         basic_questions=asked.basic,
         inferential_questions=asked.inferential,
-        words=tuple(word.text for word in words),
+        words=tuple(asked_texts.values()),
     )
     return Material(story.parts, request, words)
 
 
-async def asked_before(work: UnitOfWork, session_id: ReadingSessionId) -> Sequence[Question]:
+def sent_words(parts: Sequence[Sequence[Page]], named: Sequence[UnknownWord]) -> Sequence[SentWord]:
+    """The words that the passage holds, and the typed ones that have a near match there."""
+    text = [words_of(part) for part in parts]
+    printed = [printed_words(part) for part in parts]
+    found: list[SentWord] = []
+    for word in named:
+        if held_by(text, word.text):
+            found.append(SentWord(word, word.text))
+        # Other words come from the text itself: one that it lacks lost its photo.
+        elif word.way == "typed" and (near := near_match(printed, word.text)) is not None:
+            found.append(SentWord(word, near, near))
+    return found
+
+
+async def asked_before(
+    work: UnitOfWork, session_id: ReadingSessionId, explanations: Sequence[Explanation]
+) -> Sequence[Question]:
     """The stored questions of the words that this reading session asks again.
 
     Only a hand-in that told that the reader looked for words can show a word question.
+    `explanations` are those of the assessment that is being stored: their near matches
+    say which words were named today.
     """
     session = await work.reading_sessions.read(session_id)
     if session is None or isinstance(session, Reading):
@@ -157,8 +188,13 @@ async def asked_before(work: UnitOfWork, session_id: ReadingSessionId) -> Sequen
     book = await work.books.get(session.book)
     if book is None:
         raise LookupError(f"reading session {session_id} names no stored book")
+    near = {each.word: each.near_match for each in explanations if each.near_match is not None}
+    words = [
+        replace(word, text=near.get(word.id, word.text))
+        for word in await work.unknown_words.of_reader(session.reader)
+    ]
     wanted = to_ask_again(
-        await work.unknown_words.of_reader(session.reader),
+        words,
         await work.unknown_words.askings(session.reader),
         book.language,
         session_id,
@@ -294,7 +330,11 @@ class AssessmentUseCases:
             id=AssessmentId(self.identifiers.new()),
             session=session,
             findings=tuple(looked_up(finding, words) for finding in findings),
-            questions=(*basic, *inferential, *(question for _, question in explained)),
+            questions=(
+                *basic,
+                *inferential,
+                *(question for _, question in explained if question is not None),
+            ),
             origin=origin,
             assessed_at=self.clock.now(),
             explanations=tuple(explanation for explanation, _ in explained),
@@ -302,34 +342,42 @@ class AssessmentUseCases:
 
     def explained(
         self,
-        asked: Sequence[UnknownWord],
+        asked: Sequence[SentWord],
         written: Sequence[WordDraft],
         passage: Sequence[Words],
-    ) -> Sequence[tuple[Explanation, Question]]:
-        """The explanation and the question of each asked word that has a usable entry.
+    ) -> Sequence[tuple[Explanation, Question | None]]:
+        """The explanation of each sent word that has a usable entry, and its question.
 
-        A word without one makes no answer unusable: no other question depends on it.
+        A word without one makes no answer unusable: no other question depends on it. One
+        text that two words were sent by is asked once, about the first of them.
         """
         drafts: Mapping[str, WordDraft] = {
             word_key(draft.word): draft for draft in reversed(written)
         }
-        found: list[tuple[Explanation, Question]] = []
-        for word in asked:
-            draft = drafts.get(word_key(word.text))
+        found: list[tuple[Explanation, Question | None]] = []
+        questioned: set[str] = set()
+        for sent in asked:
+            key = word_key(sent.text)
+            draft = drafts.get(key)
             if draft is None or not draft.explanation.strip():
                 continue
             quote = draft.question.quote
             question = quoted_question(
                 QuestionId(self.identifiers.new()),
-                replace(draft.question, kind="word", word=word.id),
+                replace(draft.question, kind="word", word=sent.word.id),
                 quote_start(quote, passage),
             )
-            if question is None or not holds(quote, word.text):
+            if question is None or not quote_holds(quote, sent.text):
                 continue
             explanation = Explanation(
-                word.id, draft.explanation.strip(), question.quote, question.page
+                sent.word.id,
+                draft.explanation.strip(),
+                question.quote,
+                question.page,
+                sent.near_match,
             )
-            found.append((explanation, question))
+            found.append((explanation, None if key in questioned else question))
+            questioned.add(key)
         return found
 
     async def failed(self, pending: PendingAssessment, code: Unusable) -> Postponed | GivenUp:
@@ -354,7 +402,7 @@ class AssessmentUseCases:
                 return Stale(pending.session)
             again = [
                 asked_again(question, QuestionId(self.identifiers.new()))
-                for question in await asked_before(work, pending.session)
+                for question in await asked_before(work, pending.session, assessment.explanations)
             ]
             await work.assessments.record(
                 replace(assessment, questions=(*assessment.questions, *again))

@@ -495,11 +495,12 @@ Nobody waits for a suggestion.
 
 ### SCREEN-073 A word question explains its word
 When a word question has its answer, the browser app shall show the sentence
-that holds the word, its explanation where one is stored, and for a word of an
-earlier reading session the title of its book where that book is stored.
-Rationale: before the answer the explanation would give it away. A sentence of
-another book needs its name. A deleted book takes its words and explanations
-along, and the question stays.
+that holds the word, where an explanation is stored the word with that
+explanation unchanged below it, and for a word of an earlier reading session the
+title of its book where that book is stored.
+Rationale: before the answer the explanation would give it away. It is a whole
+text, so nothing introduces it. A sentence of another book needs its name. A
+deleted book takes its words along, and the question stays.
 
 ### SCREEN-074 The collection is one step away
 The browser app shall show a reader their unknown words with explanation and

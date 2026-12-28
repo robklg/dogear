@@ -1,6 +1,7 @@
 """The words of an assessment, the hard words and the underlines in the worker."""
 
 import asyncio
+import re
 from collections.abc import Sequence
 from typing import override
 
@@ -22,6 +23,7 @@ from dogear_worker.ports import (
 )
 from dogear_worker.providers.fixed import FixedProvider
 from dogear_worker.rubrics import instructions_for
+from dogear_worker.underline_instructions import UNDERLINES
 from dogear_worker.underline_instructions import VERSION as UNDERLINES_VERSION
 from dogear_worker.underlines import find_underlines
 from dogear_worker_contract.assessment import AssessmentRequest, AssessmentResponse
@@ -101,6 +103,37 @@ def test_a_request_with_words_names_them_in_the_material_and_asks_for_each() -> 
     assert assessed_material(REQUEST).endswith("<words>\nmorsel\nflattery\n</words>")
 
 
+@pytest.mark.requirement("WORD-014")
+def test_an_explanation_is_asked_of_the_word_in_its_sentence() -> None:
+    instructions = instructions_for(REQUEST)
+
+    assert "what the word says here, in this sentence" in instructions
+    assert "name the other word of the sentence" in instructions
+    # A kind of word play that is named steers the model to that kind.
+    assert re.search(r"\b(pun|joke|hyphen|play)", instructions, re.IGNORECASE) is None
+
+
+@pytest.mark.requirement("WORD-014")
+def test_the_instructions_without_words_are_those_with_words_less_the_words() -> None:
+    with_words = instructions_for(REQUEST)
+    without = instructions_for(PLAIN)
+
+    start = with_words.index("The child did not know these words")
+    end = with_words.index("The text between tags")
+    assert with_words[:start] + with_words[end:] == without
+
+
+@pytest.mark.requirement("WORD-015")
+async def test_a_line_that_goes_on_under_the_next_line_of_print_is_one_entry() -> None:
+    assert "the first word of the next line both have such a line" in UNDERLINES
+    assert "they belong to one entry" in UNDERLINES
+
+    answer = await find_underlines(Finder(FOUND), b"a photo", "image/jpeg")
+
+    assert isinstance(answer, UnderlinesResponse)
+    assert answer.instructions_version == "underlines-2"
+
+
 @pytest.mark.requirement("WORD-009")
 async def test_a_broken_entry_of_one_word_is_left_out() -> None:
     provider = ScriptedProvider(
@@ -116,7 +149,7 @@ async def test_a_broken_entry_of_one_word_is_left_out() -> None:
 
     assert isinstance(answer, AssessmentResponse)
     assert [word.word for word in answer.words] == ["morsel"]
-    assert answer.rubric_version == "assessment-3"
+    assert answer.rubric_version == "assessment-4"
     assert len(provider.asked) == 1
 
 

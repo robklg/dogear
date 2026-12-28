@@ -94,6 +94,8 @@ class Explanation:
     quote: str
     # The number of the page where the quote starts, if it has one.
     page: int | None
+    # The word as the book prints it, where the typed word was taken as it.
+    near_match: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

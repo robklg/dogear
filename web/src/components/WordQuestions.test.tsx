@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/preact";
 import { expect, test, vi } from "vitest";
 
+import { locale } from "../messages";
 import { heading, press, type Device, type OpenApp } from "../test/app";
 import { deviceOfWordReader, handIn, isPressed, readToTheWords } from "../test/words";
 
@@ -48,14 +49,54 @@ test("SCREEN-073 the sentence stands with the word question, and the explanation
   expect(main()).toContain(question);
   expect(main()).toContain(sentence);
   expect(main()).not.toContain(explanation);
-  expect(main()).not.toContain("beak means:");
+  expect(screen.queryByRole("term")).toBeNull();
+  expect(screen.queryByRole("definition")).toBeNull();
 
   press(right);
 
   await waitFor(() => {
-    expect(main()).toContain(`beak means: ${explanation}`);
+    expect(screen.getByRole("definition").textContent).toBe(explanation);
   });
+  const term = screen.getByRole("term");
+  expect(term.textContent).toBe("beak");
+  // The word is in the language of the book, and the explanation in that of the app.
+  expect(term.getAttribute("lang")).toBe("en");
+  expect(screen.getByRole("definition").closest("main [lang]")).toBeNull();
+  expect(main()).not.toContain("means:");
   expect(main()).not.toContain("You met this word before");
+});
+
+/** Answer for the core server with this explanation stored for each word. */
+function storeExplanation(made: Device & OpenApp, stored: string): void {
+  const answer = made.server.getReadingSession;
+  vi.spyOn(made.server, "getReadingSession").mockImplementation(async (id) => {
+    const read = await answer(id);
+    return read.kind !== "confirmed" || read.data.wordQuestions === undefined
+      ? read
+      : {
+          ...read,
+          data: { ...read.data, wordQuestions: read.data.wordQuestions.map((asked) => ({ ...asked, explanation: stored })) },
+        };
+  });
+}
+
+test.each([
+  ["en", "This means the hard mouth of a bird."],
+  ["nl", "Dit betekent de harde mond van een vogel."],
+] as const)("SCREEN-073 a stored explanation is shown unchanged, with the app in %s", async (language, stored) => {
+  const made = await deviceOfWordReader();
+  storeExplanation(made, stored);
+  await openQuestions(made);
+  await toTheWordQuestion();
+  locale.value = language;
+
+  press(right);
+
+  await waitFor(() => {
+    expect(screen.getByRole("definition").textContent).toBe(stored);
+  });
+  expect(screen.getByRole("term").textContent).toBe("beak");
+  expect(main()).not.toMatch(/beak (means|betekent):/);
 });
 
 /** Read a day later, so the word of the first reading session is asked again. */
@@ -129,5 +170,6 @@ test("SCREEN-073 a word question without its word shows the right option and the
   expect(main()).toContain(sentence);
   expect(main()).toContain("You met this word before.");
   expect(main()).not.toContain("means:");
+  expect(screen.queryByRole("term")).toBeNull();
   expect(main()).not.toContain("before, in");
 });

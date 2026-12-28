@@ -798,3 +798,250 @@ async def test_a_deleted_book_takes_its_words_along(app: App) -> None:
     assert await app.books.delete(account, book) is None
 
     assert (await collected(app)).total == 0
+
+
+async def asked_words(app: App, session: ReadingSessionId) -> Sequence[str]:
+    """The words that the word questions of a reading session name."""
+    view = await view_of(app, session)
+    questions = await word_questions(app, session)
+    return [view.words[each.word].text for each in questions if each.word is not None]
+
+
+async def collection_texts(app: App) -> Sequence[str]:
+    return [each.text for each in (await collected(app)).words]
+
+
+def near_matches(app: App, session: ReadingSessionId) -> Sequence[str | None]:
+    """For each word of the hand-in, the near match that is stored with its explanation."""
+    stored = app.database.state.explanations
+    words = app.database.state.named[session].words
+    return [stored[each.id].near_match if each.id in stored else None for each in words]
+
+
+@pytest.mark.requirement("WORD-005", "WORD-013")
+async def test_a_typing_mistake_is_asked_as_the_word_of_the_book(app: App) -> None:
+    session = await read(app, 0, ["morsels"])
+
+    assert app.assessor.assessed[-1].words == ("morsel",)
+    assert await asked_words(app, session) == ["morsel"]
+    assert near_matches(app, session) == ["morsel"]
+    assert recorded(app, session) == ["morsels"]
+    (word,) = (await collected(app)).words
+    assert (word.text, word.explanation) == ("morsel", "What morsel means.")
+
+
+@pytest.mark.requirement("WORD-005")
+async def test_a_word_of_the_passage_is_asked_as_it_was_typed(app: App) -> None:
+    session = await read(app, 0, ["Morsel"])
+
+    assert app.assessor.assessed[-1].words == ("Morsel",)
+    assert near_matches(app, session) == [None]
+
+
+@pytest.mark.requirement("WORD-012")
+@pytest.mark.parametrize("way", ["underlined", "suggested"])
+async def test_only_a_typed_word_gets_a_near_match(app: App, way: Way) -> None:
+    session = await stopped(app, 0)
+    await photograph(app, session, PAGE)
+    _ = await hand_in(app, session, ["morsels"], way=way)
+
+    _ = await assess(app, session)
+
+    assert app.assessor.assessed[-1].words == ()
+    assert await word_questions(app, session) == []
+
+
+@pytest.mark.requirement("WORD-005", "WORD-012")
+async def test_a_photo_that_is_read_after_the_hand_in_gives_the_near_match(app: App) -> None:
+    session = await stopped(app, 0)
+    _ = await hand_in(app, session, ["morsels"])
+    await photograph(app, session, PAGE)
+
+    _ = await assess(app, session)
+
+    assert await asked_words(app, session) == ["morsel"]
+
+
+@pytest.mark.requirement("WORD-012")
+@pytest.mark.parametrize(
+    ("typed", "text"),
+    [("elephant", PAGE), ("morsal", "A morsel is not a mortal.")],
+    ids=["near nothing", "a tie"],
+)
+async def test_a_word_without_a_near_match_stays_as_typed(app: App, typed: str, text: str) -> None:
+    session = await read(app, 0, [typed], text=text)
+
+    assert app.assessor.assessed[-1].words == ()
+    assert await word_questions(app, session) == []
+    assert near_matches(app, session) == [None]
+    (word,) = (await collected(app)).words
+    assert (word.text, word.explanation) == (typed, None)
+
+
+@pytest.mark.requirement("WORD-013")
+async def test_without_a_usable_entry_nothing_is_taken(app: App) -> None:
+    session = await stopped(app, 0)
+    await photograph(app, session, PAGE)
+    _ = await hand_in(app, session, ["morsels"])
+    basic = QuestionDraft("Who?", ("a", "b", "c"), 0, "The crow was pleased")
+    app.assessor.answers = [Judgement([], [basic] * 3, "model-a", "assessment-4", [])]
+
+    _ = await assess(app, session)
+
+    assert await collection_texts(app) == ["morsels"]
+
+
+@pytest.mark.requirement("WORD-005", "WORD-012")
+@pytest.mark.parametrize(
+    ("typed", "printed", "text"),
+    [
+        ("sudenly", "suddenly", "The beetle sat still...suddenly it was gone."),
+        ("suddenly", "suddenly", "The beetle sat still\u2026suddenly it was gone."),
+        ("seahorze", "sea-horse", "A blue sea-horse--and a crab."),
+    ],
+    ids=["a typing mistake", "as printed", "two hyphens"],
+)
+async def test_a_word_beside_a_mark_without_spaces_is_explained(
+    app: App, typed: str, printed: str, text: str
+) -> None:
+    session = await stopped(app, 0)
+    await photograph(app, session, text)
+    _ = await hand_in(app, session, [typed])
+    basic = QuestionDraft("Who?", ("a", "b", "c"), 0, text)
+    written = [drafted(word=printed, quote=text)]
+    app.assessor.answers = [Judgement([], [basic] * 3, "model-a", "assessment-4", written)]
+
+    _ = await assess(app, session)
+
+    assert app.assessor.assessed[-1].words == (printed,)
+    assert await asked_words(app, session) == [printed]
+    assert near_matches(app, session) == [printed]
+
+
+@pytest.mark.requirement("WORD-005", "WORD-013")
+async def test_one_word_that_is_named_twice_in_a_hand_in_is_asked_once(app: App) -> None:
+    session = await stopped(app, 0)
+    await photograph(app, session, PAGE)
+    at = START + timedelta(minutes=25)
+    named: GivenWords = [("flatery", "typed"), ("Flattery", "underlined")]
+    _ = await app.reading.complete_without_summary(READER, session, at, named)
+
+    _ = await assess(app, session)
+
+    assert app.assessor.assessed[-1].words == ("flattery",)
+    assert await asked_words(app, session) == ["flattery"]
+    assert near_matches(app, session) == ["flattery", None]
+    found = await collected(app)
+    assert (found.total, found.words[0].explanation) == (1, "What flattery means.")
+
+
+@pytest.mark.requirement("WORD-013")
+async def test_a_word_that_is_asked_again_is_the_word_of_the_book(app: App) -> None:
+    first = await read(app, 0, ["morsels"])
+
+    later = await read(app, 1, [], text=OTHER_PAGE)
+
+    assert await asked_words(app, first) == ["morsel"]
+    assert await asked_words(app, later) == ["morsel"]
+
+
+@pytest.mark.requirement("WORD-003", "WORD-013")
+async def test_a_learned_word_that_is_typed_wrongly_stays_learned(app: App) -> None:
+    _ = await read(app, 0, ["morsel"])
+    second = await read(app, 1, [])
+    await answer(app, second)
+
+    _ = await read(app, 2, ["morsels"])
+
+    found = await collected(app)
+    assert (found.total, found.learned) == (1, 1)
+
+
+@pytest.mark.requirement("WORD-003", "WORD-013")
+async def test_a_word_that_was_typed_wrongly_is_learned_under_the_word_of_the_book(
+    app: App,
+) -> None:
+    _ = await read(app, 0, ["morsels"])
+    second = await read(app, 1, [])
+    await answer(app, second)
+
+    found = await collected(app)
+
+    assert [(each.text, each.learned) for each in found.words] == [("morsel", True)]
+
+
+@pytest.mark.requirement("WORD-011", "WORD-013")
+async def test_a_near_match_is_not_asked_again_without_word_questions(app: App) -> None:
+    _ = await read(app, 0, ["morsels"])
+
+    later = await read(app, 1, None)
+
+    assert await word_questions(app, later) == []
+
+
+@pytest.mark.requirement("WORD-004", "WORD-013")
+async def test_a_word_named_again_with_a_typing_mistake_is_asked_once(app: App) -> None:
+    first = await read(app, 0, ["flattery"])
+
+    second = await read(app, 1, ["flatery"])
+
+    (question,) = await word_questions(app, second)
+    assert question.word == app.database.state.named[second].words[0].id
+    assert question.word != app.database.state.named[first].words[0].id
+    await answer(app, second)
+    found = await collected(app)
+    assert (found.total, found.learned) == (1, 0)
+
+    third = await read(app, 2, [])
+    assert await asked_words(app, third) == ["flattery"]
+    await answer(app, third)
+    assert (await collected(app)).learned == 1
+
+
+@pytest.mark.requirement("WORD-004", "WORD-013")
+@pytest.mark.parametrize("later", ["flattery", "flatery"])
+async def test_a_word_typed_wrongly_before_and_named_again_is_asked_once(
+    app: App, later: str
+) -> None:
+    _ = await read(app, 0, ["flatery"])
+
+    second = await read(app, 1, [later])
+
+    (question,) = await word_questions(app, second)
+    assert question.word == app.database.state.named[second].words[0].id
+    assert await collection_texts(app) == ["flattery"]
+
+
+@pytest.mark.requirement("WORD-004", "WORD-013")
+async def test_a_typing_mistake_that_gets_no_entry_is_a_word_of_its_own(app: App) -> None:
+    first = await read(app, 0, ["flattery"])
+    session = await stopped(app, 1)
+    await photograph(app, session, PAGE)
+    _ = await hand_in(app, session, ["flatery"])
+    basic = QuestionDraft("Who?", ("a", "b", "c"), 0, "The crow was pleased")
+    app.assessor.answers = [Judgement([], [basic] * 3, "model-a", "assessment-4", [])]
+
+    _ = await assess(app, session)
+
+    (question,) = await word_questions(app, session)
+    assert question.word == app.database.state.named[first].words[0].id
+    found = await collected(app)
+    assert [(each.text, each.explanation) for each in found.words] == [
+        ("flatery", None),
+        ("flattery", "What flattery means."),
+    ]
+    await answer(app, session)
+    found = await collected(app)
+    assert [(each.text, each.learned) for each in found.words] == [
+        ("flatery", False),
+        ("flattery", True),
+    ]
+
+
+@pytest.mark.requirement("WORD-004", "WORD-013")
+async def test_a_typing_mistake_holds_back_no_other_word_that_is_due(app: App) -> None:
+    _ = await read(app, 0, ["flattery", "morsel"])
+
+    second = await read(app, 1, ["flatery"])
+
+    assert await asked_words(app, second) == ["flattery", "morsel"]

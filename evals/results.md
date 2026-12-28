@@ -1,11 +1,12 @@
 # Results of the evaluation
 
 The first part is about the check of a summary. "Memory of earlier reading
-sessions" compares what that check knows of the book so far. The last five
+sessions" compares what that check knows of the book so far. The last six
 sections are about the framing and the legibility of a page, about whether
 the text runs on from page to page, about whether a question is of its kind,
-about whether a model finds pencil underlines on a photo, and about turned
-photos and regions.
+about whether a model finds pencil underlines on a photo, about turned
+photos and regions, and about whether an explanation is of the word in its
+sentence.
 
 Measurements of one full run, on 2026-12-23, with the texts, cases,
 instructions and code of commit `eef3b46`. A later run is compared with these.
@@ -307,6 +308,35 @@ What the results do not show:
 - One hand drew every line, with one pencil, in good to middling light.
 - No photo has a line in ink, a highlighted word or a word that is circled.
 
+### A line that goes on under the next line of print
+
+Measured on 2026-12-28 in two runs with the instructions `underlines-2` of the
+commit that adds this section, which ask for the words under a line that goes on
+under the next line of print as one entry. The first run read the four photos
+above, which hold no such term. The second read three drawn pages that are not
+in the repository: invented text in two languages, set as print, with grey lines
+that waver under ten terms, of which four go on over a line end, and one page
+without a mark.
+
+| Run | Model | Words found | Over a line end, as one entry | False finds | Longest wait |
+|---|---|---|---|---|---|
+| Four photos | `claude-sonnet-5-6` | 11 of 11, three times | none in the key | 0 | 3.5 s |
+| Four photos | `claude-haiku-5-5` | 10 of 11, three times | none in the key | 3, 1 and 3 | 6.0 s |
+| Drawn pages | `claude-sonnet-5-6` | 17 of 17, three times | 12 of 12 | 0 | 2.2 s |
+| Drawn pages | `claude-haiku-5-5` | 17 of 17, three times | 12 of 12 | 0 | 2.9 s |
+
+`claude-sonnet-5-6` passes the rule above on both sets, and the second rule of
+`underline_decision.py`, at least 80 % of the terms over a line end as one
+entry, on the drawn pages. So `underlines-2` is what the worker asks. The runs
+cost $0.13 and $0.09.
+
+What the results do not show:
+
+- A drawn page is no photo: its lines are even, and it has no shadow and no
+  curve of the paper. No photo of a real page with such a term was read.
+- Two words that a reader marked apart, the last of one line and the first of
+  the next, come back as one entry. No page of the set holds that case.
+
 ## Turned photos and regions of a photo
 
 Measured on 2026-12-28 in two runs of `make eval SET=pages`, on five photos of
@@ -354,3 +384,57 @@ What the results do not show:
 - A region with room around the pages was judged better than the photo. One that
   was cut at the edge of the paper was judged worse.
 - Five photos by one person, with one phone.
+
+## Whether an explanation is of the word in its sentence
+
+Measured on 2026-12-28 in two runs of `make eval SET=words`, on six invented
+passages in two languages, for the three tiers. Each names three words: one whose
+sentence does something with it, each in another way, and two ordinary ones. Each
+passage was asked three times in two wordings, with the worker's model and
+effort: `present` is the wording of `assessment-3`, and `worker` what the worker
+asks. `claude-fable-5-2` judged each explanation against a key, without the name
+of the wording: whether it fits (it says what the word means in this sentence),
+names (the other words of the sentence that the key holds) and adds (a claim that
+the key does not hold). It judged eight explanations with known answers first,
+and was right on all but one `adds`. The wording of `worker` in the first run
+asked to name the other word "when the meaning depends on it". The second run
+has the wording of the commit that adds this section, which asks for the other
+word "that it does this with or that shows it, as the passage prints it".
+
+| Part of the rule of `word_decision.py` | Limit on `worker` | `present`, both runs | `worker`, first run | `worker`, second run |
+|---|---|---|---|---|
+| Words whose sentence does something with them: fit and name | at least 75 % | 6 of 18 | 8 of 18 | 13 of 18 |
+| Ordinary words: fit | at least 90 % | 36 of 36 | 36 of 36 | 36 of 36 |
+| Ordinary words: fit, against `present` | at most 6 points lower | | 0 lower | 0 lower |
+| Ordinary words: add | at most 6 % | 0 of 36 | 0 of 36 | 0 of 36 |
+| Usable entries | at least 95 % | 54 of 54 | 54 of 54 | 54 of 54 |
+| Does the wording hold | | | no | no |
+
+The first part fails in both runs. The plan of the change had fixed beforehand
+what a second failure means: where only that part fails and `worker` holds three
+words or more of 18 above `present`, the wording is kept. It holds seven more,
+so `assessment-4` is what the worker asks.
+
+| Word, of three explanations that fit and name | `present`, each run | `worker`, first run | `worker`, second run |
+|---|---|---|---|
+| A word that is divided as a joke with another word | 3 | 3 | 3 |
+| A word that is true of two things at once | 3 | 3 | 3 |
+| A word that is said in irony | 0 | 2 | 3 |
+| A word as an image that the sentence carries on | 0 | 0 | 3 |
+| A word of an expression, beside a second use of the other word | 0 | 0 | 1 |
+| A word of an expression that a character takes literally | 0 | 0 | 0 |
+
+The last two words stand in a fixed expression. The second wording explains the
+expression and names its other word, and leaves out what the sentence does
+beside it. In the first run two of three explanations of the last word did tell
+that, without the word of the key. Every request got an answer and a judgement.
+The runs cost $1.15 and $1.16.
+
+What the results do not show:
+
+- The passages are short and invented, and a model judges the explanations of a
+  model.
+- The key asks for words of the passage. An explanation that tells the same in
+  other words does not name them.
+- Nobody measures whether a child reads an explanation easily.
+- Each request is sent once, without the second attempt of the worker.

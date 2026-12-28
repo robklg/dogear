@@ -537,7 +537,6 @@ export const en = {
   wordsDoneAction: "Done",
   wordAgainHint: "You met this word before, in {title}.",
   wordAgainHintOther: "You met this word before.",
-  wordMeans: "{word} means:",
   scorePartWords: "looking for words",
   collectionTitle: "My words",
   collectionCount: "{learned} of {total} learned",

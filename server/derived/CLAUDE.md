@@ -204,6 +204,23 @@ more after the word was named or asked last, the longest ago first.
 Rationale: days between two questions show what stayed. Few questions keep it
 short.
 
+### WORD-012 A typing mistake finds its word
+Where a passage does not hold a typed unknown word, the core server shall take it
+as the one nearest word or term of the passage whose letters differ by at most one
+mistake for each five letters and two in all: a letter more, less, other or
+swapped with its neighbour.
+Rationale: a typing mistake costs no explanation. Between two words that are as
+near as each other a guess could explain the wrong one, so the word then stays as
+it was typed.
+
+### WORD-016 Neighbours by chance are no near match
+When the core server looks for a near match, the core server shall take no words
+together over a punctuation mark that ends a clause, and a word typed without a
+space or a hyphen as several only where the first and the last of them have three
+letters or more.
+Rationale: such words are no term of the book. "Along", typed from a page
+without a photo, would else become "a long".
+
 ### STAT-009 Words learned
 The core server shall derive for each handed-in reading session the number of
 words of its book language that are learned up to and including it, and none
@@ -474,5 +491,10 @@ starts at the wrong word.
   an easy one.
 - A fact stores what a reader did, never what it earned. Reason: a changed rule
   recomputes every reading session.
+- A term, for a near match (WORD-012), is one or more whole printed words that
+  follow each other in a clause, however many spaces and hyphens divide its
+  letters there or as typed. A word at either end belongs to it only where it
+  takes a mistake away. Reason: a reader who doubts how a compound is written
+  finds it, without the short word beside it.
 - The numbers of a rule are named values in one place, and the skills, the
   challenges and the themes are lists. Reason: a new one is a new entry.

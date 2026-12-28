@@ -7,6 +7,7 @@ of a page, no title, no file name and no path (EVAL-004).
 from collections import Counter
 from collections.abc import Iterator
 
+from dogear_worker.underline_instructions import DEFAULT_MODEL
 from evals.report import table
 from evals.underline_decision import MOST_SECONDS, passes
 from evals.underlines import UnderlineResults
@@ -44,6 +45,27 @@ def outcome(results: UnderlineResults) -> Iterator[str]:
     else:
         yield "- No model passes, so `FIND_UNDERLINES` stays off."
     yield ""
+    yield from over_line_end(results)
+    yield ""
+
+
+def over_line_end(results: UnderlineResults) -> Iterator[str]:
+    """The outcome of the second rule, which chooses no model."""
+    held = results.joins()
+    if held is None:
+        yield (
+            "Lines that go on: nothing is decided about lines that go on, because no answered "
+            "photo of the worker's model holds an entry over a line end in every repetition."
+        )
+        return
+    (standing,) = (one for one in results.standings() if one.model == DEFAULT_MODEL)
+    joined = sum(one.joined for one in standing.repetitions)
+    total = sum(one.over_line_end for one in standing.repetitions)
+    said = "passes" if held else "fails"
+    yield (
+        f"Lines that go on: {DEFAULT_MODEL} brought back {joined} of {total} as one entry: "
+        f"{said} (at least 80 %)."
+    )
 
 
 def repetitions(results: UnderlineResults) -> Iterator[str]:
@@ -53,6 +75,7 @@ def repetitions(results: UnderlineResults) -> Iterator[str]:
         "Words found",
         "Words missed",
         "Faint words found",
+        "Over a line end, joined",
         "False finds",
         "False finds without a mark",
         "Photos without an answer",
@@ -67,6 +90,7 @@ def repetitions(results: UnderlineResults) -> Iterator[str]:
             f"{one.found} of {one.to_find}",
             str(one.missed),
             f"{one.faint_found} of {one.faint}",
+            f"{one.joined} of {one.over_line_end}",
             str(one.false_finds),
             str(one.false_on_unmarked),
             str(one.unanswered),

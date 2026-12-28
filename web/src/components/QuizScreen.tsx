@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 
 import type { Logic, ShownOption, ShownQuestion } from "../logic";
-import { around, fill, messages, type MessageKey } from "../messages";
+import { fill, messages, type MessageKey } from "../messages";
 import { Findings } from "./Findings";
 import { Button } from "./ui/Button";
 import { Status } from "./ui/Notice";
@@ -59,13 +59,12 @@ function Meaning({ about }: { readonly about: ShownQuestion["aboutWord"] }): JSX
   if (!about?.meaning) {
     return null;
   }
-  const { before, after } = around(messages.value.wordMeans, "word");
   return (
-    <p>
-      {before}
-      <span lang={about.language ?? undefined}>{about.meaning.word}</span>
-      {after} {about.meaning.explanation}
-    </p>
+    // The explanation is a whole text, so no text of the app introduces it.
+    <dl class="meaning">
+      <dt lang={about.language ?? undefined}>{about.meaning.word}</dt>
+      <dd>{about.meaning.explanation}</dd>
+    </dl>
   );
 }
 

@@ -45,6 +45,7 @@ class RecordedWord:
     """An unknown word as it was named once, with the reading session that it was named in."""
 
     id: UnknownWordId
+    # The near match where one is stored with the explanation, else the text of the hand-in.
     text: str
     way: Way
     session: ReadingSessionId

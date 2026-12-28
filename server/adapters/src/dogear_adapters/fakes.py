@@ -131,7 +131,7 @@ from dogear_domain.reading import (
 )
 from dogear_domain.rejection import Rejected
 from dogear_domain.skills import Skill
-from dogear_domain.words import Asking, NamedWords, RecordedWord
+from dogear_domain.words import Asking, NamedWords, RecordedWord, UnknownWord
 
 
 @dataclass(slots=True)
@@ -1048,7 +1048,7 @@ class MemoryUnknownWords(UnknownWords):
             found.extend(
                 RecordedWord(
                     id=word.id,
-                    text=word.text,
+                    text=self._printed(word),
                     way=word.way,
                     session=session.id,
                     book=session.book,
@@ -1060,6 +1060,13 @@ class MemoryUnknownWords(UnknownWords):
                 for word in named.words
             )
         return found
+
+    def _printed(self, word: UnknownWord) -> str:
+        """The near match where one is stored, else the text of the hand-in."""
+        explained = self.state.explanations.get(word.id)
+        if explained is None or explained.near_match is None:
+            return word.text
+        return explained.near_match
 
     def word_questions(self, session: ReadingSessionId) -> Sequence[Question]:
         assessment = self.state.assessments.get(session)
@@ -1130,7 +1137,7 @@ class MemoryUnknownWords(UnknownWords):
                     explained = self.state.explanations.get(word.id)
                     found[word.id] = AskedWord(
                         word=word.id,
-                        text=word.text,
+                        text=self._printed(word),
                         session=named.session,
                         book=self.state.sessions[named.session].book,
                         explanation=None if explained is None else explained.text,

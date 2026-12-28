@@ -87,7 +87,10 @@ def holds_day(session: ReadingSession, day: date) -> bool:
 def holds_word(evidence: Evidence, word: str) -> bool:
     named = () if evidence.words is None else tuple(each.text for each in evidence.words.words)
     underlined = tuple(each for scan in evidence.scans for each in scan.underlined)
-    return word_key(word) in {word_key(each) for each in (*named, *underlined)}
+    near = tuple(
+        each.near_match for each in evidence.explanations.values() if each.near_match is not None
+    )
+    return word_key(word) in {word_key(each) for each in (*named, *near, *underlined)}
 
 
 def holds_page(evidence: Evidence, number: int) -> bool:

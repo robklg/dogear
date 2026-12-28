@@ -117,6 +117,7 @@ from dogear_adapters.postgres.schema import (
     due_language,
     due_session,
     explained_word,
+    explanation_near_match,
     explanation_page,
     explanation_quote,
     explanation_text,
@@ -1267,6 +1268,7 @@ class PostgresAssessments(Assessments):
                     explanation_text: explanation.text,
                     explanation_quote: explanation.quote,
                     explanation_page: explanation.page,
+                    explanation_near_match: explanation.near_match,
                 }
             )
             _ = await self.connection.execute(explained)
@@ -1830,6 +1832,8 @@ def question_kind_of(name: str) -> QuestionKind:
 
 
 # What each query that builds a question reads, in the order of `StoredQuestion`.
+# The word of an unknown word: the near match where one is stored, else that of the hand-in.
+printed_word = func.coalesce(explanation_near_match, word_text)
 question_columns = (
     question_key,
     question_text,
@@ -2000,7 +2004,7 @@ class PostgresUnknownWords(UnknownWords):
         statement = (
             select(
                 word_id,
-                word_text,
+                printed_word,
                 word_way,
                 session_key,
                 session_book,
@@ -2012,6 +2016,7 @@ class PostgresUnknownWords(UnknownWords):
             .join_from(unknown_words, named_words, word_session == named_session)
             .join(reading_sessions, named_session == session_key)
             .join(books, session_book == book_key)
+            .join(word_explanations, explained_word == word_id, isouter=True)
             .where(session_reader == reader)
             .order_by(named_at, session_key, word_position)
         )
@@ -2090,12 +2095,16 @@ class PostgresUnknownWords(UnknownWords):
         self, words: Sequence[UnknownWordId]
     ) -> Mapping[UnknownWordId, Explanation]:
         statement = select(
-            explained_word, explanation_text, explanation_quote, explanation_page
+            explained_word,
+            explanation_text,
+            explanation_quote,
+            explanation_page,
+            explanation_near_match,
         ).where(explained_word.in_(words))
         rows = await self.connection.execute(statement)
         return {
-            UnknownWordId(word): Explanation(UnknownWordId(word), text, quote, page)
-            for word, text, quote, page in rows
+            UnknownWordId(word): Explanation(UnknownWordId(word), text, quote, page, near)
+            for word, text, quote, page, near in rows
         }
 
     @override
@@ -2130,7 +2139,7 @@ class PostgresUnknownWords(UnknownWords):
 
     async def _asked_words(self, wanted: ColumnElement[bool]) -> Mapping[UnknownWordId, AskedWord]:
         statement = (
-            select(word_id, word_text, session_key, session_book, explanation_text)
+            select(word_id, printed_word, session_key, session_book, explanation_text)
             .join_from(unknown_words, reading_sessions, word_session == session_key)
             .join(word_explanations, explained_word == word_id, isouter=True)
             .where(wanted)

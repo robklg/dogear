@@ -270,8 +270,9 @@ read. The date is at most one day off.
 
 ### WORD-005 Each unknown word is explained and asked
 When a reading session is assessed, the core server shall store for each of its
-unknown words that the passage holds an explanation and one word question, where
-the assessment worker gives them with a quote of the passage that holds the word.
+unknown words that the passage holds, or that has a near match there (WORD-012),
+an explanation and one word question, where the assessment worker gives them with
+a quote of the passage that holds the word.
 Rationale: a word means what its sentence makes of it. A missing one makes no
 answer unusable, because the other questions do not depend on it.
 
@@ -303,6 +304,14 @@ The core server shall ask a word again in a reading session only where its
 hand-in told that the reader looked for words.
 Rationale: an older copy of the app shows no word question, and its findings and
 retelling would wait for an answer that cannot come.
+
+### WORD-013 A near match is the word of the book
+When the core server stores an explanation of a near match, the core server shall
+store with it the word as the book prints it, show and count the unknown word as
+that one, and ask one word question about it in that reading session.
+Rationale: the question and its sentence show the word of the book, and one word
+is one entry of the collection. An earlier question would follow the explanation
+too closely (WORD-003). What the reader typed stays stored.
 
 ### CHAL-010 The challenge of a day
 When a device asks for the challenge of a day, the core server shall answer with

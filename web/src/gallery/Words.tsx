@@ -103,6 +103,38 @@ const questions: readonly (readonly [string, ShownQuestion])[] = [
     "A word question without an explanation, answered",
     { ...answered, hint: "wordAgainHintOther", aboutWord: { language: "en", meaning: null } },
   ],
+  [
+    "A word question, an explanation from before",
+    {
+      ...answered,
+      aboutWord: {
+        language: "en",
+        meaning: { word: "perched", explanation: "This means sitting high up, as a bird does on a branch." },
+      },
+    },
+  ],
+  [
+    "A word question, a word that depends on another",
+    {
+      ...answered,
+      text: "What does “drew” mean here?",
+      options: [
+        { text: "Pulled towards each other", mark: "right" },
+        { text: "Made a picture of them", mark: "chosen" },
+        { text: "Washed them", mark: "none" },
+      ],
+      result: { message: "answerWrong", values: { answer: "Pulled towards each other" } },
+      quote: "When the night grew cold, the old owl drew the curtains and then drew the moon on them.",
+      aboutWord: {
+        language: "en",
+        meaning: {
+          word: "drew",
+          explanation:
+            "Here the first “drew” means that the owl pulled the curtains shut, because it stands with “curtains”.",
+        },
+      },
+    },
+  ],
 ];
 
 function word(nth: number, text: string, over: Partial<CollectionWord> = {}): CollectionWord {

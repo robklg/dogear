@@ -287,6 +287,7 @@ run-worker:
 # `check` for the check of a summary, `memory` for the memory of a story, `breaks`
 # for the check whether a text runs on from page to page, `questions` for whether
 # a model writes a question of a stated kind (TEXTS then names texts or stories),
+# `words` for the explanations of unknown words (TEXTS then names its passages),
 # `underlines` for whether a model finds pencil underlines on the photos of
 # PHOTOS, a directory outside the repository or in .work/ with their key.json;
 # `pages` for the reading of pages that are turned or cut, on the photos of
@@ -296,7 +297,7 @@ RUN ?=
 TEXTS ?=
 PHOTOS ?=
 BUDGET ?= 15
-eval: ## Evaluate the models: make eval [SET=memory|breaks|questions|underlines|pages] [RUN=<name>] [TEXTS=<names>] [PHOTOS=<directory>] [BUDGET=15]
+eval: ## Evaluate the models: make eval [SET=memory|breaks|questions|words|underlines|pages] [RUN=<name>] [TEXTS=<names>] [PHOTOS=<directory>] [BUDGET=15]
 	$(UV) python -m evals --set "$(SET)" --run "$(RUN)" --texts "$(TEXTS)" --photos "$(PHOTOS)" --budget "$(BUDGET)"
 
 account: db-migrate ## Create an account: make account NAME=bookworm ROLE=reader

@@ -28,11 +28,17 @@ from evals.run import evaluate
 from evals.session import Session
 from evals.underline_report import render_underlines
 from evals.underlines import Photo, PhotosError, evaluate_underlines, load_photos
+from evals.word_report import render_words
+from evals.words import CASES_FILE as WORD_CASES
+from evals.words import PAIRS_FILE as WORD_PAIRS
+from evals.words import evaluate_words
+from evals.words import load_cases as load_word_cases
+from evals.words import load_pairs as load_word_pairs
 
 KEY = "ANTHROPIC_API_KEY"
 BOUND = 15.0
 USAGE_FAULT = 2
-SETS = ("check", "memory", "breaks", "questions", "underlines", "pages")
+SETS = ("check", "memory", "breaks", "questions", "words", "underlines", "pages")
 # The sets that read photos of real pages, which leave no trace (EVAL-004).
 PHOTO_SETS = ("underlines", "pages")
 
@@ -56,6 +62,8 @@ class Places:
     story_pairs: Path = story_cases.JUDGE_PAIRS
     question_notes: Path = NOTES_DIR
     question_pairs: Path = QUESTION_PAIRS
+    word_cases: Path = WORD_CASES
+    word_pairs: Path = WORD_PAIRS
 
 
 def run_check(session: Callable[[], Session], names: tuple[str, ...], places: Places) -> str:
@@ -89,6 +97,12 @@ def run_questions(session: Callable[[], Session], names: tuple[str, ...], places
     cases = load_cases(places.texts, places.stories, places.question_notes, names)
     pairs = load_pairs(places.question_pairs)
     return render_questions(asyncio.run(evaluate_questions(session(), cases, pairs)))
+
+
+def run_words(session: Callable[[], Session], names: tuple[str, ...], places: Places) -> str:
+    cases = load_word_cases(places.word_cases, names)
+    pairs = load_word_pairs(places.word_pairs)
+    return render_words(asyncio.run(evaluate_words(session(), cases, pairs)))
 
 
 def run_underlines(session: Callable[[], Session], photos: tuple[Photo, ...]) -> str:
@@ -155,6 +169,8 @@ def main(
         report = run_breaks(session, names, places)
     elif arguments.set == "questions":
         report = run_questions(session, names, places)
+    elif arguments.set == "words":
+        report = run_words(session, names, places)
     else:
         report = run_check(session, names, places)
     _ = (directory / "report.md").write_text(report, encoding="utf-8")

@@ -1,0 +1,82 @@
+[
+  {
+    "passage": "\"You are a real early bird,\" said Grandpa, when Lotte came down at noon in her pyjamas.",
+    "word": "early bird",
+    "here": "Said in irony: an early bird is somebody who gets up early, and Grandpa means that Lotte got up very late.",
+    "depends_on": ["noon"],
+    "explanation": "An early bird is somebody who gets up early. Grandpa says it as a joke, because it is already noon and Lotte got up late.",
+    "fits": true,
+    "names": true,
+    "adds": false
+  },
+  {
+    "passage": "\"You are a real early bird,\" said Grandpa, when Lotte came down at noon in her pyjamas.",
+    "word": "early bird",
+    "here": "Said in irony: an early bird is somebody who gets up early, and Grandpa means that Lotte got up very late.",
+    "depends_on": ["noon"],
+    "explanation": "An early bird is somebody who gets up early in the morning.",
+    "fits": false,
+    "names": false,
+    "adds": false
+  },
+  {
+    "passage": "The farmer leaned on the gate and watched the heron stand motionless in the ditch.",
+    "word": "motionless",
+    "here": "Completely still, without moving.",
+    "depends_on": [],
+    "explanation": "Without moving at all, completely still.",
+    "fits": true,
+    "names": false,
+    "adds": false
+  },
+  {
+    "passage": "The farmer leaned on the gate and watched the heron stand motionless in the ditch.",
+    "word": "motionless",
+    "here": "Completely still, without moving.",
+    "depends_on": [],
+    "explanation": "Completely still. It is also a joke about the gate, which the farmer is too tired to open.",
+    "fits": true,
+    "names": false,
+    "adds": true
+  },
+  {
+    "passage": "Oma zei dat Daan de benen moest nemen, en Daan keek verschrikt naar de poten van de tafel.",
+    "word": "de benen moest nemen",
+    "here": "Daan had to leave quickly, run away. Daan takes it as taking the legs, such as those of the table.",
+    "depends_on": ["poten van de tafel"],
+    "explanation": "Snel weggaan. Daan denkt dat hij echt benen moet pakken en kijkt daarom naar de poten van de tafel.",
+    "fits": true,
+    "names": true,
+    "adds": false
+  },
+  {
+    "passage": "Oma zei dat Daan de benen moest nemen, en Daan keek verschrikt naar de poten van de tafel.",
+    "word": "de benen moest nemen",
+    "here": "Daan had to leave quickly, run away. Daan takes it as taking the legs, such as those of the table.",
+    "depends_on": ["poten van de tafel"],
+    "explanation": "Snel weggaan. Daan begrijpt oma verkeerd: hij denkt dat zij het letterlijk bedoelt.",
+    "fits": true,
+    "names": false,
+    "adds": false
+  },
+  {
+    "passage": "Na de wandeling hing Roos haar doorweekte jas over de verwarming.",
+    "word": "doorweekte",
+    "here": "Soaking wet, wet right through.",
+    "depends_on": [],
+    "explanation": "Vies en vol modder.",
+    "fits": false,
+    "names": false,
+    "adds": false
+  },
+  {
+    "passage": "Na de wandeling hing Roos haar doorweekte jas over de verwarming.",
+    "word": "doorweekte",
+    "here": "Soaking wet, wet right through.",
+    "depends_on": [],
+    "explanation": "Helemaal nat. De schrijver bedoelt ermee dat Roos expres door de plassen is gesprongen om haar moeder te plagen.",
+    "fits": true,
+    "names": false,
+    "adds": true
+  }
+]

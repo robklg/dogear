@@ -141,11 +141,14 @@ _Avoid_: grade, verdict, marking
 
 **Unknown word**: A word, or a few words together, that a reader named in a reading session because they did not know it, with the way they named it: typed, suggested or underlined.
 
+**Near match**: The word, or the few words together, of a passage that a typed unknown word is taken as, because only a few letters or a space differ.
+_Avoid_: fuzzy match, correction
+
 **Hard word**: A word of a passage that a model takes as hard for the ages of a tier. It is suggested and not stored.
 
-**Underline**: A line that a reader drew under a word of a page, mostly in pencil.
+**Underline**: A line that a reader drew under a word of a page, or under a few words together, mostly in pencil. It can go on under the next line of print.
 
-**Explanation**: What an unknown word means in its sentence, in the app language, as a model writes it.
+**Explanation**: What an unknown word means in the sentence that holds it, with the other word of that sentence where the meaning depends on it, in the app language, as a model writes it.
 
 **Word question**: A question about what an unknown word means in its sentence. It is asked in the reading session of the word and asked again in later ones and in a challenge.
 

@@ -119,6 +119,20 @@ answer that it is unavailable.
 Rationale: a reader waits for both, and the practice works without them, so
 neither is asked twice.
 
+### WORD-014 An explanation is of the word in its sentence
+Where an assessment request names words, the assessment worker shall ask for an
+explanation of what the word means in the sentence that holds it, with the other
+word of that sentence where the meaning depends on it.
+Rationale: the usual meaning of a word leaves a sentence unclear where its author
+does something with the word. The model decides whether that is so.
+
+### WORD-015 A line that goes on is one entry
+When the assessment worker reads underlines, the assessment worker shall ask for
+the words under a drawn line as one entry, also where the line goes on under the
+next line of print.
+Rationale: a term of several words means something as a whole, wherever the print
+breaks its line.
+
 ## Decisions
 
 - `DOGEAR_PAGE_READER` also chooses the `NoteWriter`, `PageBreakChecker`,

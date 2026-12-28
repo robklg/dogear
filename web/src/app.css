@@ -292,6 +292,20 @@ blockquote:empty {
   font-size: var(--text-small);
 }
 
+/* The word of an answered word question, close above what it means there. */
+.meaning {
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
+}
+
+.meaning dt {
+  font-weight: 600;
+}
+
+.meaning dd {
+  margin: var(--space-1) 0 0;
+}
+
 /* A number that is read from a distance. A digit takes the width of the
    widest digit of Lexend at this weight. */
 .figure {

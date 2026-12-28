@@ -1,0 +1,146 @@
+[
+  {
+    "name": "nl-oren",
+    "language": "nl",
+    "own_language": "nl",
+    "tier": "starter",
+    "passage": "Op maandag deed de klas een luisterspel. Iedereen moest stil op zijn stoel zitten en de ogen dichtdoen. De meester zei dat ze hun oren moesten spitsen, en Bram zocht meteen zijn puntenslijper. Fien begon zo hard te lachen dat ze bijna van haar stoel viel. Toen het weer rustig was, liet de meester de geluiden horen. Eerst tikte er iets tegen het raam. Daarna klonk het geritsel van een zak met chips, en dat herkende iedereen. Het derde geluid was lastiger. Het was een zacht gepiep, heel ver weg, en niemand wist waar het vandaan kwam. Bram dacht aan een muis. Fien dacht aan de scharnieren van de kast. Pas toen de conciërge met zijn kar de hoek om kwam, begreep de klas het. Eén van de wieltjes moest nodig gesmeerd worden, en de conciërge vroeg verbaasd waarom ze allemaal naar hem wezen.",
+    "words": [
+      {
+        "word": "spitsen",
+        "here": "With 'oren': listen very carefully. Bram takes it as sharpening to a point, as one does with a pencil.",
+        "depends_on": ["puntenslijper"]
+      },
+      {
+        "word": "geritsel",
+        "here": "A soft, dry, crackling noise, here of a bag of crisps being handled.",
+        "depends_on": []
+      },
+      {
+        "word": "scharnieren",
+        "here": "Hinges: the metal joints on which the door of the cupboard turns.",
+        "depends_on": []
+      }
+    ]
+  },
+  {
+    "name": "en-kitchen",
+    "language": "en",
+    "own_language": "en",
+    "tier": "starter",
+    "passage": "Saturday began with a crash from the kitchen. Mila ran downstairs in her socks and slid to a stop at the door. The big jug lay on its side, and a white puddle was creeping across the tiles. \"A cat-astrophe!\" cried Dad, while the cat licked the milk off the floor. Mila laughed so much that she had to hold on to the door frame. Dad did not laugh. He was looking for the mop, which was never where anybody had left it. In the end he found it behind the freezer, stiff and grey. While he scrubbed, Mila was allowed to make the batter for the pancakes. She cracked three eggs into the bowl and fished out a piece of shell with a spoon. The cat watched her from the windowsill and washed its whiskers as if it had done nothing at all.",
+    "words": [
+      {
+        "word": "cat-astrophe",
+        "here": "A catastrophe, a disaster, said as a joke because the cat is part of it.",
+        "depends_on": ["cat"]
+      },
+      {
+        "word": "creeping",
+        "here": "Spreading slowly over the floor.",
+        "depends_on": []
+      },
+      {
+        "word": "batter",
+        "here": "The runny mixture of flour, eggs and milk that pancakes are baked from.",
+        "depends_on": []
+      }
+    ]
+  },
+  {
+    "name": "nl-speurtocht",
+    "language": "nl",
+    "own_language": "nl",
+    "tier": "explorer",
+    "passage": "Op de eerste dag van de herfstvakantie organiseerde het dorp een speurtocht. Noor en haar neef Sam hadden zich als eersten aangemeld. De opdracht lag klaar op de balie: zoek de sleutel die niets kan openen. De bibliotheek leek wel een bijenkorf, want in alle hoeken werd zacht gezoemd over die raadselachtige zin. Sam wilde meteen naar de kelder, waar de oude kranten lagen. Noor hield hem tegen. Ze had gezien dat de bibliothecaresse steeds even naar het muziekhoekje keek en dan vlug weer naar haar scherm. Daar stond een piano waar allang niemand meer op speelde. Boven de toetsen hing een lijstje met een vergeeld blad muziek. Vooraan op de eerste regel stond een grote, sierlijke sleutel getekend. Sam fronste zijn wenkbrauwen en telde op zijn vingers. Toen begon hij te grijnzen, en samen renden ze terug om het te vertellen.",
+    "words": [
+      {
+        "word": "bijenkorf",
+        "here": "A beehive, as an image: a place that is full of busy people who talk softly, like buzzing bees.",
+        "depends_on": ["gezoemd"]
+      },
+      {
+        "word": "balie",
+        "here": "The desk or counter of the library where one is helped.",
+        "depends_on": []
+      },
+      {
+        "word": "vergeeld",
+        "here": "Turned yellow, because the paper is old.",
+        "depends_on": []
+      }
+    ]
+  },
+  {
+    "name": "en-rink",
+    "language": "en",
+    "own_language": "nl",
+    "tier": "explorer",
+    "passage": "Jonah's sister had been looking forward to the ice rink for a whole week. The bus was late, the queue was long, and the hired skates pinched her toes. First she lost her glove on the way to the rink, and then she lost her temper. She sat down on the bench with her arms folded and said that skating was a silly thing to do. Jonah did not argue with her. He knew better than that. He went round the ice twice on his own, wobbling like a newborn calf, and clung to the barrier at every corner. The third time he came past, he fell flat on his back right in front of the bench. He lay there blinking at the roof. When he lifted his head, he saw that her shoulders were shaking. A moment later she was tugging at her laces.",
+    "words": [
+      {
+        "word": "temper",
+        "here": "With 'lost her temper': she became angry. The word 'lost' is used twice, of the glove that is gone and of becoming angry.",
+        "depends_on": ["lost", "glove"]
+      },
+      {
+        "word": "queue",
+        "here": "A line of people who wait for their turn.",
+        "depends_on": []
+      },
+      {
+        "word": "wobbling",
+        "here": "Moving unsteadily from side to side, about to fall.",
+        "depends_on": []
+      }
+    ]
+  },
+  {
+    "name": "nl-ochtend",
+    "language": "nl",
+    "own_language": "nl",
+    "tier": "navigator",
+    "passage": "Om half acht zou de bus naar het schoolkamp vertrekken. Dat wist iedereen in huis, want het stond met dikke letters op een briefje aan de koelkast. Moeder had de rugzak de vorige avond al ingepakt en de boterhammen lagen klaar. Alleen Tim ontbrak nog aan de ontbijttafel. Boven bleef het verdacht stil. Toen ze de trap op liep, zat hij op de rand van zijn bed naar de muur te staren. \"Jij bent een vlotte jongen,\" zei moeder, toen Tim na een half uur pas zijn eerste sok aan had. Tim knikte tevreden en ging op zoek naar de tweede. Die vond hij ten slotte in de hoes van zijn slaapzak, waar hij hem zelf had weggestopt om hem niet te vergeten. Buiten toeterde de buurman, die had aangeboden hen te brengen. Moeder slaakte een zucht, greep de rugzak en duwde de jongen met sok en al de gang in.",
+    "words": [
+      {
+        "word": "vlotte",
+        "here": "Said in irony: 'vlot' means quick, and mother means the opposite, that Tim is very slow.",
+        "depends_on": ["half uur", "eerste sok"]
+      },
+      {
+        "word": "verdacht",
+        "here": "In a way that makes one suspect that something is wrong.",
+        "depends_on": []
+      },
+      {
+        "word": "slaakte",
+        "here": "With 'een zucht': she let out a sigh.",
+        "depends_on": []
+      }
+    ]
+  },
+  {
+    "name": "en-bakery",
+    "language": "en",
+    "own_language": "en",
+    "tier": "navigator",
+    "passage": "For most of the winter the little bakery on the corner had been almost empty. Mr Osei still got up in the dark every morning, lit the ovens and filled the shelves, and every evening he carried most of the loaves to the shelter down the road. Then the school across the street reopened after its repairs. By eight the queue reached the lamp post, and Priya, who helped on Saturdays, could hardly keep count of the change. She had never seen her uncle move so nimbly between the counter and the back room. When the last customer had gone, he wiped his forehead with his sleeve and lifted the cloth from a fresh tray. \"Business is rising,\" said the baker, and winked at the dough. Priya groaned, but she noticed that he was humming as he shaped the rolls, something he had not done since the autumn.",
+    "words": [
+      {
+        "word": "rising",
+        "here": "The business is getting better; he jokes with the dough, which rises too, that is, swells before baking.",
+        "depends_on": ["dough"]
+      },
+      {
+        "word": "shelter",
+        "here": "A place where people without a home can sleep and eat.",
+        "depends_on": []
+      },
+      {
+        "word": "nimbly",
+        "here": "Quickly and lightly, with easy movements.",
+        "depends_on": []
+      }
+    ]
+  }
+]

@@ -188,6 +188,24 @@ async def test_a_reader_reads_their_collection(
     assert models.UnknownWordPage.model_validate_json(beyond.content).words == []
 
 
+@pytest.mark.requirement("WORD-005", "WORD-013")
+async def test_a_typing_mistake_is_told_as_the_word_of_the_book(
+    wiring: Wiring, reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    path = await stopped(reader, page_reader, 14, await added_book(reader))
+    body = {"completedAt": "2026-03-14T16:25:00Z", "unknownWords": named("morsels")}
+    _ = session(await reader.put(f"{path}/completion", json=body))
+
+    found = await assessed(wiring, reader, path)
+    collection = await reader.get("/unknown-words")
+
+    assert found.wordQuestions is not None
+    (question,) = found.wordQuestions
+    assert (question.word, question.explanation) == ("morsel", "What morsel means.")
+    (word,) = models.UnknownWordPage.model_validate_json(collection.content).words
+    assert (word.text, word.explanation) == ("morsel", "What morsel means.")
+
+
 @pytest.mark.requirement("WORD-008", "API-001")
 @pytest.mark.parametrize("page", [0, 2**31])
 async def test_a_page_outside_the_contract_is_refused(reader: httpx.AsyncClient, page: int) -> None:

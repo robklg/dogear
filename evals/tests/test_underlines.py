@@ -16,6 +16,7 @@ from evals.underline_decision import (
     Repetition,
     UnderlineStanding,
     choose,
+    joins_lines,
     passes,
 )
 from evals.underline_report import render_underlines
@@ -363,3 +364,137 @@ def test_a_photo_does_not_show_its_bytes(tmp_path: Path) -> None:
     assert isinstance(first, Photo)
     assert (first.number, first.content, first.media_type) == (1, b"photo 1", "image/jpeg")
     assert "photo 1" not in repr(first)
+
+
+# Lines that go on under the next line of print.
+
+
+@pytest.mark.parametrize(
+    ("finds", "found", "joined"),
+    [
+        (("sleek otter",), 2, 1),
+        (("Sleek ot-\nter.",), 2, 1),
+        (("sleek", "otter"), 2, 0),
+        (("a sleek otter",), 0, 0),
+        ((), 0, 0),
+    ],
+    ids=["one entry", "one entry, as compared", "two entries", "more words", "nothing"],
+)
+def test_an_entry_over_a_line_end_is_joined_as_one_entry_with_exactly_its_words(
+    finds: tuple[str, ...], found: int, joined: int
+) -> None:
+    held = matched(("sleek otter",), (), finds, ("sleek otter",))
+
+    assert (held.found, held.joined) == (found, joined)
+
+
+async def run_over_line_end(
+    tmp_path: Path, over_line_end: Sequence[str], *finds: Sequence[str] | None
+) -> UnderlineResults:
+    key = {
+        "photos": [
+            {
+                "file": NAMES[0],
+                "underlined": ["sleek otter", "thimble"],
+                "faint": [],
+                "over_line_end": list(over_line_end),
+            }
+        ]
+    }
+    photos = load_photos(str(write_photos(tmp_path / "secret-directory", key)))
+    ticks = iter(range(10_000))
+    session = Session(Reads(*finds), tmp_path / "run", 100, clock=lambda: next(ticks) * 1.0)
+    return await evaluate_underlines(session, photos)
+
+
+@pytest.mark.parametrize(
+    ("finds", "joined", "said"),
+    [
+        (("sleek otter", "thimble"), 3, "passes"),
+        (("sleek", "otter", "thimble"), 0, "fails"),
+    ],
+    ids=["one entry", "two entries"],
+)
+async def test_a_run_counts_the_joined_entries_and_reports_the_second_rule_apart(
+    tmp_path: Path, finds: tuple[str, ...], joined: int, said: str
+) -> None:
+    results = await run_over_line_end(tmp_path, ["sleek otter"], finds)
+
+    standing = results.standings()[1]
+    assert standing.model == SONNET
+    assert [one.over_line_end for one in standing.repetitions] == [1, 1, 1]
+    assert sum(one.joined for one in standing.repetitions) == joined
+    assert results.joins() is (said == "passes")
+    # The words are found either way, so the choice of a model holds.
+    assert results.choice() is not None
+    report = render_underlines(results)
+    assert "Over a line end, joined" in report
+    assert f"| {joined // 3} of 1 |" in report
+    assert f"{joined} of 3 as one entry: {said}" in report
+
+
+async def test_a_photo_without_an_answer_holds_no_entry_over_a_line_end(tmp_path: Path) -> None:
+    results = await run_over_line_end(tmp_path, ["sleek otter"], None)
+
+    assert [one.over_line_end for one in results.standings()[1].repetitions] == [0, 0, 0]
+    assert results.joins() is None
+
+
+async def test_without_an_entry_over_a_line_end_nothing_is_decided_about_it(
+    tmp_path: Path,
+) -> None:
+    results = await run(tmp_path, Reads())
+
+    assert results.joins() is None
+    assert "nothing is decided about lines that go on" in render_underlines(results)
+
+
+@pytest.mark.requirement("EVAL-001")
+async def test_a_stopped_run_decides_nothing_about_lines_that_go_on(tmp_path: Path) -> None:
+    results = await run(tmp_path, Reads(), bound=0.01)
+
+    assert results.joins() is None
+
+
+@pytest.mark.requirement("EVAL-003")
+@pytest.mark.parametrize(
+    ("joined", "total", "passing"),
+    [((2, 1, 1), (2, 2, 1), True), ((1, 1, 1), (2, 1, 1), False)],
+    ids=["4 of 5", "3 of 4"],
+)
+def test_at_least_80_percent_of_the_entries_over_a_line_end_are_joined(
+    joined: tuple[int, ...], total: tuple[int, ...], *, passing: bool
+) -> None:
+    repetitions = tuple(
+        replace(GOOD, joined=one, over_line_end=of) for one, of in zip(joined, total, strict=True)
+    )
+
+    assert joins_lines(UnderlineStanding(SONNET, repetitions, 0.001)) is passing
+
+
+@pytest.mark.requirement("EVAL-003")
+def test_fewer_repetitions_decide_nothing_about_lines_that_go_on() -> None:
+    held = replace(GOOD, joined=1, over_line_end=1)
+
+    assert joins_lines(UnderlineStanding(SONNET, (held, held), 0.001)) is None
+
+
+@pytest.mark.requirement("EVAL-004")
+@pytest.mark.parametrize(
+    "over_line_end",
+    [["quiet badger"], ["thimble"]],
+    ids=["not underlined", "one word"],
+)
+def test_a_fault_of_an_entry_over_a_line_end_is_said_without_its_content(
+    tmp_path: Path, over_line_end: list[str]
+) -> None:
+    key = keyed(underlined=["sleek otter", "thimble"], over_line_end=over_line_end)
+    directory = write_photos(tmp_path / "secret-directory", key)
+
+    with pytest.raises(PhotosError) as fault:
+        _ = load_photos(str(directory))
+
+    line = str(fault.value)
+    assert "key.json is broken" in line
+    assert "\n" not in line
+    assert not [word for word in ("secret", "badger", "thimble", "otter") if word in line]

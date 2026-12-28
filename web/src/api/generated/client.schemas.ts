@@ -394,7 +394,7 @@ export interface WordSuggestions {
 export interface UnknownWord {
   /** The identifier of the word as it was named last. */
   id: string;
-  /** The word, as the reader named it. */
+  /** The word as the reader named it, or as the book prints it where a typed word was taken as a near match. */
   text: string;
   /** The book language of the word, as a code of ISO 639-1. */
   language: string;
@@ -751,7 +751,7 @@ export interface WordQuestion {
   chosenOption?: number;
   /** Whether the word is one of an earlier reading session. */
   askedAgain: boolean;
-  /** The word that is asked about. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay. */
+  /** The word that is asked about, as the book prints it where a typed word was taken as a near match. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay. */
   word?: string;
   /**
      * What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.
