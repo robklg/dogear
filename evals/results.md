@@ -1,12 +1,13 @@
 # Results of the evaluation
 
 The first part is about the check of a summary. "Memory of earlier reading
-sessions" compares what that check knows of the book so far. The last seven
+sessions" compares what that check knows of the book so far. The last eight
 sections are about the framing and the legibility of a page, about whether
 the text runs on from page to page, about whether a question is of its kind,
 about whether a model finds pencil underlines on a photo, about turned
 photos and regions, about whether an explanation is of the word in its
-sentence, and about whether a dictionary helps an explanation.
+sentence, about whether a dictionary helps an explanation, and about whether
+a basic question is answered from memory.
 
 Measurements of one full run, on 2026-12-23, with the texts, cases,
 instructions and code of commit `eef3b46`. A later run is compared with these.
@@ -482,3 +483,72 @@ What the results do not show:
   dictionary is for stays unmeasured.
 - The entries are those of one day. A page of the dictionary can change.
 - Each request is sent once, without the second attempt of the worker.
+
+## Whether a basic question is answered from memory
+
+Measured on 2026-12-28 with `make eval SET=basic-questions`, on six invented
+passages of 650 to 1,100 words: one that tells a story, one that informs and
+one that argues, in Dutch and in English, two for each tier. Each passage has a
+`gist`, written before any question existed: what a reader who followed the
+passage would tell from memory, without its details. Each passage was asked
+three basic questions, three times, with and without a summary of one of its
+halves, in two wordings: `present`, the instructions of `assessment-5`, and
+`worker`, those of `assessment-6`. `claude-sonnet-5-6` at effort low then
+answered each question twice: from the gist alone, and without any text. It
+answered twelve questions with known answers first, and was right on all.
+
+The first run led to one change of the sentence on the options, as the rule of
+`basic_question_decision.py` allows once. The second run asked `worker` again.
+
+| Part of the rule | Limit | `present` | `worker`, first run | `worker`, second run |
+|---|---|---|---|---|
+| Followed: answered right from the gist | at least 70 % | 46 of 108 | 103 of 108 | 94 of 108 |
+| The same, on texts that inform or argue | at least 70 % | 24 of 72 | 67 of 72 | 60 of 72 |
+| Guessed: answered right without a text | at most 50 % | 96 of 108 | 100 of 108 | 89 of 108 |
+| Guessed, against `present` | at most 10 points higher | | 4 more | 7 fewer |
+| Usable answers | at least 90 % | 36 of 36 | 36 of 36 | 36 of 36 |
+
+The wording of the second run is what the worker asks. Its questions are
+answered from the gist about twice as often as those of `present`, and more
+often on each kind of text and for each tier. `Guessed` fails in both runs, and with `present`
+too: a model that has read nothing names the right option on more than eight
+questions in ten. The rule lets the wording land where it guesses no more than
+`present`, and `project/PLAN.md` holds the open work. The right option was the
+longest of the three on 45 of 108 questions of `present` and on 23 of 108 of
+the second run, where chance gives 36.
+
+The second run reads less from the gist than the first. Its fourteen questions
+that the gist does not settle ask about seven places of the passages. Where
+the wrong options are as likely as the right one, a detail decides, so the two
+aims pull against each other on this set.
+
+Whether the questions follow the summary is not shown. The quote of a question
+stands in the half that the summary tells for 25 of 54 questions with the
+summary and 25 of 54 without it; with `present`, 17 and 24 of 54.
+
+`make eval SET=questions` ran again with each wording of `assessment-6`, its
+rule, its cases and its judge unchanged, and held both times:
+
+| Part of that rule | Limit | First wording | Second wording |
+|---|---|---|---|
+| Basic questions judged basic | at least 90 % | 61 of 63 | 62 of 63 |
+| Inferential questions judged inferential | at least 80 % | 41 of 42 | 42 of 42 |
+| The marked option is the only one judged right | at least 95 % | 104 of 105 | 105 of 105 |
+| Usable answers | at least 90 % | 21 of 21 | 21 of 21 |
+
+Every request got an answer and a rating. The four runs cost $5.65 together:
+$2.60 for the two of this set and $3.05 for the two of `SET=questions`.
+
+What the results do not show:
+
+- The passages are short and invented, and a model answers in place of a
+  reader. A gist is one person's choice of what a reader remembers.
+- The three questions of an answer stand in one request, so one can help with
+  another. A model also knows what is likely in a text, so `guessed` may count
+  more than what the options give away.
+- The judge of `SET=questions` calls a question basic by the definition of
+  `assessment-5`. A question whose answer the passage tells over several
+  sentences can count there as inferential, so its count of basic questions
+  does not decide on this wording.
+- Each request for questions is sent once, without the second attempt of the
+  worker.

@@ -31,6 +31,23 @@ shall ask once more, naming the broken rules, within its time limit, and then
 answer that it is unavailable.
 Rationale: as SCAN-006, a bound keeps the wait and the cost predictable.
 
+### QUIZ-008 A basic question is answered from memory
+When an assessment request asks for basic questions, the assessment worker shall
+ask the model to decide what matters in the passage, and to write questions that a
+reader who followed the passage answers from memory and whose answer the passage
+tells.
+Rationale: a question about a detail of one sentence shows who looked it up. An
+instruction that names a type of question steers to that type, and texts differ in
+what matters in them.
+
+### QUIZ-009 Options that give nothing away
+When an assessment request asks for basic or inferential questions, the assessment
+worker shall ask the model for options of these questions whose form does not tell
+which one is right, and for wrong options that a reader who did not follow the
+passage could take.
+Rationale: a question that is answered by its options shows nothing about the
+reading. A list of signs to avoid would never be complete.
+
 ### ASM-007 The LLM provider is chosen explicitly
 If its configuration names no known LLM provider, then the assessment worker
 shall refuse to start.

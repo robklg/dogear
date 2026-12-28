@@ -31,17 +31,6 @@ nothing about people.
   asks of a judgement that does not reproduce: a second reading before a
   reader is asked, a judgement from the text itself, such as a line that
   breaks off, or a mark that asks less.
-- **Basic questions that a reader answers from memory.** The rubric asks for
-  basic questions "whose answer the passage states: what happened, to whom,
-  where", spread over the passage. It gets questions about one sentence each,
-  which a reader who followed the passage has to look up. A basic question
-  shows whether the reader followed the passage. The model decides what
-  matters in this text, whatever kind of text it is, and the rubric names no
-  type of question. The test: a reader who followed the passage answers from
-  memory. An evaluation rates each basic question by that test, before and
-  after, and asks about the same passages with and without a summary, to see
-  whether the questions follow the summary. A wrong option that gives itself
-  away, such as one that starts with "only", is a fault too.
 - **A retelling that fits the text and the reader.** The instructions for a
   retelling speak of a child, of what happened, of words that a child knows
   and of the order in which it happened. They know neither the tier of the
@@ -52,6 +41,15 @@ nothing about people.
   instructions name no kind of text. Decide whether a story note gets more
   freedom where a text tells no story. An evaluation rates the retellings of
   a story and of an informative text, before and after.
+- **Options that give a question away.** A model that has read nothing names
+  the right option of a basic question far more often than chance: on 89 of
+  108 questions with the wording that the worker uses, and on 96 of 108 with
+  the one before it (`make eval SET=basic-questions`, `evals/results.md`).
+  The instructions state the aim, and stating it more sharply moved some
+  questions back to a detail. First find what is measured: the three questions
+  of an answer are rated in one request, and a model knows what is likely in a
+  text. Then decide what to change: the instructions, a second look at the
+  options before a reader sees them, or the measure.
 - **Language modes.** A parent sets a mode per reader and book language, and a
   reader may choose a harder one: Own (the summary, the quiz and the feedback
   in the app language), Mixed (answer options in the language of the book) or

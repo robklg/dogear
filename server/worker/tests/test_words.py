@@ -161,7 +161,7 @@ async def test_a_broken_entry_of_one_word_is_left_out() -> None:
 
     assert isinstance(answer, AssessmentResponse)
     assert [word.word for word in answer.words] == ["morsel"]
-    assert answer.rubric_version == "assessment-5"
+    assert answer.rubric_version == "assessment-6"
     assert len(provider.asked) == 1
 
 
@@ -381,7 +381,7 @@ async def test_a_broken_or_unasked_entry_of_a_general_word_is_left_out() -> None
     assert isinstance(answer, AssessmentResponse)
     assert [word.word for word in answer.general_words] == ["quondam"]
     assert answer.words == []
-    assert answer.rubric_version == "assessment-5"
+    assert answer.rubric_version == "assessment-6"
     assert len(provider.asked) == 1
 
 

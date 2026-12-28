@@ -11,7 +11,7 @@ from typing import Literal
 from dogear_worker.story_note_instructions import ABSENT, MATERIAL, language_name
 from dogear_worker_contract.assessment import AssessmentRequest
 
-VERSION = "assessment-5"
+VERSION = "assessment-6"
 # Room for the thought on a passage of many pages.
 MAX_TOKENS = 16_000
 EFFORT: Literal["low", "medium", "high"] = "medium"
@@ -44,9 +44,12 @@ ASKED = (
     "question repeats another.\n"
 )
 BASIC = (
-    "In basic_questions, write exactly {basic} questions whose answer the passage states: what "
-    "happened, to whom, where, or a reason that the passage gives. Spread them over the passage, "
-    "and choose them as if there were no summary.\n"
+    "In basic_questions, write exactly {basic} questions that show whether somebody followed the "
+    "passage. Decide what matters in this text, whatever kind of text it is, and ask about that. "
+    "Somebody who read the passage and followed it answers each question from memory, without "
+    "looking it up, and somebody who did not follow it cannot. The passage tells the answer "
+    "itself, in one sentence or over several. Together the questions cover the whole passage. "
+    "Choose them as if there were no summary.\n"
 )
 INFERENTIAL = (
     "In inferential_questions, write exactly {inferential} questions whose answer follows from "
@@ -56,9 +59,14 @@ INFERENTIAL = (
 NOT_ASKED = "Leave {name} empty.\n"
 QUESTIONS = (
     "Each question has three options, answer, which is the number of the right one counted "
-    "from 0, and passage_quote, the sentence of the passage that answers it or shows the answer "
-    "best, copied literally and never translated. Write each question and its options in {own}, "
-    "in words that a child {ages} reads easily. "
+    "from 0, and passage_quote, the one sentence of the passage that answers it or, where "
+    "several do, shows the answer best, copied literally and never translated. "
+    "In basic_questions and inferential_questions, the passage makes exactly one option right, "
+    "nothing in the form of an option tells whether it is right, and each wrong option is one "
+    "that somebody who did not follow the passage could take: without the passage it is as "
+    "likely as the right one, it fits the question as well and it says as much, so that "
+    "somebody who has not read the passage cannot tell which option is right. "
+    "Write each question and its options in {own}, in words that a child {ages} reads easily. "
 )
 WORDS = (
     "The child did not know these words of the passage: they stand in <words>. In words, write "

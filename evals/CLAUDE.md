@@ -51,7 +51,7 @@ lines that changed places.
   win. A difference of one case is a tie, decided by needless questions, then
   waiting time, then cost.
 - `*_decision.py` states the rule for `SET=breaks`, `questions`, `words`,
-  `underlines`, `pages` and `dictionary`.
+  `basic-questions`, `underlines`, `pages` and `dictionary`.
 - The other choices need two complete repetitions. A configuration takes part
   with two answers or more on nine cases in ten, and is compared on the cases
   that all of those answered.

@@ -1,4 +1,5 @@
 import asyncio
+import re
 from dataclasses import dataclass, field
 from typing import override
 
@@ -9,7 +10,7 @@ from dogear_worker.assessment import assess
 from dogear_worker.check_format import Check, Missing, Question
 from dogear_worker.ports import BrokenOutput, CheckWritten, LlmProvider, ProviderUnavailable
 from dogear_worker.providers.fixed import FixedProvider, fixed_check
-from dogear_worker.rubrics import ages_of
+from dogear_worker.rubrics import BASIC, QUESTIONS, ages_of, instructions_for
 from dogear_worker_contract.assessment import AssessmentRequest, AssessmentResponse
 
 LOGGER = "dogear_worker.assessment"
@@ -74,7 +75,7 @@ async def test_an_assessment_names_the_model_and_the_rubric_that_produced_it() -
     answer = await assess(ScriptedProvider([written(0)]), REQUEST)
 
     assert isinstance(answer, AssessmentResponse)
-    assert (answer.model_id, answer.rubric_version) == ("model-a", "assessment-5")
+    assert (answer.model_id, answer.rubric_version) == ("model-a", "assessment-6")
 
 
 async def test_the_model_reads_the_passage_the_summary_and_who_the_questions_are_for() -> None:
@@ -164,6 +165,120 @@ async def test_a_kind_that_is_not_asked_is_to_be_left_empty() -> None:
     _ = await assess(provider, REQUEST.model_copy(update={"inferential_questions": 0}))
 
     assert "Leave inferential_questions empty." in provider.received[0][0]
+
+
+BASIC_ONLY = REQUEST.model_copy(update={"inferential_questions": 0})
+INFERENTIAL_ONLY = REQUEST.model_copy(update={"basic_questions": 0})
+WITH_WORDS = REQUEST.model_copy(update={"words": ["fox"], "general_words": ["quondam"]})
+
+# What the instructions ask of the options of basic and inferential questions.
+OPTION_AIMS = ("in the form of an option", "makes exactly one option right", "each wrong option")
+
+
+def sentences(text: str) -> list[str]:
+    return [each for each in re.split(r"(?<=\.)\s+", text) if each]
+
+
+def sentence_with(text: str, part: str) -> str:
+    (found,) = [each for each in sentences(text) if part in each]
+    return found
+
+
+def basic_part(request: AssessmentRequest) -> str:
+    instructions = instructions_for(request)
+    start = instructions.index("In basic_questions, write")
+    return instructions[start : instructions.index("\n", start)]
+
+
+@pytest.mark.requirement("QUIZ-008")
+def test_a_basic_question_is_to_be_answered_from_memory() -> None:
+    part = basic_part(BASIC_ONLY)
+
+    assert "write exactly 3 questions" in part
+    assert "from memory" in part
+    assert "The passage tells the answer itself" in part
+    assert "Decide what matters in this text" in part
+
+
+@pytest.mark.requirement("QUIZ-008")
+def test_the_instructions_name_no_type_of_basic_question_and_no_kind_of_text() -> None:
+    named = (
+        "what happened",
+        "whom",
+        "where",
+        "why",
+        "reason",
+        "event",
+        "character",
+        "story",
+        "argument",
+        "example",
+    )
+
+    assert [each for each in named if re.search(rf"\b{each}\b", BASIC, re.IGNORECASE)] == []
+
+
+@pytest.mark.requirement("QUIZ-008")
+def test_without_basic_questions_nothing_is_said_about_them() -> None:
+    instructions = instructions_for(INFERENTIAL_ONLY)
+
+    assert "Leave basic_questions empty." in instructions
+    assert "from memory, without looking it up" not in instructions
+    assert "The passage tells the answer itself" not in instructions
+    assert "Decide what matters in this text" not in instructions
+
+
+@pytest.mark.requirement("QUIZ-008")
+def test_a_summary_changes_nothing_about_the_basic_questions() -> None:
+    assert basic_part(REQUEST) == basic_part(REQUEST.model_copy(update={"summary": None}))
+
+
+@pytest.mark.requirement("QUIZ-009")
+@pytest.mark.parametrize(
+    "request_", [BASIC_ONLY, INFERENTIAL_ONLY, REQUEST], ids=["basic", "inferential", "both"]
+)
+def test_the_options_are_to_give_nothing_away(request_: AssessmentRequest) -> None:
+    instructions = instructions_for(request_)
+
+    assert [instructions.count(each) for each in OPTION_AIMS] == [1, 1, 1]
+    assert "somebody who did not follow the passage could take" in instructions
+
+
+@pytest.mark.requirement("QUIZ-009")
+def test_the_instructions_name_no_word_that_an_option_avoids() -> None:
+    assert not set("\"'\u2018\u2019\u201c\u201d") & set(QUESTIONS)
+    rest = QUESTIONS.replace("never translated", "")
+    assert re.findall(r"\b(only|always|never)\b", rest, re.IGNORECASE) == []
+
+
+def test_the_quote_of_a_question_is_one_sentence_also_where_several_answer() -> None:
+    quoted = sentence_with(instructions_for(REQUEST), "and passage_quote, the")
+
+    assert "the one sentence of the passage that answers it or, where several do," in quoted
+    assert "copied literally" in quoted
+
+
+def test_the_aim_of_the_options_holds_for_no_word_question() -> None:
+    instructions = instructions_for(WITH_WORDS)
+
+    aimed = {sentence_with(instructions, each) for each in OPTION_AIMS}
+
+    (only,) = aimed
+    assert only.startswith("In basic_questions and inferential_questions")
+
+
+def test_what_word_questions_rely_on_holds_for_each_question() -> None:
+    instructions = instructions_for(WITH_WORDS)
+    words = instructions.index("The child did not know these words")
+
+    for part in (
+        "Each question has three options, answer, which is the number of the right one",
+        "Write each question and its options in Dutch",
+    ):
+        sentence = sentence_with(instructions, part)
+        assert "basic_questions" not in sentence
+        assert "inferential_questions" not in sentence
+        assert instructions.index(sentence) < words
 
 
 @pytest.mark.requirement("QUIZ-004")

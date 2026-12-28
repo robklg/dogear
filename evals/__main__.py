@@ -16,6 +16,9 @@ from dogear_adapters.wiktionary import WiktionaryDictionary, new_client
 from dogear_domain.rejection import Rejected
 from evals import story_cases
 from evals.anthropic_model import AnthropicModel
+from evals.basic_question_report import render_basic_questions
+from evals.basic_questions import CHECK_FILE as BASIC_CHECK
+from evals.basic_questions import PASSAGES, evaluate_basic_questions, load_check, load_passages
 from evals.cases import JUDGE_PAIRS, TEXTS, load_judge_pairs, load_texts
 from evals.dictionary import CASES_FILE as DICTIONARY_CASES
 from evals.dictionary import PAIRS_FILE as DICTIONARY_PAIRS
@@ -57,6 +60,7 @@ SETS = (
     "memory",
     "breaks",
     "questions",
+    "basic-questions",
     "words",
     "underlines",
     "pages",
@@ -86,6 +90,8 @@ class Places:
     story_pairs: Path = story_cases.JUDGE_PAIRS
     question_notes: Path = NOTES_DIR
     question_pairs: Path = QUESTION_PAIRS
+    passages: Path = PASSAGES
+    basic_question_check: Path = BASIC_CHECK
     word_cases: Path = WORD_CASES
     word_pairs: Path = WORD_PAIRS
     dictionary_cases: Path = DICTIONARY_CASES
@@ -166,6 +172,14 @@ def run_questions(session: Callable[[], Session], names: tuple[str, ...], places
     return render_questions(asyncio.run(evaluate_questions(session(), cases, pairs)))
 
 
+def run_basic_questions(
+    session: Callable[[], Session], names: tuple[str, ...], places: Places
+) -> str:
+    cases = load_passages(places.passages, names)
+    check = load_check(places.basic_question_check)
+    return render_basic_questions(asyncio.run(evaluate_basic_questions(session(), cases, check)))
+
+
 def run_words(session: Callable[[], Session], names: tuple[str, ...], places: Places) -> str:
     cases = load_word_cases(places.word_cases, names)
     pairs = load_word_pairs(places.word_pairs)
@@ -217,7 +231,12 @@ def run_of(arguments: Arguments, places: Places, pictures: Pictures | None, dire
         return dictionary_run(names, places)
     if arguments.set == "memory":
         return lambda session: run_memory(session, names, places, directory)
-    of_texts = {"breaks": run_breaks, "questions": run_questions, "words": run_words}
+    of_texts = {
+        "breaks": run_breaks,
+        "questions": run_questions,
+        "basic-questions": run_basic_questions,
+        "words": run_words,
+    }
     run = of_texts.get(arguments.set, run_check)
     return lambda session: run(session, names, places)
 

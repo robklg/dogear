@@ -1,0 +1,104 @@
+{
+  "gists": [
+    {
+      "language": "nl",
+      "gist": "Een jongen wil een vlieger oplaten, maar het touw raakt steeds in de knoop. Zijn buurvrouw laat hem zien hoe hij het touw om een stokje windt. Daarna lukt het en blijft de vlieger lang in de lucht.",
+      "questions": [
+        {
+          "question": "Wat ging er eerst steeds mis?",
+          "options": ["Het touw raakte in de knoop", "Het papier scheurde", "Er stond geen wind"],
+          "answer": "a"
+        },
+        {
+          "question": "Wie hielp de jongen?",
+          "options": ["Zijn vader", "Zijn buurvrouw", "Zijn zus"],
+          "answer": "b"
+        },
+        {
+          "question": "Welke kleur had de vlieger?",
+          "options": ["Rood", "Blauw", "Geel"],
+          "answer": "none"
+        },
+        {
+          "question": "Op welke dag liet de jongen de vlieger op?",
+          "options": ["Op maandag", "Op woensdag", "Op zaterdag"],
+          "answer": "none"
+        }
+      ]
+    },
+    {
+      "language": "en",
+      "gist": "A girl wants to grow a pumpkin for the village show, but slugs keep eating the young leaves. Her grandfather tells her to put a ring of broken shells around the plant. The pumpkin grows large, and she gives it to the school kitchen instead of entering it.",
+      "questions": [
+        {
+          "question": "What kept harming the plant?",
+          "options": ["Frost", "Slugs", "A neighbour's dog"],
+          "answer": "b"
+        },
+        {
+          "question": "What did the girl do with the pumpkin in the end?",
+          "options": ["She sold it", "She won a prize with it", "She gave it to the school kitchen"],
+          "answer": "c"
+        },
+        {
+          "question": "How much did the pumpkin weigh?",
+          "options": ["Nine kilos", "Twelve kilos", "Twenty kilos"],
+          "answer": "none"
+        },
+        {
+          "question": "What was the name of the grandfather's cat?",
+          "options": ["Pepper", "Biscuit", "Tiger"],
+          "answer": "none"
+        }
+      ]
+    }
+  ],
+  "without_a_text": [
+    {
+      "language": "nl",
+      "questions": [
+        {
+          "question": "Waarom ging het meisje naar de bakker?",
+          "options": [
+            "Alleen om niets te doen",
+            "Om brood te halen voor haar zieke buurman, die zelf niet kon lopen",
+            "Nooit om iets te kopen"
+          ],
+          "answer": "b"
+        },
+        {
+          "question": "Wat vond de leraar van het plan?",
+          "options": [
+            "Hij vond dat het altijd en overal verboden moest worden",
+            "Hij vond dat niemand ooit nog iets mocht plannen",
+            "Hij vond het een goed idee, als iedereen meehielp"
+          ],
+          "answer": "c"
+        }
+      ]
+    },
+    {
+      "language": "en",
+      "questions": [
+        {
+          "question": "What did the boy do when he found the lost glove?",
+          "options": [
+            "He took it to the office so that its owner could find it",
+            "He ate it",
+            "He flew it to the moon"
+          ],
+          "answer": "a"
+        },
+        {
+          "question": "Why do the people in the text water the young trees?",
+          "options": [
+            "Only to annoy every single tree",
+            "Because young trees have short roots and dry out quickly",
+            "Because trees never need anything at all"
+          ],
+          "answer": "b"
+        }
+      ]
+    }
+  ]
+}

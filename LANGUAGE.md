@@ -131,7 +131,7 @@ _Avoid_: exam, questionnaire
 **Assessment**: The judgement of a reading session against its passage: the findings about its summary and the questions, with the model and rubric that produced it.
 _Avoid_: grade, verdict, marking
 
-**Basic question**: A question whose answer the passage states. It checks that the reader followed the story.
+**Basic question**: A question that shows whether a reader followed the passage. The passage tells its answer, and a reader who followed it answers from memory. The model decides what matters in the text, whatever kind of text it is.
 
 **Inferential question**: A question whose answer follows from the passage and is not stated in it, such as why somebody does something.
 
