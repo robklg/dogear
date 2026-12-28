@@ -94,7 +94,16 @@ _Avoid_: excerpt, fragment, book text
 
 **Spread**: Two facing pages of an open book.
 
-**Scan**: One photo of one or two pages, as the number, the text, the word count, the framing and the legibility of each page that was read on it, and its orientation where the page reader named one. The photo is not stored.
+**Scan**: One photo of one or two pages, as the number, the text, the word count, the framing and the legibility of each page that was read on it, and its orientation where the page reader named one. The photo itself is stored only as a kept photo.
+
+**Kept photo**: A photo of pages that the core server keeps for the retention period, so that a maintainer can look into a complaint.
+
+**Raw answer**: What a model returned to one request, before the assessment worker checked it, with why it stopped, the model and the version of the instructions.
+
+**Retention period**: The number of days for which an instance keeps photos and raw answers. An instance without one keeps neither.
+
+**Complaint**: What a reader or a parent says is wrong with a page, a word or a question.
+_Avoid_: ticket, bug report
 
 **Viewfinder**: The live picture of the camera on a screen, which shows the whole picture that a photo would hold.
 

@@ -620,3 +620,56 @@ retellings = Table(
     CheckConstraint("language ~ '^[a-z]{2}$'", name="language_format"),
     CheckConstraint("length(text) BETWEEN 1 AND 1000", name="text_length"),
 )
+
+# The photos and raw answers that an instance with a retention period keeps.
+# A photo on which no page was found has no scan, so the key is no foreign key.
+kept_scan: Column[UUID] = Column("scan_id", Uuid, primary_key=True)
+kept_session: Column[UUID] = Column("reading_session_id", ForeignKey(session_id), nullable=False)
+kept_media_type: Column[str] = Column("media_type", Text, nullable=False)
+kept_content: Column[bytes] = Column("photo", LargeBinary, nullable=False)
+kept_at: Column[datetime] = Column("kept_at", DateTime(timezone=True), nullable=False)
+kept_photos = Table(
+    "kept_photos",
+    metadata,
+    kept_scan,
+    kept_session,
+    kept_media_type,
+    kept_content,
+    kept_at,
+    Index("kept_photos_reading_session_id_idx", kept_session),
+)
+
+answer_kept_id: Column[UUID] = Column("id", Uuid, primary_key=True)
+answer_kept_session: Column[UUID] = Column(
+    "reading_session_id", ForeignKey(session_id), nullable=False
+)
+# Absent for an answer about an assessment.
+answer_kept_scan: Column[UUID | None] = Column("scan_id", ForeignKey(kept_scan), nullable=True)
+# The kind has no check: the application holds the list, so a new one needs no migration.
+answer_kept_kind: Column[str] = Column("kind", Text, nullable=False)
+answer_kept_text: Column[str] = Column("text", Text, nullable=False)
+answer_kept_stop_reason: Column[str] = Column("stop_reason", Text, nullable=False)
+answer_kept_model: Column[str] = Column("model_id", Text, nullable=False)
+answer_kept_instructions: Column[str] = Column("instructions_version", Text, nullable=False)
+answer_kept_at: Column[datetime] = Column("kept_at", DateTime(timezone=True), nullable=False)
+# What the model was told of the reader; absent for an answer about a photo.
+answer_kept_language: Column[str | None] = Column("own_language", Text, nullable=True)
+answer_kept_youngest: Column[int | None] = Column("youngest", Integer, nullable=True)
+answer_kept_oldest: Column[int | None] = Column("oldest", Integer, nullable=True)
+raw_answers = Table(
+    "raw_answers",
+    metadata,
+    answer_kept_id,
+    answer_kept_session,
+    answer_kept_scan,
+    answer_kept_kind,
+    answer_kept_text,
+    answer_kept_stop_reason,
+    answer_kept_model,
+    answer_kept_instructions,
+    answer_kept_at,
+    answer_kept_language,
+    answer_kept_youngest,
+    answer_kept_oldest,
+    Index("raw_answers_reading_session_id_idx", answer_kept_session),
+)

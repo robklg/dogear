@@ -29,7 +29,7 @@ export DOGEAR_FALLBACK_CATALOGUE ?= none
 
 .PHONY: help setup hooks doctor generate format check check-fast lint types test-unit \
 	test-contract test-flows contract-diff migration-diff review-flags privacy-check build \
-	deploy-lint publish release run lan-cert run-lan run-server run-worker run-web eval account db-up db-migrate db-reset db-down clean
+	deploy-lint publish release run lan-cert run-lan run-server run-worker run-web eval account export-kept db-up db-migrate db-reset db-down clean
 
 # CI names a directory in REPORT. A test level then keeps there what its test
 # runner prints, with the name and the outcome of each test: the behaviour
@@ -263,8 +263,11 @@ run-lan: db-migrate ## Start the whole app for a phone on the home network, over
 	@DOGEAR_LAN_TLS_DIR="$(CURDIR)/.lan-tls" $(MAKE) -j 3 run-server run-worker run-web MOCK_API=false
 
 # A local instance is served without TLS, so its sign-in cookie is not marked Secure.
+# KEEP_PHOTOS=on, or a number of days from 1 to 30, keeps each photo of pages and
+# what a model returned for that long; `make export-kept` reads it.
+KEEP_PHOTOS ?=
 run-server:
-	DOGEAR_INSECURE_COOKIE=1 $(UV) python -m dogear_api.serve --reload --port 8000
+	DOGEAR_INSECURE_COOKIE=1 DOGEAR_KEEP_PHOTOS="$(KEEP_PHOTOS)" $(UV) python -m dogear_api.serve --reload --port 8000
 
 # A local worker calls no model by default: the fixed provider gives every
 # summary the same score, the fixed recogniser reads one invented book and the
@@ -272,14 +275,11 @@ run-server:
 # summaries and asks the questions, with RECOGNISER=anthropic it reads photos of
 # books, and with PAGE_READER=anthropic photos of pages, with a real model. It
 # then takes ANTHROPIC_API_KEY from the shell and refuses to start without it.
-# KEEP_PHOTOS=<folder> keeps each photo of pages with its answer, in a folder
-# outside the repository, to find out why a page was misread.
 LLM_PROVIDER ?= fixed
 RECOGNISER ?= fixed
 PAGE_READER ?= fixed
-KEEP_PHOTOS ?=
 run-worker:
-	DOGEAR_LLM_PROVIDER=$(LLM_PROVIDER) DOGEAR_RECOGNISER=$(RECOGNISER) DOGEAR_PAGE_READER=$(PAGE_READER) DOGEAR_KEEP_PHOTOS="$(KEEP_PHOTOS)" $(UV) python -m dogear_worker.serve --reload --port 8001
+	DOGEAR_LLM_PROVIDER=$(LLM_PROVIDER) DOGEAR_RECOGNISER=$(RECOGNISER) DOGEAR_PAGE_READER=$(PAGE_READER) $(UV) python -m dogear_worker.serve --reload --port 8001
 
 # The evaluation of the models asks them for real, which costs money: it takes
 # ANTHROPIC_API_KEY from the shell and is no part of `make check`. RUN continues
@@ -301,6 +301,27 @@ eval: ## Evaluate the models: make eval [SET=memory|breaks|questions|underlines|
 
 account: db-migrate ## Create an account: make account NAME=bookworm ROLE=reader
 	@$(UV) python -m dogear_api.cli create-account "$(NAME)" "$(ROLE)"
+
+# The choices are set with `=`, so that a variable of the shell with one of
+# these names chooses nothing. The status of a pipeline is that of its last
+# command, so a failure of either side is written to descriptor 3. The command
+# fails also when nothing is kept that matches.
+READER =
+BOOK =
+DAY =
+PAGE =
+WORD =
+SESSION =
+PHOTO =
+TO ?= .work
+export-kept: ## Unpack what was kept of photos: make export-kept [READER=] [BOOK=] [DAY=] [PAGE=] [WORD=] [SESSION=] [PHOTO=] [TO=.work]
+	@mkdir -p "$(TO)"
+	@exec 4>&1; failed=$$( { { $(UV) python -m dogear_api.cli export-kept \
+		$(if $(READER),--reader "$(READER)") $(if $(BOOK),--book "$(BOOK)") \
+		$(if $(DAY),--day "$(DAY)") $(if $(PAGE),--page "$(PAGE)") \
+		$(if $(WORD),--word "$(WORD)") $(if $(SESSION),--session "$(SESSION)") \
+		$(if $(PHOTO),--photo "$(PHOTO)") || echo command >&3; } \
+		| tar -x -C "$(TO)" >&4 || echo tar >&3; } 3>&1 ); test -z "$$failed"
 
 MOCK_API ?= true
 run-web: ## Start the browser app alone, on the mock API

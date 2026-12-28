@@ -193,6 +193,8 @@ export interface Account {
   readonly tier: Tier;
   /** The skills that the account chose to improve. A skill can be unknown to the app. Empty until it chooses. */
   readonly goals: readonly string[];
+  /** For how many days the core server keeps the photos of pages (PRIV-006). Without it, it keeps none. */
+  readonly photosKeptDays?: number;
   /** The theme of the account. A theme can be unknown to the app. Without one, the device decides. */
   readonly theme?: string;
   /** The language of the app for this account. Without one, the browser decides. */

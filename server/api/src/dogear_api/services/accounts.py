@@ -86,6 +86,15 @@ class Accounts(AccountsService[Account]):
     use_cases: AccountUseCases
     themes: ThemeUseCases
     cookie: SignInCookie
+    # For how many days the instance keeps photos of pages, or None where it keeps none.
+    photos_kept_days: int | None = None
+
+    def model(self, account: Account, viewer: Account) -> models.Account:
+        """The account as ``viewer`` may see it, with what the instance tells every account."""
+        model = account_model(account, viewer, self.use_cases)
+        if self.photos_kept_days is not None:
+            model.photosKeptDays = self.photos_kept_days
+        return model
 
     @override
     async def sign_in(
@@ -97,7 +106,7 @@ class Accounts(AccountsService[Account]):
         lifetime = int(SIGN_IN_LIFETIME.total_seconds())
         return HTTPResult(
             200,
-            account_model(signed_in.account, signed_in.account, self.use_cases),
+            self.model(signed_in.account, signed_in.account),
             headers={"set-cookie": self.cookie.header(signed_in.token, lifetime)},
         )
 
@@ -113,7 +122,7 @@ class Accounts(AccountsService[Account]):
     async def get_account(
         self, *, principal: Account
     ) -> models.Account | HTTPResult[models.Account | models.Problem] | Response:
-        return account_model(principal, principal, self.use_cases)
+        return self.model(principal, principal)
 
     @override
     async def set_goals(
@@ -122,7 +131,7 @@ class Accounts(AccountsService[Account]):
         changed = await self.use_cases.set_goals(principal, [skill.root for skill in body.goals])
         if isinstance(changed, Rejected):
             return refused(changed.code)
-        return account_model(changed, principal, self.use_cases)
+        return self.model(changed, principal)
 
     @override
     async def set_theme(
@@ -134,7 +143,7 @@ class Accounts(AccountsService[Account]):
         changed = await self.themes.choose(principal, theme)
         if isinstance(changed, Rejected):
             return refused(changed.code)
-        return account_model(changed, principal, self.use_cases)
+        return self.model(changed, principal)
 
     @override
     async def list_themes(
@@ -163,7 +172,7 @@ class Accounts(AccountsService[Account]):
         if isinstance(household, Rejected):
             return refused(household.code)
         return models.AccountList(
-            accounts=[account_model(account, principal, self.use_cases) for account in household]
+            accounts=[self.model(account, principal) for account in household]
         )
 
     @override
@@ -175,7 +184,7 @@ class Accounts(AccountsService[Account]):
         )
         if isinstance(changed, Rejected):
             return refused(changed.code)
-        return account_model(changed, principal, self.use_cases)
+        return self.model(changed, principal)
 
     @override
     async def set_app_language(
@@ -188,7 +197,7 @@ class Accounts(AccountsService[Account]):
         )
         if isinstance(changed, Rejected):
             return refused(changed.code)
-        return account_model(changed, principal, self.use_cases)
+        return self.model(changed, principal)
 
     @override
     async def set_tier(
@@ -202,4 +211,4 @@ class Accounts(AccountsService[Account]):
         )
         if isinstance(changed, Rejected):
             return refused(changed.code)
-        return account_model(changed, principal, self.use_cases)
+        return self.model(changed, principal)

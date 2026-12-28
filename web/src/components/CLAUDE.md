@@ -615,6 +615,12 @@ at once.
 Rationale: a reader is asked about the text when they reach a point where that
 makes sense.
 
+### SCREEN-094 Kept photos are told
+While the core server tells that it keeps photos, the browser app shall say on the
+account screen for how many days and why.
+Rationale: every account can take a photo that shows more than a page. A line at
+each photo would stand between a reader and the book.
+
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, also after the reader read on, the
 browser app shall let the reader photograph pages and go on from the photos at

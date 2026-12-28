@@ -1,9 +1,11 @@
 import { signal } from "@preact/signals";
 import { describe, expect, test } from "vitest";
 
-import { fakeClock, fakePhotoScaler, fakePhotoStore,fakeScheduler, fakeUuidSource, settled } from "../test/fakes";
+import { bookworm, device, fox } from "../test/app";
+import { fakeClock, fakePhotoScaler, fakePhotoStore,fakeScheduler, fakeUuidSource, settled, type FakeCoreServer } from "../test/fakes";
+import { refused, useLeftHalf, withPhoto } from "../test/scanning";
 import type { DeviceReadingSession, Step } from "./device-record";
-import type { Answer, CodeOf,PhotoScaler, RecordedReadingSession, ScannedPages } from "./ports";
+import type { Answer, CodeOf,PhotoScaler, RecordedReadingSession, RejectionCode, ScannedPages } from "./ports";
 import { createScanning } from "./scanning";
 
 const SESSION: DeviceReadingSession = {
@@ -143,18 +145,6 @@ describe("the photos that were taken", () => {
 
     expect(removed).toEqual([id]);
     expect(scanning.changes.value).toBeGreaterThan(changes);
-  });
-
-  test("SCAN-010 a photo that the core server refused is removed without telling it", async () => {
-    const { scanning, removed } = made([{ kind: "rejected", code: "page_not_recognised" }]);
-    scanning.add(PHOTO);
-    await settled();
-
-    scanning.remove(idOf(scanning));
-    await settled();
-
-    expect(scanning.photos.value).toEqual([]);
-    expect(removed).toEqual([]);
   });
 
   test("SCAN-010 a photo that is removed while it is read is removed after its answer", async () => {
@@ -623,5 +613,206 @@ describe("several photos at once", () => {
 
     expect(held.started).toHaveLength(2);
     expect(scanning.photos.value).toHaveLength(2);
+  });
+});
+
+// The refusals after which the core server may hold the photo.
+const HELD = ["page_not_recognised", "scans_too_many", "page_reading_unavailable"] as const;
+
+function rejected(code: CodeOf<"scanPages">): ScanAnswer {
+  return { kind: "rejected", code };
+}
+
+describe("a refused photo is removed everywhere", () => {
+  test.each(HELD)("DEVICE-027 a photo refused with %s and removed is removed on the core server", async (code) => {
+    const { scanning, removed, sent, store } = made([rejected(code)]);
+    scanning.add(PHOTO);
+    await settled();
+
+    scanning.remove(idOf(scanning));
+    await settled();
+
+    expect(scanning.photos.value).toEqual([]);
+    expect(removed).toEqual(sent);
+    expect(store.records.size).toBe(0);
+  });
+
+  test.each(HELD)("DEVICE-027 a photo removed while it is read and refused with %s is removed after it", async (code) => {
+    const { scanning, removed, sent, meanwhile, store } = made([rejected(code)]);
+    meanwhile.push(() => {
+      scanning.remove(idOf(scanning));
+      expect(removed).toEqual([]);
+    });
+
+    scanning.add(PHOTO);
+    await settled();
+
+    expect(removed).toEqual(sent);
+    expect(scanning.photos.value).toEqual([]);
+    expect(store.records.size).toBe(0);
+  });
+
+  test("DEVICE-027 a photo refused as malformed and removed is forgotten without a request", async () => {
+    const { scanning, removed, store } = made([rejected("page_photo_malformed")]);
+    scanning.add(PHOTO);
+    await settled();
+
+    scanning.remove(idOf(scanning));
+    await settled();
+
+    expect(removed).toEqual([]);
+    expect(store.records.size).toBe(0);
+  });
+
+  test("DEVICE-027 a photo removed while it is read and refused as malformed leaves no removal", async () => {
+    const { scanning, removed, meanwhile, store } = made([rejected("page_photo_malformed")]);
+    meanwhile.push(() => {
+      scanning.remove(idOf(scanning));
+    });
+
+    scanning.add(PHOTO);
+    await settled();
+
+    expect(removed).toEqual([]);
+    expect(store.records.size).toBe(0);
+  });
+
+  test("DEVICE-027 a region of a photo without a page has that photo removed on the core server", async () => {
+    const page = await withPhoto(refused("page_not_recognised"));
+
+    await useLeftHalf(page);
+
+    expect(page.removed).toEqual([page.sent[0]?.id]);
+  });
+
+  test.each(["page_not_recognised", "scans_too_many", "page_photo_malformed", "page_photo_too_large"] as const)(
+    "DEVICE-027 the retake of a photo refused with %s forgets it without a removal",
+    async (code) => {
+      const { scanning, removed, store } = made([rejected(code), pages([12, 200])]);
+      scanning.add(PHOTO);
+      await settled();
+      const first = idOf(scanning);
+
+      scanning.retake(first);
+      scanning.add(PHOTO);
+      await settled();
+
+      expect(removed).toEqual([]);
+      expect(scanning.photos.value.map(({ id }) => id)).not.toContain(first);
+      expect(scanning.photos.value).toHaveLength(1);
+      expect([...store.records.keys()]).not.toContain(first);
+    },
+  );
+
+  test("DEVICE-027 the retake of a photo that waits for the page reader sends no removal", async () => {
+    const { scanning, removed } = made([rejected("page_reading_unavailable"), pages([12, 200])]);
+    scanning.add(PHOTO);
+    await settled();
+
+    scanning.retake(idOf(scanning));
+    scanning.add(PHOTO);
+    await settled();
+
+    expect(removed).toEqual([]);
+  });
+
+  /**
+   * A device on which bookworm has stopped reading, so the screen of the pages is next. The app takes the functions of
+   * the core server when it opens, so what a test replaces goes in before that.
+   */
+  async function stopped(replace: (server: FakeCoreServer) => void) {
+    const reader = device();
+    reader.server.holdSignIn(bookworm);
+    replace(reader.server);
+    const app = await reader.open();
+    await settled();
+    app.logic.reading.start(fox.id);
+    await settled();
+    reader.clock.advance(20 * 60_000);
+    app.logic.reading.stop();
+    await settled();
+    return { ...reader, ...app };
+  }
+
+  /** The reader takes a photo of the pages that the core server refuses with this code. */
+  async function takeRefused(reader: Awaited<ReturnType<typeof stopped>>, code: RejectionCode): Promise<string> {
+    reader.server.rejectNextScan(code);
+    reader.logic.scanning.add(PHOTO);
+    await settled();
+    return idOf(reader.logic.scanning);
+  }
+
+  test("DEVICE-027 ASM-013 the pages are told to be complete only after the removal is answered", async () => {
+    const log: string[] = [];
+    let answer = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const reader = await stopped((server) => {
+      const remove = server.removeScan;
+      server.removeScan = async (...args) => {
+        await held;
+        log.push("removed");
+        return remove(...args);
+      };
+      const complete = server.requestAssessment;
+      server.requestAssessment = async (...args) => {
+        log.push("complete");
+        return complete(...args);
+      };
+    });
+    const id = await takeRefused(reader, "page_not_recognised");
+
+    reader.logic.scanning.remove(id);
+    reader.logic.reading.markScanned(true);
+    reader.logic.reading.markWordsDone(true);
+    reader.logic.reading.changeDraft("A fox outwits a crow.");
+    reader.logic.reading.submit();
+    await settled();
+    expect(log).toEqual([]);
+
+    answer();
+    await settled();
+
+    expect(log).toEqual(["removed", "complete"]);
+  });
+
+  test("DEVICE-027 the retake in the camera of a photo without a page sends no removal", async () => {
+    const reader = device();
+    reader.server.holdSignIn(bookworm);
+    let removals = 0;
+    const remove = reader.server.removeScan;
+    reader.server.removeScan = async (...args) => {
+      removals += 1;
+      return remove(...args);
+    };
+    let app = await reader.open();
+    await settled();
+    app.logic.reading.start(fox.id);
+    await settled();
+    reader.clock.advance(10 * 60_000);
+    app.logic.reading.tick();
+    const camera = () => app.logic.readingCamera;
+    camera().open();
+    await settled();
+    reader.server.rejectNextScan("page_not_recognised");
+    camera().shutter()(PHOTO);
+    await settled();
+    camera().close();
+    await settled();
+    camera().open();
+    await settled();
+    const first = camera().taken.value[0]?.id;
+
+    camera().takeAgain();
+    camera().shutter()(PHOTO);
+    await settled();
+    app.close();
+    app = await reader.open();
+    await settled();
+
+    expect(removals).toBe(0);
+    expect(app.logic.scanning.photos.value.map(({ id }) => id)).not.toContain(first);
+    expect(app.logic.scanning.photos.value).toHaveLength(1);
   });
 });

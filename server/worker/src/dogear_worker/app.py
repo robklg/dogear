@@ -5,7 +5,6 @@ import binascii
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
-from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -16,11 +15,6 @@ from dogear_logs.requests import RequestLog
 from dogear_worker.assessment import assess
 from dogear_worker.hard_word_instructions import DEFAULT_MODEL as DEFAULT_HARD_WORD_MODEL
 from dogear_worker.hard_words import find_hard_words
-from dogear_worker.kept_photos import (
-    KEEP_PHOTOS_VARIABLE,
-    KeepingPageReader,
-    is_in_repository,
-)
 from dogear_worker.page_break_instructions import DEFAULT_MODEL as DEFAULT_PAGE_BREAK_MODEL
 from dogear_worker.page_breaks import check_page_break
 from dogear_worker.page_reading import read_pages
@@ -65,6 +59,12 @@ from dogear_worker.providers.no_page_reader import NoPageReader
 from dogear_worker.providers.no_recogniser import NoRecogniser
 from dogear_worker.providers.no_reteller import NoReteller
 from dogear_worker.providers.no_underline_finder import NoUnderlineFinder
+from dogear_worker.raw_answers import (
+    RawAnswers,
+    RecordingPageReader,
+    RecordingProvider,
+    RecordingUnderlineFinder,
+)
 from dogear_worker.recognition import recognise_photo, recognise_text
 from dogear_worker.retelling import retell
 from dogear_worker.retelling_instructions import DEFAULT_MODEL as DEFAULT_RETELLING_MODEL
@@ -101,6 +101,13 @@ from dogear_worker_contract.page_reading import (
     PageReadingResponse,
 )
 from dogear_worker_contract.problem import Problem, ProblemCode
+from dogear_worker_contract.raw_answer import (
+    ASSESSMENT_RAW_PATH,
+    PAGE_READING_RAW_PATH,
+    UNDERLINES_RAW_PATH,
+    RefusedWithRawAnswers,
+    WithRawAnswers,
+)
 from dogear_worker_contract.retelling import (
     RETELLING_PATH,
     RetellingRequest,
@@ -142,6 +149,12 @@ def problem(status: int, code: ProblemCode, headers: Mapping[str, str] | None = 
     return JSONResponse(body, status_code=status, headers=headers)
 
 
+def unavailable_with_raw_answers(code: ProblemCode, raw_answers: RawAnswers) -> Response:
+    """A refusal for want of a usable answer, with what the model returned to each attempt."""
+    refusal = RefusedWithRawAnswers(problem=Problem(code=code), raw_answers=raw_answers.taken)
+    return JSONResponse(refusal.model_dump(mode="json"), status_code=SERVICE_UNAVAILABLE)
+
+
 class ConfigurationError(Exception):
     """The environment of the worker process does not say how to run it."""
 
@@ -155,6 +168,15 @@ class Assessments:
         if isinstance(answer, ProviderUnavailable):
             return problem(SERVICE_UNAVAILABLE, "llm_provider_unavailable")
         return answer
+
+    async def assess_with_raw_answers(
+        self, request: AssessmentRequest
+    ) -> WithRawAnswers[AssessmentResponse] | Response:
+        raw_answers = RawAnswers()
+        answer = await assess(RecordingProvider(self.provider, raw_answers), request)
+        if isinstance(answer, ProviderUnavailable):
+            return unavailable_with_raw_answers("llm_provider_unavailable", raw_answers)
+        return WithRawAnswers[AssessmentResponse](answer=answer, raw_answers=raw_answers.taken)
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,6 +217,20 @@ class PageReadings:
         if isinstance(answer, ProviderUnavailable):
             return problem(SERVICE_UNAVAILABLE, "page_reader_unavailable")
         return answer
+
+    async def read_with_raw_answers(
+        self, request: PageReadingRequest
+    ) -> WithRawAnswers[PageReadingResponse] | Response:
+        try:
+            content = base64.b64decode(request.photo, validate=True)
+        except binascii.Error:
+            return problem(UNPROCESSABLE, "request_malformed")
+        raw_answers = RawAnswers()
+        reader = RecordingPageReader(self.reader, raw_answers)
+        answer = await read_pages(reader, content, request.media_type, request.language)
+        if isinstance(answer, ProviderUnavailable):
+            return unavailable_with_raw_answers("page_reader_unavailable", raw_answers)
+        return WithRawAnswers[PageReadingResponse](answer=answer, raw_answers=raw_answers.taken)
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,6 +287,20 @@ class WordFindings:
             return problem(SERVICE_UNAVAILABLE, "underline_finder_unavailable")
         return answer
 
+    async def underlined_with_raw_answers(
+        self, request: UnderlinesRequest
+    ) -> WithRawAnswers[UnderlinesResponse] | Response:
+        try:
+            content = base64.b64decode(request.photo, validate=True)
+        except binascii.Error:
+            return problem(UNPROCESSABLE, "request_malformed")
+        raw_answers = RawAnswers()
+        finder = RecordingUnderlineFinder(self.underline_finder, raw_answers)
+        answer = await find_underlines(finder, content, request.media_type)
+        if isinstance(answer, ProviderUnavailable):
+            return unavailable_with_raw_answers("underline_finder_unavailable", raw_answers)
+        return WithRawAnswers[UnderlinesResponse](answer=answer, raw_answers=raw_answers.taken)
+
 
 async def malformed_request(_request: Request, _error: Exception) -> Response:
     return problem(UNPROCESSABLE, "request_malformed")
@@ -283,11 +333,18 @@ def build_app(
             HTTPException: refused_request,
         },
     )
+    assessments = Assessments(provider)
     app.add_api_route(
         ASSESSMENT_PATH,
-        Assessments(provider).assess,
+        assessments.assess,
         methods=["POST"],
         response_model=AssessmentResponse,
+    )
+    app.add_api_route(
+        ASSESSMENT_RAW_PATH,
+        assessments.assess_with_raw_answers,
+        methods=["POST"],
+        response_model=WithRawAnswers[AssessmentResponse],
     )
     recognitions = BookRecognitions(recogniser)
     app.add_api_route(
@@ -302,11 +359,18 @@ def build_app(
         methods=["POST"],
         response_model=RecognitionResponse,
     )
+    page_readings = PageReadings(page_reader or NoPageReader())
     app.add_api_route(
         PAGE_READING_PATH,
-        PageReadings(page_reader or NoPageReader()).read,
+        page_readings.read,
         methods=["POST"],
         response_model=PageReadingResponse,
+    )
+    app.add_api_route(
+        PAGE_READING_RAW_PATH,
+        page_readings.read_with_raw_answers,
+        methods=["POST"],
+        response_model=WithRawAnswers[PageReadingResponse],
     )
     app.add_api_route(
         PAGE_BREAK_PATH,
@@ -350,6 +414,12 @@ def add_word_finders(
         finders.underlined,
         methods=["POST"],
         response_model=UnderlinesResponse,
+    )
+    app.add_api_route(
+        UNDERLINES_RAW_PATH,
+        finders.underlined_with_raw_answers,
+        methods=["POST"],
+        response_model=WithRawAnswers[UnderlinesResponse],
     )
     return app
 
@@ -431,24 +501,7 @@ def recogniser_from(environment: Mapping[str, str]) -> Recogniser:
 
 
 def page_reader_from(environment: Mapping[str, str]) -> PageReader:
-    """A worker reads pages, and keeps their photos, only as its configuration asks."""
-    reader = chosen_page_reader(environment)
-    named = environment.get(KEEP_PHOTOS_VARIABLE, "")
-    if not named:
-        return reader
-    folder = Path(named).expanduser()
-    if not folder.is_absolute() or is_in_repository(folder):
-        raise ConfigurationError(
-            f"{KEEP_PHOTOS_VARIABLE} needs a full path outside a git repository: {named!r}"
-        )
-    # Now, so that a folder that cannot be made or written stops the start and not each photo.
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if not os.access(folder, os.W_OK):
-        raise ConfigurationError(f"{KEEP_PHOTOS_VARIABLE} cannot be written: {named!r}")
-    return KeepingPageReader(reader, folder)
-
-
-def chosen_page_reader(environment: Mapping[str, str]) -> PageReader:
+    """A photo of pages leaves the instance only as its configuration asks."""
     name = environment.get(PAGE_READER_VARIABLE, "")
     match name:
         case "fixed":

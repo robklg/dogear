@@ -348,7 +348,7 @@ function yearsLater(day: string, years: number): string {
 
 /** The account as the core server holds it after a parent set these, or the code of the refusal. */
 function withTier(account: Account, { birthDate, givenTier }: TierSettings): Account | ProblemCode {
-  const { id, name, role, bookLanguages, goals, theme, appLanguage } = account;
+  const { id, name, role, bookLanguages, goals, theme, appLanguage, photosKeptDays } = account;
   const today = new Date().toISOString().slice(0, 10);
   const tomorrow = new Date(Date.now() + 24 * 3_600_000).toISOString().slice(0, 10);
   if (birthDate !== undefined && (birthDate > tomorrow || birthDate < yearsLater(today, -OLDEST_AGE))) {
@@ -369,6 +369,7 @@ function withTier(account: Account, { birthDate, givenTier }: TierSettings): Acc
     goals,
     ...(theme === undefined ? {} : { theme }),
     ...(appLanguage === undefined ? {} : { appLanguage }),
+    ...(photosKeptDays === undefined ? {} : { photosKeptDays }),
     ...(birthDate === undefined ? {} : { birthDate }),
     ...(givenTier === undefined ? {} : { givenTier }),
     ...(tierByAge === undefined ? {} : { tierByAge }),
@@ -380,7 +381,7 @@ function toldTo(viewer: Account, account: Account): Account {
   if (viewer.role === "parent") {
     return account;
   }
-  const { id, name, role, bookLanguages, tier, goals, theme, appLanguage } = account;
+  const { id, name, role, bookLanguages, tier, goals, theme, appLanguage, photosKeptDays } = account;
   return {
     id,
     name,
@@ -390,6 +391,7 @@ function toldTo(viewer: Account, account: Account): Account {
     goals,
     ...(theme === undefined ? {} : { theme }),
     ...(appLanguage === undefined ? {} : { appLanguage }),
+    ...(photosKeptDays === undefined ? {} : { photosKeptDays }),
   };
 }
 

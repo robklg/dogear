@@ -10,7 +10,9 @@ from typing import override
 
 from dogear_worker.check_format import Check, CheckWithWords, ExplainedWord, Missing, Question
 from dogear_worker.ports import CheckWritten, LlmProvider, ProviderUnavailable
+from dogear_worker.rubrics import VERSION
 from dogear_worker_contract.assessment import AssessmentRequest
+from dogear_worker_contract.raw_answer import RawAnswer
 
 # The words of the passage that each question quotes, so the core server accepts them.
 QUOTED_WORDS = 4
@@ -85,4 +87,10 @@ class FixedProvider(LlmProvider):
                 inferential_questions=check.inferential_questions,
                 words=fixed_words(request),
             )
-        return CheckWritten(check=check, model_id="fixed")
+        raw = RawAnswer(
+            text=check.model_dump_json(),
+            stop_reason="end_turn",
+            model_id="fixed",
+            instructions_version=VERSION,
+        )
+        return CheckWritten(check=check, model_id="fixed", raw=raw)

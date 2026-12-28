@@ -2,7 +2,7 @@
 
 The LLM worker: assessments and recognitions. It answers a request of the
 worker contract with the help of an LLM provider or a recogniser, and stores
-nothing, apart from PRIV-006.
+nothing.
 
 ## Requirements
 
@@ -40,7 +40,8 @@ only where its configuration asks for it.
 ### ASM-011 A refusal is a code
 If the assessment worker refuses a request, then the assessment worker shall
 answer with the status of the refusal and a `Problem` of the worker contract:
-one member, `code`, and no text.
+one member, `code`, and no text. A refusal with raw answers holds that
+`Problem` beside them (KEPT-003).
 Rationale: a refusal has one form in every component, and the log line of
 the core server names the code of a refused request.
 
@@ -63,13 +64,13 @@ shall refuse to start.
 Rationale: a photo of a page leaves the instance only where the configuration
 says so.
 
-### PRIV-006 Photos kept for development
-Where `DOGEAR_KEEP_PHOTOS` names a folder, the assessment worker shall keep each
-photo of pages there with the answer of the page reader. If the folder lies in a
-git repository, or the worker listens to other devices, then it shall refuse to
-start.
-Rationale: a developer sees why a page was misread, and no instance keeps a
-photo.
+### KEPT-003 Raw answers on request
+When a photo of pages or a reading session comes in at the path that asks for
+raw answers, the assessment worker shall answer, also when no answer of the
+model is usable, with what the model returned to each attempt, why it stopped,
+the model and the version of the instructions.
+Rationale: the worker stores nothing, and an answer that breaks the format is
+the one that a person looks into.
 
 ### SCAN-018 A page is judged
 When the assessment worker reads a page, the assessment worker shall answer
@@ -128,7 +129,7 @@ neither is asked twice.
   `none` or `anthropic`. The `anthropic` page reader needs `ANTHROPIC_API_KEY`
   and reads with `DOGEAR_PAGE_MODEL`.
 - One request holds one photo. Reason: the photos of a reading session are
-  read at once, so the wait does not grow with their number.
+  read at once, so their number adds no wait.
 - The page reader asks with effort `low` and leaves `thinking` unset. Reason:
   on photos of real pages a higher effort was slower and no more accurate, and
   without thinking the model read pieces of neighbouring pages.
@@ -147,5 +148,5 @@ neither is asked twice.
   and calls no model, for local runs and whole-app tests.
 - The fixed recogniser reads one invented book and calls no model. The
   `none` recogniser is always unavailable.
-- A change to a rubric comes with a new version of it. Reason: assessments
-  name it.
+- A change to a rubric or to instructions comes with a new version of it.
+  Reason: assessments and raw answers name it.

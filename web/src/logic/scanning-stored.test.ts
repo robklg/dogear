@@ -350,6 +350,66 @@ describe("sending what waits", () => {
   });
 });
 
+describe("a refused photo after a reload", () => {
+  const HELD = ["page_not_recognised", "scans_too_many", "page_reading_unavailable"] as const;
+
+  test.each(HELD)(
+    "DEVICE-027 a photo refused with %s is removed on the core server, also after an outage and a reload",
+    async (code) => {
+      const device = kept();
+      const refusal: ScanAnswer = { kind: "rejected", code };
+      await takenAndAnswered(device, refusal);
+
+      // The page reader may still be down: the photo is sent again and refused again.
+      const before = made(device, [refusal]);
+      await settled();
+      before.removals.push({ kind: "unreachable" });
+      const id = before.scanning.photos.value[0]?.id ?? "";
+      before.scanning.remove(id);
+      await settled();
+
+      const after = made(device);
+      await settled();
+
+      expect(after.scanning.photos.value).toEqual([]);
+      expect(after.removed).toEqual([id]);
+      expect(device.store.records.size).toBe(0);
+    },
+  );
+
+  // The page after the reload never sees the answer, so its code plays no part.
+  test("DEVICE-027 a photo removed while it is read is removed by the page after a reload", async () => {
+    const device = kept();
+    const before = made(device, [new Promise<ScanAnswer>(() => undefined)]);
+    await settled();
+    before.scanning.add(PHOTO);
+    await settled();
+    const id = before.scanning.photos.value[0]?.id ?? "";
+    before.scanning.remove(id);
+    expect(before.removed).toEqual([]);
+
+    const after = made(device);
+    await settled();
+
+    expect(after.scanning.photos.value).toEqual([]);
+    expect(after.removed).toEqual([id]);
+    expect(device.store.records.size).toBe(0);
+  });
+
+  test("DEVICE-027 a photo refused as malformed is forgotten without a request after a reload", async () => {
+    const device = kept();
+    await takenAndAnswered(device, { kind: "rejected", code: "page_photo_malformed" });
+
+    const after = made(device);
+    await settled();
+    after.scanning.remove(after.scanning.photos.value[0]?.id ?? "");
+    await settled();
+
+    expect(after.removed).toEqual([]);
+    expect(device.store.records.size).toBe(0);
+  });
+});
+
 describe("the count of the core server", () => {
   test("SCAN-017 it is asked for and told although the device holds no photo", async () => {
     const before = made(kept());

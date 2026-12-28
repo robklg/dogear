@@ -7,6 +7,7 @@
 #                 and creates an account, with another command:
 #                   python -m dogear_adapters.postgres.migrate
 #                   python -m dogear_api.cli create-account <name> <role>
+#                   python -m dogear_api.cli export-kept [choices]
 #   worker        Runs the assessment worker. It holds no database driver.
 #   browser-app   Serves the built browser app.
 #

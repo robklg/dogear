@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from dogear_worker_contract.page_reading import Framing, Legibility
 
+VERSION = "page-reading-1"
 EFFORT: Literal["low", "medium", "high"] = "low"
 # Room for two dense pages and for what the model thinks first.
 MAX_TOKENS = 8000

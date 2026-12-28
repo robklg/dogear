@@ -44,6 +44,7 @@ import {
   inThumbnails,
   isAnswered,
   isRefusedForGood,
+  mayBeHeld,
   neededBy,
   NOT_SENT,
   passedOn,
@@ -265,6 +266,9 @@ export function createScanning(ports: ScanningPorts): Scanning {
   const openedId = signal<string | null>(null);
   // The photos that the reader removed or replaced, until the core server has answered for each.
   const removals = signal<readonly RecordedPhoto[]>([]);
+  // The removals of refused photos, as far as this page knows them. Such a photo gave no page, so its removal
+  // changes no count.
+  const pageless = new Set<string>();
   // The photos and removals of which a request is under way.
   const underWay = signal<ReadonlySet<string>>(new Set());
   const turningMode = ports.turning ?? TURNING;
@@ -320,7 +324,9 @@ export function createScanning(ports: ScanningPorts): Scanning {
     onNotSignedIn: ports.onNotSignedIn,
   });
   // The count of the core server, unless it may still hold a removed page or cannot be asked.
-  const isRemoving = computed(() => removals.value.some((removal) => removal.sessionId === sessionId.value));
+  const isRemoving = computed(() =>
+    removals.value.some((removal) => removal.sessionId === sessionId.value && !pageless.has(removal.id)),
+  );
   const serverCount = computed(() => {
     return isRemoving.value || counting.state.value.kind === "unreachable" ? null : (counting.value.value?.counted ?? null);
   });
@@ -585,7 +591,8 @@ export function createScanning(ports: ScanningPorts): Scanning {
     }
     // Removed, or refused for a reading session that the core server does not have. A count that
     // was asked for before may still hold the page.
-    if (removal.sessionId === sessionId.peek()) {
+    const tookPages = !pageless.has(removal.id);
+    if (tookPages && removal.sessionId === sessionId.peek()) {
       counting.update((known) => ({
         counted: null,
         toRetake: known?.toRetake ?? [],
@@ -596,7 +603,9 @@ export function createScanning(ports: ScanningPorts): Scanning {
     }
     dropRemoval(removal.id);
     planRetry();
-    tell(removal.sessionId);
+    if (tookPages) {
+      tell(removal.sessionId);
+    }
   }
 
   function sendRemovals(): void {
@@ -623,11 +632,15 @@ export function createScanning(ports: ScanningPorts): Scanning {
     if (photo.scaled === null) {
       return;
     }
-    if (photo.outcome.kind === "refused") {
+    if (mayBeHeld(photo.outcome)) {
+      // Before the removal is recorded: what reads the removals reads this too.
+      if (photo.outcome.kind === "refused") {
+        pageless.add(photo.id);
+      }
+      recordRemoval(photo);
+    } else {
       void ports.store.delete(photo.id);
-      return;
     }
-    recordRemoval(photo);
   }
 
   /** The photos once a turn that the app made of one of them is given up: that one is not turned another time. */
@@ -720,12 +733,15 @@ export function createScanning(ports: ScanningPorts): Scanning {
     end(photo.id);
     const current = find(photo.id);
     if (current === undefined) {
-      // Removed while it was read. The core server stored nothing of a photo that it refused,
-      // and is told of any other after the answer, or after the lack of one.
-      if (outcome.kind === "refused") {
-        dropRemoval(photo.id);
-      } else {
+      // Removed while it was read. The core server is told after the answer, or after the lack of one, unless the
+      // answer says that it holds nothing of the photo.
+      if (mayBeHeld(outcome)) {
+        if (outcome.kind === "refused") {
+          pageless.add(photo.id);
+        }
         sendRemovals();
+      } else {
+        dropRemoval(photo.id);
       }
       planRetry();
       return;
@@ -941,7 +957,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
 
   /**
    * Add a photo that was taken, in place of the original if there is one. A refused photo is no original for the
-   * core server, which holds nothing of it.
+   * core server, which read nothing from it.
    */
   function add(image: Blob, original: Taken | undefined): void {
     const session = sessionId.peek();
@@ -998,7 +1014,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
         // The new photo stands for a refused one. It goes after the new one is there, so the count never drops.
         const refused = original === undefined ? undefined : find(original.id);
         if (refused !== undefined && isRefusedForGood(refused.outcome)) {
-          drop(refused);
+          dropOnDevice(refused);
         }
       } else if (mine === choices) {
         retakingId.value = original?.thumbnailId ?? null;
@@ -1015,6 +1031,20 @@ export function createScanning(ports: ScanningPorts): Scanning {
     gone.forEach(forget);
     show(others);
     sendRemovals();
+  }
+
+  /**
+   * Take a photo from the list and the store without a removal: what the core server keeps of it stays for its
+   * retention period. The reader removed nothing.
+   */
+  function dropOnDevice(photo: Taken): void {
+    const gone = goneWith(taken.peek(), photo);
+    const others = without(gone);
+    // Deleted first: the change asks the store which reading sessions still wait.
+    for (const { id } of gone) {
+      void ports.store.delete(id);
+    }
+    show(others);
   }
 
   /** The photo that shows in this thumbnail. */

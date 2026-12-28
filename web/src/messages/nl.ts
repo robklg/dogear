@@ -16,6 +16,10 @@ export const nl: Messages = {
   signInWaiting: "Bezig met inloggen…",
   greeting: "Hallo, {name}!",
   signOutAction: "Uitloggen",
+  photosKept:
+    "Deze app bewaart je foto's van bladzijden {count} dagen, met wat de computer erover antwoordde. Wie de app beheert, zoekt daarmee uit wat er misging. Haal je een foto weg, dan gaat hij hier ook weg. Een foto die je opnieuw maakte, blijft zo lang staan. In een reservekopie kan een foto langer staan.",
+  photosKeptOne:
+    "Deze app bewaart je foto's van bladzijden {count} dag, met wat de computer erover antwoordde. Wie de app beheert, zoekt daarmee uit wat er misging. Haal je een foto weg, dan gaat hij hier ook weg. Een foto die je opnieuw maakte, blijft zo lang staan. In een reservekopie kan een foto langer staan.",
   signOutFailed: "Uitloggen is niet gelukt. Wacht even en probeer het opnieuw.",
 
   booksTitle: "Boeken",

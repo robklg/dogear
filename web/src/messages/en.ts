@@ -17,6 +17,10 @@ export const en = {
   signInWaiting: "Signing in…",
   greeting: "Hello, {name}!",
   signOutAction: "Sign out",
+  photosKept:
+    "This app keeps your photos of pages for {count} days, with what the computer answered about them. The person who runs the app uses them to find out what went wrong. A photo that you remove is removed here too. A photo that you took again stays for that time. A backup can hold a photo longer.",
+  photosKeptOne:
+    "This app keeps your photos of pages for {count} day, with what the computer answered about them. The person who runs the app uses them to find out what went wrong. A photo that you remove is removed here too. A photo that you took again stays for that time. A backup can hold a photo longer.",
   signOutFailed: "Signing out did not work. Wait a moment and try again.",
 
   booksTitle: "Books",

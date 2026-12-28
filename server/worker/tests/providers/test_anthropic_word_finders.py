@@ -19,6 +19,8 @@ from dogear_worker.providers.anthropic_underline_finder import (
     FORMAT as UNDERLINE_FORMAT,
 )
 from dogear_worker.providers.anthropic_underline_finder import AnthropicUnderlineFinder
+from dogear_worker.underlines import find_underlines
+from dogear_worker_contract.raw_answer import RAW_ANSWER_MAX_LENGTH, RawAnswer
 
 SENTENCE = "The crow was pleased by the flattery."
 PHOTO = b"a photo"
@@ -133,6 +135,64 @@ async def test_an_unusable_answer_logs_no_word(
 ) -> None:
     assert await find(lambda _: response) == expected
     assert all("flattery" not in JsonLines().format(record) for record in caplog.records)
+
+
+def raw(text: str, stop_reason: str = "end_turn") -> RawAnswer:
+    return RawAnswer(
+        text=text,
+        stop_reason=stop_reason,
+        model_id="model-served",
+        instructions_version=underline_instructions.VERSION,
+    )
+
+
+@pytest.mark.requirement("KEPT-003")
+@pytest.mark.parametrize(
+    ("text", "stop_reason", "outcome"),
+    [
+        ('{"words": ["flattery"]}', "end_turn", WordsFound),
+        (SENTENCE, "end_turn", BrokenOutput),
+        ('{"words": ["', "max_tokens", BrokenOutput),
+        ("", "refusal", ProviderUnavailable),
+    ],
+    ids=["whole", "no JSON", "cut", "refused"],
+)
+async def test_each_underline_answer_comes_with_its_raw_answer(
+    text: str, stop_reason: str, outcome: type
+) -> None:
+    output = await underlines(lambda _: message(text, stop_reason))
+
+    assert type(output) is outcome
+    assert not isinstance(output, WordsFound) or output.words == ("flattery",)
+    assert output.raw == raw(text, stop_reason)
+
+
+@pytest.mark.requirement("KEPT-003")
+async def test_a_raw_answer_longer_than_its_bound_is_cut_and_the_words_are_still_given() -> None:
+    padded = '{"words": ["flattery"]}' + " " * RAW_ANSWER_MAX_LENGTH
+
+    output = await underlines(lambda _: message(padded))
+
+    assert output == WordsFound(words=("flattery",), model_id="model-served")
+    assert output.raw == raw(padded[:RAW_ANSWER_MAX_LENGTH])
+
+
+@pytest.mark.requirement("PRIV-005")
+async def test_no_log_line_holds_the_text_of_a_raw_answer(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level("DEBUG"):
+        _ = await find_underlines(
+            AnthropicUnderlineFinder(
+                api_key="test-key", http_client=client(lambda _: message(SENTENCE))
+            ),
+            PHOTO,
+            "image/jpeg",
+        )
+
+    assert caplog.records
+    for record in caplog.records:
+        assert SENTENCE not in JsonLines().format(record) + record.getMessage()
 
 
 async def test_a_photo_of_an_unknown_type_is_not_sent() -> None:

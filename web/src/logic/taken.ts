@@ -7,6 +7,7 @@ import type {
   Photo,
   PhotoPart,
   RecordedPhoto,
+  RejectionCode,
   StoredOutcome,
   StoredPhoto,
   Turned,
@@ -61,6 +62,19 @@ export function isAnswered(outcome: Outcome): boolean {
 
 export function isRefusedForGood(outcome: Outcome): boolean {
   return outcome.kind === "refused" && !canDeliver(outcome);
+}
+
+// The refusals that come after the core server may have kept the photo (PRIV-006). Each other one comes before, or
+// belongs to a reading session that is gone.
+const HELD_ALTHOUGH_REFUSED: ReadonlySet<string> = new Set<RejectionCode>([
+  "page_not_recognised",
+  "scans_too_many",
+  "page_reading_unavailable",
+]);
+
+/** Whether the core server may hold something of a photo with this outcome, so it is told of its removal. */
+export function mayBeHeld(outcome: Outcome): boolean {
+  return outcome.kind !== "refused" || HELD_ALTHOUGH_REFUSED.has(outcome.code);
 }
 
 export function imageOf({ bytes, mediaType }: Photo): Blob {

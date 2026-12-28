@@ -10,18 +10,26 @@ import pytest
 
 from dogear_adapters.fakes import (
     FixedClock,
+    MemoryDatabase,
     ScriptedAssessor,
     ScriptedPageReader,
     scripted_judgement,
 )
-from dogear_api.background import LONGEST_FAULT_WAIT_SECONDS, assess_pending
+from dogear_api.background import (
+    LONGEST_FAULT_WAIT_SECONDS,
+    assess_pending,
+    forget_kept,
+    run_background_work,
+)
 from dogear_api.composition import Wiring
+from dogear_application.kept import KeptUseCases, RetentionPeriod
 from dogear_application.ports import (
     AssessmentRequest,
     Assessor,
     AssessorRejection,
     Database,
     Judgement,
+    KeptPhoto,
     ReadPages,
     UnitOfWork,
 )
@@ -30,6 +38,7 @@ from dogear_application.retries import LONGEST_RETRY_DELAY
 from dogear_domain.accounts import Account
 from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, ReadingSessionId, ScanId
+from dogear_domain.photo import Photo
 from dogear_domain.reading import ReadPage, Scan
 from dogear_domain.rejection import Rejected
 from dogear_logs.lines import JsonLines, line_of
@@ -97,6 +106,106 @@ class UnreachableDatabase(Database):
     @override
     async def reachable(self) -> bool:
         return False
+
+
+@dataclass(slots=True)
+class FaultyOnce(Database):
+    """A database that fails the first unit of work."""
+
+    database: Database
+    failed: bool = False
+
+    @override
+    def begin(self) -> AbstractAsyncContextManager[UnitOfWork]:
+        if not self.failed:
+            self.failed = True
+            raise ConnectionError
+        return self.database.begin()
+
+    @override
+    async def reachable(self) -> bool:
+        return True
+
+
+async def keep_a_photo(wiring: Wiring, session: ReadingSessionId, at: datetime) -> None:
+    async with wiring.database.begin() as work:
+        await work.kept.add_photo(
+            KeptPhoto(ScanId(session), session, Photo(b"\xff\xd8\xff", "image/jpeg"), at)
+        )
+
+
+async def kept_sessions(wiring: Wiring) -> list[ReadingSessionId]:
+    async with wiring.database.begin() as work:
+        return list(await work.kept.sessions())
+
+
+@pytest.mark.requirement("PRIV-007")
+async def test_the_first_deletion_comes_at_the_start_and_the_next_after_an_hour(
+    wiring: Wiring, caplog: pytest.LogCaptureFixture
+) -> None:
+    now = wiring.clock.now()
+    await keep_a_photo(wiring, SESSION, now - timedelta(days=8))
+    await keep_a_photo(wiring, OTHER_SESSION, now - timedelta(days=6))
+    kept = KeptUseCases(wiring.database, wiring.clock, RetentionPeriod(7))
+    seen: list[list[ReadingSessionId]] = []
+    seconds: list[float] = []
+
+    async def pause(wait: float) -> None:
+        seen.append(await kept_sessions(wiring))
+        seconds.append(wait)
+        if len(seconds) == 2:
+            raise EndOfTestError
+
+    with caplog.at_level(logging.INFO), pytest.raises(EndOfTestError):
+        await forget_kept(kept, pause=pause)
+
+    assert seconds == [3600.0, 3600.0]
+    assert seen == [[OTHER_SESSION], [OTHER_SESSION]]
+    (line,) = [line_of(record) for record in caplog.records if record.name == LOGGER]
+    assert (line["event"], line["level"]) == ("kept_records_deleted", "info")
+    assert (line["photos"], line["answers"]) == (1, 0)
+
+
+@pytest.mark.requirement("PRIV-007", "ASM-009")
+async def test_a_fault_of_a_deletion_is_logged_and_the_deletion_goes_on(
+    wiring: Wiring, caplog: pytest.LogCaptureFixture
+) -> None:
+    await keep_a_photo(wiring, SESSION, wiring.clock.now())
+    kept = KeptUseCases(FaultyOnce(wiring.database), wiring.clock, retention=None)
+    pauses = Pauses(limit=2)
+
+    with pytest.raises(EndOfTestError):
+        await forget_kept(kept, pause=pauses.pause)
+
+    assert pauses.seconds == [LONGEST_FAULT_WAIT_SECONDS, 3600.0]
+    (error,) = [record for record in caplog.records if record.levelno == logging.ERROR]
+    assert line_of(error)["event"] == "background_work_failed"
+    assert await kept_sessions(wiring) == []
+
+
+@pytest.mark.requirement("ASM-009")
+async def test_a_fault_of_a_deletion_stops_no_other_work(wiring: Wiring, reader: AccountId) -> None:
+    await summarize(wiring, reader, SESSION, TEXT)
+    clock = wiring.clock
+    assert isinstance(clock, FixedClock)
+    # The story notes of the photo are due some seconds after it.
+    clock.advance(timedelta(minutes=1))
+    kept = KeptUseCases(UnreachableDatabase(), wiring.clock, retention=None)
+
+    task = asyncio.create_task(
+        run_background_work(wiring.assessment, wiring.story_notes, kept, idle_seconds=0.001)
+    )
+    database = wiring.database
+    assert isinstance(database, MemoryDatabase)
+    for _attempt in range(1000):
+        if await is_assessed(wiring, reader, SESSION) and SESSION in database.state.story_notes:
+            break
+        await asyncio.sleep(0.001)
+
+    assert await is_assessed(wiring, reader, SESSION)
+    assert SESSION in database.state.story_notes
+    assert not task.done()
+    _ = task.cancel()
 
 
 @pytest.fixture

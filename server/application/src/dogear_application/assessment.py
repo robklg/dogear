@@ -18,7 +18,11 @@ from dogear_application.ports import (
     Database,
     Identifiers,
     Judgement,
+    KeptAnswer,
     PendingAssessment,
+    RawAnswer,
+    RawAnswerModels,
+    ToldToModel,
     UnitOfWork,
 )
 from dogear_application.retries import retry_delay
@@ -176,6 +180,9 @@ class AssessmentUseCases:
     assessor: Assessor
     identifiers: Identifiers
     clock: Clock
+    # Where the instance has a retention period: asked in place of the assessor, and their
+    # raw answers are kept.
+    raw_models: RawAnswerModels | None = None
 
     async def assess_next(self) -> AssessmentOutcome | None:
         """Handle one pending assessment that is due. Return None when none is.
@@ -193,7 +200,7 @@ class AssessmentUseCases:
         found = await self.gather(pending)
         if found is None:
             return Dropped(pending.session)
-        answer = await self.assessor.assess(found.request)
+        answer = await self.asked(pending, found)
         assessment = self.judged(pending.session, found, answer)
         if isinstance(assessment, Rejected):
             return await self.failed(pending, assessment.code)
@@ -217,6 +224,38 @@ class AssessmentUseCases:
             if found is None:
                 await work.assessments.remove(pending.session)
             return found
+
+    async def asked(
+        self, pending: PendingAssessment, found: Material
+    ) -> Judgement | Rejected[AssessorRejection]:
+        """The answer of the assessment worker. Its raw answers are kept, where there are any."""
+        if self.raw_models is None:
+            return await self.assessor.assess(found.request)
+        told = await self.raw_models.assess(found.request)
+        if told.raw_answers:
+            await self.keep_answers(pending, found.request, told.raw_answers)
+        return told.answer
+
+    async def keep_answers(
+        self, pending: PendingAssessment, asked: AssessmentRequest, answers: Sequence[RawAnswer]
+    ) -> None:
+        async with self.database.begin() as work:
+            # The hold makes this and the removal of a photo take turns.
+            _ = await work.reading_sessions.get(pending.session)
+            current = await material(work, pending, self.clock.now().date())
+            # An answer about other pages can quote a photo that was removed since.
+            if current is None or current.request.story.parts != asked.story.parts:
+                return
+            now = self.clock.now()
+            told = ToldToModel(asked.own, asked.youngest, asked.oldest)
+            await work.kept.add_answers(
+                [
+                    KeptAnswer(
+                        self.identifiers.new(), pending.session, None, "assessment", raw, now, told
+                    )
+                    for raw in answers
+                ]
+            )
 
     def judged(
         self,

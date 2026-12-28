@@ -6,7 +6,7 @@ import type { Books } from "./books";
 import type { FinishedBooks } from "./finished-books";
 import type { JustFinished } from "./progress";
 import { formatElapsed, MINUTE, readingTimeInWords } from "./format";
-import type { RecordedReadingTime } from "./ports";
+import type { Account, RecordedReadingTime } from "./ports";
 import { timeShown, type TimeShown } from "./reading-time";
 import type { Navigation, Route } from "./navigation";
 import { submittedShown } from "./quiz";
@@ -21,6 +21,8 @@ export interface View {
   readonly screen: ReadonlySignal<Screen>;
   /** Whether the account that is signed in belongs to a parent. A parent has the household screen. */
   readonly isParent: ReadonlySignal<boolean>;
+  /** For how many days the core server keeps the photos of pages of the account, or null where it keeps none. */
+  readonly photosKeptDays: ReadonlySignal<number | null>;
   /** What to say while the core server has not said who is signed in. */
   readonly checkingNotice: ReadonlySignal<MessageKey>;
   /** The title of the book of the reading session. Empty while the app does not know it. */
@@ -128,15 +130,20 @@ const ROOM = {
   tooMany: { one: "summaryCharacterTooMany", many: "summaryCharactersTooMany", notice: "rejectionSummaryTooLong" },
 } as const satisfies Readonly<Record<SummaryRoom["kind"], Readonly<Record<"one" | "many" | "notice", MessageKey>>>>;
 
-function isParent(state: SignInState): boolean {
+/** The account that is signed in, or the last one while the core server gives no answer. */
+function accountShown(state: SignInState): Account | null {
   switch (state.kind) {
     case "signedIn":
-      return state.account.role === "parent";
+      return state.account;
     case "unknown":
-      return state.lastAccount?.role === "parent";
+      return state.lastAccount;
     case "signedOut":
-      return false;
+      return null;
   }
+}
+
+function isParent(state: SignInState): boolean {
+  return accountShown(state)?.role === "parent";
 }
 
 export function createView(ports: ViewPorts): View {
@@ -209,6 +216,7 @@ export function createView(ports: ViewPorts): View {
   return {
     time,
     isParent: computed(() => isParent(signIn.state.value)),
+    photosKeptDays: computed(() => accountShown(signIn.state.value)?.photosKeptDays ?? null),
     screen,
     unreadNotice: computed(() => {
       // A photo calls nobody back from the book, and the screens of the photos show each one themselves.

@@ -572,7 +572,7 @@ export async function stateReadingTime(
   );
 }
 
-/** The pages that a model reads on a photo. The core server keeps nothing of the photo. */
+/** The pages that a model reads on a photo. An instance can keep the photo for a while. */
 export async function scanPages(
   readingSessionId: string,
   scanId: string,

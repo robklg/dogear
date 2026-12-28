@@ -31,15 +31,6 @@ nothing about people.
   asks of a judgement that does not reproduce: a second reading before a
   reader is asked, a judgement from the text itself, such as a line that
   breaks off, or a mark that asks less.
-- **Photos and answers kept for a while.** A photo of pages is not stored, so
-  a page that was read wrongly cannot be looked into afterwards. An instance
-  can keep each photo and each raw answer of a model for a number of days,
-  seven unless set, and deletes them after that. It is off unless the
-  configuration of the instance switches it on. The worker keeps photos in
-  development already (`kept_photos.py`). Decide where they are kept so that
-  one value switches it on, who is told that photos are kept, what else of a
-  reading session helps to look into a complaint, and how a maintainer gets
-  at what was kept for one photo with one command.
 - **A dictionary for unknown words.** An explanation is what a model writes,
   and nobody notices a wrong one. An unknown word is looked up in a
   dictionary outside the instance, and what it says goes to the model, which

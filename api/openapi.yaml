@@ -1057,9 +1057,11 @@ paths:
       summary: Read the pages on a photo of a reading session
       description: >-
         The photo is a JPEG, a PNG or a WebP of at most 2 MiB, in base64. The
-        core server sends it to a model, stores the text and the number of each
-        page that the model reads, and stores nothing of the photo. The browser
-        app chooses the identifier, so a repeat returns the recorded pages.
+        core server sends it to a model and stores the text and the number of
+        each page that the model reads. It stores the photo itself only where
+        the instance has a retention period, and for that long; the account
+        tells the number of days. The browser app chooses the identifier, so a
+        repeat returns the recorded pages.
       tags: [reading]
       requestBody:
         description: The photo of one or two pages.
@@ -2249,6 +2251,12 @@ components:
           $ref: "#/components/schemas/Tier"
         tierByAge:
           $ref: "#/components/schemas/Tier"
+        photosKeptDays:
+          type: integer
+          description: >-
+            For how many days the core server keeps the photos of pages that this
+            account sends, to look into a complaint. Left out where it keeps none.
+          example: 7
     Tier:
       type: string
       enum: [starter, explorer, navigator]

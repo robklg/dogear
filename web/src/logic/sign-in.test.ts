@@ -84,6 +84,36 @@ test("the device keeps the goals and the theme of an account", async () => {
   expect(restarted().state.value).toEqual({ kind: "unknown", lastAccount: account });
 });
 
+test("SCREEN-094 the device keeps for how many days photos are kept, also through a change of a setting", async () => {
+  const { server, signIn, restarted } = device();
+  // The core server of the test holds bookworm without it, so this is an account of its own.
+  const account: Account = { ...bookworm, id: "00000000-0000-4000-8000-00000000000f", photosKeptDays: 7 };
+  server.holdSignIn(account);
+  await signIn.check();
+
+  signIn.accountChanged({ ...bookworm, id: account.id, theme: "dark" }, "theme");
+
+  expect(restarted().state.value).toEqual({ kind: "unknown", lastAccount: { ...account, theme: "dark" } });
+});
+
+test("SCREEN-094 the device forgets the number once the core server leaves it out", async () => {
+  const { server, storage, signIn, restarted } = device();
+  storage.setItem("dogear.account", JSON.stringify({ ...bookworm, photosKeptDays: 7 }));
+  server.holdSignIn(bookworm);
+
+  await signIn.check();
+
+  expect(restarted().state.value).toEqual({ kind: "unknown", lastAccount: bookworm });
+});
+
+test.each([0, -1, 7.5, "7", null])("SCREEN-094 a stored number of days of %j is left out, and the account stays", (days) => {
+  const { storage, restarted } = device();
+  storage.setItem("dogear.account", JSON.stringify({ ...bookworm, photosKeptDays: days }));
+
+  expect(restarted().state.value).toEqual({ kind: "unknown", lastAccount: bookworm });
+  expect(takeFaults()).toEqual([]);
+});
+
 test("an account that an earlier version stored has no goals, and is no fault", () => {
   const { storage, restarted } = device();
   const { id, name, role, bookLanguages, tier } = bookworm;

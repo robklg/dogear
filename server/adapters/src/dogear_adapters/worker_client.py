@@ -2,10 +2,10 @@
 
 import asyncio
 import base64
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import LiteralString, assert_never, override
+from typing import LiteralString, Protocol, assert_never, override, runtime_checkable
 
 import httpx
 from pydantic import ValidationError
@@ -22,6 +22,8 @@ from dogear_application.ports import (
     PageBreakRejection,
     PageReader,
     PageReaderRejection,
+    RawAnswer,
+    RawAnswerModels,
     ReadPages,
     Recogniser,
     RecogniserRejection,
@@ -32,6 +34,7 @@ from dogear_application.ports import (
     StoryWriterRejection,
     UnderlineFinder,
     UnderlineRejection,
+    WithRawAnswers,
     WrittenNotes,
 )
 from dogear_domain.assessment import Finding, QuestionDraft, QuestionKind, WordDraft
@@ -74,6 +77,7 @@ from dogear_worker_contract.hard_words import (
     HardWordsRequest,
     HardWordsResponse,
 )
+from dogear_worker_contract.message import Message
 from dogear_worker_contract.page_break import (
     PAGE_BREAK_PATH,
     PageBreakRequest,
@@ -85,6 +89,14 @@ from dogear_worker_contract.page_reading import (
     PageReadingResponse,
 )
 from dogear_worker_contract.problem import Problem, ProblemCode
+from dogear_worker_contract.raw_answer import (
+    ASSESSMENT_RAW_PATH,
+    PAGE_READING_RAW_PATH,
+    UNDERLINES_RAW_PATH,
+    RefusedWithRawAnswers,
+)
+from dogear_worker_contract.raw_answer import RawAnswer as RawAnswerMessage
+from dogear_worker_contract.raw_answer import WithRawAnswers as WithRawAnswersMessage
 from dogear_worker_contract.retelling import (
     RETELLING_PATH,
     RetellingRequest,
@@ -129,8 +141,19 @@ def unavailable(
     return Rejected("assessor_unavailable")
 
 
+def refusal_with_raw_answers(response: httpx.Response) -> RefusedWithRawAnswers | None:
+    """The refusal of a path that gives raw answers."""
+    try:
+        return RefusedWithRawAnswers.model_validate_json(response.content)
+    except ValidationError:
+        return None
+
+
 def problem_of(response: httpx.Response) -> ProblemCode | None:
     """The code of the refusal, when the worker gave one."""
+    refusal = refusal_with_raw_answers(response)
+    if refusal is not None:
+        return refusal.problem.code
     try:
         return Problem.model_validate_json(response.content).code
     except ValidationError:
@@ -342,9 +365,7 @@ class HttpUnderlineFinder(UnderlineFinder):
 
     @override
     async def find(self, photo: Photo) -> Sequence[str] | Rejected[UnderlineRejection]:
-        request = UnderlinesRequest(
-            photo=base64.b64encode(photo.content).decode("ascii"), media_type=photo.media_type
-        )
+        request = underlines_message(photo)
         try:
             async with asyncio.timeout(self.time_limit.total_seconds()):
                 response = await self.client.post(
@@ -398,11 +419,7 @@ class HttpPageReader(PageReader):
     async def read(
         self, photo: Photo, language: Language
     ) -> ReadPages | Rejected[PageReaderRejection]:
-        request = PageReadingRequest(
-            photo=base64.b64encode(photo.content).decode("ascii"),
-            media_type=photo.media_type,
-            language=language,
-        )
+        request = page_reading_message(photo, language)
         try:
             async with asyncio.timeout(self.time_limit.total_seconds()):
                 response = await self.client.post(
@@ -419,17 +436,35 @@ class HttpPageReader(PageReader):
             return page_reader_unavailable("unreachable", error)
         except ValidationError as error:
             return page_reader_unavailable("answer_outside_contract", error)
-        pages = [
-            ReadPage(
-                number=page.number,
-                text=page.text,
-                framing=page.framing,
-                legibility=page.legibility,
-                orientation=page.orientation,
-            )
-            for page in answer.pages
-        ]
-        return ReadPages(pages=pages, model=answer.model_id)
+        return pages_of(answer)
+
+
+def page_reading_message(photo: Photo, language: Language) -> PageReadingRequest:
+    return PageReadingRequest(
+        photo=base64.b64encode(photo.content).decode("ascii"),
+        media_type=photo.media_type,
+        language=language,
+    )
+
+
+def underlines_message(photo: Photo) -> UnderlinesRequest:
+    return UnderlinesRequest(
+        photo=base64.b64encode(photo.content).decode("ascii"), media_type=photo.media_type
+    )
+
+
+def pages_of(answer: PageReadingResponse) -> ReadPages:
+    pages = [
+        ReadPage(
+            number=page.number,
+            text=page.text,
+            framing=page.framing,
+            legibility=page.legibility,
+            orientation=page.orientation,
+        )
+        for page in answer.pages
+    ]
+    return ReadPages(pages=pages, model=answer.model_id)
 
 
 def page_break_checker_unavailable(
@@ -722,3 +757,110 @@ class HttpRecogniser(Recogniser):
         return new_recognition(
             answer.title, answer.author, answer.isbn, answer.language, answer.translator
         )
+
+
+@runtime_checkable
+class Unavailable[Code: str](Protocol):
+    """Writes the log line of an outage and gives its rejection."""
+
+    def __call__(self, reason: LiteralString, error: BaseException) -> Rejected[Code]: ...
+
+
+def raw_answers_of(sent: Sequence[RawAnswerMessage]) -> tuple[RawAnswer, ...]:
+    return tuple(
+        RawAnswer(each.text, each.stop_reason, each.model_id, each.instructions_version)
+        for each in sent
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class RawPath[Answer: Message, Code: str]:
+    """A path that gives raw answers, and how its answer and its refusals are read."""
+
+    path: str
+    parse: Callable[[bytes], WithRawAnswersMessage[Answer]]
+    unavailable: Unavailable[Code]
+    refused: Callable[[httpx.HTTPStatusError], Rejected[Code]]
+
+
+PAGE_READINGS_RAW = RawPath(
+    PAGE_READING_RAW_PATH,
+    WithRawAnswersMessage[PageReadingResponse].model_validate_json,
+    page_reader_unavailable,
+    page_reader_refused,
+)
+UNDERLINES_RAW = RawPath(
+    UNDERLINES_RAW_PATH,
+    WithRawAnswersMessage[UnderlinesResponse].model_validate_json,
+    underlines_unavailable,
+    underline_finder_refused,
+)
+ASSESSMENTS_RAW = RawPath(
+    ASSESSMENT_RAW_PATH,
+    WithRawAnswersMessage[AssessmentResponse].model_validate_json,
+    unavailable,
+    refused,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class HttpRawAnswerModels(RawAnswerModels):
+    """Asks the worker on the paths that give raw answers. A log line holds codes only."""
+
+    client: httpx.AsyncClient
+    page_time_limit: timedelta
+    underline_time_limit: timedelta
+    assessment_time_limit: timedelta
+
+    async def ask[Answer: Message, Code: str](
+        self, to: RawPath[Answer, Code], sent: Message, time_limit: timedelta
+    ) -> WithRawAnswers[Answer | Rejected[Code]]:
+        try:
+            async with asyncio.timeout(time_limit.total_seconds()):
+                response = await self.client.post(
+                    to.path,
+                    content=sent.model_dump_json(),
+                    headers={"content-type": "application/json", **request_id.header()},
+                )
+            given = to.parse(response.raise_for_status().content)
+        except (TimeoutError, httpx.TimeoutException) as error:
+            return WithRawAnswers(to.unavailable("timeout", error))
+        except httpx.HTTPStatusError as error:
+            refusal = refusal_with_raw_answers(error.response)
+            raw = () if refusal is None else raw_answers_of(refusal.raw_answers)
+            return WithRawAnswers(to.refused(error), raw)
+        except httpx.HTTPError as error:
+            return WithRawAnswers(to.unavailable("unreachable", error))
+        except ValidationError as error:
+            return WithRawAnswers(to.unavailable("answer_outside_contract", error))
+        return WithRawAnswers(given.answer, raw_answers_of(given.raw_answers))
+
+    @override
+    async def read_pages(
+        self, photo: Photo, language: Language
+    ) -> WithRawAnswers[ReadPages | Rejected[PageReaderRejection]]:
+        sent = page_reading_message(photo, language)
+        found = await self.ask(PAGE_READINGS_RAW, sent, self.page_time_limit)
+        answer = found.answer
+        pages = answer if isinstance(answer, Rejected) else pages_of(answer)
+        return WithRawAnswers(pages, found.raw_answers)
+
+    @override
+    async def find_underlines(
+        self, photo: Photo
+    ) -> WithRawAnswers[Sequence[str] | Rejected[UnderlineRejection]]:
+        sent = underlines_message(photo)
+        found = await self.ask(UNDERLINES_RAW, sent, self.underline_time_limit)
+        answer = found.answer
+        words = answer if isinstance(answer, Rejected) else answer.words
+        return WithRawAnswers(words, found.raw_answers)
+
+    @override
+    async def assess(
+        self, request: AssessmentRequest
+    ) -> WithRawAnswers[Judgement | Rejected[AssessorRejection]]:
+        sent = assessment_message(request)
+        found = await self.ask(ASSESSMENTS_RAW, sent, self.assessment_time_limit)
+        answer = found.answer
+        judgement = answer if isinstance(answer, Rejected) else judgement_of(answer)
+        return WithRawAnswers(judgement, found.raw_answers)

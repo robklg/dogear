@@ -1,12 +1,13 @@
 """What the assessment worker needs from an LLM provider and from a recogniser."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, Protocol, runtime_checkable
 
 from dogear_worker.check_format import Check
 from dogear_worker.story_note_instructions import StoryNotes
 from dogear_worker_contract.assessment import AssessmentRequest
+from dogear_worker_contract.raw_answer import RawAnswer
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,6 +15,7 @@ class BrokenOutput:
     """An answer of a model that is not in the format, as the rules that it breaks."""
 
     rules: tuple[str, ...]
+    raw: RawAnswer | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,11 +24,14 @@ class CheckWritten:
 
     check: Check
     model_id: str
+    raw: RawAnswer | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
 class ProviderUnavailable:
     """The LLM provider gave no usable answer."""
+
+    raw: RawAnswer | None = field(default=None, compare=False, repr=False)
 
 
 @runtime_checkable
@@ -57,6 +62,7 @@ class PagesRead:
 
     pages: Sequence[PageRead]
     model_id: str
+    raw: RawAnswer | None = field(default=None, compare=False, repr=False)
 
 
 @runtime_checkable
@@ -119,6 +125,7 @@ class WordsFound:
 
     words: tuple[str, ...]
     model_id: str
+    raw: RawAnswer | None = field(default=None, compare=False, repr=False)
 
 
 @runtime_checkable

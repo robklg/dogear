@@ -3,7 +3,9 @@
 import base64
 
 from anthropic import APIStatusError
-from anthropic.types import ImageBlockParam
+from anthropic.types import ImageBlockParam, Message
+
+from dogear_worker_contract.raw_answer import RAW_ANSWER_MAX_LENGTH, RawAnswer
 
 BAD_REQUEST = 400
 TOO_MANY_REQUESTS = 429
@@ -24,6 +26,20 @@ def image_block(content: bytes, media_type: str) -> ImageBlockParam | None:
             }
         case _:
             return None
+
+
+def text_of(response: Message) -> str:
+    return "".join(block.text for block in response.content if block.type == "text")
+
+
+def raw_answer_of(response: Message, instructions_version: str) -> RawAnswer:
+    """What the model returned, as far as the worker contract holds it."""
+    return RawAnswer(
+        text=text_of(response)[:RAW_ANSWER_MAX_LENGTH],
+        stop_reason=response.stop_reason or "unknown",
+        model_id=response.model,
+        instructions_version=instructions_version,
+    )
 
 
 def is_defect(error: BaseException) -> bool:

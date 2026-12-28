@@ -176,6 +176,14 @@ turned photo that replaces it, and with the photo that is taken in its place.
 Rationale: a reload does not ask the same thing again. All of these show the
 same pages.
 
+### DEVICE-027 A refused photo is removed everywhere
+When a reader removes a photo that the core server refuses with
+`page_not_recognised`, `scans_too_many` or `page_reading_unavailable`, before or
+after that answer, the browser app shall have it removed from the core server.
+The retake of a refused photo sends no removal.
+Rationale: the core server can keep such a photo (PRIV-006), and one without a
+page can show a person. A reader who takes a photo again as asked removes none.
+
 ### STAT-006 Moving average
 While five or more reading sessions of the last 52 weeks count for a line of a
 graph other than the words learned (STAT-010), the browser app shall draw it as

@@ -46,6 +46,17 @@ test("SCAN-057 the gallery shows the button and the camera for pages while readi
   }
 });
 
+test("SCREEN-094 the gallery shows the note of the kept photos for seven days and for one", () => {
+  render(<Gallery />);
+
+  for (const theme of ["light", "dark"]) {
+    const samples = screen.getByRole("region", { name: `The ${theme} theme` });
+    const sample = samples.querySelector("[data-sample='kept-photos']");
+    expect(sample?.textContent).toContain("for 7 days");
+    expect(sample?.textContent).toContain("for 1 day,");
+  }
+});
+
 test("SCREEN-084 the books screens of the gallery show the balance as the way to the themes", () => {
   render(<Gallery themes={["light"]} />);
 

@@ -1549,6 +1549,13 @@ class Account(ContractModel):
     ] = None
     givenTier: Tier | None = None
     tierByAge: Tier | None = None
+    photosKeptDays: Annotated[
+        int | None,
+        Field(
+            description="For how many days the core server keeps the photos of pages that this account sends, to look into a complaint. Left out where it keeps none.",
+            examples=[7],
+        ),
+    ] = None
 
 
 class OfferedTheme(ContractModel):

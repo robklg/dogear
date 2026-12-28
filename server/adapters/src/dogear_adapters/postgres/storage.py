@@ -21,6 +21,7 @@ from sqlalchemy import (
     NullPool,
     ScalarSelect,
     Text,
+    and_,
     case,
     collate,
     delete,
@@ -28,6 +29,7 @@ from sqlalchemy import (
     func,
     or_,
     select,
+    true,
     type_coerce,
     union,
     update,
@@ -53,6 +55,18 @@ from dogear_adapters.postgres.schema import (
     account_theme,
     accounts,
     answer_answered_at,
+    answer_kept_at,
+    answer_kept_id,
+    answer_kept_instructions,
+    answer_kept_kind,
+    answer_kept_language,
+    answer_kept_model,
+    answer_kept_oldest,
+    answer_kept_scan,
+    answer_kept_session,
+    answer_kept_stop_reason,
+    answer_kept_text,
+    answer_kept_youngest,
     answer_option,
     answer_question,
     answers,
@@ -118,6 +132,12 @@ from dogear_adapters.postgres.schema import (
     finished_book,
     finished_books,
     finished_reader,
+    kept_at,
+    kept_content,
+    kept_media_type,
+    kept_photos,
+    kept_scan,
+    kept_session,
     named_at,
     named_session,
     named_words,
@@ -186,6 +206,7 @@ from dogear_adapters.postgres.schema import (
     quizzed_text,
     quizzed_third,
     quizzed_word,
+    raw_answers,
     reading_pauses,
     reading_session_assessments,
     reading_sessions,
@@ -250,17 +271,26 @@ from dogear_application.ports import (
     Challenges,
     Credential,
     Database,
+    Forgotten,
+    KeptAnswer,
+    KeptOfSession,
+    KeptPhoto,
+    KeptRecords,
+    ListedPhoto,
     PageBreaks,
     Pages,
     PasswordHash,
     PendingAssessment,
     PendingStoryNotes,
     Purchases,
+    RawAnswer,
+    RawAnswerKind,
     ReadingSessions,
     Retellings,
     StoredChallenge,
     StoryNotes,
     TokenDigest,
+    ToldToModel,
     UnitOfWork,
     UnknownWords,
 )
@@ -309,6 +339,7 @@ from dogear_domain.identifiers import (
     UnknownWordId,
 )
 from dogear_domain.language import Language, parse_language
+from dogear_domain.photo import Photo, PhotoMediaType
 from dogear_domain.reading import (
     AwaitingSummary,
     BreakAnswer,
@@ -1080,6 +1111,9 @@ class PostgresReadingSessions(ReadingSessions):
         await notes.end(session_id)
         await notes.delete_set(session_id)
         _ = await self.connection.execute(delete(page_breaks).where(break_session == session_id))
+        _ = await PostgresKeptRecords(self.connection).delete_kept(
+            kept_session == session_id, answer_kept_session == session_id
+        )
         of_session = select(scan_key).where(scan_session == session_id)
         _ = await self.connection.execute(delete(pages).where(page_scan.in_(of_session)))
         _ = await self.connection.execute(delete(scans).where(scan_session == session_id))
@@ -2363,6 +2397,182 @@ class PostgresPurchases(Purchases):
         _ = await self.connection.execute(statement)
 
 
+def media_type_stored(stored: str) -> PhotoMediaType:
+    match stored:
+        case "image/jpeg" | "image/png" | "image/webp":
+            return stored
+        case _:
+            raise ValueError(f"the database holds a photo of an unknown media type: {stored}")
+
+
+def raw_answer_kind_of(stored: str) -> RawAnswerKind:
+    match stored:
+        case "page_reading" | "underlines" | "assessment":
+            return stored
+        case _:
+            raise ValueError(f"the database holds a raw answer of an unknown kind: {stored}")
+
+
+def age_if_any(stored: object) -> int | None:
+    if stored is None or isinstance(stored, int):
+        return stored
+    raise ValueError("unknown age")
+
+
+def told_stored(
+    language: str | None, youngest: int | None, oldest: int | None
+) -> ToldToModel | None:
+    if language is None or youngest is None:
+        return None
+    return ToldToModel(stored_language(language), youngest, oldest)
+
+
+@dataclass(frozen=True, slots=True)
+class PostgresKeptRecords(KeptRecords):
+    connection: AsyncConnection
+
+    @override
+    async def add_photo(self, photo: KeptPhoto) -> None:
+        statement = insert(kept_photos).values(
+            {
+                kept_scan: photo.scan,
+                kept_session: photo.session,
+                kept_media_type: photo.photo.media_type,
+                kept_content: photo.photo.content,
+                kept_at: photo.kept_at,
+            }
+        )
+        _ = await self.connection.execute(statement.on_conflict_do_nothing())
+
+    @override
+    async def add_answers(self, answers: Sequence[KeptAnswer]) -> None:
+        # The lock on a photo and its deletion take turns.
+        about = select(kept_scan, kept_session).where(
+            kept_scan.in_([each.scan for each in answers if each.scan is not None])
+        )
+        locked = await self.connection.execute(about.with_for_update(read=True, key_share=True))
+        held = {(scan, session) for scan, session in locked.all()}
+        rows = [
+            {
+                answer_kept_id.name: each.id,
+                answer_kept_session.name: each.session,
+                answer_kept_scan.name: each.scan,
+                answer_kept_kind.name: each.kind,
+                # PostgreSQL stores no U+0000 in text.
+                answer_kept_text.name: each.raw.text.replace("\0", ""),
+                answer_kept_stop_reason.name: each.raw.stop_reason,
+                answer_kept_model.name: each.raw.model,
+                answer_kept_instructions.name: each.raw.instructions,
+                answer_kept_at.name: each.kept_at,
+                answer_kept_language.name: None if each.told is None else each.told.own,
+                answer_kept_youngest.name: None if each.told is None else each.told.youngest,
+                answer_kept_oldest.name: None if each.told is None else each.told.oldest,
+            }
+            for each in answers
+            if each.scan is None or (each.scan, each.session) in held
+        ]
+        if rows:
+            _ = await self.connection.execute(insert(raw_answers), rows)
+
+    async def delete_kept(
+        self, of_photos: ColumnElement[bool], other_answers: ColumnElement[bool]
+    ) -> Forgotten:
+        """Delete these photos with their answers, and the other answers."""
+        # Every deletion locks the photos first, so that two of them never wait for each other.
+        locked = select(kept_scan).where(of_photos).with_for_update()
+        found = (await self.connection.execute(locked)).scalars().all()
+        answers = (
+            delete(raw_answers)
+            .where(or_(answer_kept_scan.in_(found), other_answers))
+            .returning(answer_kept_id)
+        )
+        removed = (await self.connection.execute(answers)).all()
+        _ = await self.connection.execute(delete(kept_photos).where(kept_scan.in_(found)))
+        return Forgotten(photos=len(found), answers=len(removed))
+
+    @override
+    async def forget_photo(self, session: ReadingSessionId, scan: ScanId) -> None:
+        _ = await self.delete_kept(
+            and_(kept_scan == scan, kept_session == session),
+            and_(answer_kept_session == session, answer_kept_scan.is_(None)),
+        )
+
+    @override
+    async def forget_before(self, moment: datetime) -> Forgotten:
+        return await self.delete_kept(
+            kept_at <= moment, and_(answer_kept_scan.is_(None), answer_kept_at <= moment)
+        )
+
+    @override
+    async def forget_all(self) -> Forgotten:
+        return await self.delete_kept(true(), true())
+
+    @override
+    async def sessions(self) -> Sequence[ReadingSessionId]:
+        statement = union(select(kept_session), select(answer_kept_session))
+        found = (await self.connection.execute(statement)).scalars()
+        return sorted(ReadingSessionId(each) for each in found)
+
+    @override
+    async def of_session(self, session: ReadingSessionId) -> KeptOfSession:
+        photos = (
+            select(kept_scan, kept_media_type, kept_at)
+            .where(kept_session == session)
+            .order_by(kept_at, kept_scan)
+        )
+        answers = (
+            select(
+                answer_kept_id,
+                answer_kept_scan,
+                answer_kept_kind,
+                answer_kept_text,
+                answer_kept_stop_reason,
+                answer_kept_model,
+                answer_kept_instructions,
+                answer_kept_at,
+                answer_kept_language,
+                answer_kept_youngest,
+                answer_kept_oldest,
+            )
+            .where(answer_kept_session == session)
+            .order_by(answer_kept_at, answer_kept_id)
+        )
+        listed = [
+            ListedPhoto(ScanId(scan), media_type_stored(media_type), utc(moment))
+            for scan, media_type, moment in (await self.connection.execute(photos)).all()
+        ]
+        kept: list[KeptAnswer] = []
+        for row in (await self.connection.execute(answers)).all():
+            identifier, scan, kind, text, stop_reason, model, instructions, moment = row[:8]
+            language, youngest = row[8:10]
+            # A row types its first ten columns only.
+            oldest = age_if_any(row[10])
+            kept.append(
+                KeptAnswer(
+                    id=identifier,
+                    session=session,
+                    scan=scan_id_if_any(scan),
+                    kind=raw_answer_kind_of(kind),
+                    raw=RawAnswer(text, stop_reason, model, instructions),
+                    kept_at=utc(moment),
+                    told=told_stored(language, youngest, oldest),
+                )
+            )
+        return KeptOfSession(listed, kept)
+
+    @override
+    async def photo(self, scan: ScanId) -> KeptPhoto | None:
+        statement = select(kept_session, kept_media_type, kept_content, kept_at).where(
+            kept_scan == scan
+        )
+        row = (await self.connection.execute(statement)).one_or_none()
+        if row is None:
+            return None
+        session, media_type, content, moment = row
+        photo = Photo(content, media_type_stored(media_type))
+        return KeptPhoto(scan, ReadingSessionId(session), photo, utc(moment))
+
+
 @dataclass(frozen=True, slots=True)
 class PostgresUnitOfWork(UnitOfWork):
     connection: AsyncConnection
@@ -2421,6 +2631,11 @@ class PostgresUnitOfWork(UnitOfWork):
     @override
     def purchases(self) -> Purchases:
         return PostgresPurchases(self.connection)
+
+    @property
+    @override
+    def kept(self) -> KeptRecords:
+        return PostgresKeptRecords(self.connection)
 
 
 @dataclass(frozen=True, slots=True)

@@ -18,11 +18,19 @@ from dogear_application.ports import (
     Clock,
     Database,
     Identifiers,
+    KeptAnswer,
+    KeptPhoto,
     PageBreakChecker,
     PageReader,
     PageReaderRejection,
+    RawAnswer,
+    RawAnswerKind,
+    RawAnswerModels,
+    ReadPages,
     UnderlineFinder,
+    UnderlineRejection,
     UnitOfWork,
+    WithRawAnswers,
 )
 from dogear_application.quiz import QuizView, history_of, quiz_of
 from dogear_derived.missing import (
@@ -263,6 +271,14 @@ class Retake:
 
 
 @dataclass(frozen=True, slots=True)
+class PhotoReading:
+    """What a photo gave, with the raw answers about it."""
+
+    scanned: Scan | Rejected[NewScanRejection]
+    raw_answers: Sequence[tuple[RawAnswerKind, RawAnswer]]
+
+
+@dataclass(frozen=True, slots=True)
 class ReadingUseCases:
     database: Database
     identifiers: Identifiers
@@ -271,6 +287,9 @@ class ReadingUseCases:
     page_break_checker: PageBreakChecker
     underline_finder: UnderlineFinder
     find_underlines: bool = FIND_UNDERLINES
+    # Where the instance has a retention period: they read and find in place of the two above,
+    # and the photo and their raw answers are kept.
+    raw_models: RawAnswerModels | None = None
 
     async def start(
         self,
@@ -495,22 +514,30 @@ class ReadingUseCases:
         content: bytes,
         taken_at: datetime,
     ) -> Scan | Rejected[NewScanRejection]:
-        """Have the pages of a photo read and store what was read, never the photo.
+        """Have the pages of a photo read and store what was read.
 
-        No unit of work is open while the page reader is asked, nor while page
-        breaks are checked. The photo is stored by then, whatever the check gives.
+        The photo itself is stored only as a kept photo, before it is read. No
+        unit of work is open while the page reader is asked, nor while page
+        breaks are checked. The pages are stored by then, whatever the check gives.
         """
         scan_id, retake_of = (new.scan, new.of) if isinstance(new, Retake) else (new, None)
         photo = parse_photo(content)
         if isinstance(photo, Rejected):
             return Rejected(page_photo_rejection(photo.code))
         async with self.database.begin() as work:
-            session = owned(await work.reading_sessions.read(session_id), reader)
+            # A photo that is kept and its removal take turns, so the session is held for it.
+            find = (
+                work.reading_sessions.read if self.raw_models is None else work.reading_sessions.get
+            )
+            session = owned(await find(session_id), reader)
             if isinstance(session, Rejected):
                 return session
             recorded = await work.pages.scan(scan_id)
             stopped = may_scan(session, await work.pages.count(session_id))
             book = await work.books.get(session.book)
+            is_read = recorded is None and not isinstance(stopped, Rejected)
+            if self.raw_models is not None and is_read:
+                await work.kept.add_photo(KeptPhoto(scan_id, session_id, photo, self.clock.now()))
         if recorded is not None:
             repeated = recorded_scan(recorded, session_id)
             if isinstance(repeated, Scan):
@@ -521,13 +548,36 @@ class ReadingUseCases:
             return stopped
         if book is None:
             raise LookupError(f"reading session {session_id} names no stored book")
-        scanned = await self._read(photo, book.language, scan_id, stopped, taken_at)
+        read = await self._read(photo, book.language, scan_id, stopped, taken_at)
+        await self._keep_answers(session_id, scan_id, read.raw_answers)
+        scanned = read.scanned
         if isinstance(scanned, Rejected):
             return scanned
         stored = await self._store(reader, session_id, replace(scanned, retake_of=retake_of))
         if isinstance(stored, Scan):
             await self._check_page_breaks(session_id)
         return stored
+
+    async def _keep_answers(
+        self,
+        session_id: ReadingSessionId,
+        scan_id: ScanId,
+        answers: Sequence[tuple[RawAnswerKind, RawAnswer]],
+    ) -> None:
+        """Keep the raw answers about a photo, where the photo is still kept."""
+        if not answers:
+            return
+        async with self.database.begin() as work:
+            # The hold makes this and the removal of the photo take turns.
+            if await work.reading_sessions.get(session_id) is None:
+                return
+            now = self.clock.now()
+            await work.kept.add_answers(
+                [
+                    KeptAnswer(self.identifiers.new(), session_id, scan_id, kind, raw, now)
+                    for kind, raw in answers
+                ]
+            )
 
     async def _check_page_breaks(self, session_id: ReadingSessionId) -> None:
         """Have the page breaks checked that can change which pages are missing.
@@ -576,6 +626,20 @@ class ReadingUseCases:
                 # The answers can change where the passage of the notes is divided.
                 await self._mark_story_notes(work, session_id)
 
+    async def _pages_of(
+        self, photo: Photo, language: Language
+    ) -> WithRawAnswers[ReadPages | Rejected[PageReaderRejection]]:
+        if self.raw_models is None:
+            return WithRawAnswers(await self.page_reader.read(photo, language))
+        return await self.raw_models.read_pages(photo, language)
+
+    async def _underlines_of(
+        self, photo: Photo
+    ) -> WithRawAnswers[Sequence[str] | Rejected[UnderlineRejection]]:
+        if self.raw_models is None:
+            return WithRawAnswers(await self.underline_finder.find(photo))
+        return await self.raw_models.find_underlines(photo)
+
     async def _read(
         self,
         photo: Photo,
@@ -583,23 +647,31 @@ class ReadingUseCases:
         scan_id: ScanId,
         session: ReadingSession,
         taken_at: datetime,
-    ) -> Scan | Rejected[NewScanRejection]:
+    ) -> PhotoReading:
+        """The scan of a photo, with the raw answers about it."""
         search = None
         if self.find_underlines and "vocabulary" in session.goals:
-            search = asyncio.create_task(self.underline_finder.find(photo))
+            search = asyncio.create_task(self._underlines_of(photo))
         # A photo whose pages are not read is answered without a wait for the search.
         try:
-            read = await self.page_reader.read(photo, language)
-            if isinstance(read, Rejected):
-                return read
-            scanned = new_scan(scan_id, session, read.pages, read.model, taken_at)
-            if search is None or isinstance(scanned, Rejected):
-                return scanned
+            read = await self._pages_of(photo, language)
+            answers: list[tuple[RawAnswerKind, RawAnswer]] = [
+                ("page_reading", each) for each in read.raw_answers
+            ]
+            scanned: Scan | Rejected[NewScanRejection] = (
+                read.answer
+                if isinstance(read.answer, Rejected)
+                else new_scan(scan_id, session, read.answer.pages, read.answer.model, taken_at)
+            )
+            if search is None or (isinstance(scanned, Rejected) and not search.done()):
+                return PhotoReading(scanned, answers)
             # The adapter of the finder ends the search after its time limit.
             found = await search
-            if isinstance(found, Rejected):
-                return scanned
-            return replace(scanned, underlined=underlined_on(found, scanned.pages))
+            answers.extend([("underlines", each) for each in found.raw_answers])
+            if isinstance(scanned, Rejected) or isinstance(found.answer, Rejected):
+                return PhotoReading(scanned, answers)
+            underlined = underlined_on(found.answer, scanned.pages)
+            return PhotoReading(replace(scanned, underlined=underlined), answers)
         finally:
             if search is not None:
                 _ = search.cancel()
@@ -640,6 +712,9 @@ class ReadingUseCases:
             if isinstance(session, Rejected):
                 return session
             recorded = await work.pages.scan(scan_id)
+            if recorded is None or recorded.session == session_id:
+                # Also without a retention period: what was kept before goes with its photo.
+                await work.kept.forget_photo(session_id, scan_id)
             if recorded is None:
                 # The photo may still be read. A recorded scan without pages keeps them out. Past
                 # the bound of SCAN-003 no page of it is stored anyway.

@@ -1,4 +1,4 @@
-"""Work that the core server does without a request: assessments and story notes."""
+"""Work that the core server does without a request: assessments, story notes and deletions."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -7,6 +7,7 @@ from typing import assert_never
 
 from dogear_application import story_notes
 from dogear_application.assessment import AssessmentUseCases, GivenUp, Postponed
+from dogear_application.kept import KeptUseCases
 from dogear_logs import request_id
 from dogear_logs.events import get_logger
 
@@ -15,6 +16,8 @@ logger = get_logger(__name__)
 LONGEST_FAULT_WAIT_SECONDS = 60.0
 # Beyond this many faults in a row the doubled wait exceeds the longest one.
 FAULTS_TO_LONGEST_WAIT = 5
+# What is past its retention period goes within an hour.
+SECONDS_BETWEEN_DELETIONS = 3600.0
 
 type Pause = Callable[[float], Awaitable[None]]
 
@@ -124,19 +127,38 @@ async def write_pending_story_notes(
     await work_through(step, idle_seconds, pause)
 
 
+async def forget_kept(
+    use_cases: KeptUseCases,
+    idle_seconds: float = SECONDS_BETWEEN_DELETIONS,
+    pause: Pause = asyncio.sleep,
+) -> None:
+    """Delete what is past its retention period, at the start and each hour, until cancelled."""
+
+    async def step() -> bool:
+        gone = await use_cases.forget()
+        if gone.photos or gone.answers:
+            logger.info("kept_records_deleted", photos=gone.photos, answers=gone.answers)
+        return False
+
+    await work_through(step, idle_seconds, pause)
+
+
 async def run_background_work(
     assessment: AssessmentUseCases,
     notes: story_notes.StoryNoteUseCases,
+    kept: KeptUseCases,
     idle_seconds: float | None = None,
 ) -> None:
-    """Run both kinds of work side by side, so that neither waits for the other.
+    """Run the kinds of work side by side, so that none waits for another.
 
-    When one of them ends, the other is cancelled and the whole work has ended.
+    When one of them ends, the others are cancelled and the whole work has ended.
     """
     async with asyncio.TaskGroup() as group:
         if idle_seconds is None:
             _ = group.create_task(assess_pending(assessment))
             _ = group.create_task(write_pending_story_notes(notes))
+            _ = group.create_task(forget_kept(kept))
         else:
             _ = group.create_task(assess_pending(assessment, idle_seconds))
             _ = group.create_task(write_pending_story_notes(notes, idle_seconds))
+            _ = group.create_task(forget_kept(kept, idle_seconds))

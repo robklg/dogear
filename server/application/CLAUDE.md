@@ -83,6 +83,29 @@ If the assessment worker gives no answer on a page break, then the core server
 shall store the photo and name the missing pages as without that check.
 Rationale: the check helps where it works, and a photo is never lost to it.
 
+### PRIV-006 Photos and raw answers kept for a while
+Where the instance has a retention period, the core server shall keep each
+photo of pages before it is read, and each raw answer about its pages, about
+its underlines and about the assessment of a reading session.
+Rationale: a page, an explanation or a question that is wrong can only be looked
+into with what the model saw and what it returned.
+
+### PRIV-007 The end of the retention period
+When the retention period of a kept photo or of a raw answer about an assessment
+is over, the core server shall delete it within an hour, a photo with its raw
+answers. While the instance has no retention period, the core server shall
+delete all that it kept.
+Rationale: a photo can show a child or a room, so it goes when the accounts were
+told that it goes.
+
+### PRIV-008 What a reader removes is not kept
+When a reader removes a photo, the core server shall delete the kept photo, its
+raw answers and those about the assessment of its reading session, and keep
+nothing of that photo afterwards. When a reading session is deleted, the core
+server shall delete all that it kept of it.
+Rationale: what a reader removes is gone, also for a maintainer. A raw answer
+about the passage quotes the removed page.
+
 ### RETELL-001 A retelling is written once
 When a reader asks for the retelling of a handed-in reading session in a
 language, the core server shall answer with the stored one, or have it written

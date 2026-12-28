@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 
 from dogear_adapters.fakes import FixedClock
 from dogear_adapters.postgres.storage import PostgresDatabase, create_engine
-from dogear_application.ports import PasswordHash
+from dogear_application.ports import KeptAnswer, KeptPhoto, PasswordHash, RawAnswer
 from dogear_application.rewards import ThemeUseCases
 from dogear_domain.accounts import Account, AccountName, Theme, ThemePurchase
 from dogear_domain.assessment import (
@@ -35,6 +35,7 @@ from dogear_domain.identifiers import (
     SummaryId,
 )
 from dogear_domain.language import Language
+from dogear_domain.photo import Photo
 from dogear_domain.reading import (
     AwaitingSummary,
     Completed,
@@ -358,6 +359,40 @@ async def test_a_stored_kind_of_question_that_does_not_exist_is_a_fault(
     with pytest.raises(ValueError, match="unknown kind"):
         async with postgres.begin() as work:
             _ = await work.assessments.of_session(session.id)
+
+
+@pytest.mark.requirement("PRIV-006")
+@pytest.mark.parametrize(
+    ("statement", "fault"),
+    [
+        ("UPDATE raw_answers SET kind = 'gossip'", "unknown kind"),
+        ("UPDATE kept_photos SET media_type = 'text/plain'", "unknown media type"),
+    ],
+)
+async def test_a_stored_kept_record_that_cannot_be_read_is_a_fault(
+    postgres: PostgresDatabase, statement: str, fault: str
+) -> None:
+    session = completed(1)
+    scan = ScanId(UUID(int=7))
+    raw = RawAnswer(text="{}", stop_reason="end_turn", model="m", instructions="v")
+    async with postgres.begin() as work:
+        _ = await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+        await work.books.add(BOOK, NOW, ACCOUNT.id)
+        _ = await work.reading_sessions.add(
+            Reading(id=session.id, reader=session.reader, book=session.book, started_at=NOW)
+        )
+        await work.kept.add_photo(
+            KeptPhoto(scan, session.id, Photo(b"\xff\xd8\xff", "image/jpeg"), NOW)
+        )
+        await work.kept.add_answers(
+            [KeptAnswer(UUID(int=8), session.id, scan, "page_reading", raw, NOW)]
+        )
+    async with postgres.engine.begin() as connection:
+        _ = await connection.execute(text(statement))
+
+    with pytest.raises(ValueError, match=fault):
+        async with postgres.begin() as work:
+            _ = await work.kept.of_session(session.id)
 
 
 async def test_an_error_of_the_database_holds_no_parameter_of_its_statement(

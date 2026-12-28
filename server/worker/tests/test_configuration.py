@@ -25,6 +25,7 @@ from dogear_worker.providers.anthropic_recogniser import (
     AnthropicRecogniser,
 )
 from dogear_worker.providers.fixed import FixedProvider
+from dogear_worker.providers.fixed_page_reader import FixedPageReader
 from dogear_worker.providers.fixed_recogniser import FixedRecogniser
 from dogear_worker.providers.no_recogniser import NoRecogniser
 
@@ -107,6 +108,13 @@ def test_the_anthropic_page_reader_is_chosen_with_its_key_and_model() -> None:
     assert reader.model == DEFAULT_PAGE_MODEL
     assert isinstance(configured, AnthropicPageReader)
     assert configured.model == "model-a"
+
+
+@pytest.mark.parametrize("value", ["on", "7", "/a/folder"])
+def test_the_value_that_keeps_photos_does_not_change_the_page_reader(value: str) -> None:
+    environment = {PAGE_READER_VARIABLE: "fixed", "DOGEAR_KEEP_PHOTOS": value}
+
+    assert isinstance(page_reader_from(environment), FixedPageReader)
 
 
 @pytest.mark.requirement("SCAN-007")

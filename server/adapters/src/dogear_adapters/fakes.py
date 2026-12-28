@@ -33,10 +33,16 @@ from dogear_application.ports import (
     CoverRejection,
     Credential,
     Database,
+    Forgotten,
     HardWordFinder,
     HardWordRejection,
     Identifiers,
     Judgement,
+    KeptAnswer,
+    KeptOfSession,
+    KeptPhoto,
+    KeptRecords,
+    ListedPhoto,
     PageBreakChecker,
     PageBreakRejection,
     PageBreaks,
@@ -48,6 +54,8 @@ from dogear_application.ports import (
     PendingAssessment,
     PendingStoryNotes,
     Purchases,
+    RawAnswer,
+    RawAnswerModels,
     ReadingSessions,
     ReadPages,
     Recogniser,
@@ -67,6 +75,7 @@ from dogear_application.ports import (
     UnderlineRejection,
     UnitOfWork,
     UnknownWords,
+    WithRawAnswers,
     WrittenNotes,
 )
 from dogear_domain.accounts import Account, AccountName, BirthDate, Theme, ThemePurchase, Tier
@@ -424,6 +433,8 @@ class State:
     challenge_questions: dict[ChallengeId, tuple[Question, ...]] = field(default_factory=dict)
     challenge_question_answers: dict[QuestionId, Answer] = field(default_factory=dict)
     purchases: dict[tuple[AccountId, Theme], ThemePurchase] = field(default_factory=dict)
+    kept_photos: dict[ScanId, KeptPhoto] = field(default_factory=dict)
+    raw_answers: dict[UUID, KeptAnswer] = field(default_factory=dict)
     # The reading sessions that this unit of work held. The next one starts with none.
     held: list[ReadingSessionId] = field(default_factory=list)
 
@@ -453,6 +464,8 @@ class State:
             challenge_questions=dict(self.challenge_questions),
             challenge_question_answers=dict(self.challenge_question_answers),
             purchases=dict(self.purchases),
+            kept_photos=dict(self.kept_photos),
+            raw_answers=dict(self.raw_answers),
         )
 
     def forget_notes(self, session: ReadingSessionId) -> None:
@@ -673,6 +686,12 @@ class MemoryReadingSessions(ReadingSessions):
         for scan in [scan for scan in self.state.scans.values() if scan.session == session_id]:
             del self.state.scans[scan.id]
         _ = self.state.page_breaks.pop(session_id, None)
+        for key in [k for k, each in self.state.raw_answers.items() if each.session == session_id]:
+            del self.state.raw_answers[key]
+        for scan_id in [
+            k for k, each in self.state.kept_photos.items() if each.session == session_id
+        ]:
+            del self.state.kept_photos[scan_id]
         _ = self.state.pending_notes.pop(session_id, None)
         self.state.forget_notes(session_id)
         named = self.state.named.pop(session_id, None)
@@ -1201,6 +1220,129 @@ class MemoryPurchases(Purchases):
 
 
 @dataclass(frozen=True, slots=True)
+class MemoryKeptRecords(KeptRecords):
+    state: State
+
+    @override
+    async def add_photo(self, photo: KeptPhoto) -> None:
+        _ = self.state.kept_photos.setdefault(photo.scan, photo)
+
+    @override
+    async def add_answers(self, answers: Sequence[KeptAnswer]) -> None:
+        for answer in answers:
+            if answer.scan is not None:
+                photo = self.state.kept_photos.get(answer.scan)
+                if photo is None or photo.session != answer.session:
+                    continue
+            raw = replace(answer.raw, text=answer.raw.text.replace("\0", ""))
+            self.state.raw_answers[answer.id] = replace(answer, raw=raw)
+
+    def remove(self, photos: Sequence[ScanId], answers: Sequence[UUID]) -> Forgotten:
+        for scan in photos:
+            del self.state.kept_photos[scan]
+        for answer in answers:
+            del self.state.raw_answers[answer]
+        return Forgotten(len(photos), len(answers))
+
+    @override
+    async def forget_photo(self, session: ReadingSessionId, scan: ScanId) -> None:
+        photo = self.state.kept_photos.get(scan)
+        photos = [scan] if photo is not None and photo.session == session else []
+        answers = [
+            each.id
+            for each in self.state.raw_answers.values()
+            if each.session == session and each.scan in (scan, None)
+        ]
+        _ = self.remove(photos, answers)
+
+    @override
+    async def forget_before(self, moment: datetime) -> Forgotten:
+        photos = [each.scan for each in self.state.kept_photos.values() if each.kept_at <= moment]
+        answers = [
+            each.id
+            for each in self.state.raw_answers.values()
+            if (each.kept_at <= moment if each.scan is None else each.scan in photos)
+        ]
+        return self.remove(photos, answers)
+
+    @override
+    async def forget_all(self) -> Forgotten:
+        return self.remove(list(self.state.kept_photos), list(self.state.raw_answers))
+
+    @override
+    async def sessions(self) -> Sequence[ReadingSessionId]:
+        photos = {each.session for each in self.state.kept_photos.values()}
+        return sorted(photos | {each.session for each in self.state.raw_answers.values()})
+
+    @override
+    async def of_session(self, session: ReadingSessionId) -> KeptOfSession:
+        photos = sorted(
+            (each for each in self.state.kept_photos.values() if each.session == session),
+            key=lambda each: (each.kept_at, each.scan),
+        )
+        answers = sorted(
+            (each for each in self.state.raw_answers.values() if each.session == session),
+            key=lambda each: (each.kept_at, each.id),
+        )
+        listed = [ListedPhoto(each.scan, each.photo.media_type, each.kept_at) for each in photos]
+        return KeptOfSession(listed, answers)
+
+    @override
+    async def photo(self, scan: ScanId) -> KeptPhoto | None:
+        return self.state.kept_photos.get(scan)
+
+
+@dataclass(slots=True)
+class ScriptedRawAnswerModels(RawAnswerModels):
+    """Gives the scripted answers with their raw answers, and records what it was asked.
+
+    Without a scripted answer it gives the answer that the other stand-ins give.
+    """
+
+    pages: ReadPages | Rejected[PageReaderRejection] = field(
+        default_factory=lambda: Rejected("page_reading_unavailable")
+    )
+    page_answers: Sequence[RawAnswer] = ()
+    underlines: Sequence[str] | Rejected[UnderlineRejection] = ()
+    underline_answers: Sequence[RawAnswer] = ()
+    assessment: Judgement | Rejected[AssessorRejection] | None = None
+    assessment_answers: Sequence[RawAnswer] = ()
+    read_in: list[Language] = field(default_factory=list)
+    photos: list[Photo] = field(default_factory=list)
+    assessed: list[AssessmentRequest] = field(default_factory=list)
+    # Called at each question, so that a test sees and changes what holds during it.
+    observe: Callable[[], Awaitable[None]] | None = None
+
+    @override
+    async def read_pages(
+        self, photo: Photo, language: Language
+    ) -> WithRawAnswers[ReadPages | Rejected[PageReaderRejection]]:
+        self.read_in.append(language)
+        if self.observe is not None:
+            await self.observe()
+        return WithRawAnswers(self.pages, self.page_answers)
+
+    @override
+    async def find_underlines(
+        self, photo: Photo
+    ) -> WithRawAnswers[Sequence[str] | Rejected[UnderlineRejection]]:
+        self.photos.append(photo)
+        if self.observe is not None:
+            await self.observe()
+        return WithRawAnswers(self.underlines, self.underline_answers)
+
+    @override
+    async def assess(
+        self, request: AssessmentRequest
+    ) -> WithRawAnswers[Judgement | Rejected[AssessorRejection]]:
+        self.assessed.append(request)
+        if self.observe is not None:
+            await self.observe()
+        answer = scripted_judgement(request) if self.assessment is None else self.assessment
+        return WithRawAnswers(answer, self.assessment_answers)
+
+
+@dataclass(frozen=True, slots=True)
 class MemoryUnitOfWork(UnitOfWork):
     state: State
 
@@ -1258,6 +1400,11 @@ class MemoryUnitOfWork(UnitOfWork):
     @override
     def purchases(self) -> Purchases:
         return MemoryPurchases(self.state)
+
+    @property
+    @override
+    def kept(self) -> KeptRecords:
+        return MemoryKeptRecords(self.state)
 
 
 @dataclass(slots=True)

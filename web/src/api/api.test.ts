@@ -394,6 +394,12 @@ describe("a confirmed request", () => {
     expect(await getAccount()).toEqual({ kind: "confirmed", data: account });
   });
 
+  test("SCREEN-094 getAccount gives for how many days photos are kept", async () => {
+    mockApi.use(getGetAccountMockHandler({ ...account, photosKeptDays: 7 }));
+
+    expect(await getAccount()).toEqual({ kind: "confirmed", data: { ...account, photosKeptDays: 7 } });
+  });
+
   test("setAppLanguage sends the language, or nothing to clear it", async () => {
     const sent: unknown[] = [];
     mockApi.use(

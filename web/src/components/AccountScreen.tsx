@@ -2,6 +2,7 @@ import { Fragment, type JSX } from "preact";
 
 import { settingIds, type Logic } from "../logic";
 import { fill, messages } from "../messages";
+import { KeptPhotosNote } from "./KeptPhotosNote";
 import { Setting } from "./Setting";
 import { Button } from "./ui/Button";
 import { EndActions } from "./ui/EndActions";
@@ -47,6 +48,7 @@ export function AccountScreen({ logic }: { readonly logic: Logic }): JSX.Element
           {text.householdLink}
         </Link>
       ) : null}
+      <KeptPhotosNote days={logic.view.photosKeptDays.value} />
       <EndActions>
         <Button press={() => void signOut.signOut()}>{text.signOutAction}</Button>
         <Alert message={signOut.failure.value} />

@@ -161,7 +161,7 @@ async def test_a_fault_is_logged_and_assessments_go_on(
     faulty = replace(wiring, story_note_writer=FaultyWriter())
 
     task = asyncio.create_task(
-        run_background_work(faulty.assessment, faulty.story_notes, idle_seconds=0.001)
+        run_background_work(faulty.assessment, faulty.story_notes, faulty.kept, idle_seconds=0.001)
     )
     database = wiring.database
     assert isinstance(database, MemoryDatabase)
@@ -190,7 +190,7 @@ async def test_a_slow_assessment_holds_up_no_story_notes(
 
     slow = replace(wiring, assessor=NeverAnswers())
     task = asyncio.create_task(
-        run_background_work(slow.assessment, slow.story_notes, idle_seconds=0.001)
+        run_background_work(slow.assessment, slow.story_notes, slow.kept, idle_seconds=0.001)
     )
     await until(lambda: SESSION in database.state.story_notes)
 

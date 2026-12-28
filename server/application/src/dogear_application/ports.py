@@ -10,7 +10,7 @@ every argument that is a port.
 from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Literal, NewType, Protocol, runtime_checkable
 from uuid import UUID
@@ -43,7 +43,7 @@ from dogear_domain.identifiers import (
     UnknownWordId,
 )
 from dogear_domain.language import Language
-from dogear_domain.photo import Photo
+from dogear_domain.photo import Photo, PhotoMediaType
 from dogear_domain.reading import (
     AwaitingSummary,
     BreakAnswer,
@@ -682,6 +682,140 @@ class UnderlineFinder(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class RawAnswer:
+    """What a model returned to one request, before the assessment worker checked it."""
+
+    text: str = field(repr=False)
+    stop_reason: str
+    model: str
+    instructions: str
+
+
+type RawAnswerKind = Literal["page_reading", "underlines", "assessment"]
+
+
+@dataclass(frozen=True, slots=True)
+class WithRawAnswers[Answer]:
+    """An answer, with the raw answer of each attempt that a model answered."""
+
+    answer: Answer
+    raw_answers: Sequence[RawAnswer] = ()
+
+
+@runtime_checkable
+class RawAnswerModels(Protocol):
+    """The page reader, the underline finder and the assessor with their raw answers."""
+
+    async def read_pages(
+        self, photo: Photo, language: Language
+    ) -> WithRawAnswers[ReadPages | Rejected[PageReaderRejection]]: ...
+
+    async def find_underlines(
+        self, photo: Photo
+    ) -> WithRawAnswers[Sequence[str] | Rejected[UnderlineRejection]]: ...
+
+    async def assess(
+        self, request: AssessmentRequest
+    ) -> WithRawAnswers[Judgement | Rejected[AssessorRejection]]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class KeptPhoto:
+    """A photo of pages that is kept for the retention period."""
+
+    scan: ScanId
+    session: ReadingSessionId
+    photo: Photo = field(repr=False)
+    kept_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ListedPhoto:
+    """A kept photo without its content."""
+
+    scan: ScanId
+    media_type: PhotoMediaType
+    kept_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ToldToModel:
+    """What an assessment request held that the core server does not store."""
+
+    own: Language
+    youngest: int
+    oldest: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class KeptAnswer:
+    id: UUID
+    session: ReadingSessionId
+    # The photo that the answer is about. An answer about an assessment has none.
+    scan: ScanId | None
+    kind: RawAnswerKind
+    raw: RawAnswer
+    kept_at: datetime
+    # Only with an answer about an assessment.
+    told: ToldToModel | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class KeptOfSession:
+    """What is kept of one reading session, each in the order of its moments."""
+
+    photos: Sequence[ListedPhoto]
+    answers: Sequence[KeptAnswer]
+
+
+@dataclass(frozen=True, slots=True)
+class Forgotten:
+    """How many photos and raw answers a deletion removed."""
+
+    photos: int
+    answers: int
+
+
+@runtime_checkable
+class KeptRecords(Protocol):
+    """The kept photos and raw answers. Discarding a reading session deletes its own."""
+
+    async def add_photo(self, photo: KeptPhoto) -> None:
+        """Keep the photo of a stored reading session. A repeat changes nothing."""
+        ...
+
+    async def add_answers(self, answers: Sequence[KeptAnswer]) -> None:
+        """Keep the answers. One about a photo that is not kept is not stored."""
+        ...
+
+    async def forget_photo(self, session: ReadingSessionId, scan: ScanId) -> None:
+        """Delete the photo, where it is of this session, and its answers.
+
+        The answers of the session about an assessment go too.
+        """
+        ...
+
+    async def forget_before(self, moment: datetime) -> Forgotten:
+        """Delete all that was kept up to and including the moment.
+
+        An answer about a photo goes with its photo.
+        """
+        ...
+
+    async def forget_all(self) -> Forgotten: ...
+
+    async def sessions(self) -> Sequence[ReadingSessionId]:
+        """The reading sessions of which something is kept."""
+        ...
+
+    async def of_session(self, session: ReadingSessionId) -> KeptOfSession: ...
+
+    async def photo(self, scan: ScanId) -> KeptPhoto | None:
+        """One kept photo with its content."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
 class AskedWord:
     """What is stored about the word that a word question asks about."""
 
@@ -848,6 +982,9 @@ class UnitOfWork(Protocol):
 
     @property
     def purchases(self) -> Purchases: ...
+
+    @property
+    def kept(self) -> KeptRecords: ...
 
 
 @runtime_checkable

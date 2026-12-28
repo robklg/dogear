@@ -30,6 +30,25 @@ The core server shall give a sign-in to the browser in a cookie that scripts
 cannot read and that other sites cannot send.
 Rationale: a script injected into the page cannot take over the account.
 
+### PRIV-009 Kept photos are for a maintainer
+The core server shall give a kept photo and a raw answer to the command
+`export-kept` only, and to no request of the HTTP contract.
+Rationale: whoever runs a command on the instance reaches its database already.
+A request would open what a photo shows to a device.
+
+### KEPT-001 The retention period is chosen explicitly
+If `DOGEAR_KEEP_PHOTOS` holds anything but `on`, for seven days, or a whole
+number of days from 1 to 30, then the core server shall refuse to start. Without
+a value, the core server shall have no retention period.
+Rationale: photos of a household are kept only where its configuration says so.
+
+### KEPT-002 From a complaint to the evidence
+When a maintainer runs `export-kept` with a reader, a book, a day, a page, a
+word, a reading session or a photo, the core server shall write as one archive
+what it kept of each reading session that matches all of them, with what it
+stores of that reading session.
+Rationale: a complaint names what a person saw and no identifier.
+
 ### BOOK-006 The catalogue is chosen explicitly
 If the configuration names no known catalogue, then the core server shall
 refuse to start.

@@ -58,7 +58,7 @@ function accountOf(value: unknown): Account | null {
     return null;
   }
   // An account that an earlier version stored has no book languages, no tier and no goals.
-  const { id, name, role, bookLanguages = [], tier = "navigator", goals = [], theme, appLanguage } = value;
+  const { id, name, role, bookLanguages = [], tier = "navigator", goals = [], theme, appLanguage, photosKeptDays } = value;
   if (!isString(id) || !isString(name) || !isRole(role) || !Array.isArray(bookLanguages) || !isTier(tier)) {
     return null;
   }
@@ -83,11 +83,17 @@ function accountOf(value: unknown): Account | null {
     goals: chosen,
     ...(theme === undefined ? {} : { theme }),
     ...(appLanguage === undefined ? {} : { appLanguage }),
+    // It only feeds a note, so another value is left out and does not cost the account.
+    ...(isDays(photosKeptDays) ? { photosKeptDays } : {}),
   });
 }
 
+function isDays(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0;
+}
+
 /** The account as the device holds it: never with a birth date or what a parent gave. */
-function held({ id, name, role, bookLanguages, tier, goals, theme, appLanguage }: Account): Account {
+function held({ id, name, role, bookLanguages, tier, goals, theme, appLanguage, photosKeptDays }: Account): Account {
   return {
     id,
     name,
@@ -97,6 +103,7 @@ function held({ id, name, role, bookLanguages, tier, goals, theme, appLanguage }
     goals,
     ...(theme === undefined ? {} : { theme }),
     ...(appLanguage === undefined ? {} : { appLanguage }),
+    ...(photosKeptDays === undefined ? {} : { photosKeptDays }),
   };
 }
 

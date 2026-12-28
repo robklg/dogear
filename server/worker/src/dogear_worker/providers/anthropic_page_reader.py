@@ -17,11 +17,17 @@ from dogear_worker.page_instructions import (
     EFFORT,
     JUDGEMENT_RULES,
     MAX_TOKENS,
+    VERSION,
     Transcription,
     instructions_for,
 )
 from dogear_worker.ports import BrokenOutput, PageRead, PageReader, PagesRead, ProviderUnavailable
-from dogear_worker.providers.anthropic_messages import image_block, is_defect
+from dogear_worker.providers.anthropic_messages import (
+    image_block,
+    is_defect,
+    raw_answer_of,
+    text_of,
+)
 
 logger = get_logger(__name__)
 # The SDK writes the whole request, photo included, to a debug line.
@@ -73,18 +79,18 @@ class AnthropicPageReader(PageReader):
         except (AnthropicError, ValueError) as error:
             _log_fault(error)
             return ProviderUnavailable()
+        raw = raw_answer_of(response, VERSION)
         if response.stop_reason == "refusal":
             logger.warning("page_reader_refused")
-            return ProviderUnavailable()
+            return ProviderUnavailable(raw=raw)
         if response.stop_reason != "end_turn":
-            return BrokenOutput((f"output: {response.stop_reason}",))
-        answer = "".join(block.text for block in response.content if block.type == "text")
+            return BrokenOutput((f"output: {response.stop_reason}",), raw=raw)
         try:
-            transcription = Transcription.model_validate_json(answer)
+            transcription = Transcription.model_validate_json(text_of(response))
         except ValidationError as error:
             missing = {each["loc"][-1] for each in error.errors() if each["type"] == "missing"}
             rules = (rule for name, rule in JUDGEMENT_RULES.items() if name in missing)
-            return BrokenOutput(("output: the JSON of the format", *rules))
+            return BrokenOutput(("output: the JSON of the format", *rules), raw=raw)
         return PagesRead(
             pages=tuple(
                 PageRead(
@@ -96,6 +102,7 @@ class AnthropicPageReader(PageReader):
                 for page in transcription.pages
             ),
             model_id=response.model,
+            raw=raw,
         )
 
 

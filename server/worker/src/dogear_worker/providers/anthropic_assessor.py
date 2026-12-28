@@ -13,8 +13,8 @@ from pydantic import ValidationError
 from dogear_logs.events import get_logger, quiet
 from dogear_worker.check_format import Check, CheckWithWords
 from dogear_worker.ports import BrokenOutput, CheckWritten, LlmProvider, ProviderUnavailable
-from dogear_worker.providers.anthropic_messages import is_defect
-from dogear_worker.rubrics import DEFAULT_MODEL, EFFORT, MAX_TOKENS
+from dogear_worker.providers.anthropic_messages import is_defect, raw_answer_of, text_of
+from dogear_worker.rubrics import DEFAULT_MODEL, EFFORT, MAX_TOKENS, VERSION
 from dogear_worker_contract.assessment import AssessmentRequest
 
 logger = get_logger(__name__)
@@ -63,17 +63,18 @@ class AnthropicAssessor(LlmProvider):
         except (AnthropicError, ValueError) as error:
             _log_fault(error)
             return ProviderUnavailable()
+        raw = raw_answer_of(response, VERSION)
         if response.stop_reason == "refusal":
             logger.warning("llm_provider_refused")
-            return ProviderUnavailable()
+            return ProviderUnavailable(raw=raw)
         if response.stop_reason != "end_turn":
-            return BrokenOutput((f"output: {response.stop_reason}",))
-        answer = "".join(block.text for block in response.content if block.type == "text")
+            return BrokenOutput((f"output: {response.stop_reason}",), raw=raw)
+        asked = CheckWithWords if request.words else Check
         try:
-            written = (CheckWithWords if request.words else Check).model_validate_json(answer)
+            written = asked.model_validate_json(text_of(response))
         except ValidationError:
-            return BrokenOutput(("output: the JSON of the format",))
-        return CheckWritten(check=written, model_id=response.model)
+            return BrokenOutput(("output: the JSON of the format",), raw=raw)
+        return CheckWritten(check=written, model_id=response.model, raw=raw)
 
 
 def _log_fault(error: BaseException) -> None:

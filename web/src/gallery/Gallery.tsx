@@ -10,6 +10,7 @@ import { CoverView } from "../components/CoverView";
 import { Findings } from "../components/Findings";
 import { Asked } from "../components/QuizScreen";
 import { Goals } from "../components/Goals";
+import { KeptPhotosNote } from "../components/KeptPhotosNote";
 import { OnboardingStep } from "../components/OnboardingScreen";
 import { Theme } from "../components/Theme";
 import { Button } from "../components/ui/Button";
@@ -458,6 +459,10 @@ function Components(): JSX.Element {
         <Goals editor={goalsEditor(["comprehension"], "rejectionGoalsEmpty")} />
         <Theme editor={themeEditor} />
         <ThemeSamples />
+        <div data-sample="kept-photos">
+          <KeptPhotosNote days={7} />
+          <KeptPhotosNote days={1} />
+        </div>
         <Window>
           <OnboardingStep
             question="What do you want to get better at?"

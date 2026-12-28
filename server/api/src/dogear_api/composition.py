@@ -30,6 +30,7 @@ from dogear_adapters.worker_client import (
     HttpHardWordFinder,
     HttpPageBreakChecker,
     HttpPageReader,
+    HttpRawAnswerModels,
     HttpRecogniser,
     HttpReteller,
     HttpStoryNoteWriter,
@@ -49,6 +50,7 @@ from dogear_application.assessment import ATTEMPT_TIME_LIMIT, AssessmentUseCases
 from dogear_application.bookmarks import BookmarkUseCases
 from dogear_application.books import BookUseCases
 from dogear_application.challenges import ChallengeUseCases
+from dogear_application.kept import KeptUseCases, RetentionPeriod
 from dogear_application.ports import (
     Assessor,
     Catalogue,
@@ -59,6 +61,7 @@ from dogear_application.ports import (
     PageBreakChecker,
     PageReader,
     PasswordHasher,
+    RawAnswerModels,
     Recogniser,
     Reteller,
     StoryNoteWriter,
@@ -98,6 +101,13 @@ GOOGLE_BOOKS_KEY_VARIABLE = "GOOGLE_BOOKS_API_KEY"
 # Set for a local instance that is served without TLS.
 INSECURE_COOKIE_VARIABLE = "DOGEAR_INSECURE_COOKIE"
 BAD_REQUEST = 400
+# Says whether the instance keeps photos of pages and raw answers, and for how long: `on`, or a
+# number of days. Without a value it keeps none.
+KEEP_PHOTOS_VARIABLE = "DOGEAR_KEEP_PHOTOS"
+DEFAULT_RETENTION_DAYS = 7
+# What is kept is evidence for a complaint and no archive.
+MOST_RETENTION_DAYS = 30
+DAYS = re.compile(r"[1-9][0-9]?")
 # PostgreSQL stores no U+0000 in text. In JSON the character is the escape
 # \u0000 after an even number of backslashes.
 NULL_CHARACTER = re.compile(rb"(?<!\\)(?:\\\\)*\\u0000")
@@ -108,6 +118,14 @@ class ConfigurationError(Exception):
 
 
 type Lifespan = Callable[[FastAPI], AbstractAsyncContextManager[None]]
+
+
+@dataclass(frozen=True, slots=True)
+class Keeping:
+    """An instance with a retention period: how long, and whom it asks for the raw answers."""
+
+    retention: RetentionPeriod
+    raw_models: RawAnswerModels
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +146,20 @@ class Wiring:
     tokens: Tokens
     identifiers: Identifiers
     clock: Clock
+    # None: the instance keeps no photo and no raw answer.
+    keeping: Keeping | None = None
+
+    @property
+    def raw_models(self) -> RawAnswerModels | None:
+        return None if self.keeping is None else self.keeping.raw_models
+
+    @property
+    def retention(self) -> RetentionPeriod | None:
+        return None if self.keeping is None else self.keeping.retention
+
+    @property
+    def kept(self) -> KeptUseCases:
+        return KeptUseCases(database=self.database, clock=self.clock, retention=self.retention)
 
     @property
     def accounts(self) -> AccountUseCases:
@@ -158,6 +190,7 @@ class Wiring:
             page_reader=self.page_reader,
             page_break_checker=self.page_break_checker,
             underline_finder=self.underline_finder,
+            raw_models=self.raw_models,
         )
 
     @property
@@ -199,6 +232,7 @@ class Wiring:
             assessor=self.assessor,
             identifiers=self.identifiers,
             clock=self.clock,
+            raw_models=self.raw_models,
         )
 
 
@@ -247,7 +281,12 @@ def build_app(
     accounts = wiring.accounts
     app = server.create_app(
         system=System(SystemUseCases(wiring.database), background or BackgroundWork()),
-        accounts=Accounts(accounts, wiring.themes, SignInCookie(secure=secure_cookie)),
+        accounts=Accounts(
+            accounts,
+            wiring.themes,
+            SignInCookie(secure=secure_cookie),
+            None if wiring.retention is None else wiring.retention.days,
+        ),
         books=Books(wiring.books),
         reading=ReadingSessions(
             wiring.reading,
@@ -331,9 +370,25 @@ def catalogue_from(
             )
 
 
+def retention_from(environment: Mapping[str, str]) -> RetentionPeriod | None:
+    """Photos and raw answers are kept only where the configuration says for how long."""
+    value = environment.get(KEEP_PHOTOS_VARIABLE, "")
+    if not value:
+        return None
+    if value == "on":
+        return RetentionPeriod(DEFAULT_RETENTION_DAYS)
+    if DAYS.fullmatch(value) and int(value) <= MOST_RETENTION_DAYS:
+        return RetentionPeriod(int(value))
+    raise ConfigurationError(
+        f"{KEEP_PHOTOS_VARIABLE} is neither on nor a number of days "
+        f"from 1 to {MOST_RETENTION_DAYS}: {value!r}"
+    )
+
+
 def production() -> Production:
     """Configure the adapters from the environment. Nothing connects before its first use."""
     catalogue, catalogue_client = catalogue_from(os.environ)
+    retention = retention_from(os.environ)
     engine = create_engine(os.environ[DATABASE_URL_VARIABLE])
     worker = httpx.AsyncClient(
         base_url=os.environ[WORKER_URL_VARIABLE], timeout=ATTEMPT_TIME_LIMIT.total_seconds()
@@ -355,6 +410,17 @@ def production() -> Production:
         tokens=SecretTokens(),
         identifiers=TimeOrderedIdentifiers(),
         clock=SystemClock(),
+        keeping=None
+        if retention is None
+        else Keeping(
+            retention,
+            HttpRawAnswerModels(
+                worker,
+                page_time_limit=PAGE_TIME_LIMIT,
+                underline_time_limit=UNDERLINE_TIME_LIMIT,
+                assessment_time_limit=ATTEMPT_TIME_LIMIT,
+            ),
+        ),
     )
     return Production(
         wiring=wiring, engine=engine, worker=worker, catalogue_client=catalogue_client
@@ -369,7 +435,9 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         task = asyncio.create_task(
-            run_background_work(instance.wiring.assessment, instance.wiring.story_notes)
+            run_background_work(
+                instance.wiring.assessment, instance.wiring.story_notes, instance.wiring.kept
+            )
         )
         background.task = task
         try:

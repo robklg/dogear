@@ -12,12 +12,18 @@ from pydantic import ValidationError
 
 from dogear_logs.events import get_logger, quiet
 from dogear_worker.ports import BrokenOutput, ProviderUnavailable, UnderlineFinder, WordsFound
-from dogear_worker.providers.anthropic_messages import image_block, is_defect
+from dogear_worker.providers.anthropic_messages import (
+    image_block,
+    is_defect,
+    raw_answer_of,
+    text_of,
+)
 from dogear_worker.underline_instructions import (
     DEFAULT_MODEL,
     EFFORT,
     MAX_TOKENS,
     UNDERLINES,
+    VERSION,
     UnderlineAnswer,
 )
 
@@ -68,17 +74,17 @@ class AnthropicUnderlineFinder(UnderlineFinder):
         except (AnthropicError, ValueError) as error:
             _log_fault(error)
             return ProviderUnavailable()
+        raw = raw_answer_of(response, VERSION)
         if response.stop_reason == "refusal":
             logger.warning("underline_finder_refused")
-            return ProviderUnavailable()
+            return ProviderUnavailable(raw=raw)
         if response.stop_reason != "end_turn":
-            return BrokenOutput((f"output: {response.stop_reason}",))
-        answer = "".join(block.text for block in response.content if block.type == "text")
+            return BrokenOutput((f"output: {response.stop_reason}",), raw=raw)
         try:
-            words = UnderlineAnswer.model_validate_json(answer).words
+            words = UnderlineAnswer.model_validate_json(text_of(response)).words
         except ValidationError:
-            return BrokenOutput(("output: the JSON of the format",))
-        return WordsFound(words=tuple(words), model_id=response.model)
+            return BrokenOutput(("output: the JSON of the format",), raw=raw)
+        return WordsFound(words=tuple(words), model_id=response.model, raw=raw)
 
 
 def _log_fault(error: BaseException) -> None:

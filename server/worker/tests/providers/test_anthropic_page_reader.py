@@ -11,6 +11,7 @@ from anthropic import DefaultAsyncHttpxClient
 from pydantic import BaseModel, ConfigDict
 
 from dogear_logs.lines import JsonLines
+from dogear_worker.page_instructions import VERSION
 from dogear_worker.page_reading import TIME_LIMIT_SECONDS, read_pages
 from dogear_worker.ports import BrokenOutput, PageRead, PagesRead, ProviderUnavailable
 from dogear_worker.providers.anthropic_page_reader import (
@@ -19,6 +20,7 @@ from dogear_worker.providers.anthropic_page_reader import (
     AnthropicPageReader,
 )
 from dogear_worker_contract.page_reading import PageReadingResponse
+from dogear_worker_contract.raw_answer import RAW_ANSWER_MAX_LENGTH, RawAnswer
 
 PHOTO = b"\xff\xd8\xff-the-photo-bytes"
 PHOTO_BASE64 = base64.b64encode(PHOTO).decode()
@@ -321,6 +323,45 @@ async def test_a_service_that_gives_no_answer_is_unavailable_and_told_once(
 
     assert answer == ProviderUnavailable()
     assert [record.levelname for record in caplog.records] == [level]
+
+
+def raw(text: str, stop_reason: str = "end_turn") -> RawAnswer:
+    return RawAnswer(
+        text=text,
+        stop_reason=stop_reason,
+        model_id="model-served",
+        instructions_version=VERSION,
+    )
+
+
+@pytest.mark.requirement("KEPT-003")
+@pytest.mark.parametrize(
+    ("text", "stop_reason", "outcome"),
+    [
+        (json.dumps(ANSWER), "end_turn", PagesRead),
+        (SENTENCE, "end_turn", BrokenOutput),
+        ('{"pages": [', "max_tokens", BrokenOutput),
+        ("", "refusal", ProviderUnavailable),
+    ],
+    ids=["whole", "no JSON", "cut", "refused"],
+)
+async def test_each_answer_of_the_model_comes_with_its_raw_answer(
+    text: str, stop_reason: str, outcome: type
+) -> None:
+    output = await read(reader_on(Captured(message(text, stop_reason))))
+
+    assert type(output) is outcome
+    assert output.raw == raw(text, stop_reason)
+
+
+@pytest.mark.requirement("KEPT-003")
+async def test_a_raw_answer_longer_than_its_bound_is_cut_and_the_answer_is_still_given() -> None:
+    padded = json.dumps(ANSWER) + " " * RAW_ANSWER_MAX_LENGTH
+
+    output = await read(reader_on(Captured(message(padded))))
+
+    assert isinstance(output, PagesRead)
+    assert output.raw == raw(padded[:RAW_ANSWER_MAX_LENGTH])
 
 
 @pytest.mark.requirement("PRIV-005")

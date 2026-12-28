@@ -192,6 +192,8 @@ export interface Account {
   birthDate?: string;
   givenTier?: Tier;
   tierByAge?: Tier;
+  /** For how many days the core server keeps the photos of pages that this account sends, to look into a complaint. Left out where it keeps none. */
+  photosKeptDays?: number;
 }
 
 /**
