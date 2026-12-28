@@ -6,12 +6,13 @@ asked again by the next request.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, timedelta
 from typing import Literal, assert_never
 
 from dogear_application.ports import Database, Reteller, RetellerRejection, UnitOfWork
 from dogear_application.quiz import QuizView, history_of, quiz_of
 from dogear_derived.reading import bookmarks, last_page, read_count, timer_time
+from dogear_derived.tiers import ages_of, tier_of
 from dogear_domain.identifiers import AccountId, ReadingSessionId
 from dogear_domain.language import LanguageRejection, parse_language
 from dogear_domain.reading import (
@@ -61,8 +62,8 @@ def retold(notes: StoryNoteSet) -> Sequence[NoteContent]:
 
 def handed_in(
     session: ReadingSession | None, reader: AccountId
-) -> Rejected[RetellingRejection] | None:
-    """Why this reader gets no retelling of the session, or None where they may."""
+) -> HandedInReadingSession | Rejected[RetellingRejection]:
+    """The session of which this reader may get a retelling, or why they get none."""
     # A session of another account gets the answer of one that does not exist.
     if session is None or session.reader != reader:
         return Rejected("reading_session_unknown")
@@ -70,7 +71,7 @@ def handed_in(
         case Reading() | AwaitingSummary():
             return Rejected("reading_session_not_completed")
         case Completed() | CompletedWithoutSummary():
-            return None
+            return session
         case _:
             assert_never(session)
 
@@ -135,9 +136,12 @@ class BookmarkUseCases:
         if isinstance(language, Rejected):
             return language
         async with self.database.begin() as work:
-            refusal = handed_in(await work.reading_sessions.read(session_id), reader)
-            if refusal is not None:
-                return refusal
+            account = await work.accounts.account(reader)
+            if account is None:
+                raise LookupError(f"account {reader} is not stored")
+            session = handed_in(await work.reading_sessions.read(session_id), reader)
+            if isinstance(session, Rejected):
+                return session
             notes = await work.story_notes.settled(session_id)
             stored = await work.retellings.of(session_id, language)
             waits = await has_question_to_come(work, session_id)
@@ -146,7 +150,9 @@ class BookmarkUseCases:
         material = retold(notes)
         if stored is not None or not material:
             return stored
-        answer = await self.reteller.retell(language, material)
+        # By UTC, so the day does not depend on the zone in which the moment is held.
+        day = session.stopped_at.astimezone(UTC).date()
+        answer = await self.reteller.retell(language, material, ages_of(tier_of(account, day)))
         if isinstance(answer, Rejected):
             return answer
         return await self.keep(session_id, notes, answer)

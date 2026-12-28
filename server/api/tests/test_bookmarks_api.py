@@ -1,3 +1,4 @@
+from datetime import date
 from uuid import UUID
 
 import httpx
@@ -6,6 +7,7 @@ import pytest
 from dogear_adapters.fakes import MemoryDatabase, ScriptedReteller
 from dogear_api import models
 from dogear_api.composition import Wiring
+from dogear_domain.accounts import BirthDate
 from dogear_domain.identifiers import ReadingSessionId
 from dogear_domain.reading import EventNote, StoryNote, StoryNoteSet
 from dogear_domain.rejection import Rejected
@@ -73,6 +75,23 @@ async def test_a_retelling_is_answered_once_there_is_one(
         httpx.codes.OK,
         {"language": "nl", "text": "A retelling in nl."},
     )
+
+
+@pytest.mark.requirement("RETELL-005")
+async def test_a_retelling_is_asked_for_the_ages_of_the_account_that_is_signed_in(
+    wiring: Wiring, reteller: ScriptedReteller, reader: httpx.AsyncClient
+) -> None:
+    database = wiring.database
+    assert isinstance(database, MemoryDatabase)
+    (account,) = [each.account for each in database.state.credentials.values()]
+    async with database.begin() as work:
+        await work.accounts.set_tier(account.id, BirthDate(date(2017, 1, 1)), None)
+    _ = await handed_in(reader)
+    noted(wiring)
+
+    _ = await reader.put(RETELLING)
+
+    assert reteller.ages == [(9, 11)]
 
 
 @pytest.mark.requirement("RETELL-001")

@@ -78,9 +78,22 @@ test("SCREEN-036 the screen says that the retelling is being written, and offers
 
   await openBook();
 
-  expect(main()).toContain("What happened is being written down.");
+  expect(main()).toContain("What you read last time is being written down.");
   press("Start reading The Fox and the Crow");
   expect(await heading("You are reading")).toBeDefined();
+});
+
+test("SCREEN-036 the screen says in Dutch that the retelling is being written", async () => {
+  const made = await deviceOfBookworm();
+  made.server.setRetellings("awaited");
+  await readBefore(made);
+  await openBook();
+
+  locale.value = "nl";
+
+  await waitFor(() => {
+    expect(main()).toContain("Wat je de vorige keer las, wordt opgeschreven.");
+  });
 });
 
 test("SCREEN-043 the screen shows the statistics that its list names, each a number with its name", async () => {

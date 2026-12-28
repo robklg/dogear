@@ -31,16 +31,17 @@ nothing about people.
   asks of a judgement that does not reproduce: a second reading before a
   reader is asked, a judgement from the text itself, such as a line that
   breaks off, or a mark that asks less.
-- **A retelling that fits the text and the reader.** The instructions for a
-  retelling speak of a child, of what happened, of words that a child knows
-  and of the order in which it happened. They know neither the tier of the
-  reader nor the kind of text, so a parent who reads an essay gets a line of
-  thought back as a list of events in simple words. The story notes have the
-  kinds event, character and open question, and an argument has no place in
-  them. The retelling fits the text and the tier of the reader, and the
-  instructions name no kind of text. Decide whether a story note gets more
-  freedom where a text tells no story. An evaluation rates the retellings of
-  a story and of an informative text, before and after.
+- **Instructions that speak of a child.** The check of a summary, the
+  questions and the explanations (`rubrics.py`) and the search for hard words
+  (`hard_word_instructions.py`) speak of "a child" with the ages of the tier,
+  also where a parent reads. The page reader (`page_instructions.py`), the
+  search for underlines (`underline_instructions.py`) and the story notes
+  (`story_note_instructions.py`) speak of a child without ages. Decide how
+  they speak of the reader, as the instructions of a retelling do. A change
+  gets a new version, and each set that measured the instructions runs again:
+  `questions`, `basic-questions`, `words` and `dictionary` for `rubrics.py`,
+  `pages` for the page reader, `underlines` for the underlines, `story-notes`
+  for the story notes. No set measures the hard words.
 - **Options that give a question away.** A model that has read nothing names
   the right option of a basic question far more often than chance: on 89 of
   108 questions with the wording that the worker uses, and on 96 of 108 with

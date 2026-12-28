@@ -578,6 +578,15 @@ function Components(): JSX.Element {
           </Button>
           <p>A fox saw a crow with a piece of cheese. The fox asked the crow to sing.</p>
         </section>
+        <section>
+          <h3>Last time</h3>
+          <p class="hint">Saturday, March 14 at 4:00 PM</p>
+          <p class="hint">You read for 20 minutes.</p>
+          <Button variant="text" press={nothing}>
+            Change
+          </Button>
+          <Status message="retellingAwaited" />
+        </section>
         <p>
           The timer ran for 1 hour and 40 minutes. That is long for these pages. Did you read for about 20 minutes?
         </p>

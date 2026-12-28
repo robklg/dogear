@@ -739,7 +739,7 @@ export interface Bookmark {
   readonly readingTime?: RecordedReadingTime;
 }
 
-/** What happened in a reading session. The text is missing while the core server has none. */
+/** What the reader read in a reading session. The text is missing while the core server has none. */
 export interface Retelling {
   /** The language that was asked for. */
   readonly language: string;

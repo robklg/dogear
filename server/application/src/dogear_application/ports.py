@@ -712,12 +712,19 @@ class Assessor(Protocol):
 type RetellerRejection = Literal["retelling_unavailable"]
 
 
+# The youngest and the oldest age of a tier. The highest tier has no oldest one.
+type Ages = tuple[int, int | None]
+
+
 @runtime_checkable
 class Reteller(Protocol):
     async def retell(
-        self, language: Language, notes: Sequence[NoteContent]
+        self, language: Language, notes: Sequence[NoteContent], ages: Ages | None = None
     ) -> Retelling | Rejected[RetellerRejection]:
-        """Have a model retell the notes in this language. An outage is a rejection."""
+        """Have a model retell the notes in this language, for a reader of these ages.
+
+        Without ages, nothing is told of the reader. An outage is a rejection.
+        """
         ...
 
 

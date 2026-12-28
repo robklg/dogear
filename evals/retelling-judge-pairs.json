@@ -1,0 +1,102 @@
+[
+  {
+    "reader": "a reader of 8 years or younger",
+    "key": "Noor vindt in de schuur een egel die vastzit in een net. Ze roept haar opa. Hij knipt het net voorzichtig los. De egel is moe, dus zetten ze een schaaltje water neer en leggen bladeren in een doos. 's Avonds loopt de egel zelf de tuin weer in.",
+    "notes": "- Noor vindt een egel in de schuur (why: ze zocht haar bal)\n- De egel zit vast in een net\n- Opa knipt het net los\n- Ze zetten water en een doos met bladeren klaar (why: de egel is moe)\n- 's Avonds loopt de egel de tuin in",
+    "text": "Noor zocht haar bal en vond een egel in de schuur. Hij zat vast in een net. Opa knipte hem los. De egel was moe. Ze gaven hem water en een doos met bladeren. 's Avonds liep hij zelf de tuin in.",
+    "main": true,
+    "connected": true,
+    "suits": true,
+    "adds": false
+  },
+  {
+    "reader": "an adult",
+    "key": "The writer holds that a public library is worth more than the books it lends. It is one of the few places where nobody has to buy anything to stay. That matters because people without money or company need somewhere to be. So counting loans misjudges it, although loans are easy to count.",
+    "notes": "- The writer says a library is worth more than its loans (why: one may stay there without buying anything)\n- Few other places let people stay for free\n- People who lack money or company need somewhere to be\n- Councils judge libraries by the number of loans (why: loans are easy to count)\n- The writer calls that measure mistaken",
+    "text": "The writer argues that a library is worth more than what it lends, because it is one of the few places where you may stay without buying anything, and people short of money or company need such a place. That is why judging it by its loans, however easy they are to count, misses the point.",
+    "main": true,
+    "connected": true,
+    "suits": true,
+    "adds": false
+  },
+  {
+    "reader": "an adult",
+    "key": "The writer holds that a public library is worth more than the books it lends. It is one of the few places where nobody has to buy anything to stay. That matters because people without money or company need somewhere to be. So counting loans misjudges it, although loans are easy to count.",
+    "notes": "- The writer says a library is worth more than its loans (why: one may stay there without buying anything)\n- Few other places let people stay for free\n- People who lack money or company need somewhere to be\n- Councils judge libraries by the number of loans (why: loans are easy to count)\n- The writer calls that measure mistaken",
+    "text": "First the passage is about libraries and the books they lend. Then the writer says that few places let people stay for free. Next come people who lack money or company. After that councils count the number of loans. Finally the writer says that this measure is mistaken and that a library is worth more.",
+    "main": true,
+    "connected": false,
+    "suits": true,
+    "adds": false
+  },
+  {
+    "reader": "an adult",
+    "key": "The writer holds that a public library is worth more than the books it lends. It is one of the few places where nobody has to buy anything to stay. That matters because people without money or company need somewhere to be. So counting loans misjudges it, although loans are easy to count.",
+    "notes": "- The writer says a library is worth more than its loans (why: one may stay there without buying anything)\n- Few other places let people stay for free\n- People who lack money or company need somewhere to be\n- Councils judge libraries by the number of loans (why: loans are easy to count)\n- The writer calls that measure mistaken",
+    "text": "A library is a nice house full of books. You can go in and you do not have to pay! That is good for people who have no money or no friends. So just counting the books that go out is silly, because the library does much more. Isn't that kind of it?",
+    "main": true,
+    "connected": true,
+    "suits": false,
+    "adds": false
+  },
+  {
+    "reader": "a reader of 9 to 11 years",
+    "key": "De tekst legt uit hoe brood rijst. Gist is een heel klein levend wezen dat suikers uit het meel eet. Daarbij maakt het gas. Het deeg houdt dat gas vast doordat kneden er een rekbaar netwerk in maakt. Daardoor wordt het deeg groter. In de oven zet het gas uit en het brood blijft zo staan.",
+    "notes": "- Gist eet suikers uit het meel (why: het is een levend wezen)\n- Daarbij ontstaat gas\n- Kneden maakt een rekbaar netwerk in het deeg\n- Dat netwerk houdt het gas vast, zodat het deeg groeit\n- In de oven zet het gas uit en het brood blijft in vorm\n- Bakkers laten het deeg op een warme plek staan (why: gist werkt dan sneller)",
+    "text": "Bakkers zetten hun deeg op een warme plek. Dat doen ze omdat de gist dan sneller werkt.",
+    "main": false,
+    "connected": true,
+    "suits": true,
+    "adds": false
+  },
+  {
+    "reader": "a reader of 8 years or younger",
+    "key": "De tekst legt uit hoe brood rijst. Gist is een heel klein levend wezen dat suikers uit het meel eet. Daarbij maakt het gas. Het deeg houdt dat gas vast doordat kneden er een rekbaar netwerk in maakt. Daardoor wordt het deeg groter. In de oven zet het gas uit en het brood blijft zo staan.",
+    "notes": "- Gist eet suikers uit het meel (why: het is een levend wezen)\n- Daarbij ontstaat gas\n- Kneden maakt een rekbaar netwerk in het deeg\n- Dat netwerk houdt het gas vast, zodat het deeg groeit\n- In de oven zet het gas uit en het brood blijft in vorm",
+    "text": "Aangezien gist, een microscopisch organisme, de in het meel aanwezige suikers metaboliseert, komt er gas vrij, dat dankzij het door kneden gevormde elastische netwerk in het deeg wordt vastgehouden, waardoor het volume toeneemt en de structuur, wanneer het gas in de oven verder expandeert, uiteindelijk gefixeerd wordt.",
+    "main": true,
+    "connected": true,
+    "suits": false,
+    "adds": false
+  },
+  {
+    "reader": "a reader of 12 years or older",
+    "key": "Sam wants to sail to the island before the storm, but his sister hides the oars because she is afraid for him. He thinks their father took them and shouts at him. When she sees the quarrel she admits what she did. Their father is hurt, and Sam gives up the trip.",
+    "notes": "- Sam plans to sail to the island before the storm\n- His sister hides the oars (why: she is afraid for him)\n- Sam thinks his father took them and shouts at him\n- His sister admits it (why: she sees the quarrel)\n- Their father is hurt\n- Sam gives up the trip",
+    "text": "Sam meant to sail to the island before the storm, but his sister, afraid for him, hid the oars. He blamed their father and shouted at him. Seeing that quarrel, she owned up. Their father was hurt, and Sam gave up the trip. That night the storm broke the boat loose from its rope.",
+    "main": true,
+    "connected": true,
+    "suits": true,
+    "adds": true
+  },
+  {
+    "reader": "an adult",
+    "key": "De schrijver vindt dat een stad haar oude bomen moet houden, ook als jonge bomen goedkoper in onderhoud zijn. Een oude boom geeft veel meer schaduw en vangt meer regen op. Een jonge boom doet dat pas na tientallen jaren. Wie een oude boom kapt en een jonge plant, ruilt dus niet gelijk.",
+    "notes": "- De schrijver wil oude bomen in de stad houden\n- Jonge bomen zijn goedkoper in onderhoud\n- Een oude boom geeft veel meer schaduw en vangt meer regen op\n- Een jonge boom doet dat pas na tientallen jaren\n- Kappen en herplanten is daarom geen gelijke ruil",
+    "text": "De schrijver vindt dat de stad haar oude bomen moet houden, ook al zijn jonge goedkoper in onderhoud. Een oude boom geeft immers veel meer schaduw en vangt meer regen op, en een jonge haalt dat pas na tientallen jaren in. Kappen en herplanten is dus geen gelijke ruil, zeker niet omdat de meeste jonge bomen het eerste jaar niet overleven.",
+    "main": true,
+    "connected": true,
+    "suits": true,
+    "adds": true
+  },
+  {
+    "reader": "a reader of 12 years or older",
+    "key": "De tekst betoogt dat slaap nodig is om te leren. Overdag komt veel binnen, dat eerst maar tijdelijk wordt vastgehouden. In de nacht speelt het brein dat opnieuw af en bewaart wat van belang is. Daarom onthoud je na een goede nacht meer dan na doorwerken, ook al heb je dan minder uren geleerd.",
+    "notes": "- Overdag houdt het brein nieuwe dingen maar tijdelijk vast\n- In de slaap speelt het brein ze opnieuw af en bewaart wat van belang is\n- Na een goede nacht onthoud je meer dan na doorwerken, ook met minder uren studie\n- Sommige scholen beginnen later (why: leerlingen slapen dan langer)",
+    "text": "Sommige scholen laten de lessen later beginnen. Zo kunnen leerlingen 's ochtends langer in bed blijven liggen en krijgen ze meer slaap.",
+    "main": false,
+    "connected": true,
+    "suits": true,
+    "adds": false
+  },
+  {
+    "reader": "a reader of 12 years or older",
+    "key": "The text explains how a lock on a canal lifts a boat. The boat enters the low chamber and the lower gates close behind it. Only then are the paddles in the upper gates opened, so water runs in from above. The boat rises with it. Once both levels match, the upper gates can open.",
+    "notes": "- The boat enters the chamber at the low level\n- The lower gates close behind it (why: otherwise the water would run straight out)\n- Paddles in the upper gates are opened, and water flows in from above\n- The boat rises with the water\n- When the levels match, the upper gates can be opened (why: until then the pressure holds them shut)",
+    "text": "There is a chamber that a boat enters. There are lower gates, and they are closed. There are paddles in the upper gates. Water flows. The boat rises. The upper gates are opened.",
+    "main": true,
+    "connected": false,
+    "suits": true,
+    "adds": false
+  }
+]

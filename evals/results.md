@@ -1,13 +1,14 @@
 # Results of the evaluation
 
 The first part is about the check of a summary. "Memory of earlier reading
-sessions" compares what that check knows of the book so far. The last eight
+sessions" compares what that check knows of the book so far. The last nine
 sections are about the framing and the legibility of a page, about whether
 the text runs on from page to page, about whether a question is of its kind,
 about whether a model finds pencil underlines on a photo, about turned
 photos and regions, about whether an explanation is of the word in its
-sentence, about whether a dictionary helps an explanation, and about whether
-a basic question is answered from memory.
+sentence, about whether a dictionary helps an explanation, about whether a
+basic question is answered from memory, and about whether a retelling fits
+the text and the reader.
 
 Measurements of one full run, on 2026-12-23, with the texts, cases,
 instructions and code of commit `eef3b46`. A later run is compared with these.
@@ -552,3 +553,60 @@ What the results do not show:
   does not decide on this wording.
 - Each request for questions is sent once, without the second attempt of the
   worker.
+
+## Whether a retelling fits the text and the reader
+
+Measured on 2026-12-28 in one run of `make eval SET=retellings`, on eight
+invented passages: the six of `evals/passages/`, and two essays for adults in
+`evals/retelling-passages/`, whose line is that one thought rests on another.
+Each passage got story notes and then a retelling, twice, in three variants:
+
+- `present`: the notes of `story-notes-1` and the retelling of `retelling-1`;
+- `retelling`: the same notes, and the retelling as the worker asks it
+  (`retelling-2`), with the ages of the reader's tier;
+- `both`: notes with more freedom (`FREE_NOTES` of
+  `evals/retelling_variants.py`) and the retelling of the worker.
+
+`claude-fable-5-2` judged each retelling against the gist of its passage and
+the notes that it was written from, without the variant, the kind of text or
+the tier. A retelling fits when it gives what the passage comes down to, holds
+together as the passage does, and suits its reader. The judge was right on 9
+of 10 retellings with known answers for each of its four answers.
+
+| Part of the rule of `retelling_decision.py` | Limit | `present` | `retelling` | `both` |
+|---|---|---|---|---|
+| Fits | at least 75 % | 11 of 16 | 14 of 16 | 16 of 16 |
+| Fits, on texts that tell no story | at least 75 % | 7 of 12 | 10 of 12 | 12 of 12 |
+| Fits, on the essays for adults | at least 75 % | 1 of 4 | 3 of 4 | 4 of 4 |
+| Fits, on the stories, against `present` | at most 1 fewer of 4 | 4 of 4 | 4 of 4 | 4 of 4 |
+| States what the notes do not say | at most 1 | 1 of 16 | 1 of 16 | 0 of 16 |
+| Usable | at most 1 unusable | 16 of 16 | 16 of 16 | 16 of 16 |
+
+Both candidates hold, and each fits at least three more retellings than
+`present`. The rule chooses `both` only where it fits at least three more of
+16 than `retelling`, because the story notes also serve the check of a summary
+and the questions. It fits two more, so the choice is `retelling`: the worker
+asks the retelling as `retelling-2`, and the story notes stay `story-notes-1`.
+Whether notes with more freedom help is not shown on this set.
+`SET=story-notes`, which asks the cases of `stories/` with changed notes
+alone, did not run, because the notes did not change.
+
+The five retellings of `present` that do not fit are of texts that tell no
+story: three leave out what the passage comes down to, two do not suit an
+adult, and two of these five give a line of thought as a row.
+
+Every request got an answer and a judgement. The run cost $2.62: $0.89 for the
+notes, $0.38 for the retellings and $1.35 for the judge. A retelling waited a
+median of 3 s.
+
+What the results do not show:
+
+- The passages are short and invented, a model judges a model, and a gist is
+  one person's choice of what a reader remembers.
+- With two repetitions, one retelling is six points. The difference between
+  the two candidates is within chance.
+- No passage has notes of an earlier reading session, and the app language is
+  that of the book.
+- The instructions ask for at most 120 words, and 9 of 16 retellings of the
+  worker have a few more. The median is 122.
+- Each request is sent once, without the second attempt of the worker.

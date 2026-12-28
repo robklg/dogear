@@ -15,7 +15,7 @@ import { ScreenFrame, type PrimaryAction } from "./ui/ScreenFrame";
 import { Statistics } from "./ui/Statistics";
 import { goOn, UnfinishedSessions } from "./UnfinishedSessions";
 
-/** When the reader last read in the book, how long, and what happened. */
+/** When the reader last read in the book, how long, and what the reader read. */
 function LastTime({ logic, shown }: { readonly logic: Logic; readonly shown: ShownBookmark }): JSX.Element {
   const text = messages.value;
   const { moment, readFor, time, retelling, notice, score } = shown;

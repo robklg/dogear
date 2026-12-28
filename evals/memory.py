@@ -238,9 +238,12 @@ class MemoryResults:
 
 
 class MemoryEvaluation:
-    def __init__(self, session: Session, stories: Sequence[Story]) -> None:
+    def __init__(
+        self, session: Session, stories: Sequence[Story], memories: Sequence[Memory] = MEMORIES
+    ) -> None:
         self.session: Session = session
         self.stories: Sequence[Story] = stories
+        self.memories: Sequence[Memory] = memories
         self.results: MemoryResults = MemoryResults(
             bound=session.bound,
             earlier_words=mean(
@@ -361,26 +364,30 @@ class MemoryEvaluation:
         return MemoryChecked(case, summary.kind, row, score)
 
     async def run_checks(self) -> None:
-        self.results.checks = {memory.name: [] for memory in MEMORIES}
+        self.results.checks = {memory.name: [] for memory in self.memories}
         for repetition in range(1, REPETITIONS + 1):
             done = await together(
                 [
                     self.check(memory, story, number, repetition)
-                    for memory in MEMORIES
+                    for memory in self.memories
                     for story in self.stories
                     for number in range(len(story.summaries))
                 ]
             )
             if self.session.stopped:
                 return
-            size = len(done) // len(MEMORIES)
-            for place, memory in enumerate(MEMORIES):
+            size = len(done) // len(self.memories)
+            for place, memory in enumerate(self.memories):
                 self.results.checks[memory.name].append(done[place * size : (place + 1) * size])
 
     async def run(self, pairs: Sequence[JudgePair]) -> MemoryResults:
         if await self.test_judge(pairs):
             _ = await together(
-                [self.questions(memory, story) for memory in MEMORIES for story in self.stories]
+                [
+                    self.questions(memory, story)
+                    for memory in self.memories
+                    for story in self.stories
+                ]
             )
             await self.run_checks()
             if self.results.repetitions() >= REPETITIONS_NEEDED:
@@ -394,6 +401,9 @@ class MemoryEvaluation:
 
 
 async def evaluate_memory(
-    session: Session, stories: Sequence[Story], pairs: Sequence[JudgePair]
+    session: Session,
+    stories: Sequence[Story],
+    pairs: Sequence[JudgePair],
+    memories: Sequence[Memory] = MEMORIES,
 ) -> MemoryResults:
-    return await MemoryEvaluation(session, stories).run(pairs)
+    return await MemoryEvaluation(session, stories, memories).run(pairs)

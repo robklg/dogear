@@ -13,7 +13,7 @@ from dogear_adapters.fakes import FixedClock, ScriptedHardWordFinder, Sequential
 from dogear_adapters.postgres.storage import PostgresDatabase
 from dogear_application.bookmarks import BookmarkUseCases
 from dogear_application.challenges import ChallengeUseCases, ChallengeView
-from dogear_application.ports import PasswordHash, RetellerRejection
+from dogear_application.ports import Ages, PasswordHash, RetellerRejection
 from dogear_application.reading import ReadingSessionView, view_of
 from dogear_application.rewards import RewardUseCases, ThemeUseCases
 from dogear_application.statistics import StatisticsUseCases
@@ -136,9 +136,9 @@ class NoReteller:
     """Listing bookmarks writes no retelling."""
 
     async def retell(
-        self, language: Language, notes: Sequence[NoteContent]
+        self, language: Language, notes: Sequence[NoteContent], ages: Ages | None = None
     ) -> Retelling | Rejected[RetellerRejection]:
-        raise AssertionError(language, notes)
+        raise AssertionError(language, notes, ages)
 
 
 async def queries_of[Found](use_case: Callable[[], Awaitable[Found]]) -> tuple[int, Found]:

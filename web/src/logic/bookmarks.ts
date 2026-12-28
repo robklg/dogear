@@ -1,4 +1,4 @@
-// Where the reader is in each book, and what happened there. The core server
+// Where the reader is in each book, and what they read there. The core server
 // derives the bookmarks; what the device handed in or finished counts before
 // the core server has it.
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
@@ -29,7 +29,7 @@ export interface ShownBookmark {
   readonly readFor: ReadFor;
   /** The reading time that can be changed, or null under a minute. */
   readonly time: TimeShown | null;
-  /** What happened in it, or null while the app has no text. */
+  /** What the reader read in it, or null while the app has no text. */
   readonly retelling: string | null;
   /** What to say in place of a retelling that is being written, or null. */
   readonly notice: MessageKey | null;

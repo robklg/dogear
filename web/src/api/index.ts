@@ -739,7 +739,7 @@ export async function getBookProgress(bookId: string): Promise<Answer<readonly S
   return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.statistics } : answer;
 }
 
-/** What happened in a handed-in reading session. The text is missing while the core server has none. */
+/** What the reader read in a handed-in reading session. The text is missing while the core server has none. */
 export async function tellAgain(readingSessionId: string, language: LanguageCode): Promise<Answer<Retelling>> {
   return answerTo(
     "tellAgain",

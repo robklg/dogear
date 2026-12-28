@@ -32,7 +32,7 @@ _Avoid_: wizard, tutorial
 
 **Birth date**: The day a reader was born. Only a parent sets it and sees it.
 
-**Tier**: A named level that decides how a reader is asked and whether a summary can be asked, by their age or as a parent gave it.
+**Tier**: A named level that decides how a reader is asked, whether a summary can be asked and for whom a retelling is written, by their age or as a parent gave it.
 
 ## Reading
 
@@ -76,7 +76,7 @@ _Avoid_: excerpt, fragment, book text
 
 **Bookmark**: Where a reader is in a book: the reading session handed in last since the book was last finished, with its last page and its words. A book without such a reading session has none.
 
-**Retelling**: A few sentences in the app language that tell a reader what happened in their last reading session, as a model writes them from its story notes.
+**Retelling**: A few sentences in the app language that bring back to a reader what they read in their last reading session, as a model writes them for their tier from its story notes.
 
 **Missing page**: A page of the book between two pages of a passage that no photo shows.
 

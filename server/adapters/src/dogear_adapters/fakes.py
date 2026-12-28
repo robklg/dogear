@@ -16,6 +16,7 @@ from uuid import UUID
 
 from dogear_application.ports import (
     Accounts,
+    Ages,
     AskedWord,
     AssessmentRequest,
     Assessments,
@@ -397,14 +398,17 @@ class ScriptedReteller(Reteller):
 
     answers: list[Retelling | Rejected[RetellerRejection]] = field(default_factory=list)
     asked: list[tuple[Language, Sequence[NoteContent]]] = field(default_factory=list)
+    # The ages of each question, in the order of `asked`.
+    ages: list[Ages | None] = field(default_factory=list)
     # Called at each question, so that a test changes what holds during it.
     observe: Callable[[], Awaitable[None]] | None = None
 
     @override
     async def retell(
-        self, language: Language, notes: Sequence[NoteContent]
+        self, language: Language, notes: Sequence[NoteContent], ages: Ages | None = None
     ) -> Retelling | Rejected[RetellerRejection]:
         self.asked.append((language, list(notes)))
+        self.ages.append(ages)
         if self.observe is not None:
             await self.observe()
         if self.answers:

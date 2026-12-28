@@ -45,6 +45,33 @@ async def test_the_worker_receives_the_notes_and_the_language_and_nothing_else()
     }
 
 
+@pytest.mark.requirement("RETELL-005", "PRIV-002")
+@pytest.mark.parametrize(
+    ("ages", "sent"),
+    [((9, 11), {"youngest": 9, "oldest": 11}), ((12, None), {"youngest": 12})],
+)
+async def test_the_worker_receives_the_ages_beside_the_notes_and_the_language(
+    ages: tuple[int, int | None], sent: dict[str, int]
+) -> None:
+    requests: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=ANSWER)
+
+    _ = await reteller(httpx.MockTransport(answer)).retell(Language("nl"), [EVENT], ages)
+
+    assert json.loads(requests[0].content) == {
+        "language": "nl",
+        "notes": {
+            "events": [{"what": "Something happens", "why": "", "quote": SENTENCE}],
+            "characters": [],
+            "open_questions": [],
+        },
+        **sent,
+    }
+
+
 @pytest.mark.requirement("PRIV-003")
 @pytest.mark.parametrize(
     "response",

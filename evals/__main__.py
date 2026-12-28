@@ -38,8 +38,15 @@ from evals.question_report import render_questions
 from evals.questions import JUDGE_PAIRS as QUESTION_PAIRS
 from evals.questions import NOTES_DIR, evaluate_questions, load_cases, load_pairs
 from evals.report import render
+from evals.retelling_report import render_retellings
+from evals.retellings import PAIRS_FILE as RETELLING_PAIRS
+from evals.retellings import RETELLING_PASSAGES, evaluate_retellings
+from evals.retellings import load_cases as load_retelling_cases
+from evals.retellings import load_pairs as load_retelling_pairs
 from evals.run import evaluate
 from evals.session import Session
+from evals.story_note_report import render_story_notes
+from evals.story_notes_set import evaluate_story_notes
 from evals.underline_report import render_underlines
 from evals.underlines import Photo, PhotosError, evaluate_underlines, load_photos
 from evals.word_report import render_words
@@ -66,6 +73,8 @@ SETS = (
     "pages",
     "dictionary-lookup",
     "dictionary",
+    "story-notes",
+    "retellings",
 )
 # The sets that read photos of real pages, which leave no trace (EVAL-004).
 PHOTO_SETS = ("underlines", "pages")
@@ -96,6 +105,8 @@ class Places:
     word_pairs: Path = WORD_PAIRS
     dictionary_cases: Path = DICTIONARY_CASES
     dictionary_pairs: Path = DICTIONARY_PAIRS
+    retelling_passages: Path = RETELLING_PASSAGES
+    retelling_pairs: Path = RETELLING_PAIRS
     # Outside git: the text of a dictionary is under CC BY-SA.
     dictionary_entries: Path = Path(".work/evals/dictionary-entries.json")
     # None: the dictionary is reached over HTTP.
@@ -156,6 +167,19 @@ def run_memory(
     letters = names_of_letters(results, stories)
     _ = (directory / "letters.md").write_text(letters, encoding="utf-8")
     return render_memory(results)
+
+
+def run_story_notes(session: Callable[[], Session], names: tuple[str, ...], places: Places) -> str:
+    stories = story_cases.load_stories(places.stories, names)
+    pairs = load_judge_pairs(places.story_pairs)
+    results = asyncio.run(evaluate_story_notes(session(), stories, pairs))
+    return render_story_notes(results, stories)
+
+
+def run_retellings(session: Callable[[], Session], names: tuple[str, ...], places: Places) -> str:
+    cases = load_retelling_cases(places.passages, places.retelling_passages, names)
+    pairs = load_retelling_pairs(places.retelling_pairs)
+    return render_retellings(asyncio.run(evaluate_retellings(session(), cases, pairs)))
 
 
 def run_breaks(session: Callable[[], Session], names: tuple[str, ...], places: Places) -> str:
@@ -236,6 +260,8 @@ def run_of(arguments: Arguments, places: Places, pictures: Pictures | None, dire
         "questions": run_questions,
         "basic-questions": run_basic_questions,
         "words": run_words,
+        "story-notes": run_story_notes,
+        "retellings": run_retellings,
     }
     run = of_texts.get(arguments.set, run_check)
     return lambda session: run(session, names, places)

@@ -165,6 +165,14 @@ While a reading session has a question without an answer, or one can still
 come, the core server shall answer that its retelling is awaited.
 Rationale: a retelling tells what the questions ask.
 
+### RETELL-005 A retelling is written for a tier
+When the core server has a retelling written, the core server shall tell the
+assessment worker the ages of the reader's tier, derived from their age on the day
+(UTC) on which the reading session stopped last and from the tier that a parent gave
+them, whenever that was, and nothing else about the reader.
+Rationale: words that suit one tier are too simple or too hard for another. A tier
+that a parent gives counts at once, as it does for the questions.
+
 ### ASM-008 An attempt is counted before it is made
 When the core server takes a pending assessment, the core server shall count
 the attempt and make the assessment due after a wait that is longer than an

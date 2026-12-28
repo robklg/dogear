@@ -91,7 +91,7 @@ export const nl: Messages = {
   lineName: "{name}, van {from} tot {to}: {first} aan het begin, {last} aan het eind.",
   barsName: "{name}, van {from} tot {to}: {most} in de week met het meeste, {now} deze week.",
   bookLastTime: "De vorige keer",
-  retellingAwaited: "Wat er gebeurde wordt opgeschreven.",
+  retellingAwaited: "Wat je de vorige keer las, wordt opgeschreven.",
 
   unfinishedTitle: "Verder lezen?",
   unfinishedOne: "Deze leessessie is nog niet af.",
@@ -506,7 +506,7 @@ export const nl: Messages = {
   rejectionPageNotRecognised: "Ik zag geen bladzijde. Maak de foto opnieuw.",
   rejectionPageReadingUnavailable: "De app kan nu geen bladzijden lezen.",
   rejectionReadingSessionNotCompleted: "Deze leessessie is nog niet ingeleverd.",
-  rejectionRetellingUnavailable: "De app kan nu niet vertellen wat er gebeurde.",
+  rejectionRetellingUnavailable: "De app kan nu niet vertellen wat je de vorige keer las.",
   rejectionChallengeUnknown: "Die uitdaging is er niet meer.",
   rejectionChallengeAnswered: "Je hebt deze uitdaging al beantwoord. Het eerste antwoord telt.",
   rejectionChallengeReplaced: "Er is een nieuwe uitdaging voor in de plaats gekomen.",

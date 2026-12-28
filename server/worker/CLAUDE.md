@@ -121,6 +121,13 @@ shall ask once more, naming the broken rules, within its time limit, and then
 answer that it is unavailable.
 Rationale: as SCAN-006, and a reader waits for this answer.
 
+### RETELL-006 A retelling fits the text and the reader
+When the assessment worker retells story notes, the assessment worker shall ask the
+model to decide what matters in the text, to tell it as the text holds it together,
+and to write for a reader of the ages that the request names.
+Rationale: an instruction that names a kind of text or of reader steers to that one,
+and texts and readers differ.
+
 ### WORD-009 A broken entry of one word
 Where an assessment request names words, the assessment worker shall answer with
 an explanation and a question for each word that the model gave in the format,

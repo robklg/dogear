@@ -11,6 +11,7 @@ import httpx
 from pydantic import ValidationError
 
 from dogear_application.ports import (
+    Ages,
     AssessmentRequest,
     Assessor,
     AssessorRejection,
@@ -655,9 +656,12 @@ class HttpReteller(Reteller):
 
     @override
     async def retell(
-        self, language: Language, notes: Sequence[NoteContent]
+        self, language: Language, notes: Sequence[NoteContent], ages: Ages | None = None
     ) -> Retelling | Rejected[RetellerRejection]:
-        sent = RetellingRequest(language=language, notes=contract_notes(notes))
+        youngest, oldest = (None, None) if ages is None else ages
+        sent = RetellingRequest(
+            language=language, notes=contract_notes(notes), youngest=youngest, oldest=oldest
+        )
         try:
             async with asyncio.timeout(self.time_limit.total_seconds()):
                 response = await self.client.post(

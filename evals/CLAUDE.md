@@ -50,11 +50,11 @@ lines that changed places.
   planted mistakes and missing events. Among those, fewer false accusations
   win. A difference of one case is a tie, decided by needless questions, then
   waiting time, then cost.
-- `*_decision.py` states the rule for `SET=breaks`, `questions`, `words`,
-  `basic-questions`, `underlines`, `pages` and `dictionary`.
-- The other choices need two complete repetitions. A configuration takes part
+- Both choices need two complete repetitions. A configuration takes part
   with two answers or more on nine cases in ten, and is compared on the cases
   that all of those answered.
+- `*_decision.py` states the rule of each other set. `SET=story-notes` asks
+  `stories/` with the worker's notes alone.
 - The rule and the cases stay unchanged once a full run has used them.
 - The other sets use the worker's instructions.
 - Sonnet 5.6 writes the story notes and checks the summary. `results.md`

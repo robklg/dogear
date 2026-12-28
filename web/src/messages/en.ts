@@ -90,7 +90,7 @@ export const en = {
   lineName: "{name}, from {from} to {to}: {first} at the start, {last} at the end.",
   barsName: "{name}, from {from} to {to}: {most} in the week with the most, {now} this week.",
   bookLastTime: "Last time",
-  retellingAwaited: "What happened is being written down.",
+  retellingAwaited: "What you read last time is being written down.",
 
   unfinishedTitle: "Go on reading?",
   unfinishedOne: "You did not finish this reading session.",
@@ -504,7 +504,7 @@ export const en = {
   rejectionPageNotRecognised: "I could not see a page. Take the photo again.",
   rejectionPageReadingUnavailable: "The app cannot read pages right now.",
   rejectionReadingSessionNotCompleted: "This reading session is not handed in yet.",
-  rejectionRetellingUnavailable: "The app cannot tell what happened right now.",
+  rejectionRetellingUnavailable: "The app cannot tell now what you read last time.",
   rejectionChallengeUnknown: "That challenge is not there any more.",
   rejectionChallengeAnswered: "You answered this challenge before. The first answer counts.",
   rejectionChallengeReplaced: "A newer challenge took its place.",
