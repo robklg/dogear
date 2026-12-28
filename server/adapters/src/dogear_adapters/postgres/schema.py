@@ -501,6 +501,7 @@ page_text: Column[str | None] = Column("text", Text, nullable=True)
 # Absent for a page that an earlier version stored.
 page_framing: Column[str | None] = Column("framing", Text, nullable=True)
 page_legibility: Column[str | None] = Column("legibility", Text, nullable=True)
+page_orientation: Column[str | None] = Column("orientation", Text, nullable=True)
 pages = Table(
     "pages",
     metadata,
@@ -512,6 +513,7 @@ pages = Table(
     page_text,
     page_framing,
     page_legibility,
+    page_orientation,
 )
 
 # Whether the text runs on from one page to another. The digests outlive the pages that they are of.

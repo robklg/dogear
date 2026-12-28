@@ -425,6 +425,7 @@ class HttpPageReader(PageReader):
                 text=page.text,
                 framing=page.framing,
                 legibility=page.legibility,
+                orientation=page.orientation,
             )
             for page in answer.pages
         ]

@@ -21,6 +21,7 @@ import type {
   Covers,
   KeyValueStorage,
   Photo,
+  PhotoPart,
   PhotoScaler,
   PhotoStore,
   ReadingSessionReads,
@@ -252,6 +253,8 @@ export const fakeBookId = bookIdOf;
 export interface FakePhotoScaler extends PhotoScaler {
   /** The images that were given, in order. */
   readonly scaled: readonly Blob[];
+  /** The part that was asked of each of them, undefined for a whole image. */
+  readonly parts: readonly (PhotoPart | undefined)[];
 }
 
 const JPEG_START = [0xff, 0xd8, 0xff, 0xe0];
@@ -259,10 +262,13 @@ const JPEG_START = [0xff, 0xd8, 0xff, 0xe0];
 /** An image of any type but "image/*" cannot be read, as an image that the browser cannot decode. */
 export function fakePhotoScaler(): FakePhotoScaler {
   const scaled: Blob[] = [];
+  const parts: (PhotoPart | undefined)[] = [];
   return {
     scaled,
-    scale: async (image) => {
+    parts,
+    scale: async (image, part) => {
       scaled.push(image);
+      parts.push(part);
       return Promise.resolve(
         image.type.startsWith("image/") ? { bytes: new Uint8Array(JPEG_START), mediaType: "image/jpeg" } : null,
       );

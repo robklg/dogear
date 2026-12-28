@@ -88,9 +88,13 @@ _Avoid_: excerpt, fragment, book text
 
 **Legibility**: How well the words of a page can be read on its photo: clear, partly or poor.
 
+**Orientation**: The edge of a photo at which the top of a page lies: top (the text stands upright), right, bottom (upside down) or left.
+
+**Region**: The part of a photo that a reader selected because they read only that. Only the region is sent, and the photo that it was made from stays on the device.
+
 **Spread**: Two facing pages of an open book.
 
-**Scan**: One photo of one or two pages, as the number, the text, the word count, the framing and the legibility of each page that was read on it. The photo is not stored.
+**Scan**: One photo of one or two pages, as the number, the text, the word count, the framing and the legibility of each page that was read on it, and its orientation where the page reader named one. The photo is not stored.
 
 **Viewfinder**: The live picture of the camera on a screen, which shows the whole picture that a photo would hold.
 

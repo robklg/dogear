@@ -42,6 +42,7 @@ from dogear_domain.identifiers import (
 )
 from dogear_domain.language import Language
 from dogear_domain.reading import (
+    ORIENTATIONS,
     AwaitingSummary,
     Completed,
     CompletedWithoutSummary,
@@ -1098,6 +1099,34 @@ class PageContract:
         assert (list(history), list(of_another)) == ([SCANNED], [])
 
     @pytest.mark.requirement("SCAN-009")
+    @pytest.mark.requirement("SCAN-001")
+    async def test_each_orientation_of_a_page_is_read_back_and_none_where_none_was_stored(
+        self, database: Database
+    ) -> None:
+        orientations = (*ORIENTATIONS, None)
+        pages = tuple(
+            Page(
+                number=number,
+                words=2,
+                digest=PageDigest(str(number) * 64),
+                text=PageText("A fox."),
+                framing="whole",
+                legibility="clear",
+                orientation=orientation,
+            )
+            for number, orientation in enumerate(orientations, start=1)
+        )
+        scan = replace(SCANNED, pages=pages)
+        await store_completed_session(database)
+        async with database.begin() as work:
+            _ = await work.pages.add(scan)
+
+        async with database.begin() as work:
+            found = await work.pages.scan(scan.id)
+
+        assert found is not None
+        assert [page.orientation for page in found.pages] == list(orientations)
+
     async def test_scans_are_listed_in_the_order_in_which_their_photos_were_taken(
         self, database: Database
     ) -> None:

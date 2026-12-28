@@ -855,6 +855,22 @@ describe("a confirmed request", () => {
     expect(sent).toEqual([body, { ...body, retakeOf: readingSessionId }]);
   });
 
+  test.each([
+    ["with an orientation", { number: 12, words: 5, orientation: "left" }],
+    ["without one", { number: 12, words: 5 }],
+  ] as const)("SCAN-056 scanPages gives a page %s as it was answered", async (_name, page) => {
+    mockApi.use(http.put("*/reading-sessions/:id/scans/:scanId", () => HttpResponse.json({ pages: [page] })));
+
+    const answer = await scanPages(
+      readingSessionId,
+      bookId,
+      { bytes: new Uint8Array([255, 216, 255]), mediaType: "image/jpeg" },
+      summary.writtenAt,
+    );
+
+    expect(answer).toStrictEqual({ kind: "confirmed", data: { pages: [page] } });
+  });
+
   test("getReadingSession gives the reading session with its assessment", async () => {
     mockApi.use(getGetReadingSessionMockHandler(completed));
 

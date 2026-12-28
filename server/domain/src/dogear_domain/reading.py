@@ -42,6 +42,9 @@ type Framing = Literal["whole", "partial", "clipped"]
 type Legibility = Literal["clear", "partly", "poor"]
 FRAMINGS: tuple[Framing, ...] = ("whole", "partial", "clipped")
 LEGIBILITIES: tuple[Legibility, ...] = ("clear", "partly", "poor")
+# The edge of the photo at which the top of a page lies.
+type Orientation = Literal["top", "right", "bottom", "left"]
+ORIENTATIONS: tuple[Orientation, ...] = ("top", "right", "bottom", "left")
 type BreakAnswer = Literal["runs_on", "does_not", "unclear"]
 BREAK_ANSWERS: tuple[BreakAnswer, ...] = ("runs_on", "does_not", "unclear")
 
@@ -341,6 +344,7 @@ class ReadPage:
     text: str
     framing: Framing
     legibility: Legibility
+    orientation: Orientation | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -348,6 +352,7 @@ class Page:
     """One page as a model read it. A picture or a blank page has no words and an empty text.
 
     An earlier version removed the text of some pages, and stored no framing and no legibility.
+    The orientation is None where the page reader named none.
     """
 
     number: int | None
@@ -356,6 +361,7 @@ class Page:
     text: PageText | None
     framing: Framing | None
     legibility: Legibility | None
+    orientation: Orientation | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -629,6 +635,10 @@ def legibility_named(name: str) -> Legibility | None:
     return next((legibility for legibility in LEGIBILITIES if legibility == name), None)
 
 
+def orientation_named(name: str) -> Orientation | None:
+    return next((orientation for orientation in ORIENTATIONS if orientation == name), None)
+
+
 def break_answer_named(name: str) -> BreakAnswer | None:
     return next((answer for answer in BREAK_ANSWERS if answer == name), None)
 
@@ -653,6 +663,7 @@ def new_page(read: ReadPage) -> Page | None:
         text=PageText(stripped),
         framing=read.framing,
         legibility=read.legibility,
+        orientation=read.orientation,
     )
 
 

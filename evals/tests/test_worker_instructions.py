@@ -1,14 +1,17 @@
 """What the worker asks a model is what the evaluation measured."""
 
+import hashlib
 from typing import override
 
 import pytest
+from pydantic import BaseModel, Field
 
-from dogear_worker import rubrics
+from dogear_worker import page_instructions, rubrics
 from dogear_worker import underline_instructions as underlines
 from dogear_worker.assessment import assess
 from dogear_worker.page_break_instructions import DEFAULT_MODEL, EFFORT, MAX_TOKENS, PAGE_BREAK
 from dogear_worker.ports import LlmProvider, ProviderUnavailable
+from dogear_worker.providers.anthropic_page_reader import DEFAULT_PAGE_MODEL
 from dogear_worker.story_note_instructions import STORY_NOTES, StoryNotes, language_name
 from dogear_worker.story_notes import instructions_of, material_of
 from dogear_worker_contract import story_notes as contract
@@ -16,6 +19,9 @@ from dogear_worker_contract.assessment import AssessmentRequest
 from evals.cases import TEXTS, Language
 from evals.memory_instructions import for_book, with_earlier, written
 from evals.page_breaks import CHECKERS, BreakCase, request_of
+from evals.page_variants import ORIENTATION, PRESENT
+from evals.pages import View
+from evals.pages import request_of as page_request
 from evals.questions import NOTES_DIR, asking, load_cases
 from evals.story_cases import STORIES
 from evals.underlines import MODELS, Photo
@@ -67,6 +73,52 @@ def test_the_search_for_underlines_asks_as_the_worker_does(model: str) -> None:
         underlines.UnderlineAnswer,
     )
     assert underlines.DEFAULT_MODEL in MODELS
+
+
+VIEW = View(1, 0, 0, "nl", (), b"a photo")
+# The instructions of the page reader in the runs of `results.md`.
+MEASURED = "f814904c25383b820784a4cba30847af64783f113028461325953c8ae548a9bb"
+
+
+class PageSchema(BaseModel):
+    title: str
+    properties: dict[str, dict[str, object]]
+
+
+class Schema(BaseModel):
+    title: str
+    defs: dict[str, PageSchema] = Field(alias="$defs")
+
+
+def test_the_reading_of_pages_asks_as_the_worker_does() -> None:
+    measured = page_request(PRESENT, VIEW)
+
+    # One message with the photo and the text after it, and no system text.
+    assert (measured.instructions, measured.content) == (
+        "",
+        page_instructions.instructions_for("nl"),
+    )
+    assert (measured.image, measured.media_type) == (b"a photo", "image/jpeg")
+    assert (measured.model, measured.effort, measured.max_tokens, measured.answer) == (
+        DEFAULT_PAGE_MODEL,
+        page_instructions.EFFORT,
+        page_instructions.MAX_TOKENS,
+        page_instructions.Transcription,
+    )
+
+
+def test_the_present_instructions_are_those_that_were_measured() -> None:
+    assert hashlib.sha256(PRESENT.instructions.encode()).hexdigest() == MEASURED
+
+
+def test_the_question_for_the_orientation_adds_one_field_before_those_of_the_worker() -> None:
+    added = Schema.model_validate(ORIENTATION.answer.model_json_schema())
+    asked = Schema.model_validate(PRESENT.answer.model_json_schema())
+    page, present = added.defs["TranscribedPage"], asked.defs["TranscribedPage"]
+    fields = ["number", "text", "framing", "legibility"]
+    assert (list(present.properties), list(page.properties)) == (fields, ["orientation", *fields])
+    assert present.properties == {name: page.properties[name] for name in fields}
+    assert (added.title, page.title) == (asked.title, present.title)
 
 
 class Recorder(LlmProvider):

@@ -26,10 +26,17 @@ Rationale: a rule that is fixed before the results are known cannot be bent to
 a favourite.
 
 ### EVAL-004 A photo of a real page leaves no trace
-The evaluation of underlines shall read its photos from the directory that the
+The evaluation shall read photos of real pages from the directory that the
 person names, and report counts, without a word of a page, a title or the name
 of a file.
 Rationale: the pages are of real books, and the repository is public.
+
+### EVAL-005 A turned photo is compared with the upright one
+When the evaluation reads a turned photo, the evaluation shall compare its text
+with the upright reading of the same photo, and report how many words stand in
+the same order.
+Rationale: no key of the full text exists, and the number of words does not show
+lines that changed places.
 
 ## Decisions
 
@@ -43,14 +50,14 @@ Rationale: the pages are of real books, and the repository is public.
   planted mistakes and missing events. Among those, fewer false accusations
   win. A difference of one case is a tie, decided by needless questions, then
   waiting time, then cost.
-- `*_decision.py` states the rule for `SET=breaks`, `questions` and
-  `underlines`.
+- `*_decision.py` states the rule for `SET=breaks`, `questions`, `underlines`
+  and `pages`.
 - The other choices need two complete repetitions. A configuration takes part
   with two answers or more on nine cases in ten, and is compared on the cases
   that all of those answered.
 - The rule and the cases stay as they are once a full run has used them.
-- Notes, breaks, questions and underlines use the worker's instructions; others
-  are here.
+- Notes, breaks, questions, underlines and pages use the worker's
+  instructions.
 - Sonnet 5.6 writes the story notes and checks the summary. `results.md`
   holds measurements and fallbacks.
 - A text is in the public domain or written for this set, and names no title

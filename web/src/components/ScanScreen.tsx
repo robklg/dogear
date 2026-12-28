@@ -63,7 +63,7 @@ function Opened({ logic, ask }: { readonly logic: Logic; readonly ask: () => voi
   const gap = logic.scanning.openedGap.value;
   return (
     <>
-      {photo === null ? null : <PageDetails key={photo.id} logic={logic} photo={photo} ask={ask} />}
+      {photo === null ? null : <PageDetails key={photo.thumbnailId} logic={logic} photo={photo} ask={ask} />}
       {gap === null ? null : <GapDetails key={gap.id} logic={logic} gap={gap} ask={ask} />}
     </>
   );

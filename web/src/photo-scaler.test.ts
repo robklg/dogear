@@ -87,6 +87,116 @@ test.each([
   expect(canvases.map(({ width, height }) => [width, height])).toEqual([[0, 0]]);
 });
 
+const HALF = { left: 0, top: 0, width: 0.5, height: 1 };
+
+test.each([
+  [0, { width: 768, height: 1024 }],
+  [1, { width: 512, height: 1536 }],
+  [2, { width: 768, height: 1024 }],
+  [3, { width: 512, height: 1536 }],
+] as const)("SCAN-052 a part of a photo after %i quarters has the size of its pixels", async (quarters, size) => {
+  const painted: Painted[] = [];
+  const scaler = photoScaler(async () => Promise.resolve(decoded(1536, 1024, painted, [])));
+
+  await scaler.scale(new Blob(["x"], { type: "image/jpeg" }), { quarters, region: HALF });
+
+  expect(painted).toEqual([{ ...size, quality: 0.85 }]);
+});
+
+test("SCAN-052 a part is at most 2,048 px on its long edge and is never enlarged", async () => {
+  const painted: Painted[] = [];
+  const scaler = photoScaler(async () => Promise.resolve(decoded(8000, 6000, painted, [])));
+  const small = photoScaler(async () => Promise.resolve(decoded(100, 100, painted, [])));
+
+  await scaler.scale(new Blob(["x"]), { quarters: 0, region: HALF });
+  await small.scale(new Blob(["x"]), { quarters: 0, region: HALF });
+
+  expect(painted.map(({ width, height }) => [width, height])).toEqual([
+    [1365, 2048],
+    [50, 100],
+  ]);
+});
+
+/** A canvas context that records the calls that place the picture. */
+function paintedBy(calls: unknown[][]): unknown {
+  return {
+    translate: (...args: unknown[]) => calls.push(["translate", ...args]),
+    rotate: (...args: unknown[]) => calls.push(["rotate", ...args]),
+    drawImage: (_image: unknown, ...args: unknown[]) => calls.push(["drawImage", ...args]),
+  };
+}
+
+function recordingPage(calls: unknown[][], written: Blob | null, canvases: HTMLCanvasElement[]): ImagePage {
+  const page = fakeImagePage(written, canvases);
+  return {
+    ...page,
+    createCanvas: () => {
+      const canvas = page.createCanvas();
+      Reflect.set(canvas, "getContext", () => paintedBy(calls));
+      return canvas;
+    },
+  };
+}
+
+const JPEG = new Blob([new Uint8Array([1])], { type: "image/jpeg" });
+const LOWER_RIGHT = { left: 0.5, top: 0.5, width: 0.5, height: 0.5 };
+
+test("SCAN-052 without a part the picture is painted as before", async () => {
+  const calls: unknown[][] = [];
+  const scaler = browserPhotoScaler(recordingPage(calls, JPEG, []));
+
+  await scaler.scale(new Blob(["x"], { type: "image/jpeg" }));
+
+  expect(calls).toEqual([["drawImage", 0, 0, 2048, 1536]]);
+});
+
+// The image is 4,000 by 3,000, so a quarter of it is painted at its own pixels.
+test.each([
+  [0, [["translate", -2000, -1500], ["drawImage", 0, 0, 4000, 3000]]],
+  [
+    1,
+    [
+      ["translate", -1500, -2000],
+      ["translate", 3000, 0],
+      ["rotate", Math.PI / 2],
+      ["drawImage", 0, 0, 4000, 3000],
+    ],
+  ],
+  [
+    2,
+    [
+      ["translate", -2000, -1500],
+      ["translate", 4000, 3000],
+      ["rotate", Math.PI],
+      ["drawImage", 0, 0, 4000, 3000],
+    ],
+  ],
+  [
+    3,
+    [
+      ["translate", -1500, -2000],
+      ["translate", 0, 4000],
+      ["rotate", -Math.PI / 2],
+      ["drawImage", 0, 0, 4000, 3000],
+    ],
+  ],
+] as const)("SCAN-052 a part after %i quarters is turned first and then cut", async (quarters, expected) => {
+  const calls: unknown[][] = [];
+  const scaler = browserPhotoScaler(recordingPage(calls, JPEG, []));
+
+  await scaler.scale(new Blob(["x"], { type: "image/jpeg" }), { quarters, region: LOWER_RIGHT });
+
+  expect(calls).toEqual(expected);
+});
+
+test("SCAN-052 the canvas of a part is given back, also when no JPEG comes", async () => {
+  const canvases: HTMLCanvasElement[] = [];
+  const scaler = browserPhotoScaler(recordingPage([], null, canvases));
+
+  expect(await scaler.scale(new Blob(["x"]), { quarters: 1, region: HALF })).toBeNull();
+  expect(canvases.map(({ width, height }) => [width, height])).toEqual([[0, 0]]);
+});
+
 test("an image that cannot be decoded gives no photo", async () => {
   const scaler = photoScaler(async () => Promise.resolve(null));
 

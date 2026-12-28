@@ -146,6 +146,52 @@ async def test_a_scan_without_its_moment_was_handed_in_at_the_stop_of_its_sessio
 
 
 @pytest.mark.requirement("SCAN-001")
+async def test_a_stored_orientation_that_does_not_exist_is_a_fault(
+    postgres: PostgresDatabase,
+) -> None:
+    session = completed(1)
+    page = Page(
+        number=1,
+        words=2,
+        digest=PageDigest("a" * 64),
+        text=PageText("A fox."),
+        framing="whole",
+        legibility="clear",
+    )
+    scan = Scan(
+        id=ScanId(UUID(int=7)),
+        session=session.id,
+        stopped_at=NOW,
+        handed_in_at=None,
+        taken_at=NOW,
+        model="a-model",
+        pages=(page,),
+    )
+    async with postgres.begin() as work:
+        _ = await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+        await work.books.add(BOOK, NOW, ACCOUNT.id)
+        _ = await work.reading_sessions.add(
+            Reading(id=session.id, reader=session.reader, book=session.book, started_at=NOW)
+        )
+        await work.reading_sessions.record_stop(
+            AwaitingSummary(
+                id=session.id,
+                reader=session.reader,
+                book=session.book,
+                started_at=NOW,
+                stopped_at=NOW,
+            )
+        )
+        _ = await work.pages.add(scan)
+    async with postgres.engine.begin() as connection:
+        _ = await connection.execute(text("UPDATE pages SET orientation = 'crooked'"))
+
+    with pytest.raises(ValueError, match="unknown orientation: crooked"):
+        async with postgres.begin() as work:
+            _ = await work.pages.scan(scan.id)
+
+
+@pytest.mark.requirement("SCAN-001")
 @pytest.mark.parametrize(
     ("statement", "fault"),
     [

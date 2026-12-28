@@ -17,6 +17,9 @@ from evals.memory_report import names_of_letters, render_memory, side_by_side
 from evals.models import Model
 from evals.page_break_report import render_breaks
 from evals.page_breaks import Book, book_cases, evaluate_breaks
+from evals.page_pictures import Pictures, Sips
+from evals.page_report import render_pages
+from evals.pages import View, evaluate_pages, load_views
 from evals.question_report import render_questions
 from evals.questions import JUDGE_PAIRS as QUESTION_PAIRS
 from evals.questions import NOTES_DIR, evaluate_questions, load_cases, load_pairs
@@ -29,7 +32,9 @@ from evals.underlines import Photo, PhotosError, evaluate_underlines, load_photo
 KEY = "ANTHROPIC_API_KEY"
 BOUND = 15.0
 USAGE_FAULT = 2
-SETS = ("check", "memory", "breaks", "questions", "underlines")
+SETS = ("check", "memory", "breaks", "questions", "underlines", "pages")
+# The sets that read photos of real pages, which leave no trace (EVAL-004).
+PHOTO_SETS = ("underlines", "pages")
 
 
 class Arguments(argparse.Namespace):
@@ -90,11 +95,25 @@ def run_underlines(session: Callable[[], Session], photos: tuple[Photo, ...]) ->
     return render_underlines(asyncio.run(evaluate_underlines(session(), photos)))
 
 
+def run_pages(session: Callable[[], Session], views: tuple[View, ...]) -> str:
+    return render_pages(asyncio.run(evaluate_pages(session(), views)))
+
+
+def photos_run(name: str, named: str, pictures: Pictures) -> Callable[[Callable[[], Session]], str]:
+    """The run of a set on photos, with everything read and made that it sends."""
+    if name == "pages":
+        views = asyncio.run(load_views(named, pictures))
+        return lambda session: run_pages(session, views)
+    photos = load_photos(named)
+    return lambda session: run_underlines(session, photos)
+
+
 def main(
     argv: Sequence[str],
     environ: Mapping[str, str],
     make_model: Callable[[str], Model] = AnthropicModel,
     places: Places | None = None,
+    pictures: Pictures | None = None,
 ) -> int:
     places = places or Places()
     parser = argparse.ArgumentParser(prog="python -m evals")
@@ -112,10 +131,10 @@ def main(
     directory = places.runs / (arguments.run or time.strftime("%Y%m%d-%H%M%S"))
 
     # Read before anything is made, so that a fault of them leaves nothing behind.
-    photos: tuple[Photo, ...] = ()
-    if arguments.set == "underlines":
+    on_photos = None
+    if arguments.set in PHOTO_SETS:
         try:
-            photos = load_photos(arguments.photos)
+            on_photos = photos_run(arguments.set, arguments.photos, pictures or Sips())
         except PhotosError as fault:
             _ = sys.stderr.write(f"{fault} No run starts.\n")
             return USAGE_FAULT
@@ -123,13 +142,13 @@ def main(
     def session() -> Session:
         held = Session(make_model(key), directory, arguments.budget)
         # A run on photos prints no path (EVAL-004).
-        where = "" if photos else f": answers in {directory}"
+        where = "" if on_photos else f": answers in {directory}"
         _ = sys.stdout.write(f"Run {directory.name}{where}\n")
         _ = sys.stdout.flush()
         return held
 
-    if arguments.set == "underlines":
-        report = run_underlines(session, photos)
+    if on_photos:
+        report = on_photos(session)
     elif arguments.set == "memory":
         report = run_memory(session, names, places, directory)
     elif arguments.set == "breaks":

@@ -144,6 +144,7 @@ from dogear_adapters.postgres.schema import (
     page_framing,
     page_legibility,
     page_number,
+    page_orientation,
     page_position,
     page_scan,
     page_text,
@@ -321,6 +322,7 @@ from dogear_domain.reading import (
     Legibility,
     NoteContent,
     OpenQuestionNote,
+    Orientation,
     Page,
     PageBreak,
     PageDigest,
@@ -339,6 +341,7 @@ from dogear_domain.reading import (
     break_answer_named,
     framing_named,
     legibility_named,
+    orientation_named,
 )
 from dogear_domain.rejection import Rejected
 from dogear_domain.skills import Skill, skill_named
@@ -394,6 +397,13 @@ def legibility_of(stored: str) -> Legibility:
     if legibility is None:
         raise ValueError(f"the database holds an unknown legibility: {stored}")
     return legibility
+
+
+def orientation_of(stored: str) -> Orientation:
+    orientation = orientation_named(stored)
+    if orientation is None:
+        raise ValueError(f"the database holds an unknown orientation: {stored}")
+    return orientation
 
 
 def stored_language(stored: str) -> Language:
@@ -1353,7 +1363,9 @@ class PostgresAssessments(Assessments):
         return dict(found)
 
 
-type StoredPage = tuple[int | None, int | None, str | None, str | None, str | None, str | None]
+type StoredPage = tuple[
+    int | None, int | None, str | None, str | None, str | None, str | None, str | None
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -1391,6 +1403,7 @@ class PostgresPages(Pages):
                     page_text.name: page.text,
                     page_framing.name: page.framing,
                     page_legibility.name: page.legibility,
+                    page_orientation.name: page.orientation,
                 }
                 for position, page in enumerate(scan.pages)
             ]
@@ -1421,6 +1434,7 @@ class PostgresPages(Pages):
                 page_text,
                 page_framing,
                 page_legibility,
+                page_orientation,
             )
             .join_from(scans, reading_sessions, scan_session == session_key)
             .join(summaries, summary_session == session_key, isouter=True)
@@ -1522,7 +1536,7 @@ class PostgresPages(Pages):
 
 def with_page(scan: Scan, stored: StoredPage) -> Scan:
     """The scan with the page of a row added, when the row holds one."""
-    number, words, digest, text, framing, legibility = stored
+    number, words, digest, text, framing, legibility, orientation = stored
     if words is None or digest is None:
         return scan
     page = Page(
@@ -1532,6 +1546,7 @@ def with_page(scan: Scan, stored: StoredPage) -> Scan:
         text=None if text is None else PageText(text),
         framing=None if framing is None else framing_of(framing),
         legibility=None if legibility is None else legibility_of(legibility),
+        orientation=None if orientation is None else orientation_of(orientation),
     )
     return replace(scan, pages=(*scan.pages, page))
 

@@ -7,14 +7,30 @@ nothing about people.
 
 ## Next
 
-- **A region of a photo, and text that stands sideways.** A reader selects
-  the part of a photo that they read before it is sent, and the rest is not
-  read. A photo of a spread that was taken with the book turned a quarter
-  lost lines and mixed their order, and the same pages upright were read
-  whole. Text that stands sideways or upside down is read as well as upright
-  text: the photo is turned before it is read, or the reader is told at once.
-  An evaluation with the same pages upright and turned measures it and
-  decides which.
+- **Text that stands sideways.** A photo of a spread that was taken with the
+  book turned a quarter lost lines and mixed their order, and the same pages
+  upright were read whole. A reader can turn a photo by hand. Text that stands
+  sideways or upside down is to be read as well as upright text: the photo is
+  turned before it is read, or the reader is told at once. The browser app
+  does both once the page reader names the orientation of a page, and
+  `TURNING` in `web/src/logic/orientation.ts` chooses. The worker does not ask
+  for the orientation: in two runs of `make eval SET=pages` the question made
+  the text of upright photos differ too much in one of three repetitions, and
+  the right edge was named for 10 to 12 of 15 turned photos, where the rule
+  asks for 90 % (`evals/results.md`). Decide whether another model, or a
+  request of its own, names the edge. A sentence that things around the book
+  leave a page whole was measured only together with that question: it judged
+  14 and 20 of 30 whole pages as whole, and the present instructions 22 and
+  21. Measure it alone or drop it.
+- **A whole page that is judged as cut off.** A page that is whole in its
+  photo, with things around the book, is judged `partial` or `clipped` in
+  about three of ten readings, and the judgement changes between readings of
+  the same photo (`evals/results.md`). The app then asks for a photo that is
+  not needed. A region with room around the pages was judged whole more
+  often, and one cut at the edge of the paper less often. Decide what the app
+  asks of a judgement that does not reproduce: a second reading before a
+  reader is asked, a judgement from the text itself, such as a line that
+  breaks off, or a mark that asks less.
 - **Photos while reading.** A reader who reads for long photographs pages
   along the way. A small camera button on the reading screen opens the camera
   for pages. The timer pauses while the camera is open and starts again when

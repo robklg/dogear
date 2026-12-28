@@ -1249,6 +1249,18 @@ export interface PagePhoto {
 }
 
 /**
+ * The edge of the photo at which the top of the page lies, where the page does not stand upright. Left out for an upright page, and for one of which the page reader named no orientation.
+ */
+export type ScannedPageOrientation = typeof ScannedPageOrientation[keyof typeof ScannedPageOrientation];
+
+
+export const ScannedPageOrientation = {
+  right: 'right',
+  bottom: 'bottom',
+  left: 'left',
+} as const;
+
+/**
  * One page that was read on a photo.
  */
 export interface ScannedPage {
@@ -1264,6 +1276,8 @@ export interface ScannedPage {
      * @maximum 10000
      */
   words: number;
+  /** The edge of the photo at which the top of the page lies, where the page does not stand upright. Left out for an upright page, and for one of which the page reader named no orientation. */
+  orientation?: ScannedPageOrientation;
 }
 
 /**

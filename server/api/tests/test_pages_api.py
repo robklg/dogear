@@ -10,7 +10,7 @@ from dogear_api import models
 from dogear_api.composition import Wiring
 from dogear_application.ports import CheckedBreak, ReadPages
 from dogear_domain.photo import PHOTO_MAX_BYTES
-from dogear_domain.reading import ReadPage
+from dogear_domain.reading import Orientation, ReadPage
 from dogear_logs.lines import JsonLines
 
 SESSION = "/reading-sessions/018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f"
@@ -63,6 +63,34 @@ async def test_a_scan_answers_the_pages_and_the_session_names_the_progress(
     assert response.json() == {"pages": [{"number": 12, "words": 5}, {"words": 2}]}
     assert (session.json()["wordsRead"], session.json()["lastPage"]) == (7, 12)
     assert session.json()["pagesRead"] == 2
+
+
+@pytest.mark.requirement("SCAN-001")
+@pytest.mark.parametrize("orientation", ["right", "bottom", "left"])
+async def test_a_scan_names_the_orientation_of_a_page_that_does_not_stand_upright(
+    reader: httpx.AsyncClient,
+    page_reader: ScriptedPageReader,
+    orientation: Orientation,
+) -> None:
+    _ = await stopped(reader)
+    turned = ReadPage(
+        number=12,
+        text=SENTENCE,
+        framing="whole",
+        legibility="clear",
+        orientation=orientation,
+    )
+    upright = ReadPage(number=13, text="The end.", framing="whole", legibility="clear")
+    page_reader.answer = ReadPages(pages=[turned, upright], model="model-p")
+
+    response = await reader.put(SCAN, json=BODY)
+
+    assert response.json() == {
+        "pages": [
+            {"number": 12, "words": 5, "orientation": orientation},
+            {"number": 13, "words": 2},
+        ]
+    }
 
 
 @pytest.mark.requirement("SCAN-019")

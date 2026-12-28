@@ -40,6 +40,7 @@ from dogear_domain.reading import (
     Completed,
     CompletedWithoutSummary,
     GivenInterval,
+    Page,
     Reading,
     ReadingSession,
     Scan,
@@ -279,14 +280,18 @@ def session_statistics_model(found: SessionOverTime) -> models.ReadingSessionSta
     )
 
 
+def scanned_page(page: Page) -> dict[str, int | str]:
+    """A page as answered: a number and an orientation other than upright, where it has them."""
+    answered: dict[str, int | str] = {"words": page.words}
+    if page.number is not None:
+        answered["number"] = page.number
+    if page.orientation not in (None, "top"):
+        answered["orientation"] = page.orientation
+    return answered
+
+
 def scan_model(scan: Scan) -> models.Scan:
-    pages: list[dict[str, int]] = [
-        {"words": page.words}
-        if page.number is None
-        else {"number": page.number, "words": page.words}
-        for page in scan.pages
-    ]
-    return models.Scan.model_validate({"pages": pages})
+    return models.Scan.model_validate({"pages": [scanned_page(page) for page in scan.pages]})
 
 
 def state_model(view: ReadingSessionView) -> models.ReadingSession:

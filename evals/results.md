@@ -1,10 +1,11 @@
 # Results of the evaluation
 
 The first part is about the check of a summary. "Memory of earlier reading
-sessions" compares what that check knows of the book so far. The last four
+sessions" compares what that check knows of the book so far. The last five
 sections are about the framing and the legibility of a page, about whether
 the text runs on from page to page, about whether a question is of its kind,
-and about whether a model finds pencil underlines on a photo.
+about whether a model finds pencil underlines on a photo, and about turned
+photos and regions.
 
 Measurements of one full run, on 2026-12-23, with the texts, cases,
 instructions and code of commit `eef3b46`. A later run is compared with these.
@@ -305,3 +306,51 @@ What the results do not show:
 - Four photos show whether this works at all, and not how often it works.
 - One hand drew every line, with one pencil, in good to middling light.
 - No photo has a line in ink, a highlighted word or a word that is circled.
+
+## Turned photos and regions of a photo
+
+Measured on 2026-12-28 in two runs of `make eval SET=pages`, on five photos of
+spreads with things around the book, which are not in the repository. Each photo
+was read upright and turned to three sides, and 20 regions of them upright, three
+times, with `claude-haiku-5-5` at effort low. `present` is what the worker asks,
+`orientation` also asks at which edge of the photo the top of a page lies, and
+`framing` is `orientation` with a sentence that things around the book leave a
+page whole. The instructions of the first run are those of the commit that adds
+this section. The second run asked for the orientation by the direction in which
+the lines run.
+
+| Part of the rule of `page_decision.py` | Limit in each repetition | First run | Second run |
+|---|---|---|---|
+| Page numbers of `orientation` right | at most 1 fewer than `present` | 10 of 10 each | 10 of 10 each |
+| Text of `orientation` on upright photos, lowest repetition | 96.7 %, then 98.0 % of the words in order | 93.6 % | 96.4 % |
+| Right edge named for a turned photo | at least 90 % | 12, 11 and 10 of 15 | 11, 10 and 11 of 15 |
+| Turned photo called not upright | at least 90 % | 15, 14 and 14 of 15 | 15, 12 and 14 of 15 |
+| Upright photo called turned | at most 1 | 0 | 0 |
+| May the worker ask for the orientation | | no | no |
+| Turn or tell | | tell | neither |
+
+So the worker does not ask for the orientation, and the first wording is kept
+for a later run. The sentence about the framing was not judged by the rule,
+because it is asked only where the orientation passes.
+
+| Beside the rule, over three repetitions | `present` | `orientation` | `framing` |
+|---|---|---|---|
+| Words in order on turned photos, first run | 56.8 % | 51.8 % | 53.3 % |
+| Words in order on turned photos, second run | 59.7 % | 54.3 % | 55.6 % |
+| Whole pages judged whole on the photo | 22 and 21 of 30 | 24 and 24 of 30 | 14 and 20 of 30 |
+| Whole pages judged whole on a region | 33 and 31 of 45 | 34 and 33 of 45 | 28 and 28 of 45 |
+| Cut pages judged `clipped` | 29 and 28 of 30 | 23 and 26 of 30 | 26 and 25 of 30 |
+
+Two upright readings of `present` had 97.7 % and 99.0 % of the words in the same
+order. A turned photo therefore loses about 40 % of them, and the question for
+the orientation repairs none of that. One request of the second run got no
+answer. The runs cost $0.51 and $0.53.
+
+What the results do not show:
+
+- In both runs the text failed on one photo, taken from afar. `present` lost the
+  same lines of it in one of its own repetitions, so another run can pass by
+  chance.
+- A region with room around the pages was judged better than the photo. One that
+  was cut at the edge of the paper was judged worse.
+- Five photos by one person, with one phone.

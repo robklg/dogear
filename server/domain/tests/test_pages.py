@@ -11,6 +11,7 @@ from dogear_domain.reading import (
     Completed,
     Framing,
     Legibility,
+    Orientation,
     Page,
     PageText,
     Reading,
@@ -22,6 +23,7 @@ from dogear_domain.reading import (
     legibility_named,
     may_scan,
     new_scan,
+    orientation_named,
     word_runs,
 )
 from dogear_domain.rejection import Rejected
@@ -118,6 +120,43 @@ def test_each_page_of_a_scan_keeps_its_own_framing_and_legibility() -> None:
         (12, "partial", "partly"),
         (13, "clipped", "poor"),
     ]
+
+
+@pytest.mark.requirement("SCAN-001")
+@pytest.mark.parametrize("orientation", ["top", "right", "bottom", "left"])
+def test_a_page_of_a_scan_keeps_its_orientation(orientation: Orientation) -> None:
+    turned = ReadPage(
+        number=12, text="A fox.", framing="whole", legibility="clear", orientation=orientation
+    )
+
+    scan = new_scan(SCAN, AWAITING_SUMMARY, [turned], "m", SCANNED)
+
+    assert not isinstance(scan, Rejected)
+    assert [page.orientation for page in scan.pages] == [orientation]
+
+
+@pytest.mark.requirement("SCAN-001")
+def test_a_page_that_is_read_without_an_orientation_has_none() -> None:
+    scan = new_scan(SCAN, AWAITING_SUMMARY, [read(12, "A fox.")], "m", SCANNED)
+
+    assert not isinstance(scan, Rejected)
+    assert [page.orientation for page in scan.pages] == [None]
+
+
+@pytest.mark.requirement("SCAN-001")
+def test_a_page_without_text_keeps_its_orientation() -> None:
+    turned = ReadPage(number=12, text="", framing="whole", legibility="clear", orientation="bottom")
+
+    scan = new_scan(SCAN, AWAITING_SUMMARY, [turned], "m", SCANNED)
+
+    assert not isinstance(scan, Rejected)
+    assert [(page.words, page.orientation) for page in scan.pages] == [(0, "bottom")]
+
+
+@pytest.mark.parametrize("name", ["", "Left", "whole"])
+def test_a_name_that_is_no_orientation_is_none(name: str) -> None:
+    assert orientation_named(name) is None
+    assert orientation_named("left") == "left"
 
 
 @pytest.mark.requirement("SCAN-032")

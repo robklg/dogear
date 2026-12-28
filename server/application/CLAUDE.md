@@ -41,9 +41,11 @@ holds it sends it again (DEVICE-006).
 ### SCAN-001 What a photo of pages shows is stored
 When a reader sends a photo of pages of a reading session, the core server shall
 store the number, the text, the word count, the framing and the legibility of
-each page that is read on it, with the model that read it.
+each page that is read on it, its orientation where the page reader names one,
+and the model that read it.
 Rationale: statistics count the words, the app follows the book by its text,
-and the framing and the legibility tell which pages need a new photo.
+and the framing, the legibility and the orientation tell which photo is better
+taken again or turned.
 
 ### SCAN-004 A repeated photo
 When a photo is repeated with the identifier of a recorded scan, the core

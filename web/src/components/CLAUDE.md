@@ -633,10 +633,10 @@ Rationale: a reader checks a photo and takes a bad one again. A photo of two
 pages that names one looks as if the other was not read.
 
 ### SCAN-021 A marked photo can be taken again
-While the core server names a photo to take again, the browser app shall mark
-the photo, name the page by its number where it has one, tell the reason, say so
-on the summary screen beside the primary action, let the reader take it again or
-keep it as it is, and hold back no reader.
+While the core server names a photo to take again, the browser app shall mark the
+photo, name the page by its number where it has one, tell the reason, say so on
+the summary screen beside the primary action, let the reader take it again or keep
+it, and hold back no reader, apart from SCAN-054 and SCAN-056.
 Rationale: only the reader knows whether they stopped reading there, and the
 book is at hand only now.
 
@@ -687,6 +687,48 @@ app shall name on its thumbnail only those, and in its details also each page of
 it that another photo shows better.
 Rationale: the best photo is chosen for each page, so two photos of one spread
 can each give one page. A thumbnail with both numbers hides that.
+
+### SCAN-051 A region can be selected
+When a reader opens a photo of pages, the browser app shall let the reader select
+a region of it and turn it by quarters, and shall ask for neither before a photo
+is sent.
+Rationale: a photo often shows more than what was read. A question at each photo
+would hold up a reader who photographs many pages.
+
+### SCAN-052 Only the region is sent
+When a reader selects a region of a photo, the browser app shall send a picture of
+that region alone, turned as the reader turned it, in place of the photo.
+Rationale: what the reader did not read does not enter the passage. The region is
+cut on the device, so the core server needs no picture of the rest.
+
+### SCAN-053 The replaced photo
+When a region or a turned photo is read and kept, the browser app shall have the
+photo that it replaces removed from the core server before it tells that the pages
+are complete (ASM-013), and shall keep that photo there until then.
+Rationale: a region that is refused costs the reader no page. Questions about both
+photos would bring back what the reader left out.
+
+### SCAN-054 A region is not cut off
+Where the reader selected a region of a photo, the browser app shall not mark its
+pages as cut off.
+Rationale: the reader decided where the region ends, and a warning about it
+contradicts them.
+
+### SCAN-055 A photo is turned upright
+Where the app turns photos by itself, while the core server names one orientation
+other than upright for all pages with text on a photo that is not turned, accepted
+or to be replaced, the browser app shall turn it once, send it, and keep the
+turned photo only where its text is read and not named as turned.
+Rationale: turned text loses lines and mixes their order, and the count of words
+does not show it. A wrong orientation must not spoil a good photo.
+
+### SCAN-056 A photo that does not stand upright is told
+While the core server names one orientation other than upright for all pages with
+text on a photo that the reader has not accepted, the browser app shall mark it to
+be turned, not retaken, say so on the scan and summary screens, offer to turn or
+keep it, and hold back no reader.
+Rationale: the photo needs only a turn, and the words do not show that lines were
+lost. What looks cut off or unreadable was judged on turned text.
 
 ## Decisions
 

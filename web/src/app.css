@@ -749,6 +749,106 @@ dialog.page-view {
   gap: var(--space-2);
 }
 
+/* A row of three or more buttons keeps to one line on a phone, and breaks where the words are too long for that. */
+.page-actions.compact {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.page-actions.compact button {
+  padding-inline: var(--space-2);
+}
+
+/* The selection of a part: the whole photo takes the room that the words leave, and the corners of the frame reach
+   half their size beyond it. */
+.region-stage {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: calc(var(--touch) / 2);
+  /* The picture is sized by the room of the stage, so that the box around it shrinks to the picture. */
+  container-type: size;
+}
+
+.region-photo {
+  position: relative;
+  min-width: var(--touch-large);
+  min-height: var(--touch-large);
+  line-height: 0;
+}
+
+/* The box is as large as the picture, so that shares of the box are shares of the photo. */
+.cover-view .region-photo img {
+  width: auto;
+  max-width: 100cqw;
+  max-height: 100cqh;
+  user-select: none;
+}
+
+.region-shade {
+  /* Declared here, so that it takes the paper of the theme around it. */
+  --shade: color-mix(in srgb, var(--paper) 70%, transparent);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* What is outside the frame is dimmed. */
+.region-shade > span {
+  position: absolute;
+  box-shadow: 0 0 0 100vmax var(--shade);
+}
+
+.region-frame {
+  position: absolute;
+  outline: var(--border) solid var(--ink);
+}
+
+button.region-corner {
+  position: absolute;
+  width: var(--touch);
+  height: var(--touch);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: translate(-50%, -50%);
+  touch-action: none;
+}
+
+button.region-corner::before {
+  content: "";
+  position: absolute;
+  inset: 30%;
+  border: var(--border) solid var(--ink);
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.region-corner.topLeft {
+  top: 0;
+  left: 0;
+}
+
+.region-corner.topRight {
+  top: 0;
+  left: 100%;
+}
+
+.region-corner.bottomLeft {
+  top: 100%;
+  left: 0;
+}
+
+.region-corner.bottomRight {
+  top: 100%;
+  left: 100%;
+}
+
 .page-photos {
   padding: 0;
   list-style: none;

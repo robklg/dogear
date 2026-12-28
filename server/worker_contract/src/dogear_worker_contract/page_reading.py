@@ -19,6 +19,8 @@ PAGE_NUMBER_MAX = 100_000
 
 type Framing = Literal["whole", "partial", "clipped"]
 type Legibility = Literal["clear", "partly", "poor"]
+# The edge of the photo at which the top of a page lies.
+type Orientation = Literal["top", "right", "bottom", "left"]
 
 
 class PageReadingRequest(Message):
@@ -33,6 +35,8 @@ class ReadPage(Message):
     text: Annotated[str, Field(max_length=PAGE_TEXT_MAX_LENGTH)]
     framing: Framing
     legibility: Legibility
+    # None where the page reader names none.
+    orientation: Orientation | None = None
 
 
 class PageReadingResponse(Message):

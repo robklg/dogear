@@ -1,7 +1,18 @@
 import { fireEvent, screen, waitFor } from "@testing-library/preact";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { deviceOfBookworm, heading, press, said, startReading, type Device, type OpenApp } from "../test/app";
+import {
+  bookworm,
+  device,
+  deviceOfBookworm,
+  fox,
+  heading,
+  press,
+  said,
+  startReading,
+  type Device,
+  type OpenApp,
+} from "../test/app";
 import { pagePhoto } from "../test/fakes";
 
 // A test that gives the device a camera takes it away again, also when it fails.
@@ -262,6 +273,68 @@ test("SCAN-021 a reader who leaves the pages takes no photo again", async () => 
     expect(server.scans).toHaveLength(2);
   });
   expect(server.scans[1]?.retakeOf).toBeUndefined();
+});
+
+/** A device whose photo stays sideways, also after the app turned it. */
+async function deviceWithASidewaysPhoto(): Promise<Device & OpenApp> {
+  const made = device();
+  made.server.holdSignIn(bookworm);
+  const scan = made.server.scanPages;
+  vi.spyOn(made.server, "scanPages").mockImplementation(async (...args) => {
+    const answer = await scan(...args);
+    return answer.kind === "confirmed"
+      ? { kind: "confirmed", data: { pages: [{ number: 12, words: 11, orientation: "left" }] } }
+      : answer;
+  });
+  const app = await made.open();
+  await heading("Books");
+  await screen.findByRole("button", { name: `Open ${fox.title}` });
+  await startReading();
+  made.clock.advance(20 * 60_000);
+  press("Stop reading");
+  await heading("Show your pages");
+  await choosePhoto();
+  await waitFor(() => {
+    expect(photos()).toEqual([`${READ} The text on this photo does not stand upright.`]);
+  });
+  return { ...made, ...app };
+}
+
+test("SCAN-056 a photo that does not stand upright is told, and can be kept", async () => {
+  await deviceWithASidewaysPhoto();
+  expect(document.querySelector(".page-tag")?.textContent).toBe("Turn?");
+  expect(said().statuses).toContain("The text on a photo does not stand upright. Tap the photo that says “Turn?”.");
+
+  press(`${READ} The text on this photo does not stand upright.`);
+  press("It's fine like this");
+
+  await waitFor(() => {
+    expect(photos()).toEqual([READ]);
+  });
+});
+
+test("SCAN-056 Turn it opens the selection with the photo turned", async () => {
+  await deviceWithASidewaysPhoto();
+  press(`${READ} The text on this photo does not stand upright.`);
+
+  press("Turn it");
+
+  expect(screen.getByRole("dialog", { name: "Which part did you read?" })).toBeDefined();
+  press("Cancel");
+});
+
+test("SCAN-056 the summary screen says that a photo does not stand upright, and holds nobody back", async () => {
+  await deviceWithASidewaysPhoto();
+  press("Done");
+  await heading("What did you read?");
+
+  expect(said().statuses).toContain("The text on one photo does not stand upright.");
+  fireEvent.input(screen.getByRole("textbox"), { target: { value: "A fox and a crow." } });
+  press("Hand in");
+
+  await waitFor(() => {
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
 });
 
 test("SCAN-021 the summary screen warns of a marked photo beside the way on, and holds nobody back", async () => {

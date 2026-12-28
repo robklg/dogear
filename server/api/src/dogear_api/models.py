@@ -943,6 +943,13 @@ class ScannedPage(ContractModel):
     words: Annotated[
         int, Field(description="The words on the page.", examples=[214], ge=0, le=10000)
     ]
+    orientation: Annotated[
+        Literal["right", "bottom", "left"] | None,
+        Field(
+            description="The edge of the photo at which the top of the page lies, where the page does not stand upright. Left out for an upright page, and for one of which the page reader named no orientation.",
+            examples=["left"],
+        ),
+    ] = None
 
 
 class BookFinished(ContractModel):

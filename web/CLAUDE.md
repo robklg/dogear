@@ -163,6 +163,12 @@ and the words of the reading session, and show the photos again after the next
 stop.
 Rationale: reading on adds to a reading session and takes nothing back.
 
+### DEVICE-025 The whole photo stays beside its region
+While the device keeps a region or a turned photo, the browser app shall keep the
+photo that it was made from beside it, with the region and the turn.
+Rationale: a reader who selected too little selects again, also after a reload,
+and does not need the book for it.
+
 ### STAT-006 Moving average
 While five or more reading sessions of the last 52 weeks count for a line of a
 graph other than the words learned (STAT-010), the browser app shall draw it as

@@ -84,7 +84,8 @@ export function PageStrip({ logic }: { readonly logic: Logic }): JSX.Element {
         item.kind === "gap" ? (
           <GapThumbnail key={item.gap.id} logic={logic} gap={item.gap} />
         ) : (
-          <Thumbnail key={item.photo.id} logic={logic} photo={item.photo} />
+          // The thumbnail stays the same element when a region or a turned photo takes the place of its photo.
+          <Thumbnail key={item.photo.thumbnailId} logic={logic} photo={item.photo} />
         ),
       )}
     </ol>

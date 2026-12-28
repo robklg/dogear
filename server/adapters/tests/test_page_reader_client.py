@@ -50,6 +50,24 @@ async def test_the_worker_receives_the_photo_and_the_language_and_nothing_else()
     assert requests[0].headers["x-request-id"] == str(attempt)
 
 
+@pytest.mark.requirement("SCAN-001")
+@pytest.mark.parametrize(
+    ("given", "orientation"),
+    [({"orientation": "left"}, "left"), ({}, None)],
+    ids=["named", "not named"],
+)
+async def test_the_orientation_of_a_page_is_passed_on_and_there_is_none_without_one(
+    given: dict[str, str], orientation: str | None
+) -> None:
+    answer = {"pages": [PAGE | given], "model_id": "m"}
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=answer))
+
+    read = await page_reader(transport).read(PHOTO, Language("nl"))
+
+    assert isinstance(read, ReadPages)
+    assert [page.orientation for page in read.pages] == [orientation]
+
+
 @pytest.mark.parametrize(
     "response",
     [

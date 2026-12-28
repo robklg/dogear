@@ -244,6 +244,48 @@ async def test_a_repeated_photo_is_not_read_again(
     assert page_reader.read_in == ["nl"]
 
 
+TURNED_PAGE = ReadPages(
+    pages=[
+        ReadPage(
+            number=12,
+            text="A fox sees a crow.",
+            framing="whole",
+            legibility="clear",
+            orientation="left",
+        )
+    ],
+    model="a-model",
+)
+
+
+@pytest.mark.requirement("SCAN-001")
+@pytest.mark.usefixtures("stopped")
+async def test_a_page_whose_top_is_left_is_stored_so(
+    reading: ReadingUseCases, page_reader: ScriptedPageReader, database: MemoryDatabase
+) -> None:
+    page_reader.answer = TURNED_PAGE
+
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+
+    assert [page.orientation for page in database.state.scans[SCAN].pages] == ["left"]
+
+
+@pytest.mark.requirement("SCAN-004")
+@pytest.mark.usefixtures("stopped")
+async def test_a_repeated_photo_answers_with_its_orientation_and_is_not_read_again(
+    reading: ReadingUseCases, page_reader: ScriptedPageReader
+) -> None:
+    page_reader.answer = TURNED_PAGE
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+    page_reader.answer = TWO_PAGES
+
+    repeated = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+
+    assert isinstance(repeated, Scan)
+    assert [page.orientation for page in repeated.pages] == ["left"]
+    assert page_reader.read_in == ["nl"]
+
+
 @pytest.mark.requirement("SCAN-004")
 async def test_the_identifier_of_a_scan_of_another_session_is_refused(
     reading: ReadingUseCases, stopped: BookId, page_reader: ScriptedPageReader

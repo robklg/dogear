@@ -1,6 +1,7 @@
 // The screen of the photos of pages in its states, with a drawn page where the camera shows.
 import type { ComponentChildren, JSX } from "preact";
 
+import { RegionPanel } from "../components/RegionPanel";
 import { Button } from "../components/ui/Button";
 import { FileButton } from "../components/ui/FileButton";
 import { Icon } from "../components/ui/Icon";
@@ -16,7 +17,8 @@ function drawnPage(width: number, height: number): string {
     (_, line) => `<path stroke="#444" stroke-width="3" d="M12 ${String(20 + line * 10)}h${String(width - 24)}"/>`,
   ).join("");
   return `data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${String(width)} ${String(height)}">` +
+    // A size of its own, as a photo has, so that a picture that is not stretched fills its room.
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width * 8)}" height="${String(height * 8)}" viewBox="0 0 ${String(width)} ${String(height)}">` +
       `<rect x="2" y="2" width="${String(width - 4)}" height="${String(height - 4)}" fill="#f4efe4" stroke="#2f5d62" stroke-width="4"/>` +
       `${lines}<text x="12" y="${String(height - 8)}" font-size="14">12</text>` +
       `<text x="${String(width - 28)}" y="${String(height - 8)}" font-size="14">13</text></svg>`,
@@ -99,6 +101,61 @@ function OpenViewfinder({ picture, note }: { readonly picture: string; readonly 
 const takePhoto = <Button press={nothing}>Take photo</Button>;
 const openCamera = <Button press={nothing}>Open the camera</Button>;
 
+const selection = { moveCorner: nothing, nudge: () => false, turn: nothing, use: nothing, cancel: nothing };
+
+/** A panel in a frame of its own, which a transform makes the containing block of the fixed dialog. */
+function Panel({
+  name,
+  label,
+  children,
+}: {
+  readonly name: string;
+  readonly label: string;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  return (
+    <div data-sample={name} style="position: relative; height: 34rem; overflow: hidden; transform: translateZ(0)">
+      <dialog class="cover-view page-view" aria-label={label} open>
+        {children}
+      </dialog>
+    </div>
+  );
+}
+
+function RegionSamples(): JSX.Element {
+  const text = messages.value;
+  return (
+    <>
+      <Panel name="scan-region" label={text.selectPartLabel}>
+        <RegionPanel url={wide} region={{ left: 0.1, top: 0.15, width: 0.8, height: 0.7 }} selecting={selection} />
+      </Panel>
+      <Panel name="scan-region-turned" label={text.selectPartLabel}>
+        <RegionPanel url={portrait} region={{ left: 0, top: 0, width: 0.5, height: 1 }} selecting={selection} />
+      </Panel>
+      <Screen name="scan-turn">
+        <Strip label="A photo to turn" photos={[{ name: "Photo 1: turn", picture: wide, tag: text.turnTag }]} />
+        <Ways first={openCamera} />
+        <p>{text.turnHint}</p>
+      </Screen>
+      <Panel name="scan-turn-details" label="Photo 1">
+        <img src={wide} alt="" />
+        <p>Page 12.</p>
+        <p>98 words.</p>
+        <p>{text.turnPhotoNote}</p>
+        <div class="page-actions">
+          <Button press={nothing}>{text.turnItAction}</Button>
+          <Button press={nothing}>{text.acceptPhotoAction}</Button>
+        </div>
+        <div class="page-actions compact">
+          <Button press={nothing}>{text.selectPartAction}</Button>
+          <Button press={nothing}>{text.removePhoto}</Button>
+          <Button press={nothing}>{text.closePhoto}</Button>
+        </div>
+      </Panel>
+    </>
+  );
+}
+
 export function ScanSamples(): JSX.Element {
   return (
     <>
@@ -151,12 +208,14 @@ export function ScanSamples(): JSX.Element {
             <Button press={nothing}>Take it again</Button>
             <Button press={nothing}>It's fine like this</Button>
           </div>
-          <div class="page-actions">
+          <div class="page-actions compact">
+            <Button press={nothing}>Select a part</Button>
             <Button press={nothing}>Remove</Button>
             <Button press={nothing}>Close</Button>
           </div>
         </dialog>
       </div>
+      <RegionSamples />
     </>
   );
 }

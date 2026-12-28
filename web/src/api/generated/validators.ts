@@ -841,7 +841,8 @@ export const RecordTimerResponse = v.pipe(v.object({
 export const ScanPagesResponse = v.pipe(v.object({
   pages: v.pipe(v.array(v.pipe(v.object({
   number: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number that the page prints, where it shows one.'))),
-  words: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(10000), v.description('The words on the page.'))
+  words: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(10000), v.description('The words on the page.')),
+  orientation: v.exactOptional(v.pipe(v.picklist(['right', 'bottom', 'left']), v.description('The edge of the photo at which the top of the page lies, where the page does not stand upright. Left out for an upright page, and for one of which the page reader named no orientation.')))
 }), v.description('One page that was read on a photo.'))), v.maxLength(2), v.description('The pages, the left one first.'))
 }), v.description('The pages that were read on a photo.'))
 

@@ -388,11 +388,15 @@ export interface Earned {
   readonly parts: readonly EarnedPart[];
 }
 
+/** The edge of the photo at which the top of a page lies, where the page does not stand upright. */
+export type Orientation = "right" | "bottom" | "left";
+
 /** One page that was read on a photo. */
 export interface ScannedPage {
   /** The number that the page prints, where it shows one. */
   readonly number?: number;
   readonly words: number;
+  readonly orientation?: Orientation;
 }
 
 export interface ScannedPages {
@@ -494,10 +498,27 @@ export interface Photo {
   readonly mediaType: PhotoMediaType;
 }
 
+/** A rectangle of a turned photo, as shares of its width and height. */
+export interface Region {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** How often a photo is turned by a quarter, clockwise. */
+export type Quarters = 0 | 1 | 2 | 3;
+
+/** What is taken from a photo: it is turned first, and then cut. */
+export interface PhotoPart {
+  readonly quarters: Quarters;
+  readonly region: Region;
+}
+
 /** Makes a photo of the device small enough to send. */
 export interface PhotoScaler {
-  /** The photo at most 2,048 px on its long edge, as a JPEG; null when the image cannot be read. */
-  readonly scale: (image: Blob) => Promise<Photo | null>;
+  /** The photo, or a part of it, at most 2,048 px on its long edge, as a JPEG; null when the image cannot be read. */
+  readonly scale: (image: Blob, part?: PhotoPart) => Promise<Photo | null>;
 }
 
 /** What became of a photo of pages, as far as the core server has said. */
@@ -514,6 +535,9 @@ export interface RecordedPhoto {
   readonly accountId: string;
 }
 
+/** The reader turned the photo, the app made it by turning, or the app tried to turn it and kept it as it is. */
+export type Turned = "reader" | "app" | "tried";
+
 export type StoredPhoto =
   | (RecordedPhoto & {
       readonly kind: "photo";
@@ -525,6 +549,12 @@ export type StoredPhoto =
       readonly retakeOf?: string;
       /** The reader said that the photo needs no retake. */
       readonly isFine?: boolean;
+      /** Where this photo is a region or a turned photo: the photo that it was made from, and how. */
+      readonly part?: PhotoPart & { readonly whole: Photo };
+      /** The photo that is removed once this one is read and kept. */
+      readonly replaces?: string;
+      /** Who turned it: the reader, or the app, which tries it once. */
+      readonly turning?: Turned;
     })
   /** A photo that the reader removed, until the core server has answered. */
   | (RecordedPhoto & { readonly kind: "removal" });
