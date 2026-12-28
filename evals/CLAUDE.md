@@ -51,13 +51,12 @@ lines that changed places.
   win. A difference of one case is a tie, decided by needless questions, then
   waiting time, then cost.
 - `*_decision.py` states the rule for `SET=breaks`, `questions`, `words`,
-  `underlines` and `pages`.
+  `underlines`, `pages` and `dictionary`.
 - The other choices need two complete repetitions. A configuration takes part
   with two answers or more on nine cases in ten, and is compared on the cases
   that all of those answered.
 - The rule and the cases stay unchanged once a full run has used them.
-- Notes, breaks, questions, words, underlines and pages use the worker's
-  instructions.
+- The other sets use the worker's instructions.
 - Sonnet 5.6 writes the story notes and checks the summary. `results.md`
   holds measurements and fallbacks.
 - A text is in the public domain or written for this set, and names no title

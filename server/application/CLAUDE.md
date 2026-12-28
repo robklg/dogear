@@ -86,7 +86,8 @@ Rationale: the check helps where it works, and a photo is never lost to it.
 ### PRIV-006 Photos and raw answers kept for a while
 Where the instance has a retention period, the core server shall keep each
 photo of pages before it is read, and each raw answer about its pages, about
-its underlines and about the assessment of a reading session.
+its underlines and about the assessment of a reading session, the last with what
+the dictionary said of its words.
 Rationale: a page, an explanation or a question that is wrong can only be looked
 into with what the model saw and what it returned.
 
@@ -105,6 +106,13 @@ nothing of that photo afterwards. When a reading session is deleted, the core
 server shall delete all that it kept of it.
 Rationale: what a reader removes is gone, also for a maintainer. A raw answer
 about the passage quotes the removed page.
+
+### PRIV-011 The end of a looked-up word
+When an answer of the dictionary is 90 days old, the core server shall delete it
+within an hour. While the instance has no dictionary, the core server shall
+delete every such answer.
+Rationale: the words name no reader, and still they come from what children
+read. They are stored only while they save a request.
 
 ### RETELL-001 A retelling is written once
 When a reader asks for the retelling of a handed-in reading session in a
@@ -276,6 +284,37 @@ a quote of the passage that holds the word.
 Rationale: a word means what its sentence makes of it. A missing one makes no
 answer unusable, because the other questions do not depend on it.
 
+### WORD-017 A word that the passage lacks is explained in general
+When a reading session is assessed, the core server shall store for each of its
+unknown words that the passage does not hold and that has no near match there a
+general explanation and one word question without a quote, where the assessment
+worker gives them.
+Rationale: a page without a photo or a word that was read wrongly costs no
+explanation, and only a word with a question can be learned (WORD-003).
+
+### WORD-018 The dictionary is asked before the model
+Where the instance has a dictionary that covers the language of the book, the
+core server shall look up the unknown words of a reading session that PRIV-010
+lets leave the instance before it has them assessed, and send what the dictionary
+says of them to the assessment worker.
+Rationale: a model explains a rare word wrongly without a sign of it, and a
+dictionary does not know the sentence.
+
+### WORD-019 An outage of the dictionary costs no explanation
+If the dictionary gives no usable answer within 10 seconds, then the core server
+shall have the reading session assessed without it, and ask it no second time in
+that attempt.
+Rationale: the entry is a help. A repeated request would add to the load of a
+service that is out of order.
+
+### WORD-020 A word is looked up once
+While an answer of the dictionary about an unknown word is less than 90 days old,
+the core server shall take it for every reader, also where the dictionary does
+not hold the word, and look that word up no more. A base form that an entry names
+is asked for with each form that is looked up.
+Rationale: fewer words leave the instance, and the service asks its clients to
+keep an answer. A dictionary that is corrected is read again.
+
 ### WORD-006 Suggested words
 When a reader asks for word suggestions, the core server shall answer with the
 underlined words and at most eight hard words of the passage that are not
@@ -294,10 +333,10 @@ at most that long.
 ### WORD-008 A reader's collection
 When an account asks for its unknown words, the core server shall answer with
 each of its words once, the one named last first, 100 at a time, with its newest
-explanation, whether it is learned, and the number of all and of the learned
-words.
-Rationale: a year of words does not fit one answer. An account sees its own
-words only.
+explanation of a sentence, else its newest general one, whether it is learned,
+and the number of all and of the learned words.
+Rationale: a year of words does not fit one answer. A sentence tells more than a
+general meaning. An account sees its own words only.
 
 ### WORD-011 Word questions only where they can be shown
 The core server shall ask a word again in a reading session only where its

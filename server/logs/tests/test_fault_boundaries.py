@@ -21,6 +21,7 @@ HANDLES_AN_EXPECTED_OUTCOME = {
     "adapters/src/dogear_adapters/open_library.py": "an outage of the book catalogue",
     "adapters/src/dogear_adapters/passwords.py": "a password that does not match its hash",
     "adapters/src/dogear_adapters/postgres/storage.py": "an outage of the database, when asked",
+    "adapters/src/dogear_adapters/wiktionary.py": "an outage of the dictionary",
     "adapters/src/dogear_adapters/worker_client.py": "an outage of the assessment worker",
     "worker/src/dogear_worker/assessment.py": "an assessment outside the worker contract",
     "worker/src/dogear_worker/providers/anthropic_assessor.py": "an outage of Anthropic",

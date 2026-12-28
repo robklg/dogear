@@ -337,7 +337,7 @@ class UnknownWord(ContractModel):
     explanation: Annotated[
         str | None,
         Field(
-            description="What the word means in its sentence, in the app language. Present once a model has written it.",
+            description="What the word means in its sentence, or in general where no quote comes with it, in the app language. Present once a model has written it.",
             examples=["Nice words that somebody says to get something."],
             max_length=1000,
         ),
@@ -345,7 +345,7 @@ class UnknownWord(ContractModel):
     quote: Annotated[
         str | None,
         Field(
-            description="The sentence of the book that holds the word. Present with the explanation.",
+            description="The sentence of the book that holds the word. Left out where the explanation is a general one, because the app found the word on no page.",
             examples=["The crow was pleased by the flattery of the fox."],
             max_length=1000,
         ),
@@ -1142,7 +1142,7 @@ class WordQuestion(ContractModel):
     quote: Annotated[
         str,
         Field(
-            description="The sentence of the book that holds the word.",
+            description="The sentence of the book that holds the word. Empty where the app found the word on no page: the question and the explanation are then about its general meaning.",
             examples=["The crow was pleased by the flattery of the fox."],
             max_length=1000,
         ),
@@ -1181,7 +1181,7 @@ class WordQuestion(ContractModel):
     explanation: Annotated[
         str | None,
         Field(
-            description="What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.",
+            description="What the word means in its sentence, or in general where the quote is empty, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.",
             examples=["Nice words that somebody says to get something."],
             max_length=1000,
         ),

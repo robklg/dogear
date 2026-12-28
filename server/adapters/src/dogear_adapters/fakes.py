@@ -33,6 +33,10 @@ from dogear_application.ports import (
     CoverRejection,
     Credential,
     Database,
+    Dictionary,
+    DictionaryEntries,
+    DictionaryEntry,
+    DictionaryRejection,
     Forgotten,
     HardWordFinder,
     HardWordRejection,
@@ -197,6 +201,14 @@ def scripted_judgement(request: AssessmentRequest) -> Judgement:
         )
         for word in request.words
     ]
+    general = [
+        WordDraft(
+            word,
+            f"What {word} usually means.",
+            QuestionDraft(f"What does {word} mean?", options, 0, "", kind="word"),
+        )
+        for word in request.general_words
+    ]
     questions = [
         QuestionDraft(f"Question {number}?", options, 0, quote)
         for number in range(1, request.basic_questions + 1)
@@ -204,7 +216,14 @@ def scripted_judgement(request: AssessmentRequest) -> Judgement:
         QuestionDraft(f"Why {number}?", options, 0, quote, kind="inferential")
         for number in range(1, request.inferential_questions + 1)
     ]
-    return Judgement(findings, questions, model="scripted", rubric="scripted-1", words=words)
+    return Judgement(
+        findings,
+        questions,
+        model="scripted",
+        rubric="scripted-1",
+        words=words,
+        general_words=general,
+    )
 
 
 def sentence_with(parts: Sequence[str], word: str) -> str:
@@ -435,6 +454,10 @@ class State:
     purchases: dict[tuple[AccountId, Theme], ThemePurchase] = field(default_factory=dict)
     kept_photos: dict[ScanId, KeptPhoto] = field(default_factory=dict)
     raw_answers: dict[UUID, KeptAnswer] = field(default_factory=dict)
+    # By the dictionary, the language and the word, with the moment of the lookup.
+    dictionary_entries: dict[tuple[str, Language, str], tuple[DictionaryEntry | None, datetime]] = (
+        field(default_factory=dict)
+    )
     # The reading sessions that this unit of work held. The next one starts with none.
     held: list[ReadingSessionId] = field(default_factory=list)
 
@@ -466,6 +489,7 @@ class State:
             purchases=dict(self.purchases),
             kept_photos=dict(self.kept_photos),
             raw_answers=dict(self.raw_answers),
+            dictionary_entries=dict(self.dictionary_entries),
         )
 
     def forget_notes(self, session: ReadingSessionId) -> None:
@@ -1299,6 +1323,78 @@ class MemoryKeptRecords(KeptRecords):
         return self.state.kept_photos.get(scan)
 
 
+@dataclass(frozen=True, slots=True)
+class MemoryDictionaryEntries(DictionaryEntries):
+    state: State
+
+    @override
+    async def of(
+        self, dictionary: str, language: Language, words: Sequence[str], since: datetime
+    ) -> Mapping[str, DictionaryEntry | None]:
+        stored = self.state.dictionary_entries
+        return {
+            word: stored[dictionary, language, word][0]
+            for word in words
+            if (dictionary, language, word) in stored
+            and stored[dictionary, language, word][1] > since
+        }
+
+    @override
+    async def store(
+        self,
+        dictionary: str,
+        language: Language,
+        answers: Mapping[str, DictionaryEntry | None],
+        at: datetime,
+    ) -> None:
+        for word, entry in answers.items():
+            self.state.dictionary_entries[dictionary, language, word] = (entry, at)
+
+    @override
+    async def forget_before(self, moment: datetime) -> None:
+        stored = self.state.dictionary_entries
+        for key in [key for key, (_, at) in stored.items() if at <= moment]:
+            del stored[key]
+
+    @override
+    async def forget_all(self) -> None:
+        self.state.dictionary_entries.clear()
+
+
+@dataclass(slots=True)
+class ScriptedDictionary(Dictionary):
+    """Holds the scripted entries, or gives the rejection, and records what it was asked."""
+
+    entries: dict[str, DictionaryEntry] = field(default_factory=dict)
+    rejected: Rejected[DictionaryRejection] | None = None
+    version: str = "scripted-1"
+    covered: frozenset[Language] = frozenset({Language("en"), Language("nl")})
+    asked: list[tuple[Language, tuple[str, ...]]] = field(default_factory=list)
+    # Called at each question, so that a test sees what holds during it.
+    observe: Callable[[], Awaitable[None]] | None = None
+
+    @property
+    @override
+    def name(self) -> str:
+        return self.version
+
+    @property
+    @override
+    def languages(self) -> frozenset[Language]:
+        return self.covered
+
+    @override
+    async def look_up(
+        self, language: Language, words: Sequence[str]
+    ) -> Mapping[str, DictionaryEntry] | Rejected[DictionaryRejection]:
+        self.asked.append((language, tuple(words)))
+        if self.observe is not None:
+            await self.observe()
+        if self.rejected is not None:
+            return self.rejected
+        return {word: self.entries[word] for word in words if word in self.entries}
+
+
 @dataclass(slots=True)
 class ScriptedRawAnswerModels(RawAnswerModels):
     """Gives the scripted answers with their raw answers, and records what it was asked.
@@ -1397,6 +1493,11 @@ class MemoryUnitOfWork(UnitOfWork):
     @override
     def unknown_words(self) -> UnknownWords:
         return MemoryUnknownWords(self.state)
+
+    @property
+    @override
+    def dictionary_entries(self) -> DictionaryEntries:
+        return MemoryDictionaryEntries(self.state)
 
     @property
     @override

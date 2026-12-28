@@ -31,18 +31,6 @@ nothing about people.
   asks of a judgement that does not reproduce: a second reading before a
   reader is asked, a judgement from the text itself, such as a line that
   breaks off, or a mark that asks less.
-- **A dictionary for unknown words.** An explanation is what a model writes,
-  and nobody notices a wrong one. An unknown word is looked up in a
-  dictionary outside the instance, and what it says goes to the model, which
-  still decides what the word means in its sentence. Only the word and its
-  language leave the instance, and without an answer of the dictionary the
-  model explains as today. A word that the stored text does not hold and that
-  has no near match there gets no explanation and no word question (WORD-005),
-  stays in the collection and can never be learned: it gets a general
-  explanation, marked as general.
-  Decide the dictionary by its licence and its coverage of Dutch and English,
-  whether a general explanation has a word question, and what an evaluation
-  measures.
 - **Basic questions that a reader answers from memory.** The rubric asks for
   basic questions "whose answer the passage states: what happened, to whom,
   where", spread over the passage. It gets questions about one sentence each,
@@ -95,6 +83,10 @@ nothing about people.
 
 ## Later
 
+- **An explanation without a photo.** A reading session without any text of a
+  page has no assessment, so its unknown words get no explanation and cannot be
+  learned. A word that a passage lacks gets a general one. Decide whether a
+  reading session without a photo gets these too, and what its quiz is then.
 - **A word of an expression that its sentence plays with.** An explanation
   says what a word does in its sentence, and names the other word. Where the
   word stands in a fixed expression and the sentence does more with it, such

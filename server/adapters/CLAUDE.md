@@ -1,8 +1,8 @@
 # Adapters
 
 Implementations of the ports: PostgreSQL, the assessment worker over HTTP (assessments and book recognitions),
-the book catalogue, the clock and secrets of the machine, and the in-memory
-fakes for tests.
+the book catalogue, the dictionary, the clock and secrets of the machine, and
+the in-memory fakes for tests.
 
 ## Requirements
 
@@ -57,6 +57,13 @@ the catalogue gave and the key of the instance for that catalogue, and shall
 give the browser no address of a catalogue.
 Rationale: the readers are children, and the catalogue is a service outside
 the instance.
+
+### PRIV-010 The dictionary learns words and their language only
+The core server shall send to a dictionary only unknown words of at most four
+words and without a digit, the language of their book, base forms that the
+dictionary named, and the contact of the instance where it has one.
+Rationale: the readers are children, and the dictionary is a service outside
+the instance. A longer text can be a sentence of a book or of a reader.
 
 ### BOOK-007 Language codes in the database
 The database shall refuse a language of a book or of an account that is not two

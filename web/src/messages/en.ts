@@ -524,7 +524,7 @@ export const en = {
   timeSaveAction: "Save",
   timeCancelAction: "Cancel",
   wordsTitle: "Which words were new to you?",
-  wordsHint: "Pick up to {count}. After you hand in, the app explains the words that it finds on your pages.",
+  wordsHint: "Pick up to {count}. After you hand in, the app explains them.",
   wordsHintWithoutPhoto:
     "Type up to {count}. The app keeps them for you. It can explain a word only from a photo of your pages.",
   wordsField: "Type a word",
@@ -541,7 +541,8 @@ export const en = {
   collectionTitle: "My words",
   collectionCount: "{learned} of {total} learned",
   collectionLearned: "learned",
-  collectionUnexplained: "This word has no explanation. The app can explain words that it finds on photos of your pages.",
+  collectionUnexplained: "This word has no explanation. The app can explain words when you photograph your pages.",
+  generalMeaning: "The app did not find this word on your pages. This is its general meaning.",
   collectionEmpty: "The words that you did not know come here.",
   collectionOffline: "You see your words when the app reaches the server again.",
   collectionMoreAction: "Show more",

@@ -16,9 +16,11 @@ from dogear_application.ports import (
     AssessorRejection,
     Clock,
     Database,
+    Dictionary,
     Identifiers,
     Judgement,
     KeptAnswer,
+    LookedUp,
     PendingAssessment,
     RawAnswer,
     RawAnswerModels,
@@ -38,11 +40,13 @@ from dogear_domain.assessment import (
     Question,
     WordDraft,
     asked_again,
+    general_question,
     parse_origin,
     questions_asked,
     quoted_question,
 )
 from dogear_domain.identifiers import AssessmentId, QuestionId, ReadingSessionId
+from dogear_domain.language import Language
 from dogear_domain.reading import (
     Completed,
     Page,
@@ -54,7 +58,7 @@ from dogear_domain.reading import (
     words_of,
 )
 from dogear_domain.rejection import Rejected
-from dogear_domain.words import UnknownWord
+from dogear_domain.words import ANSWER_KEPT, UnknownWord, looked_up_as
 
 # The longest that the assessment worker may take for one answer.
 ATTEMPT_TIME_LIMIT = timedelta(seconds=120)
@@ -121,6 +125,10 @@ class Material:
     request: AssessmentRequest
     # The unknown words that the passage holds or that have a near match there.
     words: Sequence[SentWord] = ()
+    # The other unknown words, which are explained in general.
+    general: Sequence[UnknownWord] = ()
+    # What the dictionary answered about both, once it was asked.
+    looked_up: tuple[LookedUp, ...] | None = None
 
 
 async def material(work: UnitOfWork, pending: PendingAssessment, today: date) -> Material | None:
@@ -140,6 +148,8 @@ async def material(work: UnitOfWork, pending: PendingAssessment, today: date) ->
     asked = questions_asked(session.goals)
     named = (await work.unknown_words.of_sessions([session.id])).get(session.id)
     words = sent_words(story.parts, named.words if named else ())
+    sent = {each.word.id for each in words}
+    general = [word for word in (named.words if named else ()) if word.id not in sent]
     asked_texts: dict[str, str] = {}
     for word in words:
         _ = asked_texts.setdefault(word_key(word.text), word.text)
@@ -153,8 +163,9 @@ async def material(work: UnitOfWork, pending: PendingAssessment, today: date) ->
         basic_questions=asked.basic,
         inferential_questions=asked.inferential,
         words=tuple(asked_texts.values()),
+        general_words=tuple(word.text for word in general),
     )
-    return Material(story.parts, request, words)
+    return Material(story.parts, request, words, general)
 
 
 def sent_words(parts: Sequence[Sequence[Page]], named: Sequence[UnknownWord]) -> Sequence[SentWord]:
@@ -210,6 +221,40 @@ def looked_up(finding: Finding, words: Sequence[Words]) -> Finding:
     return replace(finding, quoted=quoted, page=page)
 
 
+async def look_up(
+    database: Database,
+    dictionary: Dictionary,
+    clock: Clock,
+    language: Language,
+    words: Sequence[str],
+) -> tuple[LookedUp, ...] | None:
+    """What the dictionary says of each word with an answer, or None where no lookup was made.
+
+    No lookup is made where the dictionary lacks the language or no word may be sent to it.
+    No unit of work is open while the dictionary is asked. During an outage the stored
+    answers still count. An answer is stored for every reader and names none, so a word
+    is looked up once while it lasts.
+    """
+    if language not in dictionary.languages:
+        return None
+    terms = {word: term for word in words if (term := looked_up_as(word)) is not None}
+    if not terms:
+        return None
+    wanted = list(dict.fromkeys(terms.values()))
+    async with database.begin() as work:
+        since = clock.now() - ANSWER_KEPT
+        answers = dict(await work.dictionary_entries.of(dictionary.name, language, wanted, since))
+    unanswered = [term for term in wanted if term not in answers]
+    if unanswered:
+        found = await dictionary.look_up(language, unanswered)
+        if not isinstance(found, Rejected):
+            new = {term: found.get(term) for term in unanswered}
+            async with database.begin() as work:
+                await work.dictionary_entries.store(dictionary.name, language, new, clock.now())
+            answers |= new
+    return tuple(LookedUp(word, answers[term]) for word, term in terms.items() if term in answers)
+
+
 @dataclass(frozen=True, slots=True)
 class AssessmentUseCases:
     database: Database
@@ -219,6 +264,8 @@ class AssessmentUseCases:
     # Where the instance has a retention period: asked in place of the assessor, and their
     # raw answers are kept.
     raw_models: RawAnswerModels | None = None
+    # None: the instance has no dictionary.
+    dictionary: Dictionary | None = None
 
     async def assess_next(self) -> AssessmentOutcome | None:
         """Handle one pending assessment that is due. Return None when none is.
@@ -236,6 +283,7 @@ class AssessmentUseCases:
         found = await self.gather(pending)
         if found is None:
             return Dropped(pending.session)
+        found = await self.informed(found)
         answer = await self.asked(pending, found)
         assessment = self.judged(pending.session, found, answer)
         if isinstance(assessment, Rejected):
@@ -261,6 +309,18 @@ class AssessmentUseCases:
                 await work.assessments.remove(pending.session)
             return found
 
+    async def informed(self, found: Material) -> Material:
+        """The material with what the dictionary says of the words that are asked about."""
+        if self.dictionary is None:
+            return found
+        words = [*found.request.words, *found.request.general_words]
+        language = found.request.story.language
+        answers = await look_up(self.database, self.dictionary, self.clock, language, words)
+        entries = tuple(
+            (each.word, each.entry.text) for each in answers or () if each.entry is not None
+        )
+        return replace(found, request=replace(found.request, dictionary=entries), looked_up=answers)
+
     async def asked(
         self, pending: PendingAssessment, found: Material
     ) -> Judgement | Rejected[AssessorRejection]:
@@ -269,12 +329,13 @@ class AssessmentUseCases:
             return await self.assessor.assess(found.request)
         told = await self.raw_models.assess(found.request)
         if told.raw_answers:
-            await self.keep_answers(pending, found.request, told.raw_answers)
+            await self.keep_answers(pending, found, told.raw_answers)
         return told.answer
 
     async def keep_answers(
-        self, pending: PendingAssessment, asked: AssessmentRequest, answers: Sequence[RawAnswer]
+        self, pending: PendingAssessment, found: Material, answers: Sequence[RawAnswer]
     ) -> None:
+        asked = found.request
         async with self.database.begin() as work:
             # The hold makes this and the removal of a photo take turns.
             _ = await work.reading_sessions.get(pending.session)
@@ -283,7 +344,7 @@ class AssessmentUseCases:
             if current is None or current.request.story.parts != asked.story.parts:
                 return
             now = self.clock.now()
-            told = ToldToModel(asked.own, asked.youngest, asked.oldest)
+            told = ToldToModel(asked.own, asked.youngest, asked.oldest, found.looked_up)
             await work.kept.add_answers(
                 [
                     KeptAnswer(
@@ -325,7 +386,10 @@ class AssessmentUseCases:
             return Rejected("assessment_unusable")
         # Without a summary nothing can be wrong in it or left out.
         findings = answer.findings if asked.summary is not None else ()
-        explained = self.explained(found.words, answer.words, words)
+        explained = [
+            *self.explained(found.words, answer.words, words),
+            *self.explained_in_general(found.general, answer.general_words),
+        ]
         return Assessment(
             id=AssessmentId(self.identifiers.new()),
             session=session,
@@ -378,6 +442,27 @@ class AssessmentUseCases:
             )
             found.append((explanation, None if key in questioned else question))
             questioned.add(key)
+        return found
+
+    def explained_in_general(
+        self, asked: Sequence[UnknownWord], written: Sequence[WordDraft]
+    ) -> Sequence[tuple[Explanation, Question]]:
+        """The general explanation of each word that has a usable entry, and its question."""
+        drafts: Mapping[str, WordDraft] = {
+            word_key(draft.word): draft for draft in reversed(written)
+        }
+        found: list[tuple[Explanation, Question]] = []
+        for word in asked:
+            draft = drafts.get(word_key(word.text))
+            if draft is None or not draft.explanation.strip():
+                continue
+            question = general_question(
+                QuestionId(self.identifiers.new()),
+                replace(draft.question, kind="word", word=word.id),
+            )
+            if question is not None:
+                explanation = Explanation(word.id, draft.explanation.strip(), "", None)
+                found.append((explanation, question))
         return found
 
     async def failed(self, pending: PendingAssessment, code: Unusable) -> Postponed | GivenUp:

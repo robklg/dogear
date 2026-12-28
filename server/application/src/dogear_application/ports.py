@@ -594,6 +594,79 @@ class StoryNotes(Protocol):
         ...
 
 
+type DictionaryRejection = Literal["dictionary_unavailable"]
+
+
+@dataclass(frozen=True, slots=True)
+class DictionaryEntry:
+    """What a dictionary says of one word in one language."""
+
+    # The meanings that it lists, in its own notation.
+    text: str = field(repr=False)
+    # The permanent addresses of the pages that the text comes from.
+    sources: tuple[str, ...]
+
+
+@runtime_checkable
+class Dictionary(Protocol):
+    """A source outside the instance that says what a word can mean."""
+
+    @property
+    def name(self) -> str:
+        """Which dictionary this is, with the version of how it reads a page."""
+        ...
+
+    @property
+    def languages(self) -> frozenset[Language]: ...
+
+    async def look_up(
+        self, language: Language, words: Sequence[str]
+    ) -> Mapping[str, DictionaryEntry] | Rejected[DictionaryRejection]:
+        """Look words of one of its languages up. A word that the mapping lacks is not in the
+        dictionary. An outage is a rejection."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class LookedUp:
+    """One word that a dictionary answered about."""
+
+    word: str
+    # None: the dictionary does not hold it.
+    entry: DictionaryEntry | None
+
+
+@runtime_checkable
+class DictionaryEntries(Protocol):
+    """The stored answers of dictionaries. An answer names no reader and no reading session."""
+
+    async def of(
+        self, dictionary: str, language: Language, words: Sequence[str], since: datetime
+    ) -> Mapping[str, DictionaryEntry | None]:
+        """The answers about these words that were looked up after ``since``.
+
+        None says that the dictionary does not hold the word.
+        """
+        ...
+
+    async def store(
+        self,
+        dictionary: str,
+        language: Language,
+        answers: Mapping[str, DictionaryEntry | None],
+        at: datetime,
+    ) -> None:
+        """Store the answers, each in place of an older one of the same word."""
+        ...
+
+    async def forget_before(self, moment: datetime) -> None:
+        """Delete the answers of every dictionary that were looked up up to and including
+        the moment."""
+        ...
+
+    async def forget_all(self) -> None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class AssessmentRequest:
     """What a reading session is assessed from. It names nobody."""
@@ -610,6 +683,10 @@ class AssessmentRequest:
     inferential_questions: int
     # The unknown words that the passage holds, each to explain and to ask about.
     words: Sequence[str] = ()
+    # The unknown words that it does not hold, each to explain in general and to ask about.
+    general_words: Sequence[str] = ()
+    # What a dictionary says of some of both: the word as it is asked, and the text.
+    dictionary: Sequence[tuple[str, str]] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -621,6 +698,8 @@ class Judgement:
     model: str
     rubric: str
     words: Sequence[WordDraft] = ()
+    # Of the general words. The quote of such a draft is empty.
+    general_words: Sequence[WordDraft] = ()
 
 
 @runtime_checkable
@@ -745,6 +824,9 @@ class ToldToModel:
     own: Language
     youngest: int
     oldest: int | None
+    # What the dictionary answered about the words. None where no lookup was made. A word
+    # that was to be looked up and is absent got no answer.
+    dictionary: tuple[LookedUp, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -976,6 +1058,9 @@ class UnitOfWork(Protocol):
 
     @property
     def unknown_words(self) -> UnknownWords: ...
+
+    @property
+    def dictionary_entries(self) -> DictionaryEntries: ...
 
     @property
     def challenges(self) -> Challenges: ...

@@ -11,7 +11,7 @@ from anthropic.types import JSONOutputFormatParam
 from pydantic import ValidationError
 
 from dogear_logs.events import get_logger, quiet
-from dogear_worker.check_format import Check, CheckWithWords
+from dogear_worker.check_format import Check, CheckWithGeneralWords, CheckWithWords, format_of
 from dogear_worker.ports import BrokenOutput, CheckWritten, LlmProvider, ProviderUnavailable
 from dogear_worker.providers.anthropic_messages import is_defect, raw_answer_of, text_of
 from dogear_worker.rubrics import DEFAULT_MODEL, EFFORT, MAX_TOKENS, VERSION
@@ -24,10 +24,9 @@ quiet("anthropic")
 # The check of a long passage takes most of the time limit of an attempt.
 TIMEOUT_SECONDS = 90.0
 RETRIES = 1
-FORMAT: JSONOutputFormatParam = {"type": "json_schema", "schema": transform_schema(Check)}
-FORMAT_WITH_WORDS: JSONOutputFormatParam = {
-    "type": "json_schema",
-    "schema": transform_schema(CheckWithWords),
+FORMATS: dict[type[Check], JSONOutputFormatParam] = {
+    each: {"type": "json_schema", "schema": transform_schema(each)}
+    for each in (Check, CheckWithWords, CheckWithGeneralWords)
 }
 
 
@@ -47,6 +46,7 @@ class AnthropicAssessor(LlmProvider):
     async def check(
         self, request: AssessmentRequest, instructions: str, material: str
     ) -> CheckWritten | BrokenOutput | ProviderUnavailable:
+        asked = format_of(request)
         try:
             # Not `parse`: it fails on a cut answer before the stop reason is known.
             response = await self._client.messages.create(
@@ -54,10 +54,7 @@ class AnthropicAssessor(LlmProvider):
                 max_tokens=MAX_TOKENS,
                 system=instructions,
                 messages=[{"role": "user", "content": material}],
-                output_config={
-                    "effort": EFFORT,
-                    "format": FORMAT_WITH_WORDS if request.words else FORMAT,
-                },
+                output_config={"effort": EFFORT, "format": FORMATS[asked]},
                 timeout=TIMEOUT_SECONDS,
             )
         except (AnthropicError, ValueError) as error:
@@ -69,7 +66,6 @@ class AnthropicAssessor(LlmProvider):
             return ProviderUnavailable(raw=raw)
         if response.stop_reason != "end_turn":
             return BrokenOutput((f"output: {response.stop_reason}",), raw=raw)
-        asked = CheckWithWords if request.words else Check
         try:
             written = asked.model_validate_json(text_of(response))
         except ValidationError:

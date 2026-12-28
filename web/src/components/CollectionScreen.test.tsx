@@ -136,6 +136,25 @@ test("SCREEN-074 an explained and learned word shows its explanation and sentenc
   expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
 });
 
+test("SCREEN-074 SCREEN-095 only a general explanation says that it is one, and it has no sentence", async () => {
+  const made = await deviceOfWordReader();
+  vi.spyOn(made.server, "listUnknownWords").mockResolvedValue({
+    kind: "confirmed",
+    data: { total: 2, learned: 0, words: [word(1, { explanation: "A small bite." }), word(2)] },
+  });
+  follow("My words");
+  await heading("My words");
+  await waitFor(() => {
+    expect(main()).toContain("A small bite.");
+  });
+
+  const line = "The app did not find this word on your pages. This is its general meaning.";
+  const [first, second] = screen.getAllByRole("listitem").filter((item) => item.classList.contains("word"));
+  expect(first?.textContent).toContain(`A small bite.${line}`);
+  expect(second?.textContent).not.toContain(line);
+  expect(screen.getByRole("main").querySelector("blockquote")).toBeNull();
+});
+
 test("SCREEN-074 without the core server the collection says so", async () => {
   const made = await deviceOfWordReader();
   vi.spyOn(made.server, "listUnknownWords").mockResolvedValue({ kind: "unreachable" });

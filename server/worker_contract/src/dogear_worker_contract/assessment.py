@@ -1,7 +1,8 @@
 """The request for the assessment of one reading session, and the worker's response.
 
-The request holds the passage, the summary, the notes of what was read before
-and the ages that the questions are for, and nothing else about the reader.
+The request holds the passage, the summary, the notes of what was read before,
+the ages that the questions are for, the words that the reader named and what a
+dictionary says of them, and nothing else about the reader.
 """
 
 from typing import Annotated
@@ -23,13 +24,24 @@ AGE_MAX = 120
 # The most unknown words of one reading session, and the longest of them.
 ASKED_WORDS_MAX = 20
 WORD_MAX_LENGTH = 60
+# The longest text of what a dictionary says of one word.
+ENTRY_MAX_LENGTH = 2000
 
 type Word = Annotated[str, Field(min_length=1, max_length=WORD_MAX_LENGTH)]
 
 
-def is_empty(words: list[str] | list[ExplainedWord]) -> bool:
+def is_empty(
+    words: list[str] | list[ExplainedWord] | list[DictionaryEntry] | list[GeneralWord],
+) -> bool:
     """Whether a message leaves its words out, so it reads as before there were words."""
     return not words
+
+
+class DictionaryEntry(Message):
+    """What a dictionary says of one word of the request, in its own notation."""
+
+    word: Word
+    text: Annotated[str, Field(min_length=1, max_length=ENTRY_MAX_LENGTH)]
 
 
 class AssessmentRequest(StoryNotesRequest):
@@ -48,6 +60,14 @@ class AssessmentRequest(StoryNotesRequest):
     words: Annotated[list[Word], Field(max_length=ASKED_WORDS_MAX, exclude_if=is_empty)] = Field(
         default_factory=list
     )
+    # The words that the passage does not hold, each to explain in general and to ask about.
+    general_words: Annotated[list[Word], Field(max_length=ASKED_WORDS_MAX, exclude_if=is_empty)] = (
+        Field(default_factory=list)
+    )
+    # What a dictionary says of some of the words of both lists.
+    dictionary: Annotated[
+        list[DictionaryEntry], Field(max_length=ASKED_WORDS_MAX, exclude_if=is_empty)
+    ] = Field(default_factory=list)
 
 
 class Misunderstanding(Message):
@@ -81,6 +101,17 @@ class ExplainedWord(Message):
     passage_quote: Quote
 
 
+class GeneralWord(Message):
+    """What a word of the request usually means, and a question about it."""
+
+    word: Word
+    explanation: NoteText
+    question: NoteText
+    options: Annotated[list[NoteText], Field(min_length=OPTIONS, max_length=OPTIONS)]
+    # The place of the right option, counted from 0.
+    answer: Annotated[int, Field(ge=0, lt=OPTIONS)]
+
+
 class Checked(Message):
     """What a model writes of one reading session."""
 
@@ -93,6 +124,9 @@ class Checked(Message):
 class AssessmentResponse(Checked):
     words: Annotated[
         list[ExplainedWord], Field(max_length=ASKED_WORDS_MAX, exclude_if=is_empty)
+    ] = Field(default_factory=list)
+    general_words: Annotated[
+        list[GeneralWord], Field(max_length=ASKED_WORDS_MAX, exclude_if=is_empty)
     ] = Field(default_factory=list)
     model_id: Annotated[str, Field(min_length=1)]
     rubric_version: Annotated[str, Field(min_length=1)]

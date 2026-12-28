@@ -5,13 +5,16 @@ from pydantic import ValidationError
 
 from dogear_worker_contract.assessment import (
     ASKED_WORDS_MAX,
+    ENTRY_MAX_LENGTH,
     QUESTIONS_MAX,
     SUMMARY_MAX_LENGTH,
     WORD_MAX_LENGTH,
     AskedQuestion,
     AssessmentRequest,
     AssessmentResponse,
+    DictionaryEntry,
     ExplainedWord,
+    GeneralWord,
     Missing,
     Misunderstanding,
 )
@@ -58,7 +61,73 @@ def test_a_request_carries_nothing_about_the_reader_but_the_ages_and_the_words_t
         "basic_questions",
         "inferential_questions",
         "words",
+        "general_words",
+        "dictionary",
     }
+
+
+GENERAL = GeneralWord(
+    word="quondam",
+    explanation="What was once so.",
+    question="What does quondam mean?",
+    options=["former", "a cheese", "a song"],
+    answer=0,
+)
+ENTRY = DictionaryEntry(word="morsel", text="# A small piece.")
+NEW_FIELDS = ("general_words", "dictionary")
+
+
+def test_a_message_without_general_words_and_entries_holds_no_field_of_them() -> None:
+    for field in NEW_FIELDS:
+        assert field not in json.loads(REQUEST.model_dump_json())
+    assert "general_words" not in json.loads(RESPONSE.model_dump_json())
+
+
+def test_general_words_and_dictionary_entries_survive_the_wire() -> None:
+    request_ = REQUEST.model_copy(update={"general_words": ["quondam"], "dictionary": [ENTRY]})
+    response = RESPONSE.model_copy(update={"general_words": [GENERAL]})
+
+    assert AssessmentRequest.model_validate_json(request_.model_dump_json()) == request_
+    assert AssessmentResponse.model_validate_json(response.model_dump_json()) == response
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"general_words": ["a"] * (ASKED_WORDS_MAX + 1)},
+        {"general_words": [""]},
+        {"general_words": ["a" * (WORD_MAX_LENGTH + 1)]},
+        {"dictionary": [ENTRY.model_dump()] * (ASKED_WORDS_MAX + 1)},
+        {"dictionary": [{"word": "morsel", "text": ""}]},
+        {"dictionary": [{"word": "morsel", "text": "a" * (ENTRY_MAX_LENGTH + 1)}]},
+        {"dictionary": [{"word": "", "text": "a"}]},
+    ],
+)
+def test_a_request_with_general_words_or_entries_outside_the_bounds_is_refused(
+    change: dict[str, object],
+) -> None:
+    body = json.dumps(REQUEST.model_dump(mode="json") | change)
+
+    with pytest.raises(ValidationError):
+        _ = AssessmentRequest.model_validate_json(body)
+
+
+def test_an_entry_of_the_longest_text_is_taken() -> None:
+    entry = DictionaryEntry(word="morsel", text="a" * ENTRY_MAX_LENGTH)
+
+    assert len(entry.text) == ENTRY_MAX_LENGTH
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"options": ["a", "b"]}, {"answer": 3}, {"explanation": ""}, {"passage_quote": "x"}],
+)
+def test_a_general_word_that_breaks_the_contract_is_refused(change: dict[str, object]) -> None:
+    body = RESPONSE.model_dump(mode="json")
+    body["general_words"] = [GENERAL.model_dump(mode="json") | change]
+
+    with pytest.raises(ValidationError):
+        _ = AssessmentResponse.model_validate_json(json.dumps(body))
 
 
 def test_a_request_and_an_answer_without_words_hold_no_field_of_words() -> None:

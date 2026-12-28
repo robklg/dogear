@@ -60,6 +60,13 @@ without a key, then the core server shall refuse to start.
 Rationale: as BOOK-006, and a key that is missing would make every fallback
 search fail.
 
+### WORD-021 The dictionary is chosen explicitly
+If `DOGEAR_DICTIONARY` holds anything but `wiktionary`, `fixed` or `none`, or
+`DOGEAR_DICTIONARY_CONTACT` holds what a header cannot carry, then the core
+server shall refuse to start. Without a value, the core server shall have no
+dictionary.
+Rationale: a word leaves the instance only where its configuration says so.
+
 ### ASM-009 A fault in background work stops no other work
 If a fault occurs in background work, then the core server shall write one
 log line at level error and go on with the work after a wait that grows

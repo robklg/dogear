@@ -206,6 +206,27 @@ async def test_a_typing_mistake_is_told_as_the_word_of_the_book(
     assert (word.text, word.explanation) == ("morsel", "What morsel means.")
 
 
+@pytest.mark.requirement("WORD-008", "WORD-017")
+async def test_a_word_that_no_page_holds_is_explained_without_a_quote(
+    wiring: Wiring, reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    path = await stopped(reader, page_reader, 14, await added_book(reader))
+    body = {"completedAt": "2026-03-14T16:25:00Z", "unknownWords": named("quondam")}
+    _ = session(await reader.put(f"{path}/completion", json=body))
+
+    found = await assessed(wiring, reader, path)
+    collection = await reader.get("/unknown-words")
+
+    assert found.wordQuestions is not None
+    (question,) = found.wordQuestions
+    assert (question.word, question.explanation) == ("quondam", "What quondam usually means.")
+    assert (question.quote, question.page) == ("", None)
+    (listed,) = models.UnknownWordPage.model_validate_json(collection.content).words
+    assert listed.explanation == "What quondam usually means."
+    # Left out of the answer, not sent as null.
+    assert not {"quote", "page"} & listed.model_fields_set
+
+
 @pytest.mark.requirement("WORD-008", "API-001")
 @pytest.mark.parametrize("page", [0, 2**31])
 async def test_a_page_outside_the_contract_is_refused(reader: httpx.AsyncClient, page: int) -> None:

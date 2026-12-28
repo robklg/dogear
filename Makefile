@@ -26,6 +26,9 @@ export DOGEAR_BOOK_CATALOGUE ?= open_library
 # The catalogue that answers where that one finds nothing: google_books (it needs
 # GOOGLE_BOOKS_API_KEY in the shell), or none.
 export DOGEAR_FALLBACK_CATALOGUE ?= none
+# The dictionary that unknown words are looked up in: fixed, which asks nobody,
+# wiktionary (DOGEAR_DICTIONARY_CONTACT names a way to reach you), or none.
+export DOGEAR_DICTIONARY ?= fixed
 
 .PHONY: help setup hooks doctor generate format check check-fast lint types test-unit \
 	test-contract test-flows contract-diff migration-diff review-flags privacy-check build \
@@ -291,13 +294,15 @@ run-worker:
 # `underlines` for whether a model finds pencil underlines on the photos of
 # PHOTOS, a directory outside the repository or in .work/ with their key.json;
 # `pages` for the reading of pages that are turned or cut, on the photos of
-# PHOTOS with their pages.json, which needs macOS.
+# PHOTOS with their pages.json, which needs macOS; `dictionary-lookup` for the
+# entries of the dictionary for its words, which asks no model, and `dictionary`
+# for the explanations with and without those entries.
 SET ?= check
 RUN ?=
 TEXTS ?=
 PHOTOS ?=
 BUDGET ?= 15
-eval: ## Evaluate the models: make eval [SET=memory|breaks|questions|words|underlines|pages] [RUN=<name>] [TEXTS=<names>] [PHOTOS=<directory>] [BUDGET=15]
+eval: ## Evaluate the models: make eval [SET=memory|breaks|questions|words|underlines|pages|dictionary-lookup|dictionary] [RUN=<name>] [TEXTS=<names>] [PHOTOS=<directory>] [BUDGET=15]
 	$(UV) python -m evals --set "$(SET)" --run "$(RUN)" --texts "$(TEXTS)" --photos "$(PHOTOS)" --budget "$(BUDGET)"
 
 account: db-migrate ## Create an account: make account NAME=bookworm ROLE=reader

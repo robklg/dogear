@@ -25,6 +25,7 @@ import {
 import { mockHouseholdHandlers } from "./household";
 import type { LanguageCode } from "../logic/languages";
 import { knownLanguage } from "./language";
+import { collectionOf, type WithWords } from "./words";
 
 /** A language that no code of ISO 639-1 names, as a request from outside the app may hold. */
 function unchecked(text: string): LanguageCode {
@@ -574,6 +575,27 @@ describe.each(standIns)("$name", ({ open }) => {
       suggested: ["flattery", "perched"],
     });
     expect(await server.suggestWords(second)).toEqual(rejected("reading_session_unknown"));
+  });
+
+  test("WORD-017 a word that no page holds is asked without a sentence, again a day later, and can be learned", async () => {
+    const { server, bookId } = await signedInWithBook();
+    await readForWords(server, bookId, first, "2026-03-14", ["lantern"]);
+    const [asked] = (await dataOf(server.getReadingSession(first))).wordQuestions ?? [];
+    expect(asked).toMatchObject({ word: "lantern", quote: "", askedAgain: false });
+    expect(asked).not.toHaveProperty("page");
+    const [listed] = (await dataOf(server.listUnknownWords(1))).words;
+    expect(listed).toMatchObject({ text: "lantern", explanation: asked?.explanation });
+    expect(listed).not.toHaveProperty("quote");
+    expect(listed).not.toHaveProperty("page");
+
+    await readForWords(server, bookId, second, "2026-03-15", []);
+    const { wordQuestions = [] } = await dataOf(server.getReadingSession(second));
+    expect(wordQuestions).toMatchObject([{ word: "lantern", quote: "", askedAgain: true }]);
+    for (const { id, rightOption } of wordQuestions) {
+      await dataOf(server.answerQuestion(second, id, { option: rightOption }));
+    }
+
+    expect(await dataOf(server.listUnknownWords(1))).toMatchObject({ total: 1, learned: 1 });
   });
 
   test("WORD-004 a word is asked again a day later, counts as learned and is forgotten with its book", async () => {
@@ -1318,6 +1340,28 @@ describe.each(standIns)("the goals and the theme, as $name answers them", ({ ope
     const unfinished = await dataOf(server.listUnfinishedReadingSessions());
     expect(unfinished.map((session) => session.goals)).toEqual([["vocabulary"], undefined]);
   });
+});
+
+test("WORD-008 the collection shows the newest explanation of a sentence, else the newest general one", () => {
+  /** A handed-in reading session of this book that names "beak", explained with this sentence or in general. */
+  const named = (bookId: string, explanation: string, quote: string): WithWords => ({
+    readingSession: { id: bookId, bookId, startedAt, state: "completed" },
+    language: "en",
+    day: "2026-03-14",
+    named: [{ text: "beak", way: "typed" }],
+    questions: [
+      { id: bookId, text: "?", options: ["a", "b", "c"], rightOption: 0, quote, askedAgain: false, word: "beak", explanation },
+    ],
+  });
+  const shown = (...sessions: WithWords[]) => collectionOf(sessions, 1).words[0];
+
+  const sentence = shown(named("one", "A bill.", "It has a beak."), named("two", "A mouth.", ""));
+  expect(sentence).toMatchObject({ bookId: "one", explanation: "A bill.", quote: "It has a beak." });
+  const later = shown(named("one", "A bill.", ""), named("two", "A mouth.", "A sharp beak."));
+  expect(later).toMatchObject({ bookId: "two", explanation: "A mouth.", quote: "A sharp beak." });
+  const general = shown(named("one", "A bill.", ""), named("two", "A mouth.", ""));
+  expect(general).toMatchObject({ bookId: "two", explanation: "A mouth." });
+  expect(general).not.toHaveProperty("quote");
 });
 
 test("ACC-009 a change of the tier keeps the goals and the theme", async () => {

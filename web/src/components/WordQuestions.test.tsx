@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/preact";
 import { expect, test, vi } from "vitest";
 
 import { locale } from "../messages";
-import { heading, press, type Device, type OpenApp } from "../test/app";
+import { enter, heading, press, type Device, type OpenApp } from "../test/app";
 import { deviceOfWordReader, handIn, isPressed, readToTheWords } from "../test/words";
 
 const answerQuestions = "Answer the questions";
@@ -172,4 +172,72 @@ test("SCREEN-073 a word question without its word shows the right option and the
   expect(main()).not.toContain("means:");
   expect(screen.queryByRole("term")).toBeNull();
   expect(main()).not.toContain("before, in");
+});
+
+const general = {
+  en: "The app did not find this word on your pages. This is its general meaning.",
+  nl: "De app vond dit woord niet op je bladzijden. Dit is de algemene betekenis.",
+};
+const lantern = "A lamp that you can carry";
+
+/** Hand in with the typed word "lantern" alone, which no page holds, and stop at its question. */
+async function toTheGeneralQuestion(made: Device & OpenApp): Promise<void> {
+  await readToTheWords(made);
+  await waitFor(() => {
+    expect(isPressed("beak")).toBe(true);
+  });
+  press("beak");
+  enter("Type a word", "lantern");
+  await handIn("Done");
+  await waitFor(() => {
+    made.scheduler.runNext();
+    expect(screen.getByRole("button", { name: answerQuestions })).toBeDefined();
+  });
+  press(answerQuestions);
+  await heading("Questions");
+  await toTheWordQuestion();
+}
+
+/** Whether the screen shows no sentence of the book and nothing that introduces one. */
+function showsNoSentence(): void {
+  expect(screen.getByRole("main").querySelector("blockquote")).toBeNull();
+  expect(main()).not.toContain("The book says");
+  expect(main()).not.toContain("on page");
+}
+
+test.each(["en", "nl"] as const)(
+  "SCREEN-037 SCREEN-073 SCREEN-095 a word that no page holds has no sentence and says that its meaning is general, in %s",
+  async (language) => {
+    const made = await deviceOfWordReader();
+    await toTheGeneralQuestion(made);
+    expect(main()).toContain("What does “lantern” mean?");
+    showsNoSentence();
+    expect(main()).not.toContain(general.en);
+    locale.value = language;
+
+    press(lantern);
+
+    await waitFor(() => {
+      expect(screen.getByRole("term").textContent).toBe("lantern");
+    });
+    // The line stands below the explanation.
+    expect(main()).toContain(`${screen.getByRole("definition").textContent}${general[language]}`);
+    expect(screen.getByRole("button", { name: new RegExp(`^${lantern}`) }).textContent).toContain(
+      language === "en" ? "right answer" : "goede antwoord",
+    );
+    showsNoSentence();
+  },
+);
+
+test("SCREEN-095 a word of the passage is not told as a general one", async () => {
+  const made = await deviceOfWordReader();
+  await openQuestions(made);
+  await toTheWordQuestion();
+
+  press(right);
+
+  await waitFor(() => {
+    expect(screen.getByRole("definition")).toBeDefined();
+  });
+  expect(main()).not.toContain(general.en);
 });

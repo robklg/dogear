@@ -3875,13 +3875,13 @@
      "explanation": {
       "type": "string",
       "maxLength": 1000,
-      "description": "What the word means in its sentence, in the app language. Present once a model has written it.",
+      "description": "What the word means in its sentence, or in general where no quote comes with it, in the app language. Present once a model has written it.",
       "example": "Nice words that somebody says to get something."
      },
      "quote": {
       "type": "string",
       "maxLength": 1000,
-      "description": "The sentence of the book that holds the word. Present with the explanation.",
+      "description": "The sentence of the book that holds the word. Left out where the explanation is a general one, because the app found the word on no page.",
       "example": "The crow was pleased by the flattery of the fox."
      },
      "page": {
@@ -5531,7 +5531,7 @@
    },
    "WordQuestion": {
     "type": "object",
-    "description": "A multiple-choice question about what an unknown word means in its sentence. It is answered once.",
+    "description": "A multiple-choice question about what an unknown word means in its sentence, or in general where its quote is empty. It is answered once.",
     "additionalProperties": false,
     "required": [
      "id",
@@ -5580,7 +5580,7 @@
      "quote": {
       "type": "string",
       "maxLength": 1000,
-      "description": "The sentence of the book that holds the word.",
+      "description": "The sentence of the book that holds the word. Empty where the app found the word on no page: the question and the explanation are then about its general meaning.",
       "example": "The crow was pleased by the flattery of the fox."
      },
      "page": {
@@ -5612,7 +5612,7 @@
      "explanation": {
       "type": "string",
       "maxLength": 1000,
-      "description": "What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.",
+      "description": "What the word means in its sentence, or in general where the quote is empty, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.",
       "example": "Nice words that somebody says to get something."
      },
      "bookId": {

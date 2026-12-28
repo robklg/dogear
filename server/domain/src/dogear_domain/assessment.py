@@ -87,15 +87,20 @@ class WordDraft:
 
 @dataclass(frozen=True, slots=True)
 class Explanation:
-    """What an unknown word means in the sentence that holds it."""
+    """What an unknown word means in the sentence that holds it, or in general."""
 
     word: UnknownWordId
     text: str
+    # Empty for a general explanation: the passage does not hold the word.
     quote: str
     # The number of the page where the quote starts, if it has one.
     page: int | None
     # The word as the book prints it, where the typed word was taken as it.
     near_match: str | None = None
+
+    @property
+    def is_general(self) -> bool:
+        return not self.quote
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +109,7 @@ class Question:
     text: str
     options: tuple[str, ...]
     right: int
+    # Empty for the word question of a general explanation.
     quote: str
     # The number of the page where the quote starts, if it has one.
     page: int | None
@@ -174,6 +180,19 @@ def quoted_question(
     found, page = place
     if not (found and _is_complete(draft)):
         return None
+    return _asked(question_id, draft, draft.quote.strip(), page)
+
+
+def general_question(question_id: QuestionId, draft: QuestionDraft) -> Question | None:
+    """The word question of a general explanation, or None where it cannot be asked.
+
+    It asks about no sentence of a book, so it has no quote (QUIZ-001).
+    """
+    return _asked(question_id, draft, "", None) if _is_complete(draft) else None
+
+
+def _asked(question_id: QuestionId, draft: QuestionDraft, quote: str, page: int | None) -> Question:
+    """A complete draft as a question."""
     options, right = _turned(
         question_id, tuple(option.strip() for option in draft.options), draft.right
     )
@@ -182,7 +201,7 @@ def quoted_question(
         text=draft.text.strip(),
         options=options,
         right=right,
-        quote=draft.quote.strip(),
+        quote=quote,
         page=page,
         kind=draft.kind,
         word=draft.word,

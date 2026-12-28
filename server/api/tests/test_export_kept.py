@@ -15,7 +15,12 @@ import httpx
 import pytest
 from pydantic import BaseModel
 
-from dogear_adapters.fakes import FixedClock, MemoryDatabase, ScriptedRawAnswerModels
+from dogear_adapters.fakes import (
+    FixedClock,
+    MemoryDatabase,
+    ScriptedDictionary,
+    ScriptedRawAnswerModels,
+)
 from dogear_adapters.worker_client import (
     HttpAssessor,
     HttpPageReader,
@@ -26,12 +31,13 @@ from dogear_api import cli
 from dogear_api.composition import Keeping, Wiring
 from dogear_api.kept_archive import write_archive
 from dogear_application.kept import KeptUseCases, RetentionPeriod, Wanted
-from dogear_application.ports import KeptPhoto, RawAnswer, ReadPages
+from dogear_application.ports import DictionaryEntry, KeptPhoto, RawAnswer, ReadPages
 from dogear_domain.accounts import Account, BirthDate
 from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, ReadingSessionId, ScanId
 from dogear_domain.photo import Photo
 from dogear_domain.reading import GivenInterval, Legibility, Reading, ReadPage, Scan
+from dogear_domain.words import Way
 from dogear_worker.app import add_word_finders, build_app
 from dogear_worker.providers.fixed import FixedProvider
 from dogear_worker.providers.fixed_hard_word_finder import FixedHardWordFinder
@@ -60,6 +66,17 @@ class AboutAnswer(BaseModel):
     own_language: str | None = None
     youngest: int | None = None
     oldest: int | None = None
+
+
+class Said(BaseModel):
+    word: str
+    held: bool
+    text: str | None = None
+    sources: list[str] | None = None
+
+
+class AboutLookup(BaseModel):
+    dictionary: list[Said]
 
 
 class Text(BaseModel):
@@ -329,6 +346,7 @@ async def test_the_archive_holds_each_photo_each_raw_answer_and_what_is_stored(
     assert files[f"{OWL_FOLDER}/assessment-2.txt"] == b"second try"
     told = household.models.assessed[-1]
     assessment = AboutAnswer.model_validate_json(files[f"{OWL_FOLDER}/assessment-1.json"])
+    assert "dictionary" not in json.loads(files[f"{OWL_FOLDER}/assessment-1.json"])
     assert assessment == AboutAnswer(
         kind="assessment",
         model_id="a-model",
@@ -501,6 +519,36 @@ def test_the_command_refuses_what_is_no_day_page_or_identifier(
 
     assert ended.value.code == 2
     assert arguments[0] in capsys.readouterr().err
+
+
+@pytest.mark.requirement("KEPT-002", "PRIV-006")
+async def test_an_assessment_is_written_with_what_the_dictionary_said(wiring: Wiring) -> None:
+    models = ScriptedRawAnswerModels(assessment_answers=[raw()])
+    models.pages = pages(12, "The owl sat.")
+    dictionary = ScriptedDictionary({"quondam": DictionaryEntry("# Former.", ("a source",))})
+    wiring = replace(wiring, keeping=Keeping(RetentionPeriod(7), models), dictionary=dictionary)
+    reader = await account(wiring, "Owlet")
+    book = await wiring.books.add(reader, "Three Owls", "en", None)
+    assert isinstance(book, Book)
+    _ = await wiring.reading.start(reader, OWL_SESSION, book.id, START, ["vocabulary"])
+    _ = await wiring.reading.stop(reader, OWL_SESSION, START + timedelta(minutes=20))
+    await scan(wiring, reader, OWL_SESSION, OWL_SCAN, OWL_PHOTO)
+    named: list[tuple[str, Way]] = [("quondam", "typed"), ("fardel", "typed")]
+    _ = await wiring.reading.complete_without_summary(
+        reader, OWL_SESSION, START + timedelta(minutes=25), named
+    )
+    assert await wiring.reading.pages_complete(reader, OWL_SESSION, "en") is None
+    assert await wiring.assessment.assess_next()
+
+    # A word that no page holds finds its reading session too.
+    status, files = await exported(wiring.kept, Wanted(word="quondam"))
+
+    assert status == 0
+    written = AboutLookup.model_validate_json(files[f"{OWL_FOLDER}/assessment-1.json"])
+    assert sorted(written.dictionary, key=lambda each: each.word) == [
+        Said(word="fardel", held=False),
+        Said(word="quondam", held=True, text="# Former.", sources=["a source"]),
+    ]
 
 
 @pytest.mark.requirement("KEPT-002")

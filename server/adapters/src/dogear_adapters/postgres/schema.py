@@ -29,7 +29,7 @@ from sqlalchemy import (
     Uuid,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 
 metadata = MetaData(
     naming_convention={
@@ -659,6 +659,10 @@ answer_kept_at: Column[datetime] = Column("kept_at", DateTime(timezone=True), nu
 answer_kept_language: Column[str | None] = Column("own_language", Text, nullable=True)
 answer_kept_youngest: Column[int | None] = Column("youngest", Integer, nullable=True)
 answer_kept_oldest: Column[int | None] = Column("oldest", Integer, nullable=True)
+# What the dictionary answered about the words of an assessment; absent where no lookup was made.
+answer_kept_dictionary: Column[object] = Column(
+    "dictionary", JSONB(none_as_null=True), nullable=True
+)
 raw_answers = Table(
     "raw_answers",
     metadata,
@@ -674,5 +678,29 @@ raw_answers = Table(
     answer_kept_language,
     answer_kept_youngest,
     answer_kept_oldest,
+    answer_kept_dictionary,
     Index("raw_answers_reading_session_id_idx", answer_kept_session),
+)
+
+# What a dictionary answered about a word. It names no reader and no reading session.
+entry_dictionary: Column[str] = Column("dictionary", Text, primary_key=True)
+entry_language: Column[str] = Column("language", Text, primary_key=True)
+entry_word: Column[str] = Column("word", Text, primary_key=True)
+# Absent where the dictionary does not hold the word.
+entry_text: Column[str | None] = Column("text", Text, nullable=True)
+entry_sources: Column[list[str]] = Column(
+    "sources", ARRAY[str](Text), nullable=False, server_default=text("'{}'")
+)
+entry_looked_up_at: Column[datetime] = Column(
+    "looked_up_at", DateTime(timezone=True), nullable=False
+)
+dictionary_entries = Table(
+    "dictionary_entries",
+    metadata,
+    entry_dictionary,
+    entry_language,
+    entry_word,
+    entry_text,
+    entry_sources,
+    entry_looked_up_at,
 )

@@ -15,9 +15,16 @@ from dogear_adapters.fakes import (
     ScriptedAssessor,
     ScriptedHardWordFinder,
     ScriptedPageReader,
+    ScriptedRawAnswerModels,
     ScriptedUnderlineFinder,
 )
-from dogear_application.assessment import Assessed, AssessmentUseCases, Dropped, Postponed
+from dogear_application.assessment import (
+    Assessed,
+    AssessmentUseCases,
+    Dropped,
+    Postponed,
+    Stale,
+)
 from dogear_application.books import BookUseCases
 from dogear_application.ports import Judgement, PageReader, PageReaderRejection, ReadPages
 from dogear_application.reading import (
@@ -318,7 +325,11 @@ async def test_a_word_that_the_passage_does_not_hold_is_not_sent(app: App) -> No
     session = await read(app, 0, ["owl", "morsel"])
 
     assert app.assessor.assessed[-1].words == ("morsel",)
-    assert len(await word_questions(app, session)) == 1
+    # The other one is explained in general (WORD-017).
+    assert [question.quote for question in await word_questions(app, session)] == [
+        "It dropped a morsel of cheese.",
+        "",
+    ]
     assert recorded(app, session) == ["owl", "morsel"]
 
 
@@ -848,7 +859,8 @@ async def test_only_a_typed_word_gets_a_near_match(app: App, way: Way) -> None:
     _ = await assess(app, session)
 
     assert app.assessor.assessed[-1].words == ()
-    assert await word_questions(app, session) == []
+    assert [question.quote for question in await word_questions(app, session)] == [""]
+    assert near_matches(app, session) == [None]
 
 
 @pytest.mark.requirement("WORD-005", "WORD-012")
@@ -872,10 +884,10 @@ async def test_a_word_without_a_near_match_stays_as_typed(app: App, typed: str, 
     session = await read(app, 0, [typed], text=text)
 
     assert app.assessor.assessed[-1].words == ()
-    assert await word_questions(app, session) == []
+    assert [question.quote for question in await word_questions(app, session)] == [""]
     assert near_matches(app, session) == [None]
     (word,) = (await collected(app)).words
-    assert (word.text, word.explanation) == (typed, None)
+    assert (word.text, word.explanation) == (typed, f"What {typed} usually means.")
 
 
 @pytest.mark.requirement("WORD-013")
@@ -1045,3 +1057,232 @@ async def test_a_typing_mistake_holds_back_no_other_word_that_is_due(app: App) -
     second = await read(app, 1, ["flatery"])
 
     assert await asked_words(app, second) == ["flattery", "morsel"]
+
+
+async def explanation_of(app: App, text: str) -> tuple[str | None, str | None, BookId]:
+    """The explanation, the quote and the book that the collection gives a word."""
+    (word,) = [each for each in (await collected(app)).words if each.text == text]
+    return word.explanation, word.quote, word.book
+
+
+@pytest.mark.requirement("WORD-017")
+@pytest.mark.parametrize("way", ["typed", "underlined", "suggested"])
+async def test_a_word_that_the_passage_lacks_is_explained_and_asked_in_general(
+    app: App, way: Way
+) -> None:
+    session = await stopped(app, 0)
+    await photograph(app, session, PAGE)
+    _ = await hand_in(app, session, ["quondam", "morsel"], way=way)
+
+    _ = await assess(app, session)
+
+    request = app.assessor.assessed[-1]
+    assert (request.words, request.general_words) == (("morsel",), ("quondam",))
+    (of_passage, general) = await word_questions(app, session)
+    assert of_passage.quote == "It dropped a morsel of cheese."
+    assert (general.quote, general.page) == ("", None)
+    assert general.word == app.database.state.named[session].words[0].id
+    assert general.word is not None
+    explanation, quote, _ = await explanation_of(app, "quondam")
+    assert (explanation, quote) == ("What quondam usually means.", None)
+    assert app.database.state.explanations[general.word].page is None
+
+
+@pytest.mark.requirement("WORD-017")
+@pytest.mark.parametrize(
+    ("typed", "text", "general"),
+    [
+        ("morsal", "A morsel is not a mortal.", ("morsal",)),
+        ("elephant", PAGE, ("elephant",)),
+        ("morsels", PAGE, ()),
+    ],
+    ids=["a tie", "near nothing", "a near match"],
+)
+async def test_a_word_is_explained_in_general_only_without_a_near_match(
+    app: App, typed: str, text: str, general: tuple[str, ...]
+) -> None:
+    _ = await read(app, 0, [typed], text=text)
+
+    assert app.assessor.assessed[-1].general_words == general
+
+
+def general_drafted(
+    word: str = "quondam",
+    explanation: str = "Once so.",
+    options: tuple[str, str, str] = ("former", "a song", "a hat"),
+) -> WordDraft:
+    return WordDraft(
+        word,
+        explanation,
+        QuestionDraft(f"What does {word} mean?", options, 0, "", "word"),
+    )
+
+
+@pytest.mark.requirement("WORD-017", "QUIZ-001")
+@pytest.mark.parametrize(
+    "written",
+    [
+        [],
+        [general_drafted(explanation="  ")],
+        [general_drafted(options=("former", "former", "a hat"))],
+        [general_drafted(word="fardel")],
+    ],
+    ids=["missing", "blank", "two equal", "another word"],
+)
+async def test_an_unusable_general_entry_leaves_that_word_without_one(
+    app: App, written: list[WordDraft]
+) -> None:
+    session = await stopped(app, 0)
+    await photograph(app, session, PAGE)
+    _ = await hand_in(app, session, ["quondam"])
+    basic = QuestionDraft("Who?", ("a", "b", "c"), 0, "The crow was pleased")
+    app.assessor.answers = [
+        Judgement([], [basic] * 3, "model-a", "assessment-5", general_words=written)
+    ]
+
+    outcome = await assess(app, session)
+
+    assert outcome == Assessed(session)
+    assert await word_questions(app, session) == []
+    assert (await collected(app)).words[0].explanation is None
+
+
+@pytest.mark.requirement("WORD-017", "ASM-015")
+async def test_general_words_do_not_make_up_for_too_few_basic_questions(app: App) -> None:
+    session = await stopped(app, 0)
+    await photograph(app, session, PAGE)
+    _ = await hand_in(app, session, ["quondam"])
+    basic = QuestionDraft("Who?", ("a", "b", "c"), 0, "The crow was pleased")
+    app.assessor.answers = [
+        Judgement([], [basic] * 2, "model-a", "assessment-5", general_words=[general_drafted()])
+    ]
+
+    outcome = await assess(app, session)
+
+    assert outcome == Postponed(session, "assessment_unusable", 1)
+    assert (await collected(app)).words[0].explanation is None
+
+
+@pytest.mark.requirement("WORD-017", "ASM-014")
+async def test_a_reading_session_without_text_gets_no_general_explanation(app: App) -> None:
+    session = await stopped(app, 0)
+    _ = await hand_in(app, session, ["quondam"])
+
+    assert await assess(app, session) == Dropped(session)
+
+    assert app.assessor.assessed == []
+    assert (await collected(app)).words[0].explanation is None
+
+
+@pytest.mark.requirement("WORD-017", "WORD-005")
+async def test_a_photo_before_the_assessment_gives_the_explanation_of_the_sentence(
+    app: App,
+) -> None:
+    session = await stopped(app, 0)
+    await photograph(app, session, OTHER_PAGE)
+    _ = await hand_in(app, session, ["morsel"])
+    await photograph(app, session, PAGE, number=2)
+
+    _ = await assess(app, session)
+
+    assert app.assessor.assessed[-1].general_words == ()
+    assert (await explanation_of(app, "morsel"))[1] == "It dropped a morsel of cheese."
+
+
+@pytest.mark.requirement("WORD-017", "ASM-014")
+async def test_a_photo_while_the_answer_is_made_makes_it_stale(app: App) -> None:
+    session = await stopped(app, 0)
+    await photograph(app, session, OTHER_PAGE)
+    _ = await hand_in(app, session, ["morsel"])
+    models = ScriptedRawAnswerModels()
+
+    async def add_page() -> None:
+        models.observe = None
+        await photograph(app, session, PAGE, number=2)
+
+    models.observe = add_page
+    racing = replace(app, assessment=replace(app.assessment, raw_models=models))
+
+    assert await assess(racing, session) == Stale(session)
+    assert (await collected(app)).words[0].explanation is None
+    assert await racing.assessment.assess_next() == Assessed(session)
+
+    assert [each.general_words for each in models.assessed] == [("morsel",), ()]
+    assert models.assessed[-1].words == ("morsel",)
+    assert (await explanation_of(app, "morsel"))[1] == "It dropped a morsel of cheese."
+
+
+@pytest.mark.requirement("WORD-017")
+async def test_a_photo_after_the_assessment_changes_nothing(app: App) -> None:
+    session = await read(app, 0, ["morsel"], text=OTHER_PAGE)
+
+    await photograph(app, session, PAGE, number=2)
+
+    assert await app.assessment.assess_next() is None
+    assert (await explanation_of(app, "morsel"))[:2] == ("What morsel usually means.", None)
+
+
+@pytest.mark.requirement("WORD-003", "WORD-004", "WORD-017")
+async def test_a_general_question_is_asked_again_and_the_word_can_be_learned(app: App) -> None:
+    first = await read(app, 0, ["quondam"])
+    await answer(app, first)
+    assert (await collected(app)).learned == 0
+
+    later = await read(app, 1, [], text=OTHER_PAGE)
+
+    (question,) = await word_questions(app, later)
+    assert (question.quote, question.page) == ("", None)
+    await answer(app, later)
+    assert (await collected(app)).learned == 1
+
+
+@pytest.mark.requirement("WORD-004", "WORD-008", "WORD-017")
+async def test_a_word_of_a_sentence_that_is_named_without_its_page_is_asked_in_general(
+    app: App,
+) -> None:
+    first = await read(app, 0, ["morsel"])
+    sentence = await explanation_of(app, "morsel")
+    _ = await read(app, 1, ["morsel"], text=OTHER_PAGE)
+
+    third = await read(app, 2, [], text=OTHER_PAGE)
+
+    (question,) = await word_questions(app, third)
+    assert question.quote == ""
+    assert await explanation_of(app, "morsel") == sentence
+    assert sentence[2] == (await view_of(app, first)).session.book
+    await answer(app, third)
+    assert (await collected(app)).learned == 1
+
+
+@pytest.mark.requirement("WORD-004", "WORD-008", "WORD-017")
+async def test_a_word_named_without_its_page_and_then_in_a_sentence_keeps_the_sentence(
+    app: App,
+) -> None:
+    _ = await read(app, 0, ["morsel"], text=OTHER_PAGE)
+    second = await read(app, 1, ["morsel"])
+
+    third = await read(app, 2, [], text=OTHER_PAGE)
+
+    (question,) = await word_questions(app, third)
+    assert question.quote == "It dropped a morsel of cheese."
+    _, quote, book = await explanation_of(app, "morsel")
+    assert (quote, book) == (question.quote, (await view_of(app, second)).session.book)
+
+
+@pytest.mark.requirement("WORD-008")
+async def test_of_two_general_explanations_the_collection_shows_the_newest(app: App) -> None:
+    _ = await read(app, 0, ["quondam"])
+    second = await read(app, 1, ["Quondam"])
+
+    explanation, quote, book = await explanation_of(app, "Quondam")
+
+    assert (explanation, quote) == ("What Quondam usually means.", None)
+    assert book == (await view_of(app, second)).session.book
+
+
+@pytest.mark.requirement("WORD-011", "WORD-017")
+async def test_a_hand_in_that_tells_nothing_of_words_gets_no_general_word(app: App) -> None:
+    session = await read(app, 0, None)
+
+    assert app.assessor.assessed[-1].general_words == ()
+    assert await word_questions(app, session) == []

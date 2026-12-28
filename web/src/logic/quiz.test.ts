@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 
 import { fakeScheduler, settled, type FakeScheduler } from "../test/fakes";
 import type { PendingWrite } from "./device-record";
-import type { Answer, Question, RecordedReadingSession } from "./ports";
+import type { Answer, Question, RecordedReadingSession, WordQuestion } from "./ports";
 import { createQuiz, submissionToRead, type Quiz } from "./quiz";
 import type { HeldAnswer } from "./quiz-record";
 
@@ -222,6 +222,62 @@ describe("SCREEN-037 the questions of both kinds", () => {
     quiz.next();
 
     expect(quiz.question.value).toMatchObject({ hint: "inferentialHint", source: { message: "tellsYou" } });
+  });
+});
+
+describe("SCREEN-073 SCREEN-095 a word question", () => {
+  const asked: WordQuestion = {
+    id: "beak",
+    text: "What does “beak” mean?",
+    options: ["a bill", "a tail", "a nest"],
+    rightOption: 0,
+    quote: "A crow held it in its beak.",
+    page: 3,
+    askedAgain: false,
+    word: "beak",
+    explanation: "The hard mouth of a bird.",
+  };
+  const general: WordQuestion = { ...asked, quote: "" };
+  delete (general as { page?: number }).page;
+
+  async function answered(question: WordQuestion): Promise<Quiz> {
+    const { quiz } = device(read({ wordQuestions: [question] }));
+    await settled();
+    return quiz;
+  }
+
+  test("of a sentence shows it before and after the answer, and no general meaning", async () => {
+    const quiz = await answered(asked);
+    const source = { message: "bookSaysPage", values: { page: "3" } };
+    expect(quiz.question.value).toMatchObject({ source, quote: asked.quote });
+
+    quiz.choose(0);
+
+    expect(quiz.question.value).toMatchObject({ source, quote: asked.quote, aboutWord: { meaning: { isGeneral: false } } });
+  });
+
+  test("without a quote has no source and no quote, and says after the answer that the meaning is general", async () => {
+    const quiz = await answered(general);
+    expect(quiz.question.value).toMatchObject({ source: null, quote: null, aboutWord: { meaning: null } });
+
+    quiz.choose(0);
+
+    expect(quiz.question.value).toMatchObject({
+      source: null,
+      quote: null,
+      aboutWord: { meaning: { word: "beak", explanation: asked.explanation, isGeneral: true } },
+    });
+  });
+
+  test("without a quote and without its word shows neither", async () => {
+    const deleted = { ...general, askedAgain: true };
+    delete (deleted as { word?: string }).word;
+    delete (deleted as { explanation?: string }).explanation;
+    const quiz = await answered(deleted);
+
+    quiz.choose(0);
+
+    expect(quiz.question.value).toMatchObject({ source: null, quote: null, aboutWord: { meaning: null } });
   });
 });
 

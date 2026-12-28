@@ -37,6 +37,7 @@ class CollectionWord:
     book: BookId
     learned: bool
     explanation: str | None = None
+    # None without an explanation and for a general one.
     quote: str | None = None
     page: int | None = None
 
@@ -155,7 +156,10 @@ class WordUseCases:
 
         def told(word: CollectedWord) -> CollectionWord:
             newest: RecordedWord = word.newest
-            explained = next((naming for naming in word.namings if naming.id in explanations), None)
+            # The newest explanation of a sentence, else the newest general one.
+            with_one = [naming for naming in word.namings if naming.id in explanations]
+            of_sentence = (each for each in with_one if not explanations[each.id].is_general)
+            explained = next(of_sentence, next(iter(with_one), None))
             found = CollectionWord(
                 newest.id, newest.text, newest.language, newest.book, word.learned
             )
@@ -169,7 +173,7 @@ class WordUseCases:
                 explained.book,
                 word.learned,
                 explanation.text,
-                explanation.quote,
+                None if explanation.is_general else explanation.quote,
                 explanation.page,
             )
 

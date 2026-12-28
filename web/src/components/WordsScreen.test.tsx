@@ -15,7 +15,7 @@ import {
 } from "../test/words";
 
 const field = "Type a word";
-const hint = "Pick up to 5. After you hand in, the app explains the words that it finds on your pages.";
+const hint = "Pick up to 5. After you hand in, the app explains them.";
 const hintWithoutPhoto =
   "Type up to 5. The app keeps them for you. It can explain a word only from a photo of your pages.";
 

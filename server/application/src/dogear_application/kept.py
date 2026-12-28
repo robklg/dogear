@@ -1,13 +1,14 @@
 """The kept photos and raw answers: when they go, and what a maintainer finds with them."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from dogear_application import passages
 from dogear_application.ports import (
     Clock,
     Database,
+    Dictionary,
     Forgotten,
     KeptOfSession,
     KeptPhoto,
@@ -26,7 +27,7 @@ from dogear_domain.reading import (
     StoryNoteSet,
     word_key,
 )
-from dogear_domain.words import NamedWords
+from dogear_domain.words import ANSWER_KEPT, NamedWords
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,9 +157,20 @@ class KeptUseCases:
     clock: Clock
     # None: the instance keeps nothing.
     retention: RetentionPeriod | None
+    # None: the instance has no dictionary.
+    dictionary: Dictionary | None = field(default=None, kw_only=True)
 
     async def forget(self) -> Forgotten:
-        """Delete what is past the retention period, and without one all that was kept."""
+        """Delete what is past the retention period, and without one all that was kept.
+
+        The answers of a dictionary that are past their time go too, and without a dictionary
+        every one (PRIV-011). The count that is returned is of photos and raw answers.
+        """
+        async with self.database.begin() as work:
+            if self.dictionary is None:
+                await work.dictionary_entries.forget_all()
+            else:
+                await work.dictionary_entries.forget_before(self.clock.now() - ANSWER_KEPT)
         async with self.database.begin() as work:
             if self.retention is None:
                 return await work.kept.forget_all()

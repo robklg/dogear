@@ -15,6 +15,7 @@ from dogear_adapters.fakes import (
     ScriptedPageReader,
     scripted_judgement,
 )
+from dogear_adapters.fixed_dictionary import FixedDictionary
 from dogear_api.background import (
     LONGEST_FAULT_WAIT_SECONDS,
     assess_pending,
@@ -38,6 +39,7 @@ from dogear_application.retries import LONGEST_RETRY_DELAY
 from dogear_domain.accounts import Account
 from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, ReadingSessionId, ScanId
+from dogear_domain.language import Language
 from dogear_domain.photo import Photo
 from dogear_domain.reading import ReadPage, Scan
 from dogear_domain.rejection import Rejected
@@ -164,6 +166,52 @@ async def test_the_first_deletion_comes_at_the_start_and_the_next_after_an_hour(
     (line,) = [line_of(record) for record in caplog.records if record.name == LOGGER]
     assert (line["event"], line["level"]) == ("kept_records_deleted", "info")
     assert (line["photos"], line["answers"]) == (1, 0)
+
+
+async def look_up_words(wiring: Wiring, *words: str) -> None:
+    async with wiring.database.begin() as work:
+        answers = dict.fromkeys(words)
+        await work.dictionary_entries.store("fixed", Language("en"), answers, wiring.clock.now())
+
+
+async def looked_up(wiring: Wiring, *words: str) -> list[str]:
+    async with wiring.database.begin() as work:
+        found = await work.dictionary_entries.of(
+            "fixed", Language("en"), words, datetime.min.replace(tzinfo=UTC)
+        )
+        return sorted(found)
+
+
+@pytest.mark.requirement("PRIV-011")
+async def test_an_answer_of_the_dictionary_goes_after_its_time(wiring: Wiring) -> None:
+    clock = wiring.clock
+    assert isinstance(clock, FixedClock)
+    informed = replace(wiring, dictionary=FixedDictionary())
+    await look_up_words(informed, "owl")
+    clock.advance(timedelta(days=89))
+    await look_up_words(informed, "fox")
+    seen: list[list[str]] = []
+
+    async def pause(_wait: float) -> None:
+        seen.append(await looked_up(informed, "owl", "fox"))
+        if len(seen) == 2:
+            raise EndOfTestError
+        clock.advance(timedelta(days=1, seconds=1))
+
+    with pytest.raises(EndOfTestError):
+        await forget_kept(informed.kept, pause=pause)
+
+    assert seen == [["fox", "owl"], ["fox"]]
+
+
+@pytest.mark.requirement("PRIV-011")
+async def test_without_a_dictionary_every_answer_of_one_goes_at_the_start(wiring: Wiring) -> None:
+    await look_up_words(wiring, "owl")
+
+    with pytest.raises(EndOfTestError):
+        await forget_kept(wiring.kept, pause=Pauses(limit=1).pause)
+
+    assert await looked_up(wiring, "owl") == []
 
 
 @pytest.mark.requirement("PRIV-007", "ASM-009")

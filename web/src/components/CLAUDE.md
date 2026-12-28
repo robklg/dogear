@@ -241,7 +241,8 @@ than others of that age.
 
 ### SCREEN-037 Questions after a reading session
 When questions arrive, the browser app shall offer them one at a time, and
-after each answer show the right one, its page and its quote.
+after each answer show the right one,
+and its page and its quote where it has them.
 Rationale: a reader learns at once what the book says, and finds the place.
 
 ### SCREEN-038 Questions hold up nobody
@@ -495,9 +496,9 @@ Nobody waits for a suggestion.
 
 ### SCREEN-073 A word question explains its word
 When a word question has its answer, the browser app shall show the sentence
-that holds the word, where an explanation is stored the word with that
-explanation unchanged below it, and for a word of an earlier reading session the
-title of its book where that book is stored.
+that holds the word where there is one, where an explanation is stored the word
+with that explanation unchanged below it, and for a word of an earlier reading
+session the title of its book where that book is stored.
 Rationale: before the answer the explanation would give it away. It is a whole
 text, so nothing introduces it. A sentence of another book needs its name. A
 deleted book takes its words along, and the question stays.
@@ -521,6 +522,13 @@ that the app keeps the words and can explain a word only from a photo of the
 pages.
 Rationale: without a page nothing tells what a word means there, and the book
 is still at hand for a photo.
+
+### SCREEN-095 A general explanation says so
+Where an explanation has no sentence of the book, the browser app shall say
+below it that the app did not find the word on the pages and that this is its
+general meaning.
+Rationale: the word can mean something else in the book, and the reader can look
+there.
 
 ### SCREEN-077 An offered challenge says what it is
 The browser app shall show an offered challenge with what it asks, what the

@@ -1,0 +1,212 @@
+[
+  {
+    "name": "nl-molen",
+    "language": "nl",
+    "own_language": "nl",
+    "tier": "starter",
+    "passage": "Roos logeerde een week bij haar oom, die naast de oude molen woonde. Elke ochtend liep ze met hem mee naar de schuur, waar de hond al stond te wachten. Op dinsdag kwam de buurman langs. Hij vertelde met veel gebaren over zijn kippen, zijn dak en het weer. Oom bleef maar knikken. Toen de man eindelijk weg was, zuchtte oom diep. \"Wat beuzelde die weer,\" zei hij, en hij pakte zijn hamer weer op. Die middag mocht Roos helpen met het hek. Het eerste uur sloeg ze elke spijker krom, maar na een tijdje kreeg ze de slag te pakken. Tegen de avond kwam er een man aan de deur die iets wilde verkopen. Oom keek hem lang aan en deed de deur weer dicht. \"Een aterling,\" bromde hij, en verder zei hij er niets over. In de keuken rook het naar soep. Roos waste haar handen en zette de borden klaar.",
+    "words": [
+      {
+        "word": "beuzelde",
+        "form_of": "beuzelen",
+        "kind": "rare",
+        "meaning": "To talk at length about trifles, to talk nonsense that does not matter."
+      },
+      {
+        "word": "aterling",
+        "kind": "rare",
+        "meaning": "A wicked, mean person, a villain."
+      },
+      {
+        "word": "slag",
+        "kind": "several",
+        "meaning": "The knack: she found out how to do it well. Not a blow and not a battle."
+      },
+      {
+        "word": "spijker",
+        "kind": "ordinary",
+        "meaning": "A nail, a thin metal pin that is hammered into wood."
+      },
+      {
+        "word": "kleinood",
+        "kind": "general",
+        "meaning": "A small precious thing, a jewel or a treasure that is dear to somebody."
+      }
+    ]
+  },
+  {
+    "name": "en-lane",
+    "language": "en",
+    "own_language": "en",
+    "tier": "starter",
+    "passage": "Ben and his gran set off along the lane just after breakfast. The hills were hidden, and by the time they reached the stile it had begun to mizzle. Gran did not mind. She pulled up her hood and walked on, talking about the farm where she had lived as a girl. At the bottom of the field they found the spring, half covered by ferns. Ben cupped his hands and drank, and the water was so cold that his teeth ached. When they came home, Grandpa was standing at the stove with his sleeves rolled up. The whole kitchen smelled of smoke and salt. \"I would fain have gone with you,\" he said, \"but somebody had to see to lunch.\" He slid three collops onto a plate and put it in front of Ben. Ben ate every bit, wiped the plate with his bread and asked whether there was more. Grandpa laughed and reached for the pan.",
+    "words": [
+      {
+        "word": "fain",
+        "kind": "rare",
+        "meaning": "Gladly, willingly: he would have liked to go with them."
+      },
+      {
+        "word": "collops",
+        "form_of": "collop",
+        "kind": "rare",
+        "meaning": "Slices of meat, especially of bacon, that are fried."
+      },
+      {
+        "word": "spring",
+        "kind": "several",
+        "meaning": "A place where water comes out of the ground. Not the season and not a jump."
+      },
+      {
+        "word": "sleeves",
+        "kind": "ordinary",
+        "meaning": "The parts of a shirt or a jumper that cover the arms."
+      },
+      {
+        "word": "gloaming",
+        "kind": "general",
+        "meaning": "Twilight, the dim light of the evening after sunset."
+      }
+    ]
+  },
+  {
+    "name": "nl-markt",
+    "language": "nl",
+    "own_language": "nl",
+    "tier": "explorer",
+    "passage": "Op zaterdag stond Kees al vroeg achter de kraam van zijn tante. Zij verkocht kaas en eieren, en hij mocht het wisselgeld tellen. Het was druk op het plein. Halverwege de ochtend stootte Kees met zijn elleboog tegen een stapel doosjes. De eieren rolden over de stenen. Hij wachtte bang af, maar zijn tante gispte hem niet. Ze keek alleen even op en haalde een emmer. Later bracht ze hem een blad met twee koppen chocolademelk. Ze gingen op een omgekeerde krat zitten en keken naar de mensen. Aan de overkant zat een oude vrouw op een kleedje, met haar mand leeg naast zich. Tante stond schielijk op. Ze sneed een flink stuk kaas af, wikkelde het in papier en liep ermee naar de overkant. \"Wie zelf genoeg heeft, kan ook iets doen tegen andermans nooddruft,\" zei ze toen ze terugkwam. Kees knikte, al wist hij niet precies wat ze bedoelde.",
+    "words": [
+      {
+        "word": "gispte",
+        "form_of": "gispen",
+        "kind": "rare",
+        "meaning": "To rebuke somebody, to tell them off for what they did."
+      },
+      {
+        "word": "nooddruft",
+        "kind": "rare",
+        "meaning": "Want, need: the state of lacking what one needs to live."
+      },
+      {
+        "word": "blad",
+        "kind": "several",
+        "meaning": "A tray to carry cups on. Not a leaf and not a sheet of paper."
+      },
+      {
+        "word": "emmer",
+        "kind": "ordinary",
+        "meaning": "A bucket."
+      },
+      {
+        "word": "lafenis",
+        "kind": "general",
+        "meaning": "Something that refreshes or relieves somebody, such as a cool drink for one who is thirsty."
+      }
+    ]
+  },
+  {
+    "name": "en-harbour",
+    "language": "en",
+    "own_language": "nl",
+    "tier": "explorer",
+    "passage": "The ferry to the island left the harbour at ten, and Ada made sure that she was first on board. She found a place at the front, where the wind was strongest. Her brother stayed inside with his puzzle book. Halfway across the sound the engine slowed, and a man in a blue jersey pointed at the water. Three seals were watching them. On the island the path led up to a round tower. A guide waited at the foot of it, leaning on a stick. He told them that he had been keeper of the light for two thousand sennights, and that he still dreamed about the stairs. \"Go round the outside first,\" he said, \"and never go widdershins, or you will have bad luck.\" Ada laughed, but she did as she was told. From the top they could see the whole coast. The man had brought a fardel with bread and apples, which he opened on the wall and shared with them.",
+    "words": [
+      {
+        "word": "sennights",
+        "form_of": "sennight",
+        "kind": "rare",
+        "meaning": "Weeks: he was the keeper for two thousand weeks."
+      },
+      {
+        "word": "widdershins",
+        "kind": "rare",
+        "meaning": "Anticlockwise, against the way the sun moves."
+      },
+      {
+        "word": "sound",
+        "kind": "several",
+        "meaning": "A narrow stretch of sea between the mainland and an island. Not a noise."
+      },
+      {
+        "word": "seals",
+        "kind": "ordinary",
+        "meaning": "Sea animals with flippers that rest on rocks and beaches."
+      },
+      {
+        "word": "sward",
+        "kind": "general",
+        "meaning": "A stretch of ground that is covered with short grass."
+      }
+    ]
+  },
+  {
+    "name": "nl-klokken",
+    "language": "nl",
+    "own_language": "nl",
+    "tier": "navigator",
+    "passage": "In het depot van het museum rook het naar stof en oud hout. Yara liep er een middag mee met de man die de kostuums verzorgde. Hij trok laden open en vertelde bij elk stuk wie het gedragen had. Onderin een kist lagen twee verschoten wambuizen met koperen knoopjes. Yara mocht ze niet aanraken zonder handschoenen. Buiten kwam een bank van mist vanaf de rivier opzetten, en binnen moest de lamp aan. De man praatte door over de schutter die een van de twee ooit had gedragen. Volgens de oude papieren had die zijn kameraden in de steek gelaten en daarna alles ontkend. In de stad noemden ze hem jarenlang een aterling. Toen sloeg de klok vijf, en de man borg schielijk alles weer op, want de portier sloot om kwart over de poort. Yara hielp met het vloeipapier. Op weg naar huis dacht ze nog steeds aan de knoopjes, en aan de vraag of het verhaal wel klopte.",
+    "words": [
+      {
+        "word": "wambuizen",
+        "form_of": "wambuis",
+        "kind": "rare",
+        "meaning": "A doublet: a close-fitting jacket that men wore in former centuries."
+      },
+      {
+        "word": "schielijk",
+        "kind": "rare",
+        "meaning": "Quickly, in a sudden hurry."
+      },
+      {
+        "word": "bank",
+        "kind": "several",
+        "meaning": "A thick, low mass of fog. Not a seat and not a place for money."
+      },
+      {
+        "word": "handschoenen",
+        "kind": "ordinary",
+        "meaning": "Gloves."
+      },
+      {
+        "word": "snood",
+        "kind": "general",
+        "meaning": "Wicked, with an evil intention."
+      }
+    ]
+  },
+  {
+    "name": "en-manor",
+    "language": "en",
+    "own_language": "en",
+    "tier": "navigator",
+    "passage": "The house had been shut for years when Imre's family was asked to look after it for the summer. His mother took the keys, and he took the torch. Most of the shutters were stuck fast, and they had to work them open one by one with a knife from the kitchen. In the library the furniture stood under grey sheets. Imre lifted a corner and found a desk, and in the desk a bundle of letters tied with tape. They had been written by a quondam gardener to somebody in the village. He complained that it had mizzled for a fortnight, that the roof of the glasshouse leaked and that his back would no longer bear a fardel of firewood. Imre read them aloud at supper. His mother listened with her chin on her hand. When he had finished, she asked for the first one again, and they sat at the table until the candle had burned down.",
+    "words": [
+      {
+        "word": "mizzled",
+        "form_of": "mizzle",
+        "kind": "rare",
+        "meaning": "It rained in very fine drops, a drizzle."
+      },
+      {
+        "word": "fardel",
+        "kind": "rare",
+        "meaning": "A bundle or a load that is carried."
+      },
+      {
+        "word": "fast",
+        "kind": "several",
+        "meaning": "Firmly fixed, so that they did not move. Not quick."
+      },
+      {
+        "word": "shutters",
+        "kind": "ordinary",
+        "meaning": "Wooden covers that close over a window."
+      },
+      {
+        "word": "betimes",
+        "kind": "general",
+        "meaning": "Early, in good time."
+      }
+    ]
+  }
+]

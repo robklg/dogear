@@ -148,9 +148,15 @@ _Avoid_: fuzzy match, correction
 
 **Underline**: A line that a reader drew under a word of a page, or under a few words together, mostly in pencil. It can go on under the next line of print.
 
-**Explanation**: What an unknown word means in the sentence that holds it, with the other word of that sentence where the meaning depends on it, in the app language, as a model writes it.
+**Explanation**: What an unknown word means in the sentence that holds it, with the other word of that sentence where the meaning depends on it, or in general, in the app language, as a model writes it.
 
-**Word question**: A question about what an unknown word means in its sentence. It is asked in the reading session of the word and asked again in later ones and in a challenge.
+**General explanation**: An explanation of an unknown word that the passage does not hold: its usual meaning, without a quote of the book.
+
+**Dictionary**: The service outside the instance that the core server asks what a word can mean.
+
+**Dictionary entry**: What the dictionary says of one word in one language: its meanings, with the addresses of its pages. The model reads it, and no reader sees it.
+
+**Word question**: A question about what an unknown word means in its sentence, or in general where its explanation is a general one. It is asked in the reading session of the word and asked again in later ones and in a challenge.
 
 **Understanding**: How well a reader understood a passage, from 0 to 100, derived from their answers to the basic questions.
 

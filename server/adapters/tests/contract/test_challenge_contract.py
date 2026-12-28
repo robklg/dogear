@@ -183,6 +183,18 @@ class ChallengeContract:
             CHECK.id: [ChallengeQuestion(QUESTIONS[0]), ChallengeQuestion(QUESTIONS[1], first)]
         }
 
+    @pytest.mark.requirement("WORD-017")
+    async def test_a_question_without_a_quote_is_read_back(self, database: Database) -> None:
+        await store_accounts(database)
+        general = tuple(replace(question, quote="", page=None) for question in QUESTIONS)
+        async with database.begin() as work:
+            assert await work.challenges.add(CHECK, general)
+
+        async with database.begin() as work:
+            found = await work.challenges.questions_of([CHECK.id])
+
+        assert [each.question for each in found[CHECK.id]] == list(general)
+
     @pytest.mark.requirement("CHAL-002")
     async def test_two_answers_of_one_challenge_wait_for_each_other(
         self, database: Database

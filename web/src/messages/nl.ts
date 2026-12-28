@@ -526,7 +526,7 @@ export const nl: Messages = {
   timeSaveAction: "Bewaar",
   timeCancelAction: "Annuleer",
   wordsTitle: "Welke woorden kende je nog niet?",
-  wordsHint: "Kies er hoogstens {count}. Als je hebt ingeleverd, legt de app de woorden uit die op je bladzijden staan.",
+  wordsHint: "Kies er hoogstens {count}. Als je hebt ingeleverd, legt de app ze uit.",
   wordsHintWithoutPhoto:
     "Typ er hoogstens {count}. De app bewaart ze voor je. Een woord uitleggen kan alleen met een foto van je bladzijden.",
   wordsField: "Typ een woord",
@@ -544,7 +544,8 @@ export const nl: Messages = {
   collectionCount: "{learned} van de {total} geleerd",
   collectionLearned: "geleerd",
   collectionUnexplained:
-    "Bij dit woord staat geen uitleg. De app kan woorden uitleggen die op de foto's van je bladzijden staan.",
+    "Bij dit woord staat geen uitleg. De app kan woorden uitleggen als je foto's van je bladzijden maakt.",
+  generalMeaning: "De app vond dit woord niet op je bladzijden. Dit is de algemene betekenis.",
   collectionEmpty: "Hier komen de woorden die je nog niet kende.",
   collectionOffline: "Je ziet je woorden als de app de server weer bereikt.",
   collectionMoreAction: "Meer laten zien",

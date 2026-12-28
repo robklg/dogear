@@ -11,6 +11,7 @@ from dogear_adapters.fakes import (
     FixedClock,
     MemoryDatabase,
     ScriptedAssessor,
+    ScriptedDictionary,
     ScriptedPageReader,
     ScriptedRawAnswerModels,
 )
@@ -18,6 +19,7 @@ from dogear_application.assessment import AssessmentUseCases, Stale
 from dogear_application.books import BookUseCases
 from dogear_application.kept import KeptUseCases, RetentionPeriod, Wanted
 from dogear_application.ports import (
+    DictionaryEntry,
     Judgement,
     KeptAnswer,
     KeptOfSession,
@@ -323,9 +325,10 @@ async def test_without_a_retention_period_all_that_was_kept_goes(app: App) -> No
     assert app.database.state.scans[SCAN].pages
 
 
-async def hand_in(app: App, goals: Sequence[Skill] = ()) -> None:
+async def hand_in(app: App, goals: Sequence[Skill] = (), words: Sequence[str] = ()) -> None:
     _ = await stop_session(app, goals=goals)
-    _ = await app.reading.submit_summary(READER, SESSION, "A fox waits.", NOW)
+    named: GivenWords = [(word, "typed") for word in words]
+    _ = await app.reading.submit_summary(READER, SESSION, "A fox waits.", NOW, named or None)
     _ = await app.reading.pages_complete(READER, SESSION, "nl")
 
 
@@ -507,6 +510,45 @@ async def test_each_attempt_of_an_assessment_is_kept_with_what_the_model_was_tol
     asked = app.models.assessed[0]
     assert {answer.told for answer in kept} == {ToldToModel(DUTCH, asked.youngest, asked.oldest)}
     assert {answer.scan for answer in kept} == {None}
+
+
+@pytest.mark.requirement("PRIV-006")
+async def test_a_kept_answer_names_what_was_looked_up_for_its_attempt(app: App) -> None:
+    await hand_in(app, goals=("vocabulary",), words=("fox", "quondam", "river"))
+    _ = await app.scan()
+    entry = DictionaryEntry("# An animal.", ())
+    dictionary = ScriptedDictionary({"fox": entry})
+    informed = replace(app.assessment, dictionary=dictionary)
+    app.models.assessment = Rejected("assessor_unavailable")
+    app.models.assessment_answers = [raw("the first")]
+    dictionary.rejected = Rejected("dictionary_unavailable")
+    _ = await informed.assess_next()
+    dictionary.rejected = None
+    app.models.assessment = None
+    app.models.assessment_answers = [raw("the second")]
+    app.clock.advance(timedelta(hours=1))
+    _ = await informed.assess_next()
+
+    told = [each.told for each in await app.answers() if each.kind == "assessment"]
+
+    looked_up = [
+        {each.word: each.entry for each in one.dictionary or ()} for one in told if one is not None
+    ]
+    # No word got an answer in the first attempt.
+    assert looked_up == [{}, {"fox": entry, "quondam": None, "river": None}]
+
+
+@pytest.mark.requirement("PRIV-006")
+async def test_a_kept_answer_without_a_dictionary_names_no_lookup(app: App) -> None:
+    await hand_in(app, goals=("vocabulary",), words=("quondam",))
+    _ = await app.scan()
+    app.models.assessment_answers = [raw("the assessment")]
+
+    _ = await app.assessment.assess_next()
+
+    (told,) = [each.told for each in await app.answers() if each.kind == "assessment"]
+    assert told is not None
+    assert told.dictionary is None
 
 
 async def set_age(app: App, born: int) -> None:

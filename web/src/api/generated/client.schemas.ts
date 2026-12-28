@@ -403,12 +403,12 @@ export interface UnknownWord {
   /** Whether the reader knew it when a later reading session or a challenge asked it again. */
   learned: boolean;
   /**
-     * What the word means in its sentence, in the app language. Present once a model has written it.
+     * What the word means in its sentence, or in general where no quote comes with it, in the app language. Present once a model has written it.
      * @maxLength 1000
      */
   explanation?: string;
   /**
-     * The sentence of the book that holds the word. Present with the explanation.
+     * The sentence of the book that holds the word. Left out where the explanation is a general one, because the app found the word on no page.
      * @maxLength 1000
      */
   quote?: string;
@@ -709,7 +709,7 @@ export interface Question {
 }
 
 /**
- * A multiple-choice question about what an unknown word means in its sentence. It is answered once.
+ * A multiple-choice question about what an unknown word means in its sentence, or in general where its quote is empty. It is answered once.
  */
 export interface WordQuestion {
   /** The identifier of the question. */
@@ -733,7 +733,7 @@ export interface WordQuestion {
      */
   rightOption: number;
   /**
-     * The sentence of the book that holds the word.
+     * The sentence of the book that holds the word. Empty where the app found the word on no page: the question and the explanation are then about its general meaning.
      * @maxLength 1000
      */
   quote: string;
@@ -754,7 +754,7 @@ export interface WordQuestion {
   /** The word that is asked about, as the book prints it where a typed word was taken as a near match. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay. */
   word?: string;
   /**
-     * What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.
+     * What the word means in its sentence, or in general where the quote is empty, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.
      * @maxLength 1000
      */
   explanation?: string;

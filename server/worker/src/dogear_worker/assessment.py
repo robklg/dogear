@@ -6,12 +6,18 @@ number of times. A log line holds a number, never a text.
 """
 
 import asyncio
+import unicodedata
 from collections.abc import Sequence
 
 from pydantic import JsonValue, ValidationError
 
 from dogear_logs.events import get_logger
-from dogear_worker.check_format import CheckWithWords, ExplainedWord
+from dogear_worker.check_format import (
+    CheckWithGeneralWords,
+    CheckWithWords,
+    ExplainedWord,
+    GeneralWord,
+)
 from dogear_worker.page_reading import broken_rule
 from dogear_worker.ports import BrokenOutput, CheckWritten, LlmProvider, ProviderUnavailable
 from dogear_worker.rubrics import VERSION, instructions_for
@@ -22,6 +28,8 @@ from dogear_worker_contract.assessment import (
     AssessmentResponse,
 )
 from dogear_worker_contract.assessment import ExplainedWord as ContractWord
+from dogear_worker_contract.assessment import GeneralWord as ContractGeneralWord
+from dogear_worker_contract.message import Message
 
 logger = get_logger(__name__)
 ATTEMPTS = 2
@@ -30,23 +38,28 @@ TIME_LIMIT_SECONDS = 100.0
 
 
 def assessed_material(request: AssessmentRequest) -> str:
-    """What happened before, the passage, and the summary and the words where there are some."""
+    """What happened before, the passage, and each of the summary, the words, the general
+    words and the dictionary entries where there are some."""
     summary = [] if request.summary is None else [tagged("summary", request.summary)]
-    words = [tagged("words", "\n".join(request.words))] if request.words else []
-    return "\n\n".join([material_of(request), *summary, *words])
+    entries = "\n\n".join(f"word: {entry.word}\n{entry.text}" for entry in request.dictionary)
+    blocks = (
+        ("words", "\n".join(request.words)),
+        ("general_words", "\n".join(request.general_words)),
+        ("dictionary", entries),
+    )
+    named = [tagged(tag, text) for tag, text in blocks if text]
+    return "\n\n".join([material_of(request), *summary, *named])
 
 
 def usable_words(
-    request: AssessmentRequest, written: Sequence[ExplainedWord]
+    written: Sequence[ExplainedWord | GeneralWord], contract: type[Message]
 ) -> list[dict[str, JsonValue]]:
-    """The entries of asked words that the worker contract holds. The others are left out."""
-    if not request.words:
-        return []
+    """The entries that the worker contract holds. The others are left out."""
     usable: list[dict[str, JsonValue]] = []
     for each in written:
         entry = each.model_dump(mode="json")
         try:
-            _ = ContractWord.model_validate(entry)
+            _ = contract.model_validate(entry)
         except ValidationError:
             logger.warning("llm_provider_word_outside_format")
             continue
@@ -54,11 +67,25 @@ def usable_words(
     return usable[:ASKED_WORDS_MAX]
 
 
+def letters_of(word: str) -> str:
+    """The word in NFC, without case, spacing and punctuation. It takes at least every spelling
+    that the core server takes for the word."""
+    composed = unicodedata.normalize("NFC", word)
+    return "".join(sign for sign in composed.casefold() if sign.isalnum())
+
+
 def checked(request: AssessmentRequest, written: CheckWritten) -> AssessmentResponse | BrokenOutput:
-    answer = written.check.model_dump(mode="json", exclude={"words"})
+    answer = written.check.model_dump(mode="json", exclude={"words", "general_words"})
     check = written.check
-    entries = usable_words(request, check.words if isinstance(check, CheckWithWords) else ())
+    words = check.words if request.words and isinstance(check, CheckWithWords) else ()
+    entries = usable_words(words, ContractWord)
     answer |= {"words": entries} if entries else {}
+    asked_general = {letters_of(word) for word in request.general_words}
+    general = check.general_words if isinstance(check, CheckWithGeneralWords) else ()
+    entries = usable_words(
+        [each for each in general if letters_of(each.word) in asked_general], ContractGeneralWord
+    )
+    answer |= {"general_words": entries} if entries else {}
     if request.summary is None:
         answer |= {"misunderstandings": [], "missing": []}
     asked = {

@@ -133,6 +133,21 @@ next line of print.
 Rationale: a term of several words means something as a whole, wherever the print
 breaks its line.
 
+### WORD-022 The passage decides, not the dictionary
+Where an assessment request holds dictionary entries, the assessment worker shall
+give them to the model with the instruction to take the meaning that fits the
+sentence, to go by the passage where none does, and to take the usual meaning for
+a general word.
+Rationale: a dictionary lists every meaning of a word and may lack the one that
+the author gives it.
+
+### WORD-023 A general explanation is of the word alone
+Where an assessment request names general words, the assessment worker shall ask
+for the usual meaning of each and a question about it, and answer with each entry
+that the model gave in the format, and leave out the others.
+Rationale: nothing tells what the word means in the book, so nothing is said about
+it. As WORD-009, one broken entry costs no assessment.
+
 ## Decisions
 
 - `DOGEAR_PAGE_READER` also chooses the `NoteWriter`, `PageBreakChecker`,

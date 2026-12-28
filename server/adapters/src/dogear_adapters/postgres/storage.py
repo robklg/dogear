@@ -10,11 +10,12 @@ from collections import defaultdict
 from collections.abc import AsyncGenerator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal, assert_never, override
 from uuid import UUID
 
+from pydantic import TypeAdapter
 from sqlalchemy import (
     Column,
     ColumnElement,
@@ -56,6 +57,7 @@ from dogear_adapters.postgres.schema import (
     accounts,
     answer_answered_at,
     answer_kept_at,
+    answer_kept_dictionary,
     answer_kept_id,
     answer_kept_instructions,
     answer_kept_kind,
@@ -110,12 +112,19 @@ from dogear_adapters.postgres.schema import (
     choice_question,
     cover_book,
     cover_image,
+    dictionary_entries,
     discarded_reading_sessions,
     discarded_session,
     due_at,
     due_attempts,
     due_language,
     due_session,
+    entry_dictionary,
+    entry_language,
+    entry_looked_up_at,
+    entry_sources,
+    entry_text,
+    entry_word,
     explained_word,
     explanation_near_match,
     explanation_page,
@@ -272,12 +281,15 @@ from dogear_application.ports import (
     Challenges,
     Credential,
     Database,
+    DictionaryEntries,
+    DictionaryEntry,
     Forgotten,
     KeptAnswer,
     KeptOfSession,
     KeptPhoto,
     KeptRecords,
     ListedPhoto,
+    LookedUp,
     PageBreaks,
     Pages,
     PasswordHash,
@@ -2428,12 +2440,87 @@ def age_if_any(stored: object) -> int | None:
     raise ValueError("unknown age")
 
 
+LOOKED_UP = TypeAdapter(tuple[LookedUp, ...])
+
+
 def told_stored(
-    language: str | None, youngest: int | None, oldest: int | None
+    language: str | None, youngest: int | None, oldest: int | None, dictionary: object
 ) -> ToldToModel | None:
     if language is None or youngest is None:
         return None
-    return ToldToModel(stored_language(language), youngest, oldest)
+    looked_up = None if dictionary is None else LOOKED_UP.validate_python(dictionary)
+    return ToldToModel(stored_language(language), youngest, oldest, looked_up)
+
+
+def looked_up_stored(told: ToldToModel | None) -> object:
+    if told is None or told.dictionary is None:
+        return None
+    return [asdict(each) for each in told.dictionary]
+
+
+@dataclass(frozen=True, slots=True)
+class PostgresDictionaryEntries(DictionaryEntries):
+    connection: AsyncConnection
+
+    @override
+    async def of(
+        self, dictionary: str, language: Language, words: Sequence[str], since: datetime
+    ) -> Mapping[str, DictionaryEntry | None]:
+        if not words:
+            return {}
+        statement = select(entry_word, entry_text, entry_sources).where(
+            entry_dictionary == dictionary,
+            entry_language == language,
+            entry_word.in_(words),
+            entry_looked_up_at > since,
+        )
+        return {
+            word: None if text is None else DictionaryEntry(text, tuple(sources))
+            for word, text, sources in (await self.connection.execute(statement)).all()
+        }
+
+    @override
+    async def store(
+        self,
+        dictionary: str,
+        language: Language,
+        answers: Mapping[str, DictionaryEntry | None],
+        at: datetime,
+    ) -> None:
+        if not answers:
+            return
+        # In one order, so that two units of work never wait for each other.
+        rows = [
+            {
+                entry_dictionary.name: dictionary,
+                entry_language.name: language,
+                entry_word.name: word,
+                entry_text.name: None if entry is None else entry.text,
+                entry_sources.name: [] if entry is None else list(entry.sources),
+                entry_looked_up_at.name: at,
+            }
+            for word, entry in sorted(answers.items())
+        ]
+        statement = insert(dictionary_entries).values(rows)
+        _ = await self.connection.execute(
+            statement.on_conflict_do_update(
+                index_elements=[entry_dictionary, entry_language, entry_word],
+                set_={
+                    column.name: statement.excluded[column.name]
+                    for column in (entry_text, entry_sources, entry_looked_up_at)
+                },
+            )
+        )
+
+    @override
+    async def forget_before(self, moment: datetime) -> None:
+        _ = await self.connection.execute(
+            delete(dictionary_entries).where(entry_looked_up_at <= moment)
+        )
+
+    @override
+    async def forget_all(self) -> None:
+        _ = await self.connection.execute(delete(dictionary_entries))
 
 
 @dataclass(frozen=True, slots=True)
@@ -2476,6 +2563,7 @@ class PostgresKeptRecords(KeptRecords):
                 answer_kept_language.name: None if each.told is None else each.told.own,
                 answer_kept_youngest.name: None if each.told is None else each.told.youngest,
                 answer_kept_oldest.name: None if each.told is None else each.told.oldest,
+                answer_kept_dictionary.name: looked_up_stored(each.told),
             }
             for each in answers
             if each.scan is None or (each.scan, each.session) in held
@@ -2542,6 +2630,7 @@ class PostgresKeptRecords(KeptRecords):
                 answer_kept_language,
                 answer_kept_youngest,
                 answer_kept_oldest,
+                answer_kept_dictionary,
             )
             .where(answer_kept_session == session)
             .order_by(answer_kept_at, answer_kept_id)
@@ -2564,7 +2653,7 @@ class PostgresKeptRecords(KeptRecords):
                     kind=raw_answer_kind_of(kind),
                     raw=RawAnswer(text, stop_reason, model, instructions),
                     kept_at=utc(moment),
-                    told=told_stored(language, youngest, oldest),
+                    told=told_stored(language, youngest, oldest, row[11]),
                 )
             )
         return KeptOfSession(listed, kept)
@@ -2630,6 +2719,11 @@ class PostgresUnitOfWork(UnitOfWork):
     @override
     def unknown_words(self) -> UnknownWords:
         return PostgresUnknownWords(self.connection)
+
+    @property
+    @override
+    def dictionary_entries(self) -> DictionaryEntries:
+        return PostgresDictionaryEntries(self.connection)
 
     @property
     @override

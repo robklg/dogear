@@ -1,5 +1,6 @@
 """What every implementation of the storage of kept photos and raw answers does."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -9,11 +10,13 @@ from dogear_adapters.fakes import MemoryDatabase
 from dogear_adapters.postgres.storage import PostgresDatabase
 from dogear_application.ports import (
     Database,
+    DictionaryEntry,
     Forgotten,
     KeptAnswer,
     KeptOfSession,
     KeptPhoto,
     ListedPhoto,
+    LookedUp,
     PasswordHash,
     RawAnswer,
     ToldToModel,
@@ -145,6 +148,31 @@ class KeptContract:
         await keep(database, about_photo(22, session=NEXT))
 
         assert (await identifiers(database), await identifiers(database, NEXT)) == ([], [])
+
+    @pytest.mark.requirement("PRIV-006")
+    async def test_what_the_dictionary_answered_comes_back_with_the_answer(
+        self, database: Database
+    ) -> None:
+        await store_sessions(database)
+        entry = DictionaryEntry("# A small piece.", ("https://example.org/1",))
+        looked_up = (LookedUp("Morsel", entry), LookedUp("quondam", None))
+        with_entries = replace(
+            about_assessment(21), told=ToldToModel(Language("nl"), 9, 11, looked_up)
+        )
+        none_answered = replace(
+            about_assessment(22, at=NOW + SECOND), told=ToldToModel(Language("nl"), 9, 11, ())
+        )
+        no_lookup = about_assessment(23, at=NOW + 2 * SECOND)
+        await keep(database, with_entries, none_answered, no_lookup)
+
+        answers = (await of(database)).answers
+
+        assert answers == [with_entries, none_answered, no_lookup]
+        assert [each.told.dictionary for each in answers if each.told is not None] == [
+            looked_up,
+            (),
+            None,
+        ]
 
     async def test_a_character_that_the_database_does_not_store_is_left_out(
         self, database: Database

@@ -8,7 +8,15 @@ import re
 from dataclasses import dataclass
 from typing import override
 
-from dogear_worker.check_format import Check, CheckWithWords, ExplainedWord, Missing, Question
+from dogear_worker.check_format import (
+    Check,
+    CheckWithGeneralWords,
+    CheckWithWords,
+    ExplainedWord,
+    GeneralWord,
+    Missing,
+    Question,
+)
 from dogear_worker.ports import CheckWritten, LlmProvider, ProviderUnavailable
 from dogear_worker.rubrics import VERSION
 from dogear_worker_contract.assessment import AssessmentRequest
@@ -60,6 +68,43 @@ def fixed_words(request: AssessmentRequest) -> tuple[ExplainedWord, ...]:
     )
 
 
+def fixed_general_words(request: AssessmentRequest) -> tuple[GeneralWord, ...]:
+    return tuple(
+        GeneralWord(
+            word=word,
+            explanation=f"What {word} usually means.",
+            question=f"What does {word} mean?",
+            options=("What it means", "A spaceship", "A recipe"),
+            answer=0,
+        )
+        for word in request.general_words
+    )
+
+
+def fixed_answer(request: AssessmentRequest) -> Check:
+    """The check in the format of the request."""
+    check = fixed_check(request)
+    if not (request.words or request.general_words):
+        return check
+    with_words = CheckWithWords(
+        misunderstandings=check.misunderstandings,
+        missing=check.missing,
+        basic_questions=check.basic_questions,
+        inferential_questions=check.inferential_questions,
+        words=fixed_words(request),
+    )
+    if not request.general_words:
+        return with_words
+    return CheckWithGeneralWords(
+        misunderstandings=with_words.misunderstandings,
+        missing=with_words.missing,
+        basic_questions=with_words.basic_questions,
+        inferential_questions=with_words.inferential_questions,
+        words=with_words.words,
+        general_words=fixed_general_words(request),
+    )
+
+
 def fixed_check(request: AssessmentRequest) -> Check:
     """The questions that are asked, the right option first, and one thing left out."""
     quote = " ".join(request.passage[0].split()[:QUOTED_WORDS])
@@ -78,15 +123,7 @@ class FixedProvider(LlmProvider):
     async def check(
         self, request: AssessmentRequest, instructions: str, material: str
     ) -> CheckWritten | ProviderUnavailable:
-        check = fixed_check(request)
-        if request.words:
-            check = CheckWithWords(
-                misunderstandings=check.misunderstandings,
-                missing=check.missing,
-                basic_questions=check.basic_questions,
-                inferential_questions=check.inferential_questions,
-                words=fixed_words(request),
-            )
+        check = fixed_answer(request)
         raw = RawAnswer(
             text=check.model_dump_json(),
             stop_reason="end_turn",

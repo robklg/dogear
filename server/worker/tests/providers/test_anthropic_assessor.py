@@ -5,6 +5,7 @@ import json
 import httpx2
 import pytest
 from anthropic import DefaultAsyncHttpxClient
+from pydantic import BaseModel, Field
 
 from dogear_logs.lines import JsonLines
 from dogear_worker import rubrics
@@ -99,6 +100,54 @@ async def test_a_raw_answer_longer_than_its_bound_is_cut_and_the_answer_is_still
 
     assert isinstance(output, CheckWritten)
     assert output.raw == raw(padded[:RAW_ANSWER_MAX_LENGTH])
+
+
+class AskedSchema(BaseModel):
+    properties: dict[str, object]
+
+
+class AskedFormat(BaseModel):
+    format_schema: AskedSchema = Field(alias="schema")
+
+
+class AskedOutput(BaseModel):
+    format: AskedFormat
+
+
+class Asked(BaseModel):
+    """What of a request to the model says which format its answer takes."""
+
+    output_config: AskedOutput
+
+
+@pytest.mark.requirement("WORD-023")
+@pytest.mark.parametrize(
+    ("update", "extra"),
+    [
+        ({}, set[str]()),
+        ({"words": ["crow"]}, {"words"}),
+        ({"general_words": ["quondam"]}, {"words", "general_words"}),
+        ({"words": ["crow"], "general_words": ["quondam"]}, {"words", "general_words"}),
+    ],
+    ids=["no words", "words", "general words", "both"],
+)
+async def test_the_format_asked_of_the_model_follows_from_the_words(
+    update: dict[str, list[str]], extra: set[str]
+) -> None:
+    sent: list[bytes] = []
+
+    def answered(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request.content)
+        return message(ANSWER)
+
+    client = DefaultAsyncHttpxClient(transport=httpx2.MockTransport(answered))
+    assessor = AnthropicAssessor(api_key="test-key", http_client=client)
+
+    _ = await assessor.check(REQUEST.model_copy(update=update), "Check.", SENTENCE)
+
+    asked = Asked.model_validate_json(sent[0])
+    plain = {"misunderstandings", "missing", "basic_questions", "inferential_questions"}
+    assert set(asked.output_config.format.format_schema.properties) == plain | extra
 
 
 @pytest.mark.requirement("KEPT-003")

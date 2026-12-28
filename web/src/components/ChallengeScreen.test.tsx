@@ -257,6 +257,21 @@ test("SCREEN-073 SCREEN-082 an answered question of a check shows the word with 
   expect(main()).not.toContain("means:");
 });
 
+test("SCREEN-095 an answered question of a check about a word that no page holds says that its meaning is general", async () => {
+  await opened({ ...words, questions: [{ ...question(1, "perched"), quote: "" }] });
+  await toChallenge("Your challenge");
+  const line = "The app did not find this word on your pages. This is its general meaning.";
+  expect(main()).not.toContain(line);
+
+  press("Thirsty");
+
+  await waitFor(() => {
+    expect(main()).toContain(line);
+  });
+  expect(screen.getByRole("main").querySelector("blockquote")).toBeNull();
+  expect(main()).not.toContain("The book says");
+});
+
 test("SCREEN-082 DEVICE-021 an answer that is stored after the run shows, and so does the count", async () => {
   const made = await opened({ ...words, lastDay: "2026-03-14" });
   await toChallenge("Your challenge");

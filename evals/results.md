@@ -1,12 +1,12 @@
 # Results of the evaluation
 
 The first part is about the check of a summary. "Memory of earlier reading
-sessions" compares what that check knows of the book so far. The last six
+sessions" compares what that check knows of the book so far. The last seven
 sections are about the framing and the legibility of a page, about whether
 the text runs on from page to page, about whether a question is of its kind,
 about whether a model finds pencil underlines on a photo, about turned
-photos and regions, and about whether an explanation is of the word in its
-sentence.
+photos and regions, about whether an explanation is of the word in its
+sentence, and about whether a dictionary helps an explanation.
 
 Measurements of one full run, on 2026-12-23, with the texts, cases,
 instructions and code of commit `eef3b46`. A later run is compared with these.
@@ -437,4 +437,48 @@ What the results do not show:
 - The key asks for words of the passage. An explanation that tells the same in
   other words does not name them.
 - Nobody measures whether a child reads an explanation easily.
+- Each request is sent once, without the second attempt of the worker.
+
+## Whether a dictionary helps an explanation
+
+Measured on 2026-12-28 in one run of `make eval SET=dictionary`, after
+`make eval SET=dictionary-lookup` had looked up the words on Wiktionary. Six
+invented passages in two languages, for the three tiers. Each names five words:
+two rare or old ones, one of them an inflected form; one with several meanings,
+used in a less usual one; one ordinary one; and one general word, which the
+passage does not hold. The dictionary had an entry for 30 of 30 words, and each
+inflected form brought the lines of its base form. Each passage was asked three
+times in two variants, with the worker's model and effort: `without` holds the
+words alone, and `with` holds the entries too. `claude-fable-5-2` judged each
+explanation against a key, without the name of the variant and without an
+entry. It judged twelve explanations with known answers first, and was right on
+all but one `adds`.
+
+| Part of the rule of `dictionary_decision.py` | Limit | `without` | `with` |
+|---|---|---|---|
+| Rare words that fit | `with`: at least 85 %, at most 6 points below `without` | 36 of 36 | 36 of 36 |
+| Words with several meanings that fit | `with`: at most 6 points below `without` | 18 of 18 | 18 of 18 |
+| Ordinary words that fit | `with`: at least 90 %, at most 6 points below `without` | 18 of 18 | 18 of 18 |
+| General words with entries that fit | `with`: at most 6 points below `without` | 18 of 18 | 18 of 18 |
+| Words of the passage that add | `with`: at most 6 % | 4 of 72 | 0 of 72 |
+| Usable entries | `with`: at least 95 % | 90 of 90 | 90 of 90 |
+| General words that fit | `without`: at least 85 % | 18 of 18 | 18 of 18 |
+
+Every part holds, so a general explanation is what the worker asks for
+(`assessment-5`), and the dictionary does no harm on this set. Whether it helps
+is not shown: the rule asks for two words or more that `without` misses, and the
+model explained every rare and every general word rightly without it. An
+instance has no dictionary until its configuration names one.
+
+Every request got an answer and a judgement. The run cost $1.54. A request with
+entries holds about 60 % more input, and its wait was the same: a median of 9 s.
+
+What the results do not show:
+
+- The passages are short and invented, and a model judges the explanations of a
+  model. A word whose key the judge knows wrongly counts wrongly.
+- The rare words are ones that a dictionary holds and that a model has met. A
+  word that a model explains wrongly is not in the set, so the gain that the
+  dictionary is for stays unmeasured.
+- The entries are those of one day. A page of the dictionary can change.
 - Each request is sent once, without the second attempt of the worker.

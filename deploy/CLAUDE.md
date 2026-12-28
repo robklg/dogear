@@ -7,8 +7,8 @@ tags, its limits and network policies towards its proxy, the ConfigMap
 `DOGEAR_LLM_PROVIDER`, `DOGEAR_RECOGNISER`, `DOGEAR_PAGE_READER`, and
 optionally `DOGEAR_ASSESSMENT_MODEL`, `DOGEAR_PHOTO_MODEL`, `DOGEAR_TEXT_MODEL`, `DOGEAR_PAGE_MODEL`,
 `DOGEAR_PAGE_BREAK_MODEL`, `DOGEAR_STORY_NOTE_MODEL`,
-`DOGEAR_RETELLING_MODEL`, `DOGEAR_HARD_WORD_MODEL`, `DOGEAR_UNDERLINE_MODEL`
-and `DOGEAR_KEEP_PHOTOS`),
+`DOGEAR_RETELLING_MODEL`, `DOGEAR_HARD_WORD_MODEL`, `DOGEAR_UNDERLINE_MODEL`,
+`DOGEAR_KEEP_PHOTOS`, `DOGEAR_DICTIONARY` and `DOGEAR_DICTIONARY_CONTACT`),
 the Secret `database-app` (`host`, `port`, `dbname`, `username`, `password`)
 and, where the LLM provider, the recogniser or the page reader is `anthropic`, the Secret
 `anthropic` (`api-key`) and, where the fallback catalogue is `google_books`,
@@ -20,6 +20,9 @@ pages and raw answers. A maintainer reads them with
 `kubectl exec deploy/core-server -- python -m dogear_api.cli export-kept --reader bookworm --page 12 | tar -x`.
 A backup holds them until it is deleted; a logical backup can leave out the data
 of the tables `kept_photos` and `raw_answers`.
+
+With `DOGEAR_DICTIONARY` `wiktionary`, the core server needs egress to
+`nl.wiktionary.org` and `en.wiktionary.org`.
 
 ## Requirements
 

@@ -6,6 +6,7 @@ import pytest
 from dogear_domain.assessment import (
     Answer,
     Assessment,
+    Explanation,
     Finding,
     FindingKind,
     ModelId,
@@ -16,11 +17,12 @@ from dogear_domain.assessment import (
     RubricVersion,
     answer_question,
     findings_told,
+    general_question,
     parse_origin,
     questions_asked,
     quoted_question,
 )
-from dogear_domain.identifiers import AssessmentId, QuestionId, ReadingSessionId
+from dogear_domain.identifiers import AssessmentId, QuestionId, ReadingSessionId, UnknownWordId
 from dogear_domain.reading import (
     Framing,
     Legibility,
@@ -155,6 +157,65 @@ def test_the_right_option_is_not_always_at_the_same_place() -> None:
     places = {question(QuestionId(UUID(int=number))).right for number in range(3)}
 
     assert places == {0, 1, 2}
+
+
+def general_draft(
+    *, text: str = "What does quondam mean?", options: tuple[str, ...] = OPTIONS, right: int = 1
+) -> QuestionDraft:
+    return QuestionDraft(text=text, options=options, right=right, quote="", kind="word")
+
+
+@pytest.mark.requirement("QUIZ-001", "WORD-017")
+def test_a_general_question_has_no_quote_and_no_page() -> None:
+    found = general_question(QUESTION, general_draft())
+
+    assert found is not None
+    assert (found.quote, found.page, found.kind) == ("", None, "word")
+
+
+@pytest.mark.requirement("QUIZ-001", "WORD-017")
+def test_a_general_question_takes_no_quote_of_its_draft() -> None:
+    found = general_question(QUESTION, draft())
+
+    assert found is not None
+    assert (found.quote, found.page) == ("", None)
+
+
+@pytest.mark.requirement("QUIZ-001", "WORD-017")
+@pytest.mark.parametrize(
+    "unusable",
+    [
+        general_draft(text="  "),
+        general_draft(options=("a boat", "a bridge")),
+        general_draft(options=("a boat", "a bridge", " A Bridge ")),
+        general_draft(options=("a boat", "", "a kite")),
+        general_draft(right=3),
+        general_draft(right=-1),
+    ],
+)
+def test_an_unusable_general_question_is_dropped(unusable: QuestionDraft) -> None:
+    assert general_question(QUESTION, unusable) is None
+
+
+@pytest.mark.requirement("QUIZ-001", "WORD-017")
+@pytest.mark.parametrize("number", [0, 1, 2])
+def test_the_options_of_a_general_question_change_places(number: int) -> None:
+    question_id = QuestionId(UUID(int=number))
+
+    found = general_question(question_id, general_draft())
+
+    assert found is not None
+    assert sorted(found.options) == sorted(OPTIONS)
+    assert found.options[found.right] == "a bridge"
+    assert found.options == question(question_id).options
+
+
+@pytest.mark.requirement("WORD-017")
+def test_an_explanation_without_a_quote_is_a_general_one() -> None:
+    word = UnknownWordId(UUID(int=4))
+
+    assert Explanation(word, "Once so.", "", None).is_general
+    assert not Explanation(word, "Once so.", QUOTE, 13).is_general
 
 
 @pytest.mark.requirement("QUIZ-002")

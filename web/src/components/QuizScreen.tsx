@@ -43,9 +43,12 @@ function Options({ question, choose }: OptionsProps): JSX.Element {
   );
 }
 
-/** The sentence of the book, under what introduces it. */
-function Source({ question }: { readonly question: ShownQuestion }): JSX.Element {
+/** The sentence of the book, under what introduces it, where the question has one. */
+function Source({ question }: { readonly question: ShownQuestion }): JSX.Element | null {
   const { source, quote, aboutWord } = question;
+  if (source === null) {
+    return null;
+  }
   return (
     <div>
       <p class="hint">{fill(messages.value[source.message], source.values)}</p>
@@ -60,12 +63,20 @@ function Meaning({ about }: { readonly about: ShownQuestion["aboutWord"] }): JSX
     return null;
   }
   return (
-    // The explanation is a whole text, so no text of the app introduces it.
-    <dl class="meaning">
-      <dt lang={about.language ?? undefined}>{about.meaning.word}</dt>
-      <dd>{about.meaning.explanation}</dd>
-    </dl>
+    <>
+      {/* The explanation is a whole text, so no text of the app introduces it. */}
+      <dl class="meaning">
+        <dt lang={about.language ?? undefined}>{about.meaning.word}</dt>
+        <dd>{about.meaning.explanation}</dd>
+      </dl>
+      <GeneralNote isGeneral={about.meaning.isGeneral} />
+    </>
   );
+}
+
+/** Below an explanation without a sentence of the book: that it tells the general meaning (SCREEN-095). */
+export function GeneralNote({ isGeneral }: { readonly isGeneral: boolean }): JSX.Element | null {
+  return isGeneral ? <p class="hint">{messages.value.generalMeaning}</p> : null;
 }
 
 function Hint({ question }: { readonly question: ShownQuestion }): JSX.Element | null {
@@ -97,6 +108,7 @@ interface AskedProps extends OptionsProps {
 /**
  * One question with its options, and after the answer what the book says. A word question asks what a word means in
  * its sentence, so that sentence stands above the options, and the explanation comes after the answer (SCREEN-073).
+ * A word that the app found on no page has no sentence, and its explanation says so (SCREEN-095).
  */
 export function Asked({ question, choose, heading: Heading = "h2" }: AskedProps): JSX.Element {
   const text = messages.value;

@@ -18,6 +18,8 @@ export interface CollectionWord {
   /** Missing while the word has none. */
   readonly explanation?: string;
   readonly quote?: string;
+  /** Whether the explanation is a general one: the app found the word on no page. */
+  readonly isGeneral: boolean;
   /** The title of its book, or null where the device does not know it. */
   readonly title: string | null;
 }
@@ -68,6 +70,7 @@ function wordOf(word: UnknownWord, titleOf: CollectionPorts["titleOf"]): Collect
     learned,
     ...(explanation === undefined ? {} : { explanation }),
     ...(quote === undefined ? {} : { quote }),
+    isGeneral: explanation !== undefined && quote === undefined,
     title: titleOf(bookId),
   };
 }

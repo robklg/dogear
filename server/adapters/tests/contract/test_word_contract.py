@@ -175,6 +175,34 @@ class UnknownWordContract:
         }
         assert stored == assessment(FIRST, 40, QUESTION)
 
+    @pytest.mark.requirement("WORD-017")
+    async def test_a_general_explanation_and_its_question_have_no_quote_and_no_page(
+        self, database: Database
+    ) -> None:
+        general = Explanation(FLATTERY, "Sweet words.", "", None)
+        question = replace(
+            QUESTION, id=QuestionId(UUID(int=33)), word=FLATTERY, quote="", page=None
+        )
+        async with database.begin() as work:
+            assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
+        await hand_in(database, FIRST, NOW)
+        async with database.begin() as work:
+            await work.unknown_words.add(NAMED)
+            await work.assessments.record(
+                replace(assessment(FIRST, 40, question), explanations=(general,))
+            )
+
+        async with database.begin() as work:
+            explanations = await work.unknown_words.explanations([FLATTERY])
+            questions = await work.unknown_words.questions_of([FLATTERY])
+            recorded = await work.unknown_words.of_reader(ACCOUNT.id)
+
+        assert explanations == {FLATTERY: general}
+        assert explanations[FLATTERY].is_general
+        assert questions == {FLATTERY: question}
+        assert [word.text for word in recorded] == ["flattery", "morsel"]
+
     @pytest.mark.requirement("SES-007")
     async def test_a_deleted_reading_session_takes_its_words_along(
         self, database: Database

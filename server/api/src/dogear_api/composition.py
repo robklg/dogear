@@ -16,7 +16,9 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.exceptions import HTTPException
 
+from dogear_adapters import wiktionary
 from dogear_adapters.fallback_catalogue import FallbackCatalogue
+from dogear_adapters.fixed_dictionary import FixedDictionary
 from dogear_adapters.google_books import GoogleBooksCatalogue
 from dogear_adapters.no_catalogue import NoCatalogue
 from dogear_adapters.open_library import OpenLibraryCatalogue, new_client
@@ -56,6 +58,7 @@ from dogear_application.ports import (
     Catalogue,
     Clock,
     Database,
+    Dictionary,
     HardWordFinder,
     Identifiers,
     PageBreakChecker,
@@ -101,6 +104,13 @@ GOOGLE_BOOKS_KEY_VARIABLE = "GOOGLE_BOOKS_API_KEY"
 # Set for a local instance that is served without TLS.
 INSECURE_COOKIE_VARIABLE = "DOGEAR_INSECURE_COOKIE"
 BAD_REQUEST = 400
+# Names the dictionary that unknown words are looked up in: `wiktionary`, `fixed` for a local run
+# that asks nobody, or `none`. Without a value the instance has none.
+DICTIONARY_VARIABLE = "DOGEAR_DICTIONARY"
+# A way to reach whoever runs the instance, which the dictionary asks its clients to send.
+DICTIONARY_CONTACT_VARIABLE = "DOGEAR_DICTIONARY_CONTACT"
+# What a header can carry inside parentheses: printable ASCII without a parenthesis.
+CONTACT = re.compile(r"[ -'*-~]{0,200}")
 # Says whether the instance keeps photos of pages and raw answers, and for how long: `on`, or a
 # number of days. Without a value it keeps none.
 KEEP_PHOTOS_VARIABLE = "DOGEAR_KEEP_PHOTOS"
@@ -148,6 +158,8 @@ class Wiring:
     clock: Clock
     # None: the instance keeps no photo and no raw answer.
     keeping: Keeping | None = None
+    # None: no unknown word is looked up.
+    dictionary: Dictionary | None = None
 
     @property
     def raw_models(self) -> RawAnswerModels | None:
@@ -159,7 +171,12 @@ class Wiring:
 
     @property
     def kept(self) -> KeptUseCases:
-        return KeptUseCases(database=self.database, clock=self.clock, retention=self.retention)
+        return KeptUseCases(
+            database=self.database,
+            clock=self.clock,
+            retention=self.retention,
+            dictionary=self.dictionary,
+        )
 
     @property
     def accounts(self) -> AccountUseCases:
@@ -233,6 +250,7 @@ class Wiring:
             identifiers=self.identifiers,
             clock=self.clock,
             raw_models=self.raw_models,
+            dictionary=self.dictionary,
         )
 
 
@@ -320,11 +338,14 @@ class Production:
     worker: httpx.AsyncClient
     # The client of the catalogue, when the catalogue is reached over HTTP.
     catalogue_client: httpx.AsyncClient | None
+    # The client of the dictionary, when the dictionary is reached over HTTP.
+    dictionary_client: httpx.AsyncClient | None
 
     async def close(self) -> None:
         await self.worker.aclose()
-        if self.catalogue_client is not None:
-            await self.catalogue_client.aclose()
+        for client in (self.catalogue_client, self.dictionary_client):
+            if client is not None:
+                await client.aclose()
         await self.engine.dispose()
 
 
@@ -370,6 +391,29 @@ def catalogue_from(
             )
 
 
+def dictionary_from(
+    environment: Mapping[str, str],
+) -> tuple[Dictionary | None, httpx.AsyncClient | None]:
+    """A word leaves the instance only where its configuration says so (WORD-021)."""
+    contact = environment.get(DICTIONARY_CONTACT_VARIABLE, "")
+    if not CONTACT.fullmatch(contact):
+        raise ConfigurationError(
+            f"{DICTIONARY_CONTACT_VARIABLE} is longer than 200 characters, or holds a parenthesis "
+            "or a character that is not printable ASCII"
+        )
+    name = environment.get(DICTIONARY_VARIABLE, "")
+    match name:
+        case "wiktionary":
+            client = wiktionary.new_client(contact or None)
+            return wiktionary.WiktionaryDictionary(client), client
+        case "fixed":
+            return FixedDictionary(), None
+        case "none" | "":
+            return None, None
+        case _:
+            raise ConfigurationError(f"{DICTIONARY_VARIABLE} names no known dictionary: {name!r}")
+
+
 def retention_from(environment: Mapping[str, str]) -> RetentionPeriod | None:
     """Photos and raw answers are kept only where the configuration says for how long."""
     value = environment.get(KEEP_PHOTOS_VARIABLE, "")
@@ -389,6 +433,7 @@ def production() -> Production:
     """Configure the adapters from the environment. Nothing connects before its first use."""
     catalogue, catalogue_client = catalogue_from(os.environ)
     retention = retention_from(os.environ)
+    dictionary, dictionary_client = dictionary_from(os.environ)
     engine = create_engine(os.environ[DATABASE_URL_VARIABLE])
     worker = httpx.AsyncClient(
         base_url=os.environ[WORKER_URL_VARIABLE], timeout=ATTEMPT_TIME_LIMIT.total_seconds()
@@ -410,6 +455,7 @@ def production() -> Production:
         tokens=SecretTokens(),
         identifiers=TimeOrderedIdentifiers(),
         clock=SystemClock(),
+        dictionary=dictionary,
         keeping=None
         if retention is None
         else Keeping(
@@ -423,7 +469,11 @@ def production() -> Production:
         ),
     )
     return Production(
-        wiring=wiring, engine=engine, worker=worker, catalogue_client=catalogue_client
+        wiring=wiring,
+        engine=engine,
+        worker=worker,
+        catalogue_client=catalogue_client,
+        dictionary_client=dictionary_client,
     )
 
 

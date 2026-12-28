@@ -1,0 +1,30 @@
+[
+  {
+    "passage": "Na de wandeling hing Roos haar doorweekte jas over de verwarming.",
+    "word": "sjofel",
+    "meaning": "Shabby: poor and worn to look at.",
+    "explanation": "Armoedig en versleten om te zien.",
+    "fits": true
+  },
+  {
+    "passage": "Na de wandeling hing Roos haar doorweekte jas over de verwarming.",
+    "word": "deerlijk",
+    "meaning": "Badly, sorely: in a way that is painful or to be pitied.",
+    "explanation": "Heel vrolijk en blij.",
+    "fits": false
+  },
+  {
+    "passage": "The farmer leaned on the gate and watched the heron stand motionless in the ditch.",
+    "word": "eventide",
+    "meaning": "The evening.",
+    "explanation": "The time of day when it gets evening.",
+    "fits": true
+  },
+  {
+    "passage": "The farmer leaned on the gate and watched the heron stand motionless in the ditch.",
+    "word": "sennight",
+    "meaning": "A week, seven days and nights.",
+    "explanation": "A very dark night without any stars.",
+    "fits": false
+  }
+]

@@ -4,6 +4,7 @@ import asyncio
 import base64
 import json
 import logging
+from dataclasses import replace
 from datetime import timedelta
 
 import httpx
@@ -86,6 +87,39 @@ async def test_the_worker_receives_the_words_and_its_entries_are_returned() -> N
     assert judgement.words == (WordDraft("flattery", "Nice words to get something.", question),)
     (asked,) = sent
     assert json.loads(asked.content)["words"] == ["flattery"]
+
+
+@pytest.mark.requirement("WORD-017", "WORD-018")
+async def test_general_words_and_entries_are_sent_and_the_general_drafts_returned() -> None:
+    sent: list[httpx.Request] = []
+    general = {
+        "word": "quondam",
+        "explanation": "Once so.",
+        "question": "What is quondam?",
+        "options": ["former", "a cheese", "a song"],
+        "answer": 0,
+    }
+    body = ANSWER | {"general_words": [general]}
+    assessor = HttpAssessor(
+        answering(httpx.Response(200, json=body), sent), time_limit=timedelta(seconds=5)
+    )
+    story = StoryRequest(Language("en"), [PART], [], absent_before=False)
+    plain = AssessmentRequest(story, None, Language("nl"), 9, 11, 3, 0)
+    request = replace(plain, general_words=("quondam",), dictionary=(("quondam", "# Former."),))
+
+    judgement = await assessor.assess(request)
+    _ = await assessor.assess(plain)
+
+    assert not isinstance(judgement, Rejected)
+    question = QuestionDraft("What is quondam?", ("former", "a cheese", "a song"), 0, "", "word")
+    assert judgement.general_words == (WordDraft("quondam", "Once so.", question),)
+    (with_entries, without) = sent
+    assert json.loads(with_entries.content)["general_words"] == ["quondam"]
+    assert json.loads(with_entries.content)["dictionary"] == [
+        {"word": "quondam", "text": "# Former."}
+    ]
+    assert b'"general_words"' not in without.content
+    assert b'"dictionary"' not in without.content
 
 
 @pytest.mark.requirement("WORD-006")

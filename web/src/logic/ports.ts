@@ -311,7 +311,10 @@ export interface Question {
   readonly chosenOption?: number;
 }
 
-/** A question about what an unknown word means in its sentence. */
+/**
+ * A question about what an unknown word means in its sentence. Its quote is empty where the app found the word on
+ * no page: it then asks for the general meaning.
+ */
 export interface WordQuestion extends Question {
   /** Whether the word is one of an earlier reading session. */
   readonly askedAgain: boolean;
@@ -345,7 +348,10 @@ export interface UnknownWord {
   readonly language: string;
   readonly bookId: string;
   readonly learned: boolean;
-  /** Missing until a model has written it. The sentence and its page come with it. */
+  /**
+   * Missing until a model has written it. The sentence and its page come with it, except with a general
+   * explanation: that of a word that the app found on no page.
+   */
   readonly explanation?: string;
   readonly quote?: string;
   readonly page?: number;

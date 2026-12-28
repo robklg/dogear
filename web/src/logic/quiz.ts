@@ -41,21 +41,24 @@ export interface ShownQuestion {
   /** The values of the placeholders of the hint, where it has some. */
   readonly hintValues?: Readonly<Record<string, string>>;
   /**
-   * Present for a word question. Its sentence shows before the answer too, because it asks what the word means
-   * there.
+   * Present for a word question. Its sentence, where it has one, shows before the answer too, because it asks what
+   * the word means there.
    */
   readonly aboutWord?: {
     /** The book language of the word and the sentence, or null where the app does not know it. */
     readonly language: string | null;
-    /** The explanation, once the question has its answer and where one is stored. */
-    readonly meaning: { readonly word: string; readonly explanation: string } | null;
+    /**
+     * The explanation, once the question has its answer and where one is stored. A general one tells the usual
+     * meaning of a word that the app found on no page.
+     */
+    readonly meaning: { readonly word: string; readonly explanation: string; readonly isGeneral: boolean } | null;
   };
   readonly options: readonly ShownOption[];
   /** Whether the answer was right, or null while there is none. */
   readonly result: Line | null;
-  /** What introduces the sentence of the book. */
-  readonly source: Line;
-  readonly quote: string;
+  /** What introduces the sentence of the book, and the sentence. Both are null for a question without one. */
+  readonly source: Line | null;
+  readonly quote: string | null;
 }
 
 /** A finding about the summary, as the screens show it. */
@@ -196,7 +199,7 @@ type BookOf = Pick<QuizPorts, "titleOf" | "languageOf">;
 
 /** The hint and the word of a word question. A word of an earlier reading session is told with its book. */
 function ofWord(
-  { askedAgain, word, explanation, bookId }: WordQuestion,
+  { askedAgain, word, explanation, bookId, quote }: WordQuestion,
   chosen: number | undefined,
   { titleOf, languageOf }: BookOf,
 ): Pick<ShownQuestion, "hint" | "hintValues" | "aboutWord"> {
@@ -211,7 +214,7 @@ function ofWord(
     ...hint,
     aboutWord: {
       language: bookId === undefined ? null : (languageOf?.(bookId) ?? null),
-      meaning: isTold ? { word, explanation } : null,
+      meaning: isTold ? { word, explanation, isGeneral: quote === "" } : null,
     },
   };
 }
@@ -234,8 +237,8 @@ export function shownWordQuestion(
     ...ofWord(question, chosen, book),
     options: options.map((option, at) => ({ text: option, mark: markOf(at, rightOption, chosen) })),
     result: resultOf(question, chosen),
-    source: sourceOf(SAID, page),
-    quote,
+    // An empty quote: the app found the word on no page.
+    ...(quote === "" ? { source: null, quote: null } : { source: sourceOf(SAID, page), quote }),
   };
 }
 

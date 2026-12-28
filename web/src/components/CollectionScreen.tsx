@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 
 import type { CollectionWord, Logic, ShownCollection } from "../logic";
 import { fill, messages } from "../messages";
+import { GeneralNote } from "./QuizScreen";
 import { Button } from "./ui/Button";
 import { Status } from "./ui/Notice";
 import { ScreenFrame } from "./ui/ScreenFrame";
@@ -28,6 +29,7 @@ function Word({ word, heading: Title }: { readonly word: CollectionWord; readonl
         {word.learned ? <span class="hint">{text.collectionLearned}</span> : null}
       </Title>
       <p>{word.explanation ?? text.collectionUnexplained}</p>
+      <GeneralNote isGeneral={word.isGeneral} />
       <WhereRead word={word} />
     </li>
   );

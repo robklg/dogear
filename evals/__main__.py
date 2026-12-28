@@ -7,11 +7,22 @@ import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
+import httpx
+
+from dogear_adapters.wiktionary import WiktionaryDictionary, new_client
+from dogear_domain.rejection import Rejected
 from evals import story_cases
 from evals.anthropic_model import AnthropicModel
 from evals.cases import JUDGE_PAIRS, TEXTS, load_judge_pairs, load_texts
+from evals.dictionary import CASES_FILE as DICTIONARY_CASES
+from evals.dictionary import PAIRS_FILE as DICTIONARY_PAIRS
+from evals.dictionary import EntriesFile, evaluate_dictionary, lookup
+from evals.dictionary import load_cases as load_dictionary_cases
+from evals.dictionary import load_pairs as load_dictionary_pairs
+from evals.dictionary_report import render_dictionary
 from evals.memory import evaluate_memory
 from evals.memory_report import names_of_letters, render_memory, side_by_side
 from evals.models import Model
@@ -38,7 +49,20 @@ from evals.words import load_pairs as load_word_pairs
 KEY = "ANTHROPIC_API_KEY"
 BOUND = 15.0
 USAGE_FAULT = 2
-SETS = ("check", "memory", "breaks", "questions", "words", "underlines", "pages")
+# A service gave no answer.
+NO_SERVICE = 1
+CONTACT = "DOGEAR_DICTIONARY_CONTACT"
+SETS = (
+    "check",
+    "memory",
+    "breaks",
+    "questions",
+    "words",
+    "underlines",
+    "pages",
+    "dictionary-lookup",
+    "dictionary",
+)
 # The sets that read photos of real pages, which leave no trace (EVAL-004).
 PHOTO_SETS = ("underlines", "pages")
 
@@ -53,7 +77,7 @@ class Arguments(argparse.Namespace):
 
 @dataclass(frozen=True)
 class Places:
-    """Where a run reads its texts and writes its answers."""
+    """Where a run reads its texts and writes its answers, and how it reaches the dictionary."""
 
     runs: Path = Path(".work/evals")
     texts: Path = TEXTS
@@ -64,6 +88,49 @@ class Places:
     question_pairs: Path = QUESTION_PAIRS
     word_cases: Path = WORD_CASES
     word_pairs: Path = WORD_PAIRS
+    dictionary_cases: Path = DICTIONARY_CASES
+    dictionary_pairs: Path = DICTIONARY_PAIRS
+    # Outside git: the text of a dictionary is under CC BY-SA.
+    dictionary_entries: Path = Path(".work/evals/dictionary-entries.json")
+    # None: the dictionary is reached over HTTP.
+    dictionary_transport: httpx.AsyncBaseTransport | None = None
+
+
+async def looked_up(places: Places, contact: str | None) -> int:
+    """Look up the words of the cases, and write what the dictionary said of them."""
+    cases = load_dictionary_cases(places.dictionary_cases)
+    async with new_client(contact, places.dictionary_transport) as client:
+        said = await lookup(cases, WiktionaryDictionary(client), datetime.now(UTC))
+    if isinstance(said, Rejected):
+        _ = sys.stderr.write(f"{said.code}: no answer of the dictionary, so no file is written.\n")
+        return NO_SERVICE
+    places.dictionary_entries.parent.mkdir(parents=True, exist_ok=True)
+    _ = places.dictionary_entries.write_text(said.model_dump_json(indent=2), encoding="utf-8")
+    without = [one for one in said.words if one.text is None]
+    held = len(said.words) - len(without)
+    lines = [f"{held} of {len(said.words)} words have an entry. Without one:"]
+    lines += [f"{one.language}: {one.word}" for one in without] or ["None."]
+    _ = sys.stdout.write("\n".join(lines) + "\n")
+    return 0
+
+
+def read_entries(places: Places) -> EntriesFile | None:
+    path = places.dictionary_entries
+    if not path.exists():
+        return None
+    return EntriesFile.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def run_dictionary(
+    session: Callable[[], Session],
+    names: tuple[str, ...],
+    places: Places,
+    held: EntriesFile | None,
+) -> str:
+    cases = load_dictionary_cases(places.dictionary_cases, names)
+    pairs = load_dictionary_pairs(places.word_pairs, places.dictionary_pairs)
+    entries = None if held is None else held.entries()
+    return render_dictionary(asyncio.run(evaluate_dictionary(session(), cases, entries, pairs)))
 
 
 def run_check(session: Callable[[], Session], names: tuple[str, ...], places: Places) -> str:
@@ -122,6 +189,39 @@ def photos_run(name: str, named: str, pictures: Pictures) -> Callable[[Callable[
     return lambda session: run_underlines(session, photos)
 
 
+type Run = Callable[[Callable[[], Session]], str]
+
+
+class RefusedError(Exception):
+    """What a run reads first is at fault, so it does not start."""
+
+
+def dictionary_run(names: tuple[str, ...], places: Places) -> Run:
+    held = read_entries(places)
+    if held is not None and not held.is_of(load_dictionary_cases(places.dictionary_cases)):
+        raise RefusedError(
+            "The file of entries was looked up for other words: run SET=dictionary-lookup again."
+        )
+    return lambda session: run_dictionary(session, names, places, held)
+
+
+def run_of(arguments: Arguments, places: Places, pictures: Pictures | None, directory: Path) -> Run:
+    """The run of the chosen set, with a check of what has to hold before anything is made."""
+    names = tuple(name for name in arguments.texts.split(",") if name)
+    if arguments.set in PHOTO_SETS:
+        try:
+            return photos_run(arguments.set, arguments.photos, pictures or Sips())
+        except PhotosError as fault:
+            raise RefusedError(str(fault)) from fault
+    if arguments.set == "dictionary":
+        return dictionary_run(names, places)
+    if arguments.set == "memory":
+        return lambda session: run_memory(session, names, places, directory)
+    of_texts = {"breaks": run_breaks, "questions": run_questions, "words": run_words}
+    run = of_texts.get(arguments.set, run_check)
+    return lambda session: run(session, names, places)
+
+
 def main(
     argv: Sequence[str],
     environ: Mapping[str, str],
@@ -137,42 +237,32 @@ def main(
     _ = parser.add_argument("--photos", default="", help="the directory of the photos and key")
     _ = parser.add_argument("--budget", type=float, default=BOUND, help="the bound in dollars")
     arguments = parser.parse_args(argv, namespace=Arguments())
+    # It asks no model, so it needs no key.
+    if arguments.set == "dictionary-lookup":
+        contact = environ.get(CONTACT) or None
+        return asyncio.run(looked_up(places, contact))
     key = environ.get(KEY)
     if not key:
         _ = sys.stderr.write(f"{KEY} is not set, so no run starts.\n")
         return USAGE_FAULT
-    names = tuple(name for name in arguments.texts.split(",") if name)
     directory = places.runs / (arguments.run or time.strftime("%Y%m%d-%H%M%S"))
 
     # Read before anything is made, so that a fault of them leaves nothing behind.
-    on_photos = None
-    if arguments.set in PHOTO_SETS:
-        try:
-            on_photos = photos_run(arguments.set, arguments.photos, pictures or Sips())
-        except PhotosError as fault:
-            _ = sys.stderr.write(f"{fault} No run starts.\n")
-            return USAGE_FAULT
+    try:
+        run = run_of(arguments, places, pictures, directory)
+    except RefusedError as fault:
+        _ = sys.stderr.write(f"{fault} No run starts.\n")
+        return USAGE_FAULT
 
     def session() -> Session:
         held = Session(make_model(key), directory, arguments.budget)
         # A run on photos prints no path (EVAL-004).
-        where = "" if on_photos else f": answers in {directory}"
+        where = "" if arguments.set in PHOTO_SETS else f": answers in {directory}"
         _ = sys.stdout.write(f"Run {directory.name}{where}\n")
         _ = sys.stdout.flush()
         return held
 
-    if on_photos:
-        report = on_photos(session)
-    elif arguments.set == "memory":
-        report = run_memory(session, names, places, directory)
-    elif arguments.set == "breaks":
-        report = run_breaks(session, names, places)
-    elif arguments.set == "questions":
-        report = run_questions(session, names, places)
-    elif arguments.set == "words":
-        report = run_words(session, names, places)
-    else:
-        report = run_check(session, names, places)
+    report = run(session)
     _ = (directory / "report.md").write_text(report, encoding="utf-8")
     _ = sys.stdout.write(report)
     return 0

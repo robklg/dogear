@@ -180,12 +180,13 @@ Rationale: a reading session that cannot be handed in costs a reader more than a
 word.
 
 ### QUIZ-001 Quoted questions
-The core server shall use a question only when its quote is in the passage of
-the reading session that the question was written for and it has three different
-options, one of them right.
+The core server shall use a question only when it has three different options,
+one of them right, and its quote is in the passage of the reading session that
+the question was written for, or it is the word question of a general
+explanation (WORD-017), which has no quote.
 Rationale: a model can ask about what the text does not say, and a wrong answer
-points the reader to the sentence that answers it. A word that is asked again
-keeps its sentence.
+points the reader to the sentence that answers it. A general explanation has no
+sentence. A word that is asked again keeps its own.
 
 ### QUIZ-002 One answer
 The core server shall record one answer to each question, answer a repeat with

@@ -14,7 +14,7 @@ from typing import IO
 from uuid import UUID
 
 from dogear_application.kept import Evidence, KeptUseCases, Wanted
-from dogear_application.ports import KeptAnswer, ListedPhoto
+from dogear_application.ports import KeptAnswer, ListedPhoto, LookedUp
 from dogear_derived.words import day_of
 from dogear_domain.photo import PhotoMediaType
 
@@ -114,7 +114,20 @@ def about(answer: KeptAnswer) -> dict[str, object]:
             if told is None
             else {"own_language": told.own, "youngest": told.youngest, "oldest": told.oldest}
         ),
+        **(
+            {}
+            if told is None or told.dictionary is None
+            else {"dictionary": [said(each) for each in told.dictionary]}
+        ),
     }
+
+
+def said(looked_up: LookedUp) -> dict[str, object]:
+    """What the dictionary said of one word, or that it does not hold it."""
+    entry = looked_up.entry
+    if entry is None:
+        return {"word": looked_up.word, "held": False}
+    return {"word": looked_up.word, "held": True, **asdict(entry)}
 
 
 async def add_photo(

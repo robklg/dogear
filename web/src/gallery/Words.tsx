@@ -89,7 +89,36 @@ const answered: ShownQuestion = {
   result: { message: "answerWrong", values: { answer: "Sitting on a high place" } },
   aboutWord: {
     language: "en",
-    meaning: { word: "perched", explanation: "Sitting high up, as a bird does on a branch." },
+    meaning: { word: "perched", explanation: "Sitting high up, as a bird does on a branch.", isGeneral: false },
+  },
+};
+/** A word that the app found on no page: no sentence of the book, before or after the answer. */
+const general: ShownQuestion = {
+  ...asked,
+  text: "What does “lantern” mean?",
+  options: [
+    { text: "A lamp that you can carry", mark: "none" },
+    { text: "Something to eat", mark: "none" },
+    { text: "A kind of bird", mark: "none" },
+  ],
+  source: null,
+  quote: null,
+};
+const generalAnswered: ShownQuestion = {
+  ...general,
+  options: [
+    { text: "A lamp that you can carry", mark: "right" },
+    { text: "Something to eat", mark: "chosen" },
+    { text: "A kind of bird", mark: "none" },
+  ],
+  result: { message: "answerWrong", values: { answer: "A lamp that you can carry" } },
+  aboutWord: {
+    language: "en",
+    meaning: {
+      word: "lantern",
+      explanation: "A lantern is a lamp that you can carry, with glass around its light.",
+      isGeneral: true,
+    },
   },
 };
 const questions: readonly (readonly [string, ShownQuestion])[] = [
@@ -109,7 +138,11 @@ const questions: readonly (readonly [string, ShownQuestion])[] = [
       ...answered,
       aboutWord: {
         language: "en",
-        meaning: { word: "perched", explanation: "This means sitting high up, as a bird does on a branch." },
+        meaning: {
+          word: "perched",
+          explanation: "This means sitting high up, as a bird does on a branch.",
+          isGeneral: false,
+        },
       },
     },
   ],
@@ -131,14 +164,22 @@ const questions: readonly (readonly [string, ShownQuestion])[] = [
           word: "drew",
           explanation:
             "Here the first “drew” means that the owl pulled the curtains shut, because it stands with “curtains”.",
+          isGeneral: false,
         },
       },
     },
   ],
+  ["A word question about a general meaning", general],
+  ["A word question about a general meaning, answered", generalAnswered],
+  [
+    "A word question about a general meaning, asked again",
+    { ...general, hint: "wordAgainHint", hintValues: { title: "The Fox and the Crow" } },
+  ],
 ];
 
 function word(nth: number, text: string, over: Partial<CollectionWord> = {}): CollectionWord {
-  return { id: String(nth), text, language: "en", learned: false, title: "The Fox and the Crow", ...over };
+  const found = { id: String(nth), text, language: "en", learned: false, isGeneral: false };
+  return { ...found, title: "The Fox and the Crow", ...over };
 }
 
 const words: readonly CollectionWord[] = [
@@ -151,7 +192,8 @@ const words: readonly CollectionWord[] = [
     explanation: "Kind words that are said to get something.",
     quote: "The crow liked the fox's flattery.",
   }),
-  word(3, "morsel"),
+  word(3, "lantern", { explanation: "A lamp that you can carry, with glass around its light.", isGeneral: true }),
+  word(4, "morsel"),
 ];
 
 function Collection({ title, notice, shown }: { readonly title: string; readonly notice?: MessageKey; readonly shown?: boolean }): JSX.Element {
@@ -161,7 +203,7 @@ function Collection({ title, notice, shown }: { readonly title: string; readonly
         <Status message={notice ?? null} />
         {shown === true ? (
           <CollectionView
-            shown={{ count: { message: "collectionCount", values: { learned: "1", total: "3" } }, words, more: true }}
+            shown={{ count: { message: "collectionCount", values: { learned: "1", total: "4" } }, words, more: true }}
             showMore={nothing}
             heading="h3"
           />

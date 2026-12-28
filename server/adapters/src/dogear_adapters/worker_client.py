@@ -62,7 +62,9 @@ from dogear_worker_contract.assessment import (
     ASSESSMENT_PATH,
     AskedQuestion,
     AssessmentResponse,
+    DictionaryEntry,
     ExplainedWord,
+    GeneralWord,
 )
 from dogear_worker_contract.assessment import AssessmentRequest as AssessmentMessage
 from dogear_worker_contract.book_recognition import (
@@ -220,6 +222,8 @@ def assessment_message(request: AssessmentRequest) -> AssessmentMessage:
         basic_questions=request.basic_questions,
         inferential_questions=request.inferential_questions,
         words=list(request.words),
+        general_words=list(request.general_words),
+        dictionary=[DictionaryEntry(word=word, text=text) for word, text in request.dictionary],
     )
 
 
@@ -239,6 +243,18 @@ def judgement_of(answer: AssessmentResponse) -> Judgement:
         model=answer.model_id,
         rubric=answer.rubric_version,
         words=word_drafts(answer.words),
+        general_words=general_drafts(answer.general_words),
+    )
+
+
+def general_drafts(written: Sequence[GeneralWord]) -> tuple[WordDraft, ...]:
+    return tuple(
+        WordDraft(
+            each.word,
+            each.explanation,
+            QuestionDraft(each.question, tuple(each.options), each.answer, "", "word"),
+        )
+        for each in written
     )
 
 

@@ -16,7 +16,7 @@ logger = get_logger(__name__)
 LONGEST_FAULT_WAIT_SECONDS = 60.0
 # Beyond this many faults in a row the doubled wait exceeds the longest one.
 FAULTS_TO_LONGEST_WAIT = 5
-# What is past its retention period goes within an hour.
+# What is past its retention period goes within an hour, a looked-up word too.
 SECONDS_BETWEEN_DELETIONS = 3600.0
 
 type Pause = Callable[[float], Awaitable[None]]
@@ -132,7 +132,10 @@ async def forget_kept(
     idle_seconds: float = SECONDS_BETWEEN_DELETIONS,
     pause: Pause = asyncio.sleep,
 ) -> None:
-    """Delete what is past its retention period, at the start and each hour, until cancelled."""
+    """Delete what was kept too long, looked-up words included, at the start and each hour.
+
+    It runs until it is cancelled.
+    """
 
     async def step() -> bool:
         gone = await use_cases.forget()

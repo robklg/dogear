@@ -357,14 +357,14 @@ export const ListUnfinishedReadingSessionsResponse = v.pipe(v.object({
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
   options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
   rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
-  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Empty where the app found the word on no page: the question and the explanation are then about its general meaning.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
   askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
   word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about, as the book prints it where a typed word was taken as a near match. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
-  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where the quote is empty, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
   bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
-}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
+}), v.description('A multiple-choice question about what an unknown word means in its sentence, or in general where its quote is empty. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
   summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
@@ -464,14 +464,14 @@ export const StartReadingSessionResponse = v.pipe(v.object({
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
   options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
   rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
-  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Empty where the app found the word on no page: the question and the explanation are then about its general meaning.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
   askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
   word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about, as the book prints it where a typed word was taken as a near match. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
-  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where the quote is empty, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
   bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
-}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
+}), v.description('A multiple-choice question about what an unknown word means in its sentence, or in general where its quote is empty. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
   summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
@@ -569,14 +569,14 @@ export const GetReadingSessionResponse = v.pipe(v.object({
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
   options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
   rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
-  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Empty where the app found the word on no page: the question and the explanation are then about its general meaning.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
   askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
   word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about, as the book prints it where a typed word was taken as a near match. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
-  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where the quote is empty, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
   bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
-}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
+}), v.description('A multiple-choice question about what an unknown word means in its sentence, or in general where its quote is empty. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
   summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
@@ -675,14 +675,14 @@ export const StopReadingResponse = v.pipe(v.object({
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
   options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
   rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
-  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Empty where the app found the word on no page: the question and the explanation are then about its general meaning.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
   askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
   word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about, as the book prints it where a typed word was taken as a near match. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
-  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where the quote is empty, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
   bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
-}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
+}), v.description('A multiple-choice question about what an unknown word means in its sentence, or in general where its quote is empty. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
   summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
@@ -781,14 +781,14 @@ export const RecordTimerResponse = v.pipe(v.object({
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
   options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
   rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
-  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Empty where the app found the word on no page: the question and the explanation are then about its general meaning.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
   askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
   word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about, as the book prints it where a typed word was taken as a near match. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
-  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where the quote is empty, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
   bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
-}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
+}), v.description('A multiple-choice question about what an unknown word means in its sentence, or in general where its quote is empty. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
   summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
@@ -900,14 +900,14 @@ export const SubmitSummaryResponse = v.pipe(v.object({
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
   options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
   rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
-  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Empty where the app found the word on no page: the question and the explanation are then about its general meaning.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
   askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
   word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about, as the book prints it where a typed word was taken as a near match. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
-  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where the quote is empty, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
   bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
-}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
+}), v.description('A multiple-choice question about what an unknown word means in its sentence, or in general where its quote is empty. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
   summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
@@ -1006,14 +1006,14 @@ export const CompleteWithoutSummaryResponse = v.pipe(v.object({
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
   options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
   rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
-  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Empty where the app found the word on no page: the question and the explanation are then about its general meaning.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
   askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
   word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about, as the book prints it where a typed word was taken as a near match. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
-  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where the quote is empty, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
   bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
-}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
+}), v.description('A multiple-choice question about what an unknown word means in its sentence, or in general where its quote is empty. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
   summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
@@ -1135,14 +1135,14 @@ export const AskChallengeResponse = v.pipe(v.object({
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
   options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
   rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
-  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Empty where the app found the word on no page: the question and the explanation are then about its general meaning.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
   askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
   word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about, as the book prints it where a typed word was taken as a near match. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
-  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where the quote is empty, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
   bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
-}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The word questions of a check of earlier words, in the order to ask them. Present once it is accepted.')))
+}), v.description('A multiple-choice question about what an unknown word means in its sentence, or in general where its quote is empty. It is answered once.'))), v.maxLength(20), v.description('The word questions of a check of earlier words, in the order to ask them. Present once it is accepted.')))
 }), v.description('Something extra that a reader is asked. The unit of target, usual and progress follows from the kind: words a minute for reading_speed, minutes for weekly_reading_time and right answers for earlier_words.')))
 }), v.description('The challenge of the account, where there is one to tell.'))
 
@@ -1167,14 +1167,14 @@ export const AnswerChallengeResponse = v.pipe(v.object({
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
   options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
   rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
-  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Empty where the app found the word on no page: the question and the explanation are then about its general meaning.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
   askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
   word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about, as the book prints it where a typed word was taken as a near match. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
-  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where the quote is empty, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
   bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
-}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The word questions of a check of earlier words, in the order to ask them. Present once it is accepted.')))
+}), v.description('A multiple-choice question about what an unknown word means in its sentence, or in general where its quote is empty. It is answered once.'))), v.maxLength(20), v.description('The word questions of a check of earlier words, in the order to ask them. Present once it is accepted.')))
 }), v.description('Something extra that a reader is asked. The unit of target, usual and progress follows from the kind: words a minute for reading_speed, minutes for weekly_reading_time and right answers for earlier_words.')))
 }), v.description('The challenge of the account, where there is one to tell.'))
 
@@ -1199,14 +1199,14 @@ export const AnswerChallengeQuestionResponse = v.pipe(v.object({
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
   options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
   rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
-  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Empty where the app found the word on no page: the question and the explanation are then about its general meaning.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
   askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
   word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about, as the book prints it where a typed word was taken as a near match. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
-  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where the quote is empty, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
   bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
-}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The word questions of a check of earlier words, in the order to ask them. Present once it is accepted.')))
+}), v.description('A multiple-choice question about what an unknown word means in its sentence, or in general where its quote is empty. It is answered once.'))), v.maxLength(20), v.description('The word questions of a check of earlier words, in the order to ask them. Present once it is accepted.')))
 }), v.description('Something extra that a reader is asked. The unit of target, usual and progress follows from the kind: words a minute for reading_speed, minutes for weekly_reading_time and right answers for earlier_words.')))
 }), v.description('The challenge of the account, where there is one to tell.'))
 
@@ -1312,14 +1312,14 @@ export const AnswerQuestionResponse = v.pipe(v.object({
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
   options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
   rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
-  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Empty where the app found the word on no page: the question and the explanation are then about its general meaning.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
   askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
   word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about, as the book prints it where a typed word was taken as a near match. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
-  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where the quote is empty, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
   bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
-}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
+}), v.description('A multiple-choice question about what an unknown word means in its sentence, or in general where its quote is empty. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
   summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
@@ -1394,8 +1394,8 @@ export const ListUnknownWordsResponse = v.pipe(v.object({
   language: v.pipe(v.string(), v.description('The book language of the word, as a code of ISO 639-1.')),
   bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in.')),
   learned: v.pipe(v.boolean(), v.description('Whether the reader knew it when a later reading session or a challenge asked it again.')),
-  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. Present once a model has written it.'))),
-  quote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Present with the explanation.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where no quote comes with it, in the app language. Present once a model has written it.'))),
+  quote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Left out where the explanation is a general one, because the app found the word on no page.'))),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
 }), v.description('A word that a reader named because they did not know it.'))), v.maxLength(100), v.description('The words, each once, the one named last first.')),
   total: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The number of all words of the reader.')),
@@ -1448,14 +1448,14 @@ export const StateReadingTimeResponse = v.pipe(v.object({
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
   options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
   rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
-  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Empty where the app found the word on no page: the question and the explanation are then about its general meaning.')),
   page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
   chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
   askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
   word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about, as the book prints it where a typed word was taken as a near match. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
-  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where the quote is empty, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
   bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
-}), v.description('A multiple-choice question about what an unknown word means in its sentence. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
+}), v.description('A multiple-choice question about what an unknown word means in its sentence, or in general where its quote is empty. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
   summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
   text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),

@@ -207,6 +207,7 @@ def unknown_word_model(word: CollectionWord) -> models.UnknownWord:
     )
     if word.explanation is not None:
         model.explanation = word.explanation
+    if word.quote is not None:
         model.quote = word.quote
     if word.page is not None:
         model.page = word.page
