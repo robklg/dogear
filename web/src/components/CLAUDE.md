@@ -54,8 +54,9 @@ Rationale: a child recognises a book by its cover sooner than by its title.
 
 ### SCREEN-008 The reading screen asks nothing
 While the timer of a reading session runs, the browser app shall show the book,
-the elapsed reading time, one sentence that the time keeps counting, and the
-actions to stop and to pause, in the dark theme with no app bar.
+the elapsed reading time, one sentence that the time keeps counting, the actions
+to stop and to pause, and the button of the camera with the number of photos
+taken (SCAN-057), in the dark theme with no app bar.
 Rationale: a reader puts the phone down, and nothing calls them back to it.
 
 ### SCREEN-009 Back keeps what was typed
@@ -181,9 +182,10 @@ Rationale: a cover is how a person recognises a copy.
 
 ### SCREEN-025 What waits can be sent now
 While a write, a removal or a photo that another attempt can deliver waits on
-the device, the browser app shall offer to send it now.
+the device, the browser app shall offer to send it now, for a photo or a removal
+not on the reading screen.
 Rationale: a reader who knows that the connection is back does not wait for
-the next retry.
+the next retry. A photo calls nobody back from the book (SCAN-059).
 
 ### SCREEN-026 The room for a summary is shown
 While a summary is near or past the longest that the core server takes, the
@@ -210,7 +212,8 @@ and knows why a new book does not come.
 
 ### SCREEN-029 A reader can finish later
 While the timer of an unfinished reading session stands, the browser app shall
-offer to finish it later, which shows the books and keeps its photos and text.
+offer, apart from the open camera of SCAN-057, to finish it later, which shows
+the books and keeps its photos and text.
 Rationale: a reader who cannot finish now is not stuck, and loses nothing.
 
 ### SCREEN-030 An unfinished reading session is offered
@@ -598,9 +601,10 @@ Rationale: a small movement marks the moment. One that repeats takes the
 attention from the book.
 
 ### SCREEN-092 A paused timer
-While the timer of a reading session is paused, the reading screen shall show the
-book, the elapsed reading time, that the time stands still, and the actions to
-read on, to stop and to finish later, in the dark theme with no app bar.
+While the timer of a reading session is paused and the camera of SCAN-057 is
+closed, the reading screen shall show the book, the elapsed reading time, that the
+time stands still, the actions to read on, to stop and to finish later, and the
+button of the camera, in the dark theme with no app bar.
 Rationale: an interruption is no reading, and its end is no new reading session.
 The reader comes back to the screen that they left.
 
@@ -619,9 +623,9 @@ Rationale: the pages tell what was read, and a reader who cannot or will not
 photograph them still finishes.
 
 ### SCAN-011 The camera for pages fits one window
-While the camera for pages is open, the browser app shall show its picture, a
-thumbnail of each photo with what became of it, and the way on together in one
-window.
+While the camera for pages is open on the scan screen, the browser app shall show
+its picture, a thumbnail of each photo with what became of it, and the way on
+together in one window.
 Rationale: a reader sees that each photo was taken without scrolling.
 
 ### SCAN-012 A photo can be looked at and removed
@@ -676,10 +680,11 @@ hand tries again.
 
 ### SCAN-044 The page of the start
 Where the bookmark of the book is of a reading session that stopped at or before
-the start of this one and has a page number, the scan screen shall say, while
-the camera asks for no other page, that the reader likely started at that page.
+the start of this one and has a page number, the camera for pages shall say,
+while the browser app knows of no photo and no read page of the reading session,
+that the reader likely started at that page.
 Rationale: a reader who moved their bookmark does not remember where they
-started.
+started. After the first photo they are past that page.
 
 ### SCAN-046 A photo says what it gives
 While the core server tells which pages a photo gives the passage, the browser
@@ -729,6 +734,46 @@ be turned, not retaken, say so on the scan and summary screens, offer to turn or
 keep it, and hold back no reader.
 Rationale: the photo needs only a turn, and the words do not show that lines were
 lost. What looks cut off or unreadable was judged on turned text.
+
+### SCAN-057 The camera while reading
+While a reading session is on the reading screen, the browser app shall offer the
+camera for pages with one small button, and while that camera is open show in one
+window its picture, the photos of the reading session on the device, and the
+actions to take a photo and to close it.
+Rationale: a reader who reads for long photographs the pages while they are open.
+A reader who never uses it notices nothing.
+
+### SCAN-058 The camera pauses the timer
+When a reader opens the camera while the timer runs, the browser app shall pause
+the timer as a pause by hand does, and let it run again when the reader closes
+the camera. A timer that was paused before shall stay paused.
+Rationale: photographing is no reading, and the reader goes on without another
+tap. A pause that the reader chose ends only by their choice.
+
+### SCAN-059 A photo is not judged while the reader reads
+While the reading screen or its camera is shown, the browser app shall show of a
+photo only that it was taken, offer no details of it and tell of no missing page,
+apart from SCAN-060 and SCAN-061, whatever SCAN-012, SCAN-021, SCAN-025,
+SCAN-028, SCAN-046 and SCAN-056 say.
+Rationale: a judgement calls the reader back from the book. The scan screen tells
+all of it.
+
+### SCAN-060 A retake is asked for once while reading
+While the camera of SCAN-057 is open, the browser app shall ask to retake each
+photo of an earlier opening that no page could be read on or that the core server
+marks, one at a time and once each, never a retake, and take a photo as a retake
+only where the reader chose so.
+Rationale: the book is at hand, and one question is a help where two are a
+nuisance. A next page that is taken as a retake would take the place of another
+page.
+
+### SCAN-061 The likely next page
+While each photo of a reading session has its answer, a page of it has a number
+(SCAN-047) and the reader did not choose to take a photo again or a missing page,
+the camera for pages shall name the page after the highest one as the one that
+likely comes next, up to the page count of the book.
+Rationale: a reader who photographs now and then does not remember where they
+stopped photographing.
 
 ## Decisions
 

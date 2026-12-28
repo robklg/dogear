@@ -48,9 +48,9 @@ one assessment predictable.
 ### SCAN-003 Photos of a reading session
 The core server shall refuse a photo of pages for a reading session in which no
 reading interval has ended, and for one that has 60 recorded photos.
-Rationale: pages are read after reading, a photo that waited for a connection
-still arrives while the reader reads on, and a bound keeps the cost of one
-reading session predictable.
+Rationale: a pause or a stop comes before the first photo, a photo that waited
+for a connection still arrives while the reader reads on, and a bound keeps the
+cost of one reading session predictable.
 
 ### SCAN-032 A page without text
 When a page that was read on a photo holds no word, the core server shall store

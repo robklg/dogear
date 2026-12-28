@@ -31,17 +31,6 @@ nothing about people.
   asks of a judgement that does not reproduce: a second reading before a
   reader is asked, a judgement from the text itself, such as a line that
   breaks off, or a mark that asks less.
-- **Photos while reading.** A reader who reads for long photographs pages
-  along the way. A small camera button on the reading screen opens the camera
-  for pages. The timer pauses while the camera is open and starts again when
-  it closes. The reader takes several photos, sees each one at once and that
-  it was taken, and does not wait for what the page reader makes of it. The
-  camera says which page likely comes next, from the pages read so far. A
-  photo to take again is asked for only when the camera opens the next time,
-  and once; what is open after that shows on the scan screen after the stop,
-  as today. The scan screen shows the photos taken while reading with what
-  became of them. It is optional and takes no attention from reading. It
-  builds on both entries about the camera.
 - **Photos and answers kept for a while.** A photo of pages is not stored, so
   a page that was read wrongly cannot be looked into afterwards. An instance
   can keep each photo and each raw answer of a model for a number of days,

@@ -11,7 +11,7 @@ import { messages } from "../messages";
 const nothing = (): void => undefined;
 
 /** A page with its edges and its number in the corners, so that a cut picture shows. */
-function drawnPage(width: number, height: number): string {
+export function drawnPage(width: number, height: number): string {
   const lines = Array.from(
     { length: Math.floor((height - 40) / 10) },
     (_, line) => `<path stroke="#444" stroke-width="3" d="M12 ${String(20 + line * 10)}h${String(width - 24)}"/>`,

@@ -169,6 +169,13 @@ photo that it was made from beside it, with the region and the turn.
 Rationale: a reader who selected too little selects again, also after a reload,
 and does not need the book for it.
 
+### DEVICE-026 What the camera asked is kept
+When the browser app has asked to take a photo again while reading (SCAN-060),
+the browser app shall keep that with the photo on the device, with a region or a
+turned photo that replaces it, and with the photo that is taken in its place.
+Rationale: a reload does not ask the same thing again. All of these show the
+same pages.
+
 ### STAT-006 Moving average
 While five or more reading sessions of the last 52 weeks count for a line of a
 graph other than the words learned (STAT-010), the browser app shall draw it as

@@ -48,6 +48,7 @@ import { CelebrationSamples } from "./Celebration";
 import { ChallengeScreens } from "./Challenges";
 import "./gallery.css";
 import { GraphSamples, ProgressScreens } from "./Progress";
+import { ReadingCameraSamples } from "./ReadingCamera";
 import { ScanSamples } from "./Scan";
 import { ThemeSamples } from "./Themes";
 import { WordScreens } from "./Words";
@@ -583,6 +584,7 @@ function Components(): JSX.Element {
       </Samples>
       <Samples of="Photos of pages">
         <ScanSamples />
+        <ReadingCameraSamples />
         {/* A transform makes the frame the containing block of the fixed dialog. */}
         <div style="position: relative; height: 24rem; overflow: hidden; transform: translateZ(0)">
           <dialog class="cover-view page-view" aria-label="Photo 2" open>
@@ -651,7 +653,7 @@ function Components(): JSX.Element {
         </ol>
         <ol class="page-strip" aria-label="Photos that are not used">
           <li>
-            <button type="button" class="page-thumb" aria-label="Photo 5: Page 44. You have a better photo of this.">
+            <button type="button" class="page-thumb" aria-label="Photo 5: Page 44. Not used. You have a better photo of this.">
               <img src={picture} alt="" />
               <span class="page-tag">Not used</span>
             </button>

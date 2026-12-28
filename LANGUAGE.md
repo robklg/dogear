@@ -100,6 +100,10 @@ _Avoid_: excerpt, fragment, book text
 
 **Retake**: A photo of pages taken in place of an earlier one that shows a page badly.
 
+**Retake request**: That the camera asks a reader who photographs while reading to take an earlier photo again. It is made once for each photo, and not for a photo that was taken in place of another one.
+
+**Likely next page**: The page after the highest page number read in a reading session, which the camera names. It is a derived value.
+
 **Finished book**: The fact that a reader read a book to the end. The book is finished until the reader hands in a reading session in it that stopped later.
 
 **Celebration**: What a reader sees when they finish a book, and can open again while it is finished: its cover, the statistics of that reading and how the goals went.

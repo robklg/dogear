@@ -63,7 +63,8 @@ test("SCREEN-092 the paused screen is dark, has no app bar and offers to read on
   expect(main.textContent).toContain("The Fox and the Crow");
   expect(main.textContent).toContain(hint);
   expect(time()).toBe("10:00");
-  expect(buttons()).toEqual(["Finish later", "Stop reading", "Read on"]);
+  // The button of the camera holds an icon and no words.
+  expect(buttons()).toEqual(["Finish later", "Stop reading", "", "Read on"]);
 });
 
 test("SCREEN-092 SCREEN-054 the paused screen stays dark for an account with the light theme", async () => {

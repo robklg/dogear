@@ -21,7 +21,9 @@ import { createStatisticsOverTime, type StatisticsOverTime } from "./statistics-
 import { createHousehold, type Household } from "./household";
 import { createKeptCovers } from "./kept-covers";
 import type { LanguageCode } from "./languages";
-import { isLocale, locale } from "../messages";
+import { isLocale, locale, type PlainSentence } from "../messages";
+import { createPageNote } from "./next-page";
+import { createReadingCamera, type ReadingCamera } from "./reading-camera";
 import { createCollection, type Collection } from "./collection";
 import { createWordNaming, type WordNaming } from "./word-naming";
 import { createNavigation, type Navigation } from "./navigation";
@@ -66,6 +68,7 @@ export { bookLineOf, booksLineOf, submittedLineOf, viewOf } from "./challenge-vi
 export type { ChallengeView, KnownChallenge, UsualNumber } from "./challenge-view";
 export type { TimePanel, TimeShown } from "./reading-time";
 export type { Bookmarks, ShownBookmark } from "./bookmarks";
+export type { ReadingCamera } from "./reading-camera";
 export type { BookProgress } from "./book-progress";
 export type { Celebration, ShownCelebration } from "./celebration";
 export { bookStatistics, celebrationStatistics, finishedBookStatistics, statisticsOf } from "./statistics";
@@ -202,6 +205,10 @@ export interface Logic {
   readonly timeEditor: TimeEditor;
   /** The photos of the pages of the reading session. */
   readonly scanning: Scanning;
+  /** What the camera for pages says to go on with: the likely next page, or where the reader started. */
+  readonly pageNote: ReadonlySignal<PlainSentence | null>;
+  /** The camera for pages while the reader reads. */
+  readonly readingCamera: ReadingCamera;
   /** What the reader read, and the finished book. */
   readonly progress: Progress;
   readonly deletion: BookDeletion;
@@ -779,6 +786,12 @@ export function createLogic(ports: LogicPorts): Logic {
     quiz,
     timeEditor,
     scanning,
+    pageNote: createPageNote({
+      scanning,
+      startNote: bookmarks.startNote,
+      pageCount: computed(() => books.pageCountOf(bookIdOf(reading.session.value))),
+    }),
+    readingCamera: createReadingCamera({ reading, scanning }),
     progress,
     deletion,
     unsaved,

@@ -30,6 +30,18 @@ describe("what the device stored of photos", () => {
     expect(takeFaults()).toEqual([]);
   });
 
+  test("DEVICE-026 that a photo was asked for is read back", () => {
+    const stored = [{ ...PHOTO, asked: true }, { ...PHOTO, id: "photo-3", asked: false }, { ...PHOTO, id: "photo-4" }];
+
+    expect(parseStoredPhotos(stored)).toEqual(stored);
+    expect(takeFaults()).toEqual([]);
+  });
+
+  test("DEVICE-026 FAULT-001 a mark of another type is told and left out", () => {
+    expect(parseStoredPhotos([{ ...PHOTO, asked: "yes" }])).toEqual([]);
+    expect(takeFaults()).toEqual([{ kind: "unreadableStoredValue", value: "pagePhoto" }]);
+  });
+
   test("DEVICE-025 a region and a turned photo are read back with the photo that they were made from", () => {
     const whole = { bytes: new Uint8Array([3]), mediaType: "image/jpeg" as const };
     const part = { whole, quarters: 1 as const, region: { left: 0.1, top: 0, width: 0.5, height: 1 } };

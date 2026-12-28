@@ -9,12 +9,12 @@ from dogear_adapters.fakes import FixedClock, MemoryDatabase, ScriptedPageReader
 from dogear_application.books import BookUseCases
 from dogear_application.ports import ReadPages
 from dogear_application.reading import ReadingSessionView, ReadingUseCases, Retake
-from dogear_derived.reading import PageOfPhoto, PagesOfPhoto
+from dogear_derived.reading import PageOfPhoto, PagesOfPhoto, passage
 from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
 from dogear_domain.language import Language
 from dogear_domain.photo import Photo
-from dogear_domain.reading import ReadPage, Scan
+from dogear_domain.reading import GivenInterval, Reading, ReadPage, Scan
 from dogear_domain.rejection import Rejected
 
 READER = AccountId(UUID(int=101))
@@ -155,6 +155,39 @@ async def test_a_reading_session_that_runs_is_not_read(
         "reading_session_not_stopped"
     )
     assert page_reader.read_in == []
+
+
+@pytest.mark.requirement("SCAN-003")
+async def test_the_photos_of_two_pauses_give_one_passage_also_while_the_timer_runs_again(
+    reading: ReadingUseCases,
+    book: BookId,
+    page_reader: ScriptedPageReader,
+    database: MemoryDatabase,
+) -> None:
+    first = GivenInterval(START, STOP)
+    second = GivenInterval(STOP + timedelta(minutes=5), STOP + timedelta(minutes=15))
+    third = GivenInterval(STOP + timedelta(minutes=20), None)
+    _ = await reading.start(READER, SESSION, book, START)
+    _ = await reading.record_timer(READER, SESSION, [first])
+    page_reader.answer = one_page(12, "A fox sees a crow.")
+    _ = await reading.scan(READER, SESSION, SCAN, PHOTO, TAKEN)
+    _ = await reading.record_timer(READER, SESSION, [first, second, third])
+    page_reader.answer = one_page(13, "The crow sings.")
+
+    scanned = await reading.scan(
+        READER, SESSION, SECOND_SCAN, PHOTO, second.started_at + timedelta(minutes=11)
+    )
+
+    assert isinstance(scanned, Scan)
+    view = await reading.get(READER, SESSION)
+    assert isinstance(view, ReadingSessionView)
+    assert isinstance(view.session, Reading)
+    async with database.begin() as work:
+        history = await work.pages.history(READER, book)
+    assert [page.text for page in passage(history, SESSION)] == [
+        "A fox sees a crow.",
+        "The crow sings.",
+    ]
 
 
 @pytest.mark.requirement("SES-004")

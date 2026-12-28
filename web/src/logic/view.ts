@@ -62,7 +62,10 @@ export interface View {
   readonly unsentNotice: ReadonlySignal<MessageKey | null>;
   /** What the books screen says of its books: why it has none, or that they come from the device in an outage, or null. */
   readonly booksNotice: ReadonlySignal<MessageKey | null>;
-  /** Whether something waits on the device that another attempt can deliver, so the reader can send it now. */
+  /**
+   * Whether something waits on the device that another attempt can deliver, so the reader can send it now. A photo
+   * or a removal is not offered on the reading screen (SCREEN-025).
+   */
   readonly offersSendNow: ReadonlySignal<boolean>;
   /**
    * That pages are not read yet, or null. The screens of the pages and of the submitted reading session show each
@@ -208,7 +211,9 @@ export function createView(ports: ViewPorts): View {
     isParent: computed(() => isParent(signIn.state.value)),
     screen,
     unreadNotice: computed(() => {
-      const told = screen.value === "scan" || screen.value === "submitted" || reading.waitingWrites.value.length > 0;
+      // A photo calls nobody back from the book, and the screens of the photos show each one themselves.
+      const isLeftAlone = screen.value === "reading" || screen.value === "scan" || screen.value === "submitted";
+      const told = isLeftAlone || reading.waitingWrites.value.length > 0;
       return scanning.unread.value && !told ? "pagesUnreadNotice" : null;
     }),
     checkingNotice: computed(() => (signIn.unanswered.value ? "serverUnreachable" : "serverChecking")),
@@ -249,7 +254,9 @@ export function createView(ports: ViewPorts): View {
       const tellsOutage = books.fromDevice.value && unsentNotice.value === null;
       return books.notice.value ?? (tellsOutage ? "booksOffline" : null);
     }),
-    offersSendNow: computed(() => reading.waitingWrites.value.length > 0 || scanning.waiting.value),
+    offersSendNow: computed(
+      () => reading.waitingWrites.value.length > 0 || (screen.value !== "reading" && scanning.waiting.value),
+    ),
     showBooks: () => {
       reading.leaveSubmitted();
       // The reader leaves a screen of the history too, wherever it stands.

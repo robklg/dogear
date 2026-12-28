@@ -291,6 +291,19 @@ describe("the page of the start", () => {
     expect(app.logic.bookmarks.startNote.value).toEqual(STARTED_AT_41);
   });
 
+  test("SCAN-044 the likely start is told also while the timer is paused", async () => {
+    const made = device();
+    const app = await made.open();
+    await read(made, app, { page: 41 });
+    await startNext(made, app);
+
+    app.logic.reading.pause();
+    await settled();
+
+    expect(app.logic.reading.session.value.kind).toBe("paused");
+    expect(app.logic.bookmarks.startNote.value).toEqual(STARTED_AT_41);
+  });
+
   test("SCAN-044 no bookmark and a bookmark without a page number tell nothing", async () => {
     const made = device();
     const app = await made.open();

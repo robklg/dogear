@@ -294,7 +294,7 @@ export function createBookmarks(ports: BookmarkPorts): Bookmarks {
 
   const startNote = computed<PlainSentence | null>(() => {
     const session = reading.session.value;
-    if (session.kind !== "reading" && session.kind !== "awaitingSummary") {
+    if (session.kind !== "reading" && session.kind !== "paused" && session.kind !== "awaitingSummary") {
       return null;
     }
     const bookmark = known.value.find(({ bookId }) => bookId === session.bookId);

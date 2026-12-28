@@ -32,6 +32,20 @@ test("the gallery shows every component in the light and in the dark theme", () 
   }
 });
 
+test("SCAN-057 the gallery shows the button and the camera for pages while reading in each state", () => {
+  render(<Gallery />);
+
+  for (const theme of ["light", "dark"]) {
+    const samples = screen.getByRole("region", { name: `The ${theme} theme` });
+    const names = Array.from(samples.querySelectorAll<HTMLElement>("[data-sample^='reading-camera-']"), (sample) =>
+      sample.getAttribute("data-sample"),
+    );
+    expect(names).toEqual(
+      ["button", "counted", "open", "request", "retaking", "failed", "dutch"].map((name) => `reading-camera-${name}`),
+    );
+  }
+});
+
 test("SCREEN-084 the books screens of the gallery show the balance as the way to the themes", () => {
   render(<Gallery themes={["light"]} />);
 

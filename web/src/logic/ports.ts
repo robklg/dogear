@@ -549,6 +549,8 @@ export type StoredPhoto =
       readonly retakeOf?: string;
       /** The reader said that the photo needs no retake. */
       readonly isFine?: boolean;
+      /** The camera has asked to take it again, or it was itself taken in place of another one. */
+      readonly asked?: boolean;
       /** Where this photo is a region or a turned photo: the photo that it was made from, and how. */
       readonly part?: PhotoPart & { readonly whole: Photo };
       /** The photo that is removed once this one is read and kept. */

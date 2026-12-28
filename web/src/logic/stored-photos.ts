@@ -82,15 +82,26 @@ function photoOf(value: unknown): Photo | null {
   return bytes instanceof Uint8Array && mediaType === "image/jpeg" ? { bytes, mediaType } : null;
 }
 
+function isBoolean(value: unknown): value is boolean {
+  return typeof value === "boolean";
+}
+
+type Retaken = Pick<Extract<StoredPhoto, { kind: "photo" }>, "retakeOf" | "isFine" | "asked">;
+
 /** What the record says of a retake, which an older record lacks. Null: it cannot be read. */
 function retakeOf({
   retakeOf: of,
   isFine,
-}: Readonly<Record<string, unknown>>): { readonly retakeOf?: string; readonly isFine?: boolean } | null {
-  if (!(of === undefined || isString(of)) || !(isFine === undefined || typeof isFine === "boolean")) {
+  asked,
+}: Readonly<Record<string, unknown>>): Retaken | null {
+  if (!(of === undefined || isString(of)) || !isMissingOr(isFine, isBoolean) || !isMissingOr(asked, isBoolean)) {
     return null;
   }
-  return { ...(of === undefined ? {} : { retakeOf: of }), ...(isFine === undefined ? {} : { isFine }) };
+  return {
+    ...(of === undefined ? {} : { retakeOf: of }),
+    ...(isFine === undefined ? {} : { isFine }),
+    ...(asked === undefined ? {} : { asked }),
+  };
 }
 
 function regionOf(value: unknown): Region | null {

@@ -362,6 +362,30 @@ main:has(> .timer) .actions {
   gap: var(--space-3);
 }
 
+/* The quiet action of the timer and the way to the camera for pages, in one row. */
+.timer-actions {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.timer-actions > button:not(.icon) {
+  flex: 1;
+}
+
+/* A round button with an icon, and the number that stands beside it. */
+button.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: var(--space-2) var(--space-3);
+  border-radius: 999px;
+}
+
 /* The summary field takes the room that the screen has left. */
 form:has(textarea) {
   gap: var(--space-4);
@@ -620,7 +644,7 @@ main:has(> .viewfinder) > .page-strip {
     min-height: 4.5rem;
   }
 
-  main:has(> .viewfinder) button.page-thumb {
+  main:has(> .viewfinder) .page-thumb {
     height: 4.5rem;
   }
 }
@@ -636,6 +660,46 @@ button.page-thumb {
   padding: 0;
   overflow: hidden;
   background: var(--soft);
+}
+
+/* A thumbnail of the camera while reading is no button: it has no details and no action. */
+span.page-thumb {
+  display: block;
+  box-sizing: border-box;
+  width: 6.25rem;
+  height: 5.5rem;
+  overflow: hidden;
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--soft);
+}
+
+/* The request to take a photo again: its picture, one sentence and the button. */
+.retake-request {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+/* The picture stands beside the sentence and the button, also before the button's row is made. */
+.retake-request img {
+  grid-row: span 2;
+  width: var(--touch-large);
+  height: 100%;
+  min-height: var(--touch-large);
+  border-radius: var(--radius);
+  object-fit: cover;
+}
+
+.retake-request button {
+  grid-column: -2;
+}
+
+.retake-request p {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: 1.3;
 }
 
 button.page-thumb.alert {

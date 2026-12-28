@@ -11,17 +11,27 @@ import {
   PHOTO,
   read,
   refused,
+  SESSION,
   SIDEWAYS,
   UPRIGHT,
   type KeptDevice,
   type MadeScanning,
   type ScanAnswer,
 } from "../test/scanning";
+import type { DeviceReadingSession } from "./device-record";
 import type { PhotoPart, PhotoScaler, StoredPhoto } from "./ports";
 
 const DIFFERENT = read({ number: 12, words: 200 }, { number: 13, words: 200, orientation: "left" });
 const REFUSED = refused("page_not_recognised");
 const ANSWERS = { upright: UPRIGHT, sideways: SIDEWAYS, different: DIFFERENT, refused: REFUSED } as const;
+
+/** The reading session of the photos while its timer runs again. */
+const READING: DeviceReadingSession = {
+  kind: "reading",
+  id: "session-1",
+  bookId: "book-1",
+  startedAt: "2026-03-14T16:00:00.000Z",
+};
 
 /** More answers than a sequence has photos. */
 const MOST_SENT = 20;
@@ -55,6 +65,8 @@ class World {
   private readonly byReader = new Set<string>();
   private readonly removedByReader = new Set<string>();
   private isHandedIn = false;
+  /** Whether the reader reads on, so that the timer runs. */
+  private isReadingOn = false;
   /** The requests of the page when the pages were told to be complete, or null before that. */
   private told: number | null = null;
   readonly problems: string[] = [];
@@ -89,6 +101,8 @@ class World {
     this.told = null;
     if (this.isHandedIn) {
       page.session.value = LEFT;
+    } else if (this.isReadingOn) {
+      page.session.value = READING;
     }
     page.scanning.waitingSessions.subscribe((waiting) => {
       if (this.isHandedIn && waiting?.size === 0) {
@@ -271,6 +285,13 @@ class World {
       }
       case "remove one of several":
         return mayChange && this.removeOneOfSeveral();
+      case "read on or stop":
+        if (this.isHandedIn) {
+          return false;
+        }
+        this.isReadingOn = !this.isReadingOn;
+        this.page.session.value = this.isReadingOn ? READING : SESSION;
+        return true;
       case "reload":
         this.cuts.clear();
         this.page = this.opened();
@@ -402,6 +423,7 @@ const EVENTS = [
   "cut fails",
   "remove the failed",
   "remove one of several",
+  "read on or stop",
   "reload",
   "hand in",
 ] as const;

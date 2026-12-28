@@ -27,6 +27,8 @@ export interface Taken extends RecordedPhoto {
   readonly retakeOf: string | null;
   /** Whether the reader said that it needs no retake. */
   readonly isFine: boolean;
+  /** Whether it is not to be asked for again while reading (DEVICE-026). */
+  readonly isAsked: boolean;
   /** The photo that it was made from and how, or null for a photo as it was taken. */
   readonly part: (PhotoPart & { readonly whole: Photo }) | null;
   /**
@@ -130,6 +132,7 @@ export function replacementOf(
     outcome: SENDING,
     retakeOf: base.retakeOf,
     isFine: false,
+    isAsked: base.isAsked,
     part: { whole, quarters, region },
     replaces: isRead ? base.id : base.replaces,
     supersedes: isRead ? null : base.id,
@@ -238,7 +241,8 @@ export function inThumbnails(photos: readonly Taken[]): readonly Taken[] {
 
 /** The record of a photo in the store, or null while there is nothing to store. */
 export function recordOf(photo: Taken): StoredPhoto | null {
-  const { id, sessionId, accountId, takenAt, scaled, outcome, retakeOf, isFine, part, replaces, turning } = photo;
+  const { id, sessionId, accountId, takenAt, scaled, outcome, retakeOf, isFine, isAsked, part, replaces, turning } =
+    photo;
   if (scaled === null) {
     return null;
   }
@@ -252,6 +256,7 @@ export function recordOf(photo: Taken): StoredPhoto | null {
     outcome: outcome.kind === "sending" ? NOT_SENT : outcome,
     ...(retakeOf === null ? {} : { retakeOf }),
     ...(isFine ? { isFine } : {}),
+    ...(isAsked ? { asked: isAsked } : {}),
     ...(part === null ? {} : { part }),
     ...(replaces === null ? {} : { replaces }),
     ...(turning === null ? {} : { turning }),

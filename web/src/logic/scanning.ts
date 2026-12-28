@@ -8,7 +8,7 @@ import type { DeviceReadingSession, Step } from "./device-record";
 import { askingFor, missingNoticeOf, withGaps, type Gap, type MissingNotice } from "./missing-pages";
 import { isReadUpright, TURNING } from "./orientation";
 import { WHOLE } from "./photo-part";
-import { numbersOf, photoView, type PagePhoto } from "./photo-view";
+import { lastPageOf, numbersOf, photoView, type PagePhoto } from "./photo-view";
 import type {
   Clock,
   MissingPlace,
@@ -88,6 +88,14 @@ export interface Scanning {
   readonly pages: ReadonlySignal<number>;
   /** Whether there is something to count: a photo on the device, or a page that the core server counts. */
   readonly counted: ReadonlySignal<boolean>;
+  /** Whether the stored photos are read and no first count is awaited, so that `counted` can be relied on. */
+  readonly settled: ReadonlySignal<boolean>;
+  /** The highest page number read in the reading session, or null while there is none or a photo or removal waits. */
+  readonly lastPage: ReadonlySignal<number | null>;
+  /** The thumbnails of the photos that the store held, so of photos that were taken before the app started. */
+  readonly fromStore: ReadonlySignal<ReadonlySet<string>>;
+  /** Keep that the camera asked for the photo of this thumbnail. */
+  readonly markAsked: (thumbnailId: string) => void;
   /** Whether a photo waits for its answer. */
   readonly sending: ReadonlySignal<boolean>;
   /** Whether a photo or a removal waits that another attempt can deliver. */
@@ -240,6 +248,8 @@ function takenOf(record: Extract<StoredPhoto, { kind: "photo" }>): Taken {
     outcome: isLack ? NOT_SENT : record.outcome,
     retakeOf: record.retakeOf ?? null,
     isFine: record.isFine ?? false,
+    // A build without the mark stored a retake without it.
+    isAsked: record.asked ?? record.retakeOf !== undefined,
     part: record.part ?? null,
     replaces: record.replaces ?? null,
     supersedes: null,
@@ -270,6 +280,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
   const retry = createBackoff(ports.scheduler);
   // Whether the store has given the photos of an earlier page.
   const restored = signal(false);
+  const fromStore = signal<ReadonlySet<string>>(new Set());
 
   /** Whether the core server may be told of the photo now. */
   function isDue({ accountId, sessionId: session }: RecordedPhoto): boolean {
@@ -443,6 +454,10 @@ export function createScanning(ports: ScanningPorts): Scanning {
     }
     return wanted.value === null ? null : askingFor(wanted.value);
   });
+  // A photo that is on its way holds one page or two, so the page after it is not known. Before the stored photos
+  // are read, one of them may be on its way.
+  const lastPage = computed(() => (isUnsettled.value || !restored.value ? null : lastPageOf(given.value, ofSession.value)));
+  const settled = computed(() => restored.value && counting.state.value.kind !== "loading");
   const pages = computed(() => serverCount.value?.pages ?? countedPages(ofSession.value).length);
   const counted = computed(() => ofSession.value.length > 0 || pages.value > 0);
 
@@ -916,12 +931,18 @@ export function createScanning(ports: ScanningPorts): Scanning {
     }
     removals.value = [...removed, ...removals.peek()];
     show(inThumbnails([...stored, ...taken.peek()].sort(byMoment)));
+    const storedIds = new Set(stored.map(({ id }) => id));
+    fromStore.value = new Set(taken.peek().flatMap((photo) => (storedIds.has(photo.id) ? [photo.thumbnailId] : [])));
     restored.value = true;
     deliver();
   }
 
   void ports.store.all().then(restore);
 
+  /**
+   * Add a photo that was taken, in place of the original if there is one. A refused photo is no original for the
+   * core server, which holds nothing of it.
+   */
   function add(image: Blob, original: Taken | undefined): void {
     const session = sessionId.peek();
     const accountId = ports.account.peek();
@@ -943,8 +964,9 @@ export function createScanning(ports: ScanningPorts): Scanning {
       image,
       scaled: null,
       outcome: SENDING,
-      retakeOf: original?.id ?? null,
+      retakeOf: original === undefined || isRefusedForGood(original.outcome) ? null : original.id,
       isFine: false,
+      isAsked: original !== undefined,
       part: null,
       replaces: null,
       supersedes: null,
@@ -973,11 +995,26 @@ export function createScanning(ports: ScanningPorts): Scanning {
     return (image) => {
       if (image !== null) {
         add(image, original);
+        // The new photo stands for a refused one. It goes after the new one is there, so the count never drops.
+        const refused = original === undefined ? undefined : find(original.id);
+        if (refused !== undefined && isRefusedForGood(refused.outcome)) {
+          drop(refused);
+        }
       } else if (mine === choices) {
         retakingId.value = original?.thumbnailId ?? null;
         wanted.value = asked;
       }
     };
+  }
+
+  /** Take a photo from the list with each one that it hides, and have the core server remove its pages. */
+  function drop(photo: Taken): void {
+    const gone = goneWith(taken.peek(), photo);
+    const others = without(gone);
+    // The removals first, so that nothing seems to wait for a moment.
+    gone.forEach(forget);
+    show(others);
+    sendRemovals();
   }
 
   /** The photo that shows in this thumbnail. */
@@ -1078,6 +1115,9 @@ export function createScanning(ports: ScanningPorts): Scanning {
     words: computed(() => serverCount.value?.words ?? wordsOf(countedPages(ofSession.value))),
     pages,
     counted,
+    settled,
+    lastPage,
+    fromStore,
     sending: computed(() => ofSession.value.some((photo) => photo.outcome.kind === "sending")),
     waiting: computed(() => {
       const account = ports.account.value;
@@ -1140,12 +1180,15 @@ export function createScanning(ports: ScanningPorts): Scanning {
         return;
       }
       close();
-      const gone = goneWith(taken.peek(), photo);
-      const others = without(gone);
-      // The removals first, so that nothing seems to wait for a moment.
-      gone.forEach(forget);
-      show(others);
-      sendRemovals();
+      drop(photo);
+    },
+    markAsked: (thumbnailId) => {
+      const view = atThumbnail(thumbnailId);
+      const photo = view === undefined ? undefined : find(view.id);
+      if (photo !== undefined) {
+        keep({ ...photo, isAsked: true });
+        change(photo.id, { isAsked: true });
+      }
     },
     recount: () => {
       const session = sessionId.peek();

@@ -3,8 +3,11 @@ import type { ComponentChildren, JSX } from "preact";
 interface ButtonProps {
   /** What the button says. */
   readonly children: ComponentChildren;
-  /** An outline, unless the button is the primary action of the screen, reads as text or is a cover or a spine. */
-  readonly variant?: "primary" | "quiet" | "text" | "tile" | "spine";
+  /**
+   * An outline, unless the button is the primary action of the screen, reads as text, is a cover or a spine, or is
+   * round and holds an icon.
+   */
+  readonly variant?: "primary" | "quiet" | "text" | "tile" | "spine" | "icon";
   /** What a press does. A button that sends its form leaves it to the form. */
   readonly press?: (() => void) | undefined;
   /** The button sends the form around it. */

@@ -1,33 +1,16 @@
 import type { JSX } from "preact";
-import { useLayoutEffect, useState } from "preact/hooks";
+import { useLayoutEffect } from "preact/hooks";
 
-import type { Logic, Sentence } from "../logic";
-import { fill, messages, sayOf, type MessageKey } from "../messages";
-import { useCamera, Viewfinder, type Camera, type CameraProblem } from "./CoverCamera";
+import type { Logic } from "../logic";
+import { fill, messages, sayOf } from "../messages";
+import type { Camera } from "./CoverCamera";
+import { PageViewfinder, Problem, usePageCamera } from "./PageCamera";
 import { GapDetails, PageDetails } from "./PageDetails";
 import { PageStrip } from "./PageStrip";
 import { readOnOf } from "./read-on";
 import { Button } from "./ui/Button";
 import { FileButton } from "./ui/FileButton";
 import { ScreenFrame } from "./ui/ScreenFrame";
-
-const PROBLEMS: Readonly<Record<CameraProblem, MessageKey>> = {
-  refused: "cameraRefusedPages",
-  missing: "cameraMissingPages",
-  failed: "cameraFailedPages",
-};
-
-/** Under the picture: what the camera asks for, else where the reader started, else what to photograph. */
-function ViewfinderNote({ logic }: { readonly logic: Logic }): JSX.Element {
-  const asked = logic.scanning.viewfinderNote.value;
-  const start = logic.bookmarks.startNote.value;
-  const note: Sentence = asked ?? start ?? { message: "scanNote", values: {} };
-  return (
-    <p class="viewfinder-note" aria-live="polite">
-      {sayOf(note)}
-    </p>
-  );
-}
 
 /** What the screen says while the viewfinder is closed. */
 function Hint({ logic }: { readonly logic: Logic }): JSX.Element {
@@ -39,16 +22,11 @@ function Hint({ logic }: { readonly logic: Logic }): JSX.Element {
   );
 }
 
-/** Why the camera cannot be used. The region stays while it is empty, also beside the viewfinder. */
-function Problem({ camera }: { readonly camera: Camera }): JSX.Element {
-  return <p role="status">{camera.shown === "unavailable" ? messages.value[PROBLEMS[camera.problem]] : ""}</p>;
-}
-
-/** On which page the reading session likely started, where neither the viewfinder nor a page asked for says so. */
+/** The likely next page or the page of the start, where neither the viewfinder nor a page asked for says it. */
 function Start({ logic, camera }: { readonly logic: Logic; readonly camera: Camera }): JSX.Element | null {
-  const start = logic.bookmarks.startNote.value;
+  const note = logic.pageNote.value;
   const isSaid = camera.shown === "viewfinder" || logic.scanning.viewfinderNote.value !== null;
-  return start === null || isSaid ? null : <p class="hint">{sayOf(start)}</p>;
+  return note === null || isSaid ? null : <p class="hint">{sayOf(note)}</p>;
 }
 
 /** What to do with a marked photo, or which pages seem to be missing. The region stays while it is empty. */
@@ -66,27 +44,6 @@ function Opened({ logic, ask }: { readonly logic: Logic; readonly ask: () => voi
       {photo === null ? null : <PageDetails key={photo.thumbnailId} logic={logic} photo={photo} ask={ask} />}
       {gap === null ? null : <GapDetails key={gap.id} logic={logic} gap={gap} ask={ask} />}
     </>
-  );
-}
-
-// The viewfinder is a child of the screen itself, so it takes the window as the camera for a cover does.
-function PageCamera({
-  logic,
-  camera,
-  shots,
-}: {
-  readonly logic: Logic;
-  readonly camera: Camera;
-  readonly shots: number;
-}): JSX.Element {
-  if (camera.shown !== "viewfinder") {
-    return <Hint logic={logic} />;
-  }
-  return (
-    <Viewfinder camera={camera} label={messages.value.pageCameraLabel} note={<ViewfinderNote logic={logic} />}>
-      {/* A new element for each photo, so that it flashes again. */}
-      {shots === 0 ? null : <span key={shots} class="flash" />}
-    </Viewfinder>
   );
 }
 
@@ -121,34 +78,13 @@ function Ways({ camera }: { readonly camera: Camera }): JSX.Element {
 
 export function ScanScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
-  const [shots, setShots] = useState(0);
-  const used = useCamera(logic.scanning.shutter, true);
-  // The flash starts at the press, before the picture is encoded.
-  const camera: Camera = {
-    ...used,
-    take: () => {
-      setShots((taken) => taken + Number(used.ready));
-      used.take();
-    },
-    close: () => {
-      logic.scanning.stopRetaking();
-      used.close();
-    },
-  };
+  const { camera, shots } = usePageCamera(logic.scanning.shutter, logic.scanning.stopRetaking);
   // A photo that the camera asks for needs the camera. Only a press opens it, in the press itself.
   const ask = (): void => {
     if (camera.shown === "closed" || camera.shown === "unavailable") {
       camera.open();
     }
   };
-  // A viewfinder that shows again, by a press or by itself, has taken nothing yet.
-  useLayoutEffect(() => {
-    if (used.shown !== "viewfinder") {
-      setShots(0);
-    }
-  }, [used.shown]);
-  // The camera is on when the screen shows, so a page is one tap.
-  useLayoutEffect(used.open, []);
   useLayoutEffect(() => logic.scanning.stopRetaking, []);
   return (
     <ScreenFrame
@@ -162,7 +98,11 @@ export function ScanScreen({ logic }: { readonly logic: Logic }): JSX.Element {
         },
       }}
     >
-      <PageCamera logic={logic} camera={camera} shots={shots} />
+      {camera.shown === "viewfinder" ? (
+        <PageViewfinder logic={logic} camera={camera} shots={shots} />
+      ) : (
+        <Hint logic={logic} />
+      )}
       <Problem camera={camera} />
       <Start logic={logic} camera={camera} />
       <PageStrip logic={logic} />

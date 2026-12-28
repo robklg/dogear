@@ -23,7 +23,7 @@ afterEach(() => {
 
 const MARKED = "Photo 1: Page 12. 11 words. A part of page 12 is missing.";
 const READ = "Photo 1: Page 12. 11 words.";
-const NOT_USED = "Photo 1: Page 12. You have a better photo of this.";
+const NOT_USED = "Photo 1: Page 12. Not used. You have a better photo of this.";
 const HINT = "Page 12 is better taken again. Tap its photo.";
 
 const RETAKING = "Take a new photo of page 12.";
@@ -124,6 +124,8 @@ test("SCAN-025 the details say why a photo is not used, and it counts again when
     expect(photos()).toEqual([NOT_USED, "Photo 2: Page 12. 11 words."]);
   });
 
+  // The name holds what the thumbnail shows, for a reader who speaks to the device.
+  expect(screen.getByRole("button", { name: NOT_USED }).textContent).toBe("Not used");
   press(NOT_USED);
   const details = screen.getByRole("dialog", { name: "Photo 1" });
   expect(details.textContent).toContain("You have a better photo of this.");

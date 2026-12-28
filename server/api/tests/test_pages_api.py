@@ -174,6 +174,44 @@ async def test_a_session_tells_what_each_photo_gives(
     ]
 
 
+@pytest.mark.requirement("SCAN-045")
+@pytest.mark.requirement("SCAN-017")
+async def test_a_session_whose_timer_runs_after_a_pause_tells_what_its_photos_give(
+    reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    _ = await stopped(reader)
+    intervals = [
+        {"startedAt": "2026-03-14T16:00:00Z", "stoppedAt": "2026-03-14T16:20:00Z"},
+        {"startedAt": "2026-03-14T16:25:00Z"},
+    ]
+    resumed = await reader.put(f"{SESSION}/timer", json={"intervals": intervals})
+    assert resumed.status_code == httpx.codes.OK
+    pages = [
+        ReadPage(number=12, text=SENTENCE, framing="whole", legibility="clear"),
+        ReadPage(number=13, text="The end.", framing="whole", legibility="poor"),
+    ]
+    page_reader.answer = ReadPages(pages=pages, model="model-p")
+    _ = await reader.put(SCAN, json=BODY)
+    first = SCAN.rpartition("/")[2]
+
+    session = await reader.get(SESSION)
+
+    assert session.json()["state"] == "reading"
+    assert session.json()["photoPages"] == [
+        {
+            "scanId": first,
+            "pages": [
+                {"given": True, "number": 12},
+                {"given": True, "number": 13, "reason": "unreadable"},
+            ],
+        }
+    ]
+    assert session.json()["photosToRetake"] == [{"scanId": first, "reason": "unreadable"}]
+    assert session.json()["wordsRead"] == 7
+    assert session.json()["pagesRead"] == 2
+    assert session.json()["lastPage"] == 13
+
+
 @pytest.mark.requirement("SCAN-027")
 async def test_a_session_names_the_missing_pages_until_they_are_photographed(
     reader: httpx.AsyncClient, page_reader: ScriptedPageReader

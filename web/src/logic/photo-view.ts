@@ -4,7 +4,7 @@ import type { MessageKey, PlainSentence, Sentence } from "../messages";
 import { rejectionMessage } from "./message-keys";
 import { orientationOf, quartersToUpright } from "./orientation";
 import { isWholeRegion } from "./photo-part";
-import type { PhotoPage, PhotoToRetake, Quarters, ScannedPage } from "./ports";
+import type { PhotoPage, PhotoToRetake, Quarters, RejectionCode, ScannedPage } from "./ports";
 import { canDeliver, type Taken } from "./taken";
 
 export interface PagePhoto {
@@ -39,6 +39,10 @@ export interface PagePhoto {
   readonly failed: boolean;
   /** Why it is better taken again, or null. */
   readonly mark: MessageKey | null;
+  /** Whether taking it again helps: it is marked, or no page of it could be read and no other photo shows them. */
+  readonly needsRetake: boolean;
+  /** Whether the camera may still ask for it while reading (SCAN-060). */
+  readonly mayAsk: boolean;
   /** The quarters clockwise that are proposed to the reader where it does not stand upright, else null. */
   readonly turn: Quarters | null;
   /** The picture as it is sent, or null until it is scaled and where the browser cannot read it. */
@@ -221,6 +225,8 @@ function shown(taken: Taken, index: number, pages: readonly SeenPage[]): PagePho
     pagesLine: null,
     busy: false,
     mark: null,
+    needsRetake: false,
+    mayAsk: false,
     turn: null,
   } as const;
   const failed = { ...unread, tag: "failedTag", failed: true } as const;
@@ -254,11 +260,41 @@ function shown(taken: Taken, index: number, pages: readonly SeenPage[]): PagePho
   }
 }
 
+/** The refusals that another photo of the same pages helps. */
+const HELPED_BY_ANOTHER_PHOTO: ReadonlySet<RejectionCode> = new Set(["page_not_recognised", "page_photo_malformed"]);
+
+/** Whether the camera can ask for this photo. A refused region whose first photo still shows lost no page. */
+function askingFor({ outcome, replaces, isAsked }: Taken, view: PagePhoto): PagePhoto {
+  const isLost = outcome.kind === "refused" && HELPED_BY_ANOTHER_PHOTO.has(outcome.code) && replaces === null;
+  const needsRetake = view.mark !== null || isLost;
+  return { ...view, needsRetake, mayAsk: needsRetake && !isAsked };
+}
+
+/**
+ * The highest page number that is told of the pages that are given. A photo of which nothing is told yet counts with
+ * its own numbers.
+ */
+export function lastPageOf(
+  given: ReadonlyMap<string, readonly PhotoPage[]>,
+  photos: readonly Pick<Taken, "id" | "outcome">[],
+): number | null {
+  const told = [...given.values()].flatMap((pages) => pages.flatMap((page) => (page.given ? (page.number ?? []) : [])));
+  const own = photos.flatMap(({ id, outcome }) =>
+    given.has(id) || outcome.kind !== "read" ? [] : numbersOf(outcome.pages).filter((number) => number !== null),
+  );
+  const numbers = [...told, ...own];
+  return numbers.length === 0 ? null : Math.max(...numbers);
+}
+
 /**
  * The photo at this place as the reader sees it. One that does not stand upright is marked to be turned, and what
  * looks cut off or unreadable on turned text is not told (SCAN-056).
  */
-export function photoView(taken: Taken, index: number, { given, notUsed, marks }: Judged): PagePhoto {
+export function photoView(taken: Taken, index: number, judged: Judged): PagePhoto {
+  return askingFor(taken, judgedView(taken, index, judged));
+}
+
+function judgedView(taken: Taken, index: number, { given, notUsed, marks }: Judged): PagePhoto {
   const { id, outcome, isFine, part } = taken;
   if (outcome.kind !== "read") {
     return shown(taken, index, []);
