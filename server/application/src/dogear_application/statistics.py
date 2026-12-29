@@ -1,4 +1,7 @@
-"""The statistics that an account is shown of what it read."""
+"""The statistics that an account is shown of what it read.
+
+A parent is told those of a reader too, from the facts of that reader.
+"""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -9,10 +12,13 @@ from dogear_application.ports import Database, UnitOfWork
 from dogear_application.quiz import ReaderHistory, history_of, quiz_of
 from dogear_derived.reading import (
     book_starts,
+    bookmarks,
     finished_book_sessions,
+    last_page,
     pages_read,
     read_count,
     since_last_finish,
+    started_last,
 )
 from dogear_derived.score import right_inferential_share, understanding, understanding_held
 from dogear_derived.speed import measured_speed
@@ -27,8 +33,10 @@ from dogear_derived.statistics import (
     of_session,
     total,
 )
+from dogear_derived.streak import Streak, last_streak
 from dogear_derived.words import Learned, WordKey, learned_at, learned_of, learned_up_to
-from dogear_domain.accounts import Account
+from dogear_domain.accounts import Account, ReaderRejection
+from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, BookId
 from dogear_domain.language import Language
 from dogear_domain.reading import HandedInReadingSession
@@ -125,6 +133,34 @@ async def statistics_over_time(
     )
 
 
+async def sessions_over_time(
+    work: UnitOfWork, history: ReaderHistory, most: int
+) -> Sequence[SessionOverTime]:
+    """The newest handed-in reading sessions of a history, in the order of their starts."""
+    reader = history.account.id
+    # Of all of them, so the oldest one that is told is not taken as a start of its book.
+    starts = book_starts(history.sessions, await work.pages.all_finishes(reader))
+    await history.prepare(work, history.sessions)
+    newest = sorted(history.sessions, key=lambda each: (each.started_at, each.id))[-most:]
+    learned = (await words_of(work, reader)).learned
+    return [
+        await statistics_over_time(
+            work, history, each, starts_book=each.id in starts, learned=learned
+        )
+        for each in newest
+    ]
+
+
+async def days_read_of(work: UnitOfWork, history: ReaderHistory) -> Sequence[DayRead]:
+    """The newest days read of a history, also of reading sessions not handed in."""
+    await history.prepare(work, history.sessions)
+    read = [
+        (each, await history.streak_time(work, each))
+        for each in (*history.sessions, *history.unfinished)
+    ]
+    return minutes_of_days(read)
+
+
 @dataclass(frozen=True, slots=True)
 class FinishedBookView:
     """A finished book, with the statistics of the last time that the reader read it."""
@@ -159,29 +195,12 @@ class StatisticsUseCases:
     ) -> Sequence[SessionOverTime]:
         """The newest handed-in reading sessions of the account, in the order of their starts."""
         async with self.database.begin() as work:
-            history = await history_of(work, principal)
-            # Of all of them, so the oldest one that is told is not taken as a start of its book.
-            starts = book_starts(history.sessions, await work.pages.all_finishes(principal.id))
-            await history.prepare(work, history.sessions)
-            newest = sorted(history.sessions, key=lambda each: (each.started_at, each.id))[-most:]
-            learned = (await words_of(work, principal.id)).learned
-            return [
-                await statistics_over_time(
-                    work, history, each, starts_book=each.id in starts, learned=learned
-                )
-                for each in newest
-            ]
+            return await sessions_over_time(work, await history_of(work, principal), most)
 
     async def days_over_time(self, principal: Account) -> Sequence[DayRead]:
         """The newest days read of the account, also of reading sessions not handed in."""
         async with self.database.begin() as work:
-            history = await history_of(work, principal)
-            await history.prepare(work, history.sessions)
-            read = [
-                (each, await history.streak_time(work, each))
-                for each in (*history.sessions, *history.unfinished)
-            ]
-        return minutes_of_days(read)
+            return await days_read_of(work, await history_of(work, principal))
 
     async def finished_books(self, principal: Account) -> Sequence[FinishedBookView]:
         """The finished books of the account, the one finished last first."""
@@ -201,3 +220,95 @@ class StatisticsUseCases:
                 )
                 views.append(FinishedBookView(each.book, each.finished_at, statistics))
         return views
+
+
+@dataclass(frozen=True, slots=True)
+class BookReadLast:
+    """The book of the reading session of a reader that started last."""
+
+    book: Book
+    # The last page of the bookmark, where it prints a page number.
+    last_page: int | None
+    finished: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ReadingOverview:
+    days: Sequence[DayRead]
+    streak: Streak | None
+    book_read_last: BookReadLast | None
+
+
+@dataclass(frozen=True, slots=True)
+class ReadingOverTime:
+    """The statistics over time of a reader, with the title of each book in them."""
+
+    sessions: Sequence[SessionOverTime]
+    titles: Mapping[BookId, str]
+
+
+async def reader_asked_about(
+    work: UnitOfWork, principal: Account, account_id: AccountId
+) -> Account | Rejected[ReaderRejection]:
+    """The reader whose reading the principal is told (ACC-012)."""
+    # Before any lookup, so a reader learns nothing about which accounts exist.
+    if principal.role != "parent":
+        return Rejected("not_a_parent")
+    account = await work.accounts.account(account_id)
+    if account is None:
+        return Rejected("account_not_found")
+    if account.role != "reader":
+        return Rejected("account_not_a_reader")
+    return account
+
+
+async def book_read_last(work: UnitOfWork, history: ReaderHistory) -> BookReadLast | None:
+    """Of a history whose handed-in reading sessions were prepared."""
+    session = started_last((*history.sessions, *history.unfinished))
+    if session is None:
+        return None
+    book = await work.books.get(session.book)
+    if book is None:
+        raise LookupError(f"book {session.book} is not stored")
+    finishes = await work.pages.all_finishes(history.account.id)
+    bookmark = bookmarks(history.sessions, finishes).get(book.id)
+    page = None
+    if bookmark is not None:
+        page = last_page(history.facts[bookmark.id].scans, bookmark.id)
+    finished = finished_book_sessions(history.sessions, finishes)
+    return BookReadLast(book, page, finished=any(each.book == book.id for each in finished))
+
+
+@dataclass(frozen=True, slots=True)
+class HouseholdReadingUseCases:
+    """What a parent is told of the reading of a reader."""
+
+    database: Database
+
+    async def overview(
+        self, principal: Account, account_id: AccountId
+    ) -> ReadingOverview | Rejected[ReaderRejection]:
+        async with self.database.begin() as work:
+            reader = await reader_asked_about(work, principal, account_id)
+            if isinstance(reader, Rejected):
+                return reader
+            history = await history_of(work, reader)
+            # This prepares every handed-in reading session, which the two below need.
+            days = await days_read_of(work, history)
+            streak = last_streak(await history.streak_days(work))
+            return ReadingOverview(days, streak, await book_read_last(work, history))
+
+    async def statistics(
+        self, principal: Account, account_id: AccountId
+    ) -> ReadingOverTime | Rejected[ReaderRejection]:
+        async with self.database.begin() as work:
+            reader = await reader_asked_about(work, principal, account_id)
+            if isinstance(reader, Rejected):
+                return reader
+            history = await history_of(work, reader)
+            sessions = await sessions_over_time(work, history, MOST_SESSIONS_OVER_TIME)
+            told = {each.book for each in sessions}
+            books = await work.books.list_of(reader.id)
+            return ReadingOverTime(
+                sessions, {book.id: book.title for book in books if book.id in told}
+            )

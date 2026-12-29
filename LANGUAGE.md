@@ -197,6 +197,10 @@ _Avoid_: metric, KPI
 
 **Book progress**: The statistics of a reader in a book, over the reading sessions that they handed in since they last finished it.
 
+**Reading overview**: What a parent sees first of the reading of a reader: the days read, the streak and the book read last.
+
+**Book read last**: The book of the reading session of a reader that started last. For a parent it stands in for the current book, which only the device of the reader knows.
+
 **Statistics over time**: The graphs of an account over the last 52 weeks, with the numbers of this week.
 
 **Graph**: A line or bars that show a statistic over time. That of a skill shows moving averages over reading sessions; that of the weeks shows a sum for each week.

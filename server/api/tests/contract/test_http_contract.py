@@ -76,6 +76,8 @@ PARENT_OPERATIONS = frozenset(
         "PUT /accounts/{accountId}/app-language",
         "PUT /accounts/{accountId}/book-languages",
         "PUT /accounts/{accountId}/tier",
+        "GET /accounts/{accountId}/reading",
+        "GET /accounts/{accountId}/statistics",
     }
 )
 STARTED = datetime(2026, 3, 14, 16, 0, tzinfo=UTC)
@@ -364,6 +366,8 @@ class Household:
                 "PUT /accounts/{accountId}/app-language",
                 "PUT /accounts/{accountId}/book-languages",
                 "PUT /accounts/{accountId}/tier",
+                "GET /accounts/{accountId}/reading",
+                "GET /accounts/{accountId}/statistics",
             }
             and kind_of(case.path_parameters.get("accountId")) != NOTHING
         ):

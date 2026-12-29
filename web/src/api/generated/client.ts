@@ -42,6 +42,7 @@ import type {
   NotSignedInResponse,
   PagePhoto,
   Problem,
+  ReadingOverview,
   ReadingSession,
   ReadingSessionList,
   ReadingSessionUnknownResponse,
@@ -878,6 +879,148 @@ export const setTier = async (accountId: string,
 
   const data: setTierResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as setTierResponse
+}
+
+
+
+export type getReadingOfReaderResponse200 = {
+  data: ReadingOverview
+  status: 200
+}
+
+export type getReadingOfReaderResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type getReadingOfReaderResponse403 = {
+  data: NotAParentResponse
+  status: 403
+}
+
+export type getReadingOfReaderResponse404 = {
+  data: AccountUnknownResponse
+  status: 404
+}
+
+export type getReadingOfReaderResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type getReadingOfReaderResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type getReadingOfReaderResponseSuccess = (getReadingOfReaderResponse200) & {
+  headers: Headers;
+};
+export type getReadingOfReaderResponseError = (getReadingOfReaderResponse401 | getReadingOfReaderResponse403 | getReadingOfReaderResponse404 | getReadingOfReaderResponse422 | getReadingOfReaderResponse500) & {
+  headers: Headers;
+};
+
+export type getReadingOfReaderResponse = (getReadingOfReaderResponseSuccess | getReadingOfReaderResponseError)
+
+export const getGetReadingOfReaderUrl = (accountId: string,) => {
+
+
+
+
+  return `/api/accounts/${accountId}/reading`
+}
+
+/**
+ * The days read, the streak and the book read last of a reader. Only a parent may ask, and only about a reader.
+ * @summary Return the reading overview of a reader
+ */
+export const getReadingOfReader = async (accountId: string, options?: RequestInit): Promise<getReadingOfReaderResponse> => {
+
+  const res = await fetch(getGetReadingOfReaderUrl(accountId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getReadingOfReaderResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getReadingOfReaderResponse
+}
+
+
+
+export type getStatisticsOfReaderResponse200 = {
+  data: StatisticsOverTime
+  status: 200
+}
+
+export type getStatisticsOfReaderResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type getStatisticsOfReaderResponse403 = {
+  data: NotAParentResponse
+  status: 403
+}
+
+export type getStatisticsOfReaderResponse404 = {
+  data: AccountUnknownResponse
+  status: 404
+}
+
+export type getStatisticsOfReaderResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type getStatisticsOfReaderResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type getStatisticsOfReaderResponseSuccess = (getStatisticsOfReaderResponse200) & {
+  headers: Headers;
+};
+export type getStatisticsOfReaderResponseError = (getStatisticsOfReaderResponse401 | getStatisticsOfReaderResponse403 | getStatisticsOfReaderResponse404 | getStatisticsOfReaderResponse422 | getStatisticsOfReaderResponse500) & {
+  headers: Headers;
+};
+
+export type getStatisticsOfReaderResponse = (getStatisticsOfReaderResponseSuccess | getStatisticsOfReaderResponseError)
+
+export const getGetStatisticsOfReaderUrl = (accountId: string,) => {
+
+
+
+
+  return `/api/accounts/${accountId}/statistics`
+}
+
+/**
+ * The statistics that the reader gets for their own reading sessions, with the title of each book in them. Only a parent may ask, and only about a reader.
+ * @summary Return the statistics of each reading session of a reader
+ */
+export const getStatisticsOfReader = async (accountId: string, options?: RequestInit): Promise<getStatisticsOfReaderResponse> => {
+
+  const res = await fetch(getGetStatisticsOfReaderUrl(accountId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getStatisticsOfReaderResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getStatisticsOfReaderResponse
 }
 
 

@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import { knownLanguage } from "../mock/language";
 import { fakeBookId, fakeClock, fakeScheduler, fakeStorage, settled } from "../test/fakes";
+import { createAverageChoice } from "./average-choice";
 import { createBehind } from "./behind";
 import type { PendingWrite } from "./device-record";
 import { takeFaults } from "./faults";
@@ -54,7 +55,7 @@ function made(storage = fakeStorage()) {
   const statistics = createStatisticsOverTime({
     api: { getStatistics, listDaysRead: async () => Promise.resolve({ kind: "confirmed", data: [] }) },
     behind,
-    storage,
+    average: createAverageChoice({ storage, accountId: reading.accountId }),
     scheduler,
     reading,
     clock: fakeClock(),

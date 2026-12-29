@@ -24,7 +24,8 @@ from dogear_application.words import CollectionWord, WordUseCases
 from dogear_derived.reading import PagesOfPhoto
 from dogear_derived.score import Score
 from dogear_derived.speed import ReadingTime
-from dogear_derived.statistics import Statistic
+from dogear_derived.statistics import DayRead, Statistic
+from dogear_derived.streak import Streak
 from dogear_domain.accounts import Account
 from dogear_domain.assessment import Finding
 from dogear_domain.identifiers import (
@@ -271,6 +272,14 @@ def finished_book_model(view: FinishedBookView) -> models.FinishedBook:
     )
 
 
+def day_read_model(found: DayRead) -> models.DayRead:
+    return models.DayRead(day=found.day, minutes=min(found.minutes, MOST_MINUTES))
+
+
+def streak_model(streak: Streak) -> models.Streak:
+    return models.Streak(days=streak.days, lastDay=streak.last_day)
+
+
 def session_statistics_model(found: SessionOverTime) -> models.ReadingSessionStatistics:
     return models.ReadingSessionStatistics(
         bookId=found.book,
@@ -485,9 +494,7 @@ class ReadingSessions(ReadingService[Account]):
         standing = await self.rewards.standing(principal)
         model = models.Balance(points=standing.balance)
         if standing.streak is not None:
-            model.streak = models.Streak(
-                days=standing.streak.days, lastDay=standing.streak.last_day
-            )
+            model.streak = streak_model(standing.streak)
         return model
 
     @override
@@ -520,12 +527,7 @@ class ReadingSessions(ReadingService[Account]):
     @override
     async def list_days_read(self, *, principal: Account) -> models.DayReadList:
         found = await self.statistics.days_over_time(principal)
-        return models.DayReadList(
-            days=[
-                models.DayRead(day=each.day, minutes=min(each.minutes, MOST_MINUTES))
-                for each in found
-            ]
-        )
+        return models.DayReadList(days=[day_read_model(each) for each in found])
 
     @override
     async def record_timer(

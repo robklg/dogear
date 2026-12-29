@@ -1182,6 +1182,16 @@ export interface ReadingSessionStatistics {
 }
 
 /**
+ * The title of one book.
+ */
+export interface TitleOfBook {
+  /** The identifier of the book. */
+  bookId: string;
+  /** The title of the book. */
+  title: string;
+}
+
+/**
  * The statistics of the reading sessions of a reader, for graphs over time.
  */
 export interface StatisticsOverTime {
@@ -1190,6 +1200,11 @@ export interface StatisticsOverTime {
      * @maxItems 1000
      */
   readingSessions: ReadingSessionStatistics[];
+  /**
+     * The title of each book in these reading sessions, each once. Present where a parent asks for those of a reader, whose books their device does not hold.
+     * @maxItems 1000
+     */
+  bookTitles?: TitleOfBook[];
 }
 
 /**
@@ -1204,6 +1219,48 @@ export interface DayRead {
      * @maximum 100000000
      */
   minutes: number;
+}
+
+/**
+ * A run of days without a gap on each of which the account read long enough. Present once a day counts.
+ */
+export interface Streak {
+  /**
+     * The number of days.
+     * @minimum 1
+     * @maximum 100000
+     */
+  days: number;
+  /** The last of them, as a date where the reader was. A client that knows the date of today takes the streak as broken once this day is before yesterday. */
+  lastDay: string;
+}
+
+/**
+ * The book of the reading session of the reader that started last, handed in or not. Present once a reading session started.
+ */
+export interface BookReadLast {
+  book: Book;
+  /**
+     * The last page of the bookmark of the reader in this book. Present where the bookmark prints a page number.
+     * @minimum 1
+     * @maximum 100000
+     */
+  lastPage?: number;
+  /** Whether the book is finished for the reader. */
+  finished: boolean;
+}
+
+/**
+ * What a parent sees first of the reading of a reader.
+ */
+export interface ReadingOverview {
+  /**
+     * The newest days read, the oldest first.
+     * @maxItems 400
+     */
+  days: DayRead[];
+  streak?: Streak;
+  bookReadLast?: BookReadLast;
 }
 
 /**
@@ -1324,20 +1381,6 @@ export interface NewSummary {
   intervals?: ReadingInterval[];
   /** The unknown words that the reader named. Empty: they knew every word. Absent: they were not asked. The core server keeps the first ones up to its bound and refuses no hand-in for them. A repeat changes nothing. */
   unknownWords?: NamedWord[];
-}
-
-/**
- * A run of days without a gap on each of which the account read long enough. Present once a day counts.
- */
-export interface Streak {
-  /**
-     * The number of days.
-     * @minimum 1
-     * @maximum 100000
-     */
-  days: number;
-  /** The last of them, as a date where the reader was. A client that knows the date of today takes the streak as broken once this day is before yesterday. */
-  lastDay: string;
 }
 
 /**

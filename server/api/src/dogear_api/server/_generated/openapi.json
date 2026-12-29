@@ -31,6 +31,10 @@
   {
    "name": "reading",
    "description": "Reading sessions, their summaries and assessments."
+  },
+  {
+   "name": "household",
+   "description": "What a parent is told of the reading of a reader."
   }
  ],
  "security": [
@@ -752,6 +756,144 @@
          "birthDate": "2017-03-14",
          "givenTier": "navigator",
          "tierByAge": "explorer"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/NotSignedIn"
+     },
+     "403": {
+      "$ref": "#/components/responses/NotAParent"
+     },
+     "404": {
+      "$ref": "#/components/responses/AccountUnknown"
+     },
+     "422": {
+      "$ref": "#/components/responses/Refused"
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
+     }
+    }
+   }
+  },
+  "/accounts/{accountId}/reading": {
+   "parameters": [
+    {
+     "$ref": "#/components/parameters/AccountId"
+    }
+   ],
+   "get": {
+    "operationId": "getReadingOfReader",
+    "summary": "Return the reading overview of a reader",
+    "description": "The days read, the streak and the book read last of a reader. Only a parent may ask, and only about a reader.",
+    "tags": [
+     "household"
+    ],
+    "responses": {
+     "200": {
+      "description": "The reading overview of the reader.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReadingOverview"
+        },
+        "example": {
+         "days": [
+          {
+           "day": "2026-03-14",
+           "minutes": 20
+          },
+          {
+           "day": "2026-03-15",
+           "minutes": 12
+          }
+         ],
+         "streak": {
+          "days": 2,
+          "lastDay": "2026-03-15"
+         },
+         "bookReadLast": {
+          "book": {
+           "id": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+           "title": "The Fox and the Crow",
+           "language": "en",
+           "author": "Aesop",
+           "pageCount": 48,
+           "hasCover": true
+          },
+          "lastPage": 14,
+          "finished": false
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/NotSignedIn"
+     },
+     "403": {
+      "$ref": "#/components/responses/NotAParent"
+     },
+     "404": {
+      "$ref": "#/components/responses/AccountUnknown"
+     },
+     "422": {
+      "$ref": "#/components/responses/Refused"
+     },
+     "500": {
+      "$ref": "#/components/responses/Fault"
+     }
+    }
+   }
+  },
+  "/accounts/{accountId}/statistics": {
+   "parameters": [
+    {
+     "$ref": "#/components/parameters/AccountId"
+    }
+   ],
+   "get": {
+    "operationId": "getStatisticsOfReader",
+    "summary": "Return the statistics of each reading session of a reader",
+    "description": "The statistics that the reader gets for their own reading sessions, with the title of each book in them. Only a parent may ask, and only about a reader.",
+    "tags": [
+     "household"
+    ],
+    "responses": {
+     "200": {
+      "description": "The statistics of each reading session, in the order of their starts.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StatisticsOverTime"
+        },
+        "example": {
+         "readingSessions": [
+          {
+           "bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+           "day": "2026-03-14",
+           "language": "en",
+           "startsBook": true,
+           "statistics": [
+            {
+             "key": "reading_minutes",
+             "value": 20
+            },
+            {
+             "key": "reading_speed",
+             "value": 100
+            }
+           ]
+          }
+         ],
+         "bookTitles": [
+          {
+           "bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+           "title": "The Fox and the Crow"
+          }
+         ]
         }
        }
       }
@@ -5023,6 +5165,99 @@
       "items": {
        "$ref": "#/components/schemas/ReadingSessionStatistics"
       }
+     },
+     "bookTitles": {
+      "type": "array",
+      "maxItems": 1000,
+      "description": "The title of each book in these reading sessions, each once. Present where a parent asks for those of a reader, whose books their device does not hold.",
+      "example": [
+       {
+        "bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+        "title": "The Fox and the Crow"
+       }
+      ],
+      "items": {
+       "$ref": "#/components/schemas/TitleOfBook"
+      }
+     }
+    }
+   },
+   "TitleOfBook": {
+    "type": "object",
+    "description": "The title of one book.",
+    "additionalProperties": false,
+    "required": [
+     "bookId",
+     "title"
+    ],
+    "properties": {
+     "bookId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The identifier of the book.",
+      "example": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"
+     },
+     "title": {
+      "type": "string",
+      "description": "The title of the book.",
+      "example": "The Fox and the Crow"
+     }
+    }
+   },
+   "ReadingOverview": {
+    "type": "object",
+    "description": "What a parent sees first of the reading of a reader.",
+    "additionalProperties": false,
+    "required": [
+     "days"
+    ],
+    "properties": {
+     "days": {
+      "type": "array",
+      "maxItems": 400,
+      "description": "The newest days read, the oldest first.",
+      "example": [
+       {
+        "day": "2026-03-14",
+        "minutes": 20
+       }
+      ],
+      "items": {
+       "$ref": "#/components/schemas/DayRead"
+      }
+     },
+     "streak": {
+      "$ref": "#/components/schemas/Streak"
+     },
+     "bookReadLast": {
+      "$ref": "#/components/schemas/BookReadLast"
+     }
+    }
+   },
+   "BookReadLast": {
+    "type": "object",
+    "description": "The book of the reading session of the reader that started last, handed in or not. Present once a reading session started.",
+    "additionalProperties": false,
+    "required": [
+     "book",
+     "finished"
+    ],
+    "properties": {
+     "book": {
+      "$ref": "#/components/schemas/Book"
+     },
+     "lastPage": {
+      "type": "integer",
+      "format": "int32",
+      "minimum": 1,
+      "maximum": 100000,
+      "description": "The last page of the bookmark of the reader in this book. Present where the bookmark prints a page number.",
+      "example": 14
+     },
+     "finished": {
+      "type": "boolean",
+      "description": "Whether the book is finished for the reader.",
+      "example": false
      }
     }
    },

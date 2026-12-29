@@ -251,8 +251,9 @@ and a missing picture stops nobody from adding a book.
 
 ### BOOK-016 Whose books an account sees and reads
 The core server shall show a book and list it only to an account that it belongs
-to, give its cover only to such an account and to a parent, and record a new
-reading session or a finish of it only for such an account.
+to, apart from what a parent is told of the reading of a reader (ACC-012), give
+its cover only to such an account and to a parent, and record a new reading
+session or a finish of it only for such an account.
 Rationale: what a person reads is theirs, and the books of others are of no use
 to them. A parent knows by its cover which book a reader reads.
 
@@ -285,6 +286,29 @@ If a reading session holds no day (SES-015), then the core server shall give the
 date of its start in UTC as its day in the statistics over time.
 Rationale: leaving it out would show weeks without reading in which the reader
 read. The date is at most one day off.
+
+### ACC-012 Who sees the reading of a reader
+The core server shall tell the reading of a reader only to a parent, from the
+facts of that reader, and change nothing. It shall refuse any other account with
+`not_a_parent`, an unknown account that is asked about with `account_not_found`,
+and one that is not a reader's with `account_not_a_reader`.
+Rationale: a parent follows how a child reads. What another parent reads is
+theirs, and a reader learns nothing about which accounts exist.
+
+### STAT-013 The reading overview of a reader
+When a parent asks for the reading of a reader (ACC-012), the core server shall
+answer with the days read (STAT-012), the streak (STREAK-001), and the book of the
+reading session that started last, handed in or not, with the last page of its
+bookmark (SES-009) and whether it is finished (SES-012).
+Rationale: a parent sees the numbers that the reader sees. Only the reader's
+device knows the current book, and the book read last is the nearest to it.
+
+### STAT-014 The statistics over time of a reader
+When a parent asks for the statistics over time of a reader (ACC-012), the core
+server shall answer with those that the reader gets (STAT-004), and with the title
+of each book in them.
+Rationale: both look at the same graphs. The device of a parent does not hold the
+books of a reader, and a graph names the books that start in it.
 
 ### WORD-005 Each unknown word is explained and asked
 When a reading session is assessed, the core server shall store for each of its

@@ -70,7 +70,7 @@ nothing about people.
   Decide whether they also follow the reader's level, and what shows that
   level. An evaluation of the questions compares story notes with key points
   again, because the first one (`evals/results.md`) could not tell them apart.
-- **Automatic photos of pages**, and reading speed on a parent's screen.
+- **Automatic photos of pages.**
 - **A limit on sign-in attempts.** The core server checks every password
   it is sent, so whoever reaches an instance can guess passwords without
   limit, and each guess costs an Argon2id hash. Decide the limit per
@@ -87,8 +87,6 @@ nothing about people.
   mistake can only be discarded after "Finish later", from the book screen,
   and nobody finds that. Offer "Discard", after a warning, where a reading
   session runs or awaits its summary. Decide how SCREEN-008 allows it.
-- **The screens of a parent.** Decide what a parent sees of a reader's
-  progress. A parent gets the screens of a reader and the household screen.
 - **The reading of a child at their book.** A parent who opens a book of a reader
   sees only what they read in it themselves, which is nothing in most cases. Show
   how the reader reads in it, such as the book progress, the bookmark and whether

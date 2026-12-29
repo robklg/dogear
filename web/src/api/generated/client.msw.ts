@@ -30,7 +30,9 @@ import {
   getGetCatalogueCoverResponseMock,
   getGetHealthResponseMock,
   getGetReadinessResponseMock,
+  getGetReadingOfReaderResponseMock,
   getGetReadingSessionResponseMock,
+  getGetStatisticsOfReaderResponseMock,
   getGetStatisticsResponseMock,
   getListAccountsResponseMock,
   getListBookmarksResponseMock,
@@ -87,6 +89,7 @@ import type {
   NewBook,
   NewSummary,
   PagePhoto,
+  ReadingOverview,
   ReadingSession,
   ReadingSessionList,
   ReadingStart,
@@ -107,7 +110,7 @@ import type {
   WordSuggestions
 } from './client.schemas';
 
-export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getSetGoalsResponseMock, getSetThemeResponseMock, getListThemesResponseMock, getBuyThemeResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getSetAppLanguageResponseMock, getSetTierResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookProgressResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getListUnfinishedReadingSessionsResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getRecordTimerResponseMock, getScanPagesResponseMock, getSubmitSummaryResponseMock, getCompleteWithoutSummaryResponseMock, getListBookmarksResponseMock, getGetBalanceResponseMock, getAskChallengeResponseMock, getAnswerChallengeResponseMock, getAnswerChallengeQuestionResponseMock, getListFinishedBooksResponseMock, getGetStatisticsResponseMock, getListDaysReadResponseMock, getTellAgainResponseMock, getAnswerQuestionResponseMock, getSuggestWordsResponseMock, getListUnknownWordsResponseMock, getStateReadingTimeResponseMock } from './client.faker';
+export { getGetHealthResponseMock, getGetReadinessResponseMock, getSignInResponseMock, getGetAccountResponseMock, getSetGoalsResponseMock, getSetThemeResponseMock, getListThemesResponseMock, getBuyThemeResponseMock, getListAccountsResponseMock, getSetBookLanguagesResponseMock, getSetAppLanguageResponseMock, getSetTierResponseMock, getGetReadingOfReaderResponseMock, getGetStatisticsOfReaderResponseMock, getListBooksResponseMock, getAddBookResponseMock, getGetBookProgressResponseMock, getGetBookCoverResponseMock, getSearchBooksResponseMock, getRecogniseBookPhotoResponseMock, getRecogniseTextResponseMock, getGetCatalogueCoverResponseMock, getListUnfinishedReadingSessionsResponseMock, getStartReadingSessionResponseMock, getGetReadingSessionResponseMock, getStopReadingResponseMock, getRecordTimerResponseMock, getScanPagesResponseMock, getSubmitSummaryResponseMock, getCompleteWithoutSummaryResponseMock, getListBookmarksResponseMock, getGetBalanceResponseMock, getAskChallengeResponseMock, getAnswerChallengeResponseMock, getAnswerChallengeQuestionResponseMock, getListFinishedBooksResponseMock, getGetStatisticsResponseMock, getListDaysReadResponseMock, getTellAgainResponseMock, getAnswerQuestionResponseMock, getSuggestWordsResponseMock, getListUnknownWordsResponseMock, getStateReadingTimeResponseMock } from './client.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<HttpResponseResolver>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -259,6 +262,30 @@ export const getSetTierMockHandler = (overrideResponse?: Account | ((info: Param
     return HttpResponse.json(overrideResponse !== undefined
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getSetTierResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getGetReadingOfReaderMockHandler = (overrideResponse?: ReadingOverview | ((info: Parameters<HttpResponseResolver<{ accountId: string }>>[0]) => Promise<ReadingOverview> | ReadingOverview), options?: RequestHandlerOptions) => {
+  return http.get<{ accountId: string }>('*/accounts/:accountId/reading', async (info: Parameters<HttpResponseResolver<{ accountId: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetReadingOfReaderResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getGetStatisticsOfReaderMockHandler = (overrideResponse?: StatisticsOverTime | ((info: Parameters<HttpResponseResolver<{ accountId: string }>>[0]) => Promise<StatisticsOverTime> | StatisticsOverTime), options?: RequestHandlerOptions) => {
+  return http.get<{ accountId: string }>('*/accounts/:accountId/statistics', async (info: Parameters<HttpResponseResolver<{ accountId: string }>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetStatisticsOfReaderResponseMock(),
       { status: 200
       })
   }, options)
@@ -677,6 +704,8 @@ export const getDogearMock = () => [
   getSetBookLanguagesMockHandler(),
   getSetAppLanguageMockHandler(),
   getSetTierMockHandler(),
+  getGetReadingOfReaderMockHandler(),
+  getGetStatisticsOfReaderMockHandler(),
   getListBooksMockHandler(),
   getAddBookMockHandler(),
   getDeleteBookMockHandler(),

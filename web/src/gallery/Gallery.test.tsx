@@ -70,10 +70,31 @@ test("SCREEN-015 SCREEN-099 the gallery shows the screens of a parent", () => {
       sample.getAttribute("data-sample"),
     );
     expect(names).toEqual(
-      ["app-bar", "household", "reader", "reader-settings", "reader-settings-edit", "account", "books"].map(
-        (name) => `parent-${name}`,
-      ),
+      [
+        "app-bar",
+        "household",
+        "reader",
+        "reader-not-today",
+        "reader-streak-over",
+        "reader-none",
+        "reader-offline",
+        "reader-graphs",
+        "reader-settings",
+        "reader-settings-edit",
+        "account",
+        "books",
+      ].map((name) => `parent-${name}`),
     );
+  }
+});
+
+test("SCREEN-102 the gallery shows the note that a reader reads about what a parent sees", () => {
+  render(<Gallery />);
+
+  for (const theme of ["light", "dark"]) {
+    const samples = screen.getByRole("region", { name: `The ${theme} theme` });
+    const sample = samples.querySelector("[data-sample='reader-account']");
+    expect(sample?.textContent).toContain("A parent in your household can see");
   }
 });
 

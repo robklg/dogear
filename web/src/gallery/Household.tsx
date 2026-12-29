@@ -6,8 +6,10 @@ import type { ComponentChildren, JSX } from "preact";
 import { AppLanguage } from "../components/AppLanguage";
 import { BookLanguages } from "../components/BookLanguages";
 import { Members } from "../components/HouseholdScreen";
-import { SettingsLink } from "../components/ReaderScreen";
+import { GraphsLink, Overview, SettingsLink } from "../components/ReaderScreen";
 import { ReaderSettings } from "../components/ReaderSettingsScreen";
+import { OverTime } from "../components/StatisticsScreen";
+import { Status } from "../components/ui/Notice";
 import { Button } from "../components/ui/Button";
 import { Cover } from "../components/ui/Cover";
 import { EndActions } from "../components/ui/EndActions";
@@ -15,9 +17,113 @@ import { Icon } from "../components/ui/Icon";
 import { Link } from "../components/ui/Link";
 import { Mark } from "../components/ui/Mark";
 import { ScreenFrame } from "../components/ui/ScreenFrame";
-import { languageCodeOf, type Member, type ReaderMember } from "../logic";
+import {
+  languageCodeOf,
+  shownOverTime,
+  shownOverview,
+  type DayRead,
+  type Member,
+  type ReaderMember,
+  type ReadingSessionStatistics,
+  type ShownOverview,
+  wordingAbout,
+} from "../logic";
 
 const nothing = (): void => undefined;
+// The overviews and the graphs are drawn on a fixed day, a Saturday.
+const TODAY = "2026-03-14";
+const DAY = 86_400_000;
+
+function dayBefore(days: number): string {
+  return new Date(Date.parse(TODAY) - days * DAY).toISOString().slice(0, 10);
+}
+
+function daysRead(...before: readonly number[]): readonly DayRead[] {
+  return before.map((days) => ({ day: dayBefore(days), minutes: 25 }));
+}
+
+const fox = {
+  id: "00000000-0000-4000-8000-000000000001",
+  title: "The Fox and the Crow",
+  author: "Aesop",
+  language: languageCodeOf("en"),
+  pageCount: 48,
+  hasCover: false,
+};
+const long = "The Town Mouse and the Country Mouse and Everything That Happened to Them on Their Long Way Home";
+
+function overviewOf(
+  days: readonly DayRead[],
+  streak: { readonly days: number; readonly lastDay: string } | undefined,
+  book: { readonly title: string; readonly finished: boolean; readonly lastPage?: number },
+): ShownOverview {
+  const { title, ...rest } = book;
+  const language = fox.language;
+  if (language === null) {
+    throw new Error("English is a language of ISO 639-1.");
+  }
+  return shownOverview(
+    { days, streak, bookReadLast: { book: { ...fox, title, language }, ...rest } },
+    { today: TODAY, locale: "en", coverOf: () => "" },
+  );
+}
+
+const readToday = overviewOf(daysRead(2, 1, 0), { days: 3, lastDay: TODAY }, {
+  title: fox.title,
+  finished: false,
+  lastPage: 21,
+});
+const notToday = overviewOf(daysRead(4, 1), { days: 1, lastDay: dayBefore(1) }, {
+  title: fox.title,
+  finished: false,
+  lastPage: 21,
+});
+const streakOver = overviewOf(daysRead(9), { days: 1, lastDay: dayBefore(9) }, { title: long, finished: true });
+const noReading = shownOverview({ days: [] }, { today: TODAY, locale: "en", coverOf: () => "" });
+
+/** Thirty reading sessions that get a little faster, over the last months. */
+function sessions(): readonly ReadingSessionStatistics[] {
+  const language = fox.language;
+  return language === null
+    ? []
+    : Array.from({ length: 30 }, (_, place) => ({
+        bookId: fox.id,
+        day: dayBefore((29 - place) * 4),
+        language,
+        startsBook: place === 0 || place === 18,
+        statistics: [
+          { key: "reading_minutes", value: 15 + (place % 4) * 5 },
+          { key: "reading_speed", value: 90 + place * 2 },
+          { key: "understanding", value: 66 + (place % 3) * 10 },
+          { key: "words_learned", value: Math.floor(place / 5) },
+        ],
+      }));
+}
+
+const readerGraphs = shownOverTime({
+  sessions: sessions(),
+  days: sessions().map(({ day }) => ({ day, minutes: 20 })),
+  goals: [],
+  language: null,
+  count: 30,
+  today: TODAY,
+  locale: "en",
+  titleOf: () => fox.title,
+  wording: wordingAbout("Bookworm"),
+});
+
+function ReaderSample({ name, shown }: { readonly name: string; readonly shown: ShownOverview | null }): JSX.Element {
+  return (
+    <Sample name={name}>
+      <ScreenFrame title="Bookworm" back={nothing}>
+        <SettingsLink href="/household/reader/settings" open={nothing} />
+        <Status message={shown === null ? "readerReadingOffline" : null} />
+        {shown === null ? null : <Overview shown={shown} level={3} />}
+        <GraphsLink href="/household/reader/graphs" open={nothing} />
+      </ScreenFrame>
+    </Sample>
+  );
+}
 const unchanged = async (): Promise<void> => Promise.resolve();
 const bookLanguages = ["nl", "en"].flatMap((code) => languageCodeOf(code) ?? []);
 
@@ -127,9 +233,16 @@ export function HouseholdSamples(): JSX.Element {
           <Members members={members} href="/household/reader" open={nothing} />
         </ScreenFrame>
       </Sample>
-      <Sample name="parent-reader">
-        <ScreenFrame title="Bookworm" back={nothing}>
-          <SettingsLink href="/household/reader/settings" open={nothing} />
+      <ReaderSample name="parent-reader" shown={readToday} />
+      <ReaderSample name="parent-reader-not-today" shown={notToday} />
+      <ReaderSample name="parent-reader-streak-over" shown={streakOver} />
+      <ReaderSample name="parent-reader-none" shown={noReading} />
+      <ReaderSample name="parent-reader-offline" shown={null} />
+      <Sample name="parent-reader-graphs">
+        <ScreenFrame title="Graphs of Bookworm" back={nothing}>
+          {readerGraphs === null ? null : (
+            <OverTime shown={readerGraphs} chooseLanguage={nothing} chooseAverage={nothing} heading="h3" />
+          )}
         </ScreenFrame>
       </Sample>
       <SettingsSample name="parent-reader-settings" editing={false} />

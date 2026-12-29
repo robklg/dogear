@@ -91,6 +91,14 @@ def time_of_days(
     return days
 
 
+def started_last[Session: ReadingSession](sessions: Collection[Session]) -> Session | None:
+    """Return the reading session of one reader that started last, handed in or not.
+
+    Of equals, that is the one with the highest identifier.
+    """
+    return max(sessions, key=lambda each: (each.started_at, each.id), default=None)
+
+
 def bookmarks(
     sessions: Sequence[HandedInReadingSession], finished: Sequence[FinishedBook]
 ) -> Mapping[BookId, HandedInReadingSession]:

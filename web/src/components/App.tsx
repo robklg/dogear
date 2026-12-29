@@ -15,6 +15,7 @@ import { HouseholdScreen } from "./HouseholdScreen";
 import { Notices } from "./Notices";
 import { OnboardingScreen } from "./OnboardingScreen";
 import { QuizScreen } from "./QuizScreen";
+import { ReaderGraphsScreen } from "./ReaderGraphsScreen";
 import { ReaderScreen } from "./ReaderScreen";
 import { ReaderSettingsScreen } from "./ReaderSettingsScreen";
 import { ReadingScreen } from "./ReadingScreen";
@@ -45,6 +46,7 @@ const screens: Readonly<Record<Screen, (props: { readonly logic: Logic }) => JSX
   household: HouseholdScreen,
   householdReader: ReaderScreen,
   readerSettings: ReaderSettingsScreen,
+  readerGraphs: ReaderGraphsScreen,
   themes: ThemesScreen,
   statistics: StatisticsScreen,
   collection: CollectionScreen,

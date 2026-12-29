@@ -247,6 +247,28 @@ holds, to hand in as a summary or to clear.
 Rationale: a summary is practice for a goal, and writing is a lot to ask of
 some readers. Text that a reader wrote is not lost.
 
+### SCREEN-100 The reading of a reader at a glance
+The screen of a reader shall show, under the way to their settings, the reading
+time of today or that none is saved, the streak while it stands (STREAK-002), the
+days read and reading time of this week (STAT-008), and the book read last with its
+page or finish, or that these are none, awaited or out of reach.
+Rationale: a parent sees at once whether a child reads regularly. These are
+figures: what they mean for this child is the parent's to judge.
+
+### SCREEN-101 The graphs of a reader
+The graphs of a reader, one step from the screen of that reader, shall show the
+weeks first, then those of the skills as the statistics screen does (SCREEN-065 to
+SCREEN-070), in words about the reader, or that they are empty, awaited or out of
+reach. The device shall keep neither them nor the reading overview.
+Rationale: a parent sees first whether the child keeps reading, and then how the
+reading goes. A sentence that says "you" would speak of the parent. What a child
+reads stays off the devices of others.
+
+### SCREEN-102 A reader knows what a parent sees
+Where the signed-in account is that of a reader, the account screen shall say that
+a parent can see how much and how well they read.
+Rationale: nobody is looked at without knowing it.
+
 ### SCREEN-032 A parent sets the tier
 The settings screen of a reader shall offer the birth date and, where there is
 one, the tiers above that of the age.

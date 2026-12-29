@@ -20,6 +20,9 @@ import { createSpines, type Spines } from "./spines";
 import { createStatisticsOverTime, type StatisticsOverTime } from "./statistics-over-time";
 import { createHousehold, type Household } from "./household";
 import { createKeptCovers } from "./kept-covers";
+import { createAverageChoice } from "./average-choice";
+import { createReaderGraphs, type ReaderGraphs } from "./reader-graphs";
+import { createReaderOverview, type ReaderOverview } from "./reader-overview";
 import type { LanguageCode } from "./languages";
 import { isLocale, locale, type PlainSentence } from "../messages";
 import { createPageNote } from "./next-page";
@@ -94,6 +97,9 @@ export { rejectionMessage } from "./message-keys";
 export { appLanguageChoices, type AppLanguageEditor } from "./app-language";
 export type { BookLanguagesEditor } from "./book-languages";
 export type { Household, Member, ParentMember, ReaderMember } from "./household";
+export type { ReaderGraphs } from "./reader-graphs";
+export { wordingAbout } from "./wording";
+export { shownOverview, type ReaderOverview, type ShownOverview } from "./reader-overview";
 export type { GoalsEditor } from "./goals-editor";
 export type { Onboarding } from "./onboarding";
 export { settingIds, settingQuestions, type SettingId, type Settings } from "./settings";
@@ -200,6 +206,10 @@ export interface Logic {
   readonly theme: ReadonlySignal<Theme | null>;
   /** The accounts of the household, for a parent. */
   readonly household: Household;
+  /** What a parent sees first of the reading of the chosen reader. */
+  readonly readerOverview: ReaderOverview;
+  /** The graphs of the chosen reader, for a parent. */
+  readonly readerGraphs: ReaderGraphs;
   /** The score and the questions of a handed-in reading session. */
   readonly quiz: Quiz;
   /** The field in which a reader types their reading time. */
@@ -618,11 +628,35 @@ export function createLogic(ports: LogicPorts): Logic {
     },
   });
   const goals = computed(() => deviceAccount.value?.goals ?? []);
+  const average = createAverageChoice({ storage, accountId: reading.accountId });
+  // What a parent is told of the chosen reader is asked for only while its screen shows.
+  const ofReader = {
+    scheduler,
+    accountId: reading.accountId,
+    readerId: computed(() => household.reader.value?.id ?? null),
+    maySend: sender,
+    unanswered: signIn.unanswered,
+    clock,
+    onNotSignedIn: signIn.expire,
+  };
+  const readerOverview = createReaderOverview({
+    ...ofReader,
+    api,
+    covers: ports.covers,
+    shown: computed(() => view.screen.value === "householdReader"),
+  });
+  const readerGraphs = createReaderGraphs({
+    ...ofReader,
+    api,
+    average,
+    name: computed(() => household.reader.value?.name ?? null),
+    shown: computed(() => view.screen.value === "readerGraphs"),
+  });
   // Asked for only while the statistics screen shows, and the celebration with a goal that has averages.
   const statisticsOverTime = createStatisticsOverTime({
     api,
     behind,
-    storage,
+    average,
     scheduler,
     reading,
     clock,
@@ -793,7 +827,9 @@ export function createLogic(ports: LogicPorts): Logic {
     await signIn.check();
     scanning.wake();
     spines.wake();
-    await Promise.all([reading.wake(), books.wake(), quiz.wake(), unfinished.wake(), bookmarks.wake(), bookProgress.wake(), finishedBooks.wake(), balance.wake(), themeShop.wake(), statisticsOverTime.wake(), wordNaming.wake(), collection.wake(), challenge.wake()]);
+    // Without the accounts a parent has no reader. A sign-in that the check just confirmed asks for them already.
+    const accounts = showsHousehold.peek() ? household.wake() : Promise.resolve();
+    await Promise.all([accounts, readerOverview.wake(), readerGraphs.wake(), reading.wake(),books.wake(), quiz.wake(), unfinished.wake(), bookmarks.wake(), bookProgress.wake(), finishedBooks.wake(), balance.wake(), themeShop.wake(), statisticsOverTime.wake(), wordNaming.wake(), collection.wake(), challenge.wake()]);
   }
 
   return {
@@ -812,6 +848,8 @@ export function createLogic(ports: LogicPorts): Logic {
       return isTheme(chosen) ? chosen : null;
     }),
     household,
+    readerOverview,
+    readerGraphs,
     quiz,
     timeEditor,
     scanning,

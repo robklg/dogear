@@ -24,6 +24,8 @@ import {
   type WordSuggestions,
   type Operation,
   type Photo,
+  type ReaderStatistics,
+  type ReadingOverview,
   type ReadingSessionStatistics,
   type Recognition,
   type RejectionCode,
@@ -118,6 +120,18 @@ const sessionStatisticsSchema = v.object({
 // The bound of the list is the one of the contract.
 const statisticsSchema = v.object({
   readingSessions: v.pipe(v.array(sessionStatisticsSchema), v.maxLength(statisticsOfContract.pipe[1].requirement)),
+});
+
+const readingEntries = contract.GetReadingOfReaderResponse.pipe[0].entries;
+const readingOverviewSchema = v.object({
+  ...readingEntries,
+  bookReadLast: v.exactOptional(
+    v.object({ ...readingEntries.bookReadLast.wrapped.pipe[0].entries, book: bookSchema }),
+  ),
+});
+const readerStatisticsSchema = v.object({
+  ...statisticsSchema.entries,
+  bookTitles: contract.GetStatisticsOfReaderResponse.pipe[0].entries.bookTitles,
 });
 
 /** Each start with the offset of the device at that moment, which tells the core server its day (SES-015). */
@@ -726,6 +740,32 @@ export async function listDaysRead(): Promise<Answer<readonly DayRead[]>> {
     shaped(contract.ListDaysReadResponse),
   );
   return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.days } : answer;
+}
+
+/** What a parent sees first of the reading of a reader. */
+export async function getReadingOfReader(readerId: string): Promise<Answer<ReadingOverview>> {
+  return answerTo(
+    "getReadingOfReader",
+    async () => client.getReadingOfReader(readerId, inTime()),
+    200,
+    shaped(readingOverviewSchema),
+  );
+}
+
+/** The statistics of each handed-in reading session of a reader, with the titles of their books. */
+export async function getStatisticsOfReader(readerId: string): Promise<Answer<ReaderStatistics>> {
+  const answer = await answerTo(
+    "getStatisticsOfReader",
+    async () => client.getStatisticsOfReader(readerId, inTime()),
+    200,
+    shaped(readerStatisticsSchema),
+  );
+  if (answer.kind !== "confirmed") {
+    return answer;
+  }
+  const { readingSessions, bookTitles = [] } = answer.data;
+  const titles = new Map(bookTitles.map(({ bookId, title }) => [bookId, title]));
+  return { kind: "confirmed", data: { sessions: readingSessions, titles } };
 }
 
 /** The statistics of the account in a book. A key that the app has no name for is no fault. */

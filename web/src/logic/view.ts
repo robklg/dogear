@@ -19,7 +19,7 @@ import type { SignIn, SignInState } from "./sign-in";
 import { canHandIn, roomFor, type SummaryRoom } from "./summary-room";
 
 /** The screens of the household, which only a parent sees. */
-export const householdRoutes: readonly Screen[] = ["household", "householdReader", "readerSettings"];
+export const householdRoutes: readonly Screen[] = ["household", "householdReader", "readerSettings", "readerGraphs"];
 
 /** What the screens show of the sign-in and of the reading session on the device. */
 export interface View {

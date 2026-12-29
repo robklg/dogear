@@ -13,8 +13,8 @@ from ._runtime.server.security import (
     PrincipalT,
     RequirementSets,
 )
-from .routers import accounts, books, reading, system
-from .services import AccountsService, BooksService, ReadingService, SystemService
+from .routers import accounts, books, household, reading, system
+from .services import AccountsService, BooksService, HouseholdService, ReadingService, SystemService
 from collections.abc import Sequence
 from fastapi import APIRouter, FastAPI, params
 from typing import Any, Final, Generic, TypedDict
@@ -25,6 +25,7 @@ class Services(TypedDict, Generic[PrincipalT]):
 
     system: SystemService
     accounts: AccountsService[PrincipalT]
+    household: HouseholdService[PrincipalT]
     books: BooksService[PrincipalT]
     reading: ReadingService[PrincipalT]
 
@@ -32,10 +33,12 @@ class Services(TypedDict, Generic[PrincipalT]):
 ROUTES: Final = (
     *system.LITERAL_ROUTES,
     *accounts.LITERAL_ROUTES,
+    *household.LITERAL_ROUTES,
     *books.LITERAL_ROUTES,
     *reading.LITERAL_ROUTES,
     *system.TEMPLATED_ROUTES,
     *accounts.TEMPLATED_ROUTES,
+    *household.TEMPLATED_ROUTES,
     *books.TEMPLATED_ROUTES,
     *reading.TEMPLATED_ROUTES,
 )
@@ -51,6 +54,7 @@ INFO: Final[dict[str, Any]] = {
         },
         {"name": "books", "description": "The books of the household."},
         {"name": "reading", "description": "Reading sessions, their summaries and assessments."},
+        {"name": "household", "description": "What a parent is told of the reading of a reader."},
     ],
     "servers": [
         {
@@ -66,6 +70,7 @@ def build_router(
     *,
     system: SystemService,
     accounts: AccountsService[PrincipalT],
+    household: HouseholdService[PrincipalT],
     books: BooksService[PrincipalT],
     reading: ReadingService[PrincipalT],
     authorize: Authorize[PrincipalT] | AsyncAuthorize[PrincipalT],
@@ -76,7 +81,9 @@ def build_router(
     """Register every operation on a new router, literal paths first."""
     return build(
         ROUTES,
-        services=Services(system=system, accounts=accounts, books=books, reading=reading),
+        services=Services(
+            system=system, accounts=accounts, household=household, books=books, reading=reading
+        ),
         authorize=authorize,
         dependencies=dependencies,
         operation_dependencies=operation_dependencies,
@@ -88,6 +95,7 @@ def create_app(
     *,
     system: SystemService,
     accounts: AccountsService[PrincipalT],
+    household: HouseholdService[PrincipalT],
     books: BooksService[PrincipalT],
     reading: ReadingService[PrincipalT],
     authorize: Authorize[PrincipalT] | AsyncAuthorize[PrincipalT],
@@ -107,6 +115,7 @@ def create_app(
         build_router(
             system=system,
             accounts=accounts,
+            household=household,
             books=books,
             reading=reading,
             authorize=authorize,

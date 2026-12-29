@@ -779,6 +779,36 @@ export interface StatisticsApi {
   listDaysRead: () => Promise<Answer<readonly DayRead[]>>;
 }
 
+/** The book of the reading session of a reader that started last, handed in or not. */
+export interface BookReadLast {
+  readonly book: Book;
+  /** The last page of its bookmark, where the bookmark prints a page number. */
+  readonly lastPage?: number | undefined;
+  readonly finished: boolean;
+}
+
+/** What a parent sees first of the reading of a reader. */
+export interface ReadingOverview {
+  /** The newest days read, the oldest first. */
+  readonly days: readonly DayRead[];
+  /** Missing until a day counts. */
+  readonly streak?: Streak | undefined;
+  /** Missing until a reading session started. */
+  readonly bookReadLast?: BookReadLast | undefined;
+}
+
+export interface ReaderStatistics {
+  readonly sessions: readonly ReadingSessionStatistics[];
+  /** The title of each book in them, by the identifier of the book. */
+  readonly titles: ReadonlyMap<string, string>;
+}
+
+/** What a parent is told of the reading of a reader. Only a parent may ask, and only about a reader. */
+export interface HouseholdReadingApi {
+  getReadingOfReader: (readerId: string) => Promise<Answer<ReadingOverview>>;
+  getStatisticsOfReader: (readerId: string) => Promise<Answer<ReaderStatistics>>;
+}
+
 /** A derived value of the core server. The key tells what the value counts and how it reads. */
 export interface Statistic {
   readonly key: string;
@@ -917,6 +947,7 @@ export type Api = AccountApi &
   ChallengeApi &
   ThemeApi &
   StatisticsApi &
+  HouseholdReadingApi &
   ScanApi &
   WordsApi;
 

@@ -46,7 +46,6 @@ export function ReaderSettings({ reader, editing, action, toggle, level }: Setti
   return (
     <>
       <section class="part">
-        <p class="hint">{fill(text.readerSettingsNote, { name: reader.name })}</p>
         {editing ? (
           <div class="languages">
             <AppLanguage editor={reader.appLanguage} />
@@ -57,6 +56,7 @@ export function ReaderSettings({ reader, editing, action, toggle, level }: Setti
             <Values reader={reader} level={level} />
           </div>
         )}
+        <p class="hint">{fill(text.readerSettingsNote, { name: reader.name })}</p>
         <Button press={toggle}>{text[action]}</Button>
       </section>
       <section class="part tier">

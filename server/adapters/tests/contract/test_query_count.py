@@ -16,7 +16,7 @@ from dogear_application.challenges import ChallengeUseCases, ChallengeView
 from dogear_application.ports import Ages, PasswordHash, RetellerRejection
 from dogear_application.reading import ReadingSessionView, view_of
 from dogear_application.rewards import RewardUseCases, ThemeUseCases
-from dogear_application.statistics import StatisticsUseCases
+from dogear_application.statistics import HouseholdReadingUseCases, StatisticsUseCases
 from dogear_application.words import WordUseCases
 from dogear_derived.challenges import may_be_due
 from dogear_derived.streak import Streak
@@ -658,3 +658,54 @@ async def test_the_bookmarks_of_twelve_days_in_a_row_take_as_many_queries_as_tho
 
     assert (len(found_few), len(found_many)) == (3, 12)
     assert few == many
+
+
+async def statements_of(use_case: Callable[[], Awaitable[object]]) -> list[str]:
+    """The statements that a use case takes."""
+    statements: list[str] = []
+
+    def record(_connection: object, _cursor: object, statement: str, *_: object) -> None:
+        statements.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", record)
+    try:
+        _ = await use_case()
+    finally:
+        event.remove(Engine, "before_cursor_execute", record)
+    return statements
+
+
+@pytest.mark.requirement("ACC-012", "STAT-013", "STAT-014")
+async def test_what_a_parent_is_told_only_reads_and_takes_as_many_queries_for_more_reading(
+    postgres: PostgresDatabase,
+) -> None:
+    parent = Account(id=AccountId(UUID(int=9001)), name=AccountName("Parent"), role="parent")
+    async with postgres.begin() as work:
+        assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+        assert await work.accounts.add(parent, PasswordHash("a hash"))
+    finished = await add_book(postgres, 0)
+    await read_on_a_day(postgres, finished, 100)
+    async with postgres.begin() as work:
+        await work.pages.finish(FinishedBook(ACCOUNT.id, finished, NOW + timedelta(days=101)))
+    book = await add_book(postgres, 1)
+    household = HouseholdReadingUseCases(postgres)
+    reads = (
+        partial(household.overview, parent, ACCOUNT.id),
+        partial(household.statistics, parent, ACCOUNT.id),
+    )
+
+    async def queries(numbers: range) -> list[int]:
+        for number in numbers:
+            await read_on_a_day(postgres, book, number)
+            await read_with_pauses(postgres, book, number)
+        taken: list[int] = []
+        for read in reads:
+            statements = await statements_of(read)
+            assert all(each.startswith("SELECT") for each in statements)
+            assert not any("FOR UPDATE" in each for each in statements)
+            taken.append(len(statements))
+        return taken
+
+    few = await queries(range(3))
+
+    assert await queries(range(3, 30)) == few

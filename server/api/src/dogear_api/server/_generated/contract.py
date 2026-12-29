@@ -27,6 +27,8 @@ OperationDependencies = TypedDict(
         "set_book_languages": Sequence[params.Depends],
         "set_app_language": Sequence[params.Depends],
         "set_tier": Sequence[params.Depends],
+        "get_reading_of_reader": Sequence[params.Depends],
+        "get_statistics_of_reader": Sequence[params.Depends],
         "list_books": Sequence[params.Depends],
         "add_book": Sequence[params.Depends],
         "delete_book": Sequence[params.Depends],
@@ -229,6 +231,36 @@ class SetTier:
     RESPONSES: Final = OperationResponses(
         responses={
             "200": Declared(media_type="application/json", model=models.Account),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "403": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class GetReadingOfReader:
+    """Plans of the get_reading_of_reader operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.ReadingOverview),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "403": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class GetStatisticsOfReader:
+    """Plans of the get_statistics_of_reader operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.StatisticsOverTime),
             "401": Declared(media_type="application/json", model=models.Problem),
             "403": Declared(media_type="application/json", model=models.Problem),
             "404": Declared(media_type="application/json", model=models.Problem),

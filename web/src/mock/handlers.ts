@@ -22,7 +22,9 @@ import {
   getGetBookProgressMockHandler,
   getGetReadingSessionMockHandler,
   getGetReadingSessionResponseMock,
+  getGetReadingOfReaderMockHandler,
   getGetStatisticsMockHandler,
+  getGetStatisticsOfReaderMockHandler,
   getSuggestWordsMockHandler,
   getListUnknownWordsMockHandler,
   getListBookmarksMockHandler,
@@ -125,6 +127,9 @@ export function mockApiHandlers(): RequestHandler[] {
     getSuggestWordsMockHandler({ underlined: ["beak"], suggested: ["flattery"] }),
     getListUnknownWordsMockHandler({ words: [], total: 0, learned: 0 }),
     // A random language is no code of ISO 639-1, and random days fill no year.
+    // Before the statistics of the account, whose path matches this one too.
+    getGetStatisticsOfReaderMockHandler({ readingSessions: [] }),
+    getGetReadingOfReaderMockHandler({ days: [] }),
     getGetStatisticsMockHandler({ readingSessions: [] }),
     // No random book is finished: it would stand on a shelf of no book.
     getListFinishedBooksMockHandler({ finishedBooks: [] }),

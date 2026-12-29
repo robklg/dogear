@@ -326,6 +326,15 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
       const page = Number(new URL(request.url).searchParams.get("page") ?? "1");
       return respond(server.listUnknownWords(server.signedIn(), page));
     }),
+    http.get<AccountPath>("*/accounts/:accountId/reading", ({ params }) => {
+      const told = server.getReadingOfReader(server.signedIn(), params.accountId);
+      return respond(told.kind === "confirmed" ? { ...told, data: { ...told.data, days: [...told.data.days] } } : told);
+    }),
+    // Before "*/statistics", which matches this path too.
+    http.get<AccountPath>("*/accounts/:accountId/statistics", ({ params }) => {
+      const told = server.getStatisticsOfReader(server.signedIn(), params.accountId);
+      return respond(told.kind === "confirmed" ? { ...told, data: { ...told.data } } : told);
+    }),
     http.get("*/statistics", () => {
       const listed = server.getStatistics(server.signedIn());
       return respond(listed.kind === "confirmed" ? { ...listed, data: { readingSessions: [...listed.data] } } : listed);

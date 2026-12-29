@@ -138,7 +138,22 @@ test("SCREEN-099 the languages of a reader show as text with a note, and no cont
   await openSettings();
 
   const main = screen.getByRole("main").textContent;
-  expect(main).toContain("Bookworm can change these on their own account screen too.");
+  expect(main).toContain("Bookworm can change these languages on their own account screen too.");
+  // The note stands under the languages, before the birth date, with the text and with the editors.
+  const expectNoteBetween = (): void => {
+    const text = screen.getByRole("main").textContent;
+    const note = text.indexOf("Bookworm can change these languages");
+    expect(note).toBeGreaterThan(text.indexOf("Languages of the books of Bookworm"));
+    expect(note).toBeLessThan(text.indexOf("Birth date"));
+  };
+  expectNoteBetween();
+  press("Edit");
+  await screen.findByLabelText("Add a language");
+  expectNoteBetween();
+  press("Done");
+  await waitFor(() => {
+    expect(screen.queryByLabelText("Add a language")).toBeNull();
+  });
   expect(main).toContain("Same as this device");
   expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["English", "French", "German"]);
   expect(screen.queryByLabelText("Language of the app")).toBeNull();

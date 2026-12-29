@@ -163,6 +163,40 @@ class AccountsService(Protocol[PrincipalT_contra]):
         """
 
 
+class HouseholdService(Protocol[PrincipalT_contra]):
+    """Implement the household operations: subclass this Protocol, or give an object its methods."""
+
+    @abstractmethod
+    async def get_reading_of_reader(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        accountId: UUID,
+    ) -> (
+        models.ReadingOverview
+        | HTTPResult[models.ReadingOverview | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle GET /accounts/{accountId}/reading.
+        """
+
+    @abstractmethod
+    async def get_statistics_of_reader(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        accountId: UUID,
+    ) -> (
+        models.StatisticsOverTime
+        | HTTPResult[models.StatisticsOverTime | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle GET /accounts/{accountId}/statistics.
+        """
+
+
 class BooksService(Protocol[PrincipalT_contra]):
     """Implement the books operations: subclass this Protocol, or give an object its methods."""
 

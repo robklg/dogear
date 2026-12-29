@@ -836,6 +836,41 @@ class PhotoPage(ContractModel):
     ] = None
 
 
+class TitleOfBook(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    bookId: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the book.",
+            examples=["018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"],
+        ),
+    ]
+    title: Annotated[
+        str, Field(description="The title of the book.", examples=["The Fox and the Crow"])
+    ]
+
+
+class BookReadLast(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    book: Book
+    lastPage: Annotated[
+        int | None,
+        Field(
+            description="The last page of the bookmark of the reader in this book. Present where the bookmark prints a page number.",
+            examples=[14],
+            ge=1,
+            le=100000,
+        ),
+    ] = None
+    finished: Annotated[
+        bool, Field(description="Whether the book is finished for the reader.", examples=[False])
+    ]
+
+
 class DayRead(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -1764,6 +1799,22 @@ class FinishedBook(ContractModel):
     ]
 
 
+class ReadingOverview(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    days: Annotated[
+        list[DayRead],
+        Field(
+            description="The newest days read, the oldest first.",
+            examples=[[{"day": "2026-03-14", "minutes": 20}]],
+            max_length=400,
+        ),
+    ]
+    streak: Streak | None = None
+    bookReadLast: BookReadLast | None = None
+
+
 class DayReadList(ContractModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -2220,6 +2271,21 @@ class StatisticsOverTime(ContractModel):
             max_length=1000,
         ),
     ]
+    bookTitles: Annotated[
+        list[TitleOfBook] | None,
+        Field(
+            description="The title of each book in these reading sessions, each once. Present where a parent asks for those of a reader, whose books their device does not hold.",
+            examples=[
+                [
+                    {
+                        "bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+                        "title": "The Fox and the Crow",
+                    }
+                ]
+            ],
+            max_length=1000,
+        ),
+    ] = None
 
 
 class Bookmark(ContractModel):

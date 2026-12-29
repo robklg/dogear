@@ -14,6 +14,7 @@ export type Route =
   | "household"
   | "householdReader"
   | "readerSettings"
+  | "readerGraphs"
   | "themes"
   | "statistics"
   | "collection"
@@ -30,6 +31,7 @@ const table: Readonly<Record<Route, { readonly path: string; readonly parent: Ro
   household: { path: "/household", parent: "books" },
   householdReader: { path: "/household/reader", parent: "household" },
   readerSettings: { path: "/household/reader/settings", parent: "householdReader" },
+  readerGraphs: { path: "/household/reader/graphs", parent: "householdReader" },
   themes: { path: "/themes", parent: "account" },
   statistics: { path: "/statistics", parent: "books" },
   collection: { path: "/words", parent: "books" },

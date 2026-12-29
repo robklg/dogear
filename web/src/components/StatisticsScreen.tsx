@@ -74,12 +74,14 @@ function SkillGraph({ graph, months, heading: Title }: SkillGraphProps): JSX.Ele
   );
 }
 
-function Weeks({ weeks, months, heading: Title }: Pick<ShownOverTime, "weeks" | "months"> & { readonly heading: Heading }): JSX.Element {
+type WeeksProps = Pick<ShownOverTime, "weeksTitle" | "weeks" | "months"> & { readonly heading: Heading };
+
+function Weeks({ weeksTitle, weeks, months, heading: Title }: WeeksProps): JSX.Element {
   const text = messages.value;
   const { minutes, days, now } = weeks;
   return (
     <section class="part">
-      <Title class="part-title">{text.weeksTitle}</Title>
+      <Title class="part-title">{textOf(weeksTitle)}</Title>
       <h3>{text.weeksNow}</h3>
       <Statistics statistics={now} />
       <h3>{text[minutes.title]}</h3>
@@ -91,10 +93,12 @@ function Weeks({ weeks, months, heading: Title }: Pick<ShownOverTime, "weeks" | 
 }
 
 /** The books that start in the graphs, with the numbers of their marks. */
-function Starts({ books, heading: Title }: Pick<ShownOverTime, "books"> & { readonly heading: Heading }): JSX.Element | null {
+type StartsProps = Pick<ShownOverTime, "booksTitle" | "books"> & { readonly heading: Heading };
+
+function Starts({ booksTitle, books, heading: Title }: StartsProps): JSX.Element | null {
   return books.length === 0 ? null : (
     <section class="part">
-      <Title class="part-title">{messages.value.graphBooksTitle}</Title>
+      <Title class="part-title">{textOf(booksTitle)}</Title>
       <ol class="graph-books">
         {books.map(({ number, ...line }) => (
           <li key={number}>{textOf(line)}</li>
@@ -177,7 +181,7 @@ export function OverTime({ shown, chooseLanguage, chooseAverage, heading = "h2" 
   return (
     <div class="over-time">
       {above(front, true)}
-      <Weeks weeks={weeks} months={months} heading={heading} />
+      <Weeks weeksTitle={shown.weeksTitle} weeks={weeks} months={months} heading={heading} />
       {above(others, front.length === 0)}
       {shown.averageChoices.length === 0 ? null : (
         <div class="part">
@@ -189,7 +193,7 @@ export function OverTime({ shown, chooseLanguage, chooseAverage, heading = "h2" 
           />
         </div>
       )}
-      <Starts books={books} heading={heading} />
+      <Starts booksTitle={shown.booksTitle} books={books} heading={heading} />
     </div>
   );
 }

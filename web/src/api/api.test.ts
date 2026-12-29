@@ -28,6 +28,8 @@ import {
   listAccounts,
   setBookLanguages,
   setTier,
+  getReadingOfReader,
+  getStatisticsOfReader,
   setAppLanguage,
   setGoals,
   setTheme,
@@ -213,6 +215,8 @@ const requests = [
     async () => setBookLanguages(account.id, [knownLanguage("en")]),
   ],
   ["setTier", "put", "*/accounts/:id/tier", async () => setTier(account.id, { birthDate: "2018-03-14" })],
+  ["getReadingOfReader", "get", "*/accounts/:id/reading", async () => getReadingOfReader(account.id)],
+  ["getStatisticsOfReader", "get", "*/accounts/:id/statistics", async () => getStatisticsOfReader(account.id)],
   [
     "setAppLanguage",
     "put",
@@ -731,6 +735,35 @@ describe("a confirmed request", () => {
     startsBook: true,
     statistics: [{ key: "reading_minutes", value: 20 }],
   };
+
+  test("getStatisticsOfReader gives the titles by the identifier of each book, and none without them", async () => {
+    mockApi.use(
+      http.get("*/accounts/:id/statistics", () =>
+        HttpResponse.json({ readingSessions: [], bookTitles: [{ bookId, title: "The Fox and the Crow" }] }),
+      ),
+    );
+    expect(await getStatisticsOfReader(account.id)).toEqual({
+      kind: "confirmed",
+      data: { sessions: [], titles: new Map([[bookId, "The Fox and the Crow"]]) },
+    });
+
+    mockApi.use(http.get("*/accounts/:id/statistics", () => HttpResponse.json({ readingSessions: [] })));
+    expect(await getStatisticsOfReader(account.id)).toEqual({
+      kind: "confirmed",
+      data: { sessions: [], titles: new Map() },
+    });
+  });
+
+  test("getReadingOfReader takes a language of a book that is no code of ISO 639-1 as a failure", async () => {
+    mockApi.use(
+      http.get("*/accounts/:id/reading", () =>
+        HttpResponse.json({ days: [], bookReadLast: { book: { ...book, language: "xx" }, finished: false } }),
+      ),
+    );
+
+    expect(await getReadingOfReader(account.id)).toEqual({ kind: "failed" });
+    expect(takeFaults()).toMatchObject([{ kind: "outsideContract", operation: "getReadingOfReader" }]);
+  });
 
   test("getStatistics gives the statistics of each reading session", async () => {
     mockApi.use(http.get("*/statistics", () => HttpResponse.json({ readingSessions: [sessionStatistics] })));

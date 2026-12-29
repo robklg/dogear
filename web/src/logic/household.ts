@@ -40,6 +40,11 @@ export interface Household {
   readonly notice: ReadonlySignal<MessageKey | null>;
   /** Ask the core server for the accounts: when the parent enters the screens of the household. */
   readonly load: () => Promise<void>;
+  /**
+   * Ask for the accounts again while there are none: when the network returns or the app comes to the foreground.
+   * While a request is under way it sends none.
+   */
+  readonly wake: () => Promise<void>;
   /** The reader that the parent chose, or null while the list does not hold them. */
   readonly reader: ReadonlySignal<ReaderMember | null>;
   /** Keep the choice on the device and open the screen of that reader. */
@@ -147,31 +152,42 @@ export function createHousehold({
     }
   }
 
+  // The latest request while it has no answer.
+  let underWay: Promise<void> | null = null;
+
+  async function askFor(mine: number): Promise<void> {
+    const answer = await api.listAccounts();
+    if (mine !== asked) {
+      return;
+    }
+    underWay = null;
+    if (answer.kind === "confirmed") {
+      members.value = answer.data.map(memberOf);
+      notice.value = null;
+    } else {
+      members.value = [];
+      notice.value = answer.kind === "unreachable" || answer.kind === "failed" ? "householdUnreachable" : failureMessage(answer);
+      if (answer.kind === "notSignedIn") {
+        onNotSignedIn();
+      }
+    }
+  }
+
+  async function load(): Promise<void> {
+    asked += 1;
+    notice.value = members.peek().length === 0 ? "householdLoading" : null;
+    underWay = askFor(asked);
+    return underWay;
+  }
+
   return {
     members,
     // Without a confirmed sign-in nothing is asked for, so nothing is loading.
     notice: computed(() =>
       notice.value === "householdLoading" && unanswered.value ? "householdUnreachable" : notice.value,
     ),
-    load: async () => {
-      asked += 1;
-      const mine = asked;
-      notice.value = members.peek().length === 0 ? "householdLoading" : null;
-      const answer = await api.listAccounts();
-      if (mine !== asked) {
-        return;
-      }
-      if (answer.kind === "confirmed") {
-        members.value = answer.data.map(memberOf);
-        notice.value = null;
-      } else {
-        members.value = [];
-        notice.value = answer.kind === "unreachable" || answer.kind === "failed" ? "householdUnreachable" : failureMessage(answer);
-        if (answer.kind === "notSignedIn") {
-          onNotSignedIn();
-        }
-      }
-    },
+    load,
+    wake: async () => (members.peek().length > 0 ? undefined : (underWay ?? load())),
     reader,
     choose: (readerId) => {
       leaveSettings();

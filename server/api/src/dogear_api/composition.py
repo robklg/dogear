@@ -44,6 +44,7 @@ from dogear_api.photo_upload import PhotoUpload
 from dogear_api.services.accounts import Accounts, SignInCookie
 from dogear_api.services.authorize import Authorizer
 from dogear_api.services.books import Books
+from dogear_api.services.household import Household
 from dogear_api.services.problems import UNAUTHORIZED, UNPROCESSABLE, ProblemCode
 from dogear_api.services.reading import ReadingSessions
 from dogear_api.services.system import System
@@ -73,7 +74,7 @@ from dogear_application.ports import (
 )
 from dogear_application.reading import ReadingUseCases
 from dogear_application.rewards import RewardUseCases, ThemeUseCases
-from dogear_application.statistics import StatisticsUseCases
+from dogear_application.statistics import HouseholdReadingUseCases, StatisticsUseCases
 from dogear_application.story_notes import ATTEMPT_TIME_LIMIT as STORY_NOTE_TIME_LIMIT
 from dogear_application.story_notes import StoryNoteUseCases
 from dogear_application.system import SystemUseCases
@@ -223,6 +224,10 @@ class Wiring:
         return StatisticsUseCases(database=self.database)
 
     @property
+    def household_reading(self) -> HouseholdReadingUseCases:
+        return HouseholdReadingUseCases(database=self.database)
+
+    @property
     def rewards(self) -> RewardUseCases:
         return RewardUseCases(database=self.database)
 
@@ -305,6 +310,7 @@ def build_app(
             SignInCookie(secure=secure_cookie),
             None if wiring.retention is None else wiring.retention.days,
         ),
+        household=Household(wiring.household_reading),
         books=Books(wiring.books),
         reading=ReadingSessions(
             wiring.reading,

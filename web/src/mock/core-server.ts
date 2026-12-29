@@ -45,6 +45,7 @@ import type {
   ChallengeAnswer,
   ChallengeDay,
   ChallengeOfDay,
+  TitleOfBook,
 } from "../api/generated/client.schemas";
 import { numbersOf } from "../logic/scanning";
 import { wordKey } from "../logic/unknown-words";
@@ -94,7 +95,15 @@ import {
   type DayTime,
 } from "./intervals";
 import { languageCodeOf, type LanguageCode } from "../logic/languages";
-import type { Account, Book, CandidatePage, FinishedBook, ReadingSessionStatistics, ThemeList } from "../logic/ports";
+import type {
+  Account,
+  Book,
+  CandidatePage,
+  FinishedBook,
+  ReadingOverview,
+  ReadingSessionStatistics,
+  ThemeList,
+} from "../logic/ports";
 import { isOwned, offeredThemes, purchaseRefusal, type Reached } from "./themes";
 import { skillsOf } from "../logic/skills";
 import { tiers, type Tier } from "../logic/tiers";
@@ -916,6 +925,55 @@ function statisticsOverTime(household: Household, account: Account): ReadingSess
     });
 }
 
+/** The last page of the bookmark of the reader in a book, or undefined. */
+function bookmarkPage(household: Household, reader: Account, bookId: string): number | undefined {
+  return bookmarksOf(household, reader).find((bookmark) => bookmark.bookId === bookId)?.lastPage;
+}
+
+/** The book of the reading session of the reader that started last, handed in or not (STAT-013). */
+function bookReadLast(household: Household, reader: Account): ReadingOverview["bookReadLast"] {
+  const last = household.readingSessions
+    .filter((found) => found.accountId === reader.id)
+    .map((found) => found.readingSession)
+    .reduce<ReadingSession | undefined>(
+      (latest, session) => (latest === undefined || isEarlier(latest, session) ? session : latest),
+      undefined,
+    );
+  if (last === undefined) {
+    return undefined;
+  }
+  const book = household.books.find(({ id }) => id === last.bookId);
+  if (book === undefined) {
+    return undefined;
+  }
+  const finished = finishedBooksOf(household, reader).some(({ bookId }) => bookId === book.id);
+  const lastPage = finished ? undefined : bookmarkPage(household, reader, book.id);
+  return { book, finished, ...(lastPage === undefined ? {} : { lastPage }) };
+}
+
+function readingOf(household: Household, reader: Account): ReadingOverview {
+  const streak = streakOf(household, reader.id);
+  const book = bookReadLast(household, reader);
+  return {
+    days: daysRead(household, reader.id),
+    ...(streak === undefined ? {} : { streak }),
+    ...(book === undefined ? {} : { bookReadLast: book }),
+  };
+}
+
+/** The statistics of the reader, with the title of each book in them once (STAT-014). */
+function statisticsOfReader(household: Household, reader: Account): ReaderStatisticsAnswer {
+  const readingSessions = statisticsOverTime(household, reader);
+  const ids = new Set(readingSessions.map(({ bookId }) => bookId));
+  const bookTitles = household.books.filter(({ id }) => ids.has(id)).map(({ id, title }) => ({ bookId: id, title }));
+  return { readingSessions, bookTitles };
+}
+
+export interface ReaderStatisticsAnswer {
+  readonly readingSessions: ReadingSessionStatistics[];
+  readonly bookTitles: TitleOfBook[];
+}
+
 /** Where a stand-in keeps the household between two requests. */
 export interface HouseholdStore {
   readonly read: () => Household;
@@ -1038,6 +1096,9 @@ export interface CoreServer {
   readonly listFinishedBooks: (sender: Account | null) => Outcome<readonly FinishedBook[]>;
   readonly getStatistics: (sender: Account | null) => Outcome<ReadingSessionStatistics[]>;
   readonly listDaysRead: (sender: Account | null) => Outcome<DayRead[]>;
+  /** Only a parent may ask, and only about a reader (ACC-012). */
+  readonly getReadingOfReader: (sender: Account | null, accountId: string) => Outcome<ReadingOverview>;
+  readonly getStatisticsOfReader: (sender: Account | null, accountId: string) => Outcome<ReaderStatisticsAnswer>;
   /** What happened in a handed-in reading session with photographed pages. */
   readonly tellAgain: (sender: Account | null, readingSessionId: string, language: string) => Outcome<Retelling>;
   /** The reading session is gone, and its identifier starts no other. */
@@ -1324,6 +1385,24 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
   /** The account with the book languages that it holds now. */
   function currentOf(account: Account): Account {
     return store.read().accounts.find((other) => other.id === account.id) ?? account;
+  }
+
+  /** Answer a parent about a reader. A reader is refused before any account is looked for (ACC-012). */
+  function aboutReader<Data>(
+    sender: Account | null,
+    accountId: string,
+    answer: (reader: Account) => Data,
+  ): Outcome<Data> {
+    return asSignedIn(sender, (account) => {
+      if (account.role !== "parent") {
+        return refused("not_a_parent");
+      }
+      const target = store.read().accounts.find((other) => other.id === accountId);
+      if (target === undefined) {
+        return refused("account_not_found");
+      }
+      return target.role === "reader" ? confirmed(answer(target)) : refused("account_not_a_reader");
+    });
   }
 
   /** Keep the change that the signed-in account made to itself. */
@@ -1815,6 +1894,10 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
     getStatistics: (sender) =>
       asSignedIn(sender, (account) => confirmed(statisticsOverTime(store.read(), currentOf(account)))),
     listDaysRead: (sender) => asSignedIn(sender, (account) => confirmed(daysRead(store.read(), account.id))),
+    getReadingOfReader: (sender, accountId) =>
+      aboutReader(sender, accountId, (reader) => readingOf(store.read(), reader)),
+    getStatisticsOfReader: (sender, accountId) =>
+      aboutReader(sender, accountId, (reader) => statisticsOfReader(store.read(), reader)),
     suggestWords: (sender, readingSessionId) =>
       asSignedIn(sender, (account) => {
         const found = recorded(readingSessionId);

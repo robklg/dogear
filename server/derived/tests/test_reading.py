@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -6,13 +7,14 @@ import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from dogear_derived.reading import book_starts, timer_time
+from dogear_derived.reading import book_starts, started_last, timer_time
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, SummaryId
 from dogear_domain.reading import (
     AwaitingSummary,
     Completed,
     CompletedWithoutSummary,
     FinishedBook,
+    Reading,
     Summary,
     SummaryText,
 )
@@ -183,3 +185,21 @@ def test_the_order_of_the_stops_tells_the_start_not_that_of_the_hand_ins() -> No
     first, second = handed_in(1), handed_in(2)
 
     assert book_starts([second, first], []) == {first.id}
+
+
+@pytest.mark.requirement("STAT-013")
+def test_the_reading_session_that_started_last_is_found_handed_in_or_not() -> None:
+    earlier = handed_in(1)
+    running = Reading(ReadingSessionId(UUID(int=9)), READER, CROW, earlier.started_at + HOUR)
+
+    assert started_last([running, earlier]) == running
+    assert started_last([]) is None
+
+
+@pytest.mark.requirement("STAT-013")
+def test_of_two_that_started_at_once_the_higher_identifier_is_the_last() -> None:
+    first = handed_in(1)
+    second = replace(first, id=ReadingSessionId(UUID(int=2)))
+
+    assert started_last([second, first]) == second
+    assert started_last([first, second]) == second

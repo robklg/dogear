@@ -31,6 +31,7 @@ import type {
   ScannedPage,
   ThemeApi,
   StatisticsApi,
+  HouseholdReadingApi,
   WordsApi,
   Recognition,
   Scheduler,
@@ -301,6 +302,7 @@ export interface FakeCoreServer
     ChallengeApi,
     ThemeApi,
     StatisticsApi,
+    HouseholdReadingApi,
     ScanApi,
     WordsApi {
   /** Make a book that of this account alone, and add the account to the household where it is missing. */
@@ -683,6 +685,16 @@ export function fakeCoreServer(
     },
     getStatistics: async () => answer(core.getStatistics),
     listDaysRead: async () => answer(core.listDaysRead),
+    getReadingOfReader: async (readerId) => answer((sender) => core.getReadingOfReader(sender, readerId)),
+    getStatisticsOfReader: async (readerId) => {
+      const told = await answer((sender) => core.getStatisticsOfReader(sender, readerId));
+      if (told.kind !== "confirmed") {
+        return told;
+      }
+      const { readingSessions, bookTitles } = told.data;
+      const titles = new Map(bookTitles.map(({ bookId, title }) => [bookId, title]));
+      return { kind: "confirmed", data: { sessions: readingSessions, titles } };
+    },
     suggestWords: async (readingSessionId) => answer((sender) => core.suggestWords(sender, readingSessionId)),
     listUnknownWords: async (page) => answer((sender) => core.listUnknownWords(sender, page)),
     loseDays: () => {
