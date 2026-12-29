@@ -61,6 +61,18 @@ export function dayAndMonth(day: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", timeZone: "UTC" }).format(dateOf(day));
 }
 
+/** A day with its weekday, "Saturday, March 14", with the year where it is not the year of today. */
+export function weekdayOfDay(day: string, today: string, locale: string): string {
+  const year = day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" as const };
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    ...year,
+    timeZone: "UTC",
+  }).format(dateOf(day));
+}
+
 /** A day with its year: "June 1, 2025". */
 export function dayInWords(day: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(

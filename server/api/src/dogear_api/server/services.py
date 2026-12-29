@@ -196,6 +196,38 @@ class HouseholdService(Protocol[PrincipalT_contra]):
         Handle GET /accounts/{accountId}/statistics.
         """
 
+    @abstractmethod
+    async def list_reading_sessions_of_reader(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        accountId: UUID,
+        page: int | None,
+        book: UUID | None,
+    ) -> (
+        models.ReadingSessionsOfReader
+        | HTTPResult[models.ReadingSessionsOfReader | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle GET /accounts/{accountId}/reading-sessions.
+        """
+
+    @abstractmethod
+    async def list_books_of_reader(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        accountId: UUID,
+    ) -> (
+        models.BooksOfReader
+        | HTTPResult[models.BooksOfReader | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle GET /accounts/{accountId}/books.
+        """
+
 
 class BooksService(Protocol[PrincipalT_contra]):
     """Implement the books operations: subclass this Protocol, or give an object its methods."""

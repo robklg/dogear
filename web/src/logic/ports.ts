@@ -803,10 +803,52 @@ export interface ReaderStatistics {
   readonly titles: ReadonlyMap<string, string>;
 }
 
+/** What a parent is told of one reading session of a reader, handed in or not. */
+export interface ReadingSessionOfReader {
+  readonly id: string;
+  readonly book: Book;
+  /** The day where the reader was, as `YYYY-MM-DD`. */
+  readonly day: string;
+  readonly startedAt: string;
+  readonly handedIn: boolean;
+  /** Those that it has. A key can be unknown to the app. */
+  readonly statistics: readonly Statistic[];
+}
+
+/** One page of the reading sessions of a reader, the one that started last first. */
+export interface ReadingSessionsOfReader {
+  readonly readingSessions: readonly ReadingSessionOfReader[];
+  /** Whether there is a next page. */
+  readonly more: boolean;
+}
+
+/** How a reader reads in one of their books. */
+export interface BookOfReader {
+  readonly book: Book;
+  /** Missing where the bookmark prints no page number, or there is none. */
+  readonly lastPage?: number;
+  /** Present while the book is finished. */
+  readonly finishedAt?: string;
+  /** Those of the latest reading. Empty without a handed-in reading session. */
+  readonly statistics: readonly Statistic[];
+  /** The figures of the book, each left out below three reading sessions that have it. */
+  readonly figures: readonly Statistic[];
+  /** The same figures over other books of the same book language. */
+  readonly usualFigures: readonly Statistic[];
+}
+
 /** What a parent is told of the reading of a reader. Only a parent may ask, and only about a reader. */
 export interface HouseholdReadingApi {
   getReadingOfReader: (readerId: string) => Promise<Answer<ReadingOverview>>;
   getStatisticsOfReader: (readerId: string) => Promise<Answer<ReaderStatistics>>;
+  /** A page from 1, of one book where one is given. */
+  listReadingSessionsOfReader: (
+    readerId: string,
+    page: number,
+    bookId?: string,
+  ) => Promise<Answer<ReadingSessionsOfReader>>;
+  /** The book read last first. */
+  listBooksOfReader: (readerId: string) => Promise<Answer<readonly BookOfReader[]>>;
 }
 
 /** A derived value of the core server. The key tells what the value counts and how it reads. */

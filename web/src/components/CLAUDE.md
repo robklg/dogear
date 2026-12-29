@@ -264,6 +264,23 @@ Rationale: a parent sees first whether the child keeps reading, and then how the
 reading goes. A sentence that says "you" would speak of the parent. What a child
 reads stays off the devices of others.
 
+### SCREEN-103 The days of a reader
+The screen of a reader shall list the days of the last two weeks with a reading
+session, newest first, with the book, start, reading time, understanding and
+points of each, or that these are none, awaited or out of reach. It shall mark
+one not handed in and show earlier days on request. The device shall keep none.
+Rationale: a parent sees which day and which reading session went how. The newest
+stand first, and older ones stay a step away.
+
+### SCREEN-104 The books of a reader
+The books of a reader, one step from that reader's screen, shall each show cover,
+page or finish, statistics (STAT-018) and figures beside the usual ones
+(STAT-017), mark a missing one, judge nothing and lead to its reading sessions.
+It shall tell when they are none, awaited or out of reach. The device shall keep
+none.
+Rationale: a parent sees how a reader gets on with a book. What the figures mean
+for this child is the parent's to judge.
+
 ### SCREEN-102 A reader knows what a parent sees
 Where the signed-in account is that of a reader, the account screen shall say that
 a parent can see how much and how well they read.

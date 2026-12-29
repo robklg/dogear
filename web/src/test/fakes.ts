@@ -695,6 +695,9 @@ export function fakeCoreServer(
       const titles = new Map(bookTitles.map(({ bookId, title }) => [bookId, title]));
       return { kind: "confirmed", data: { sessions: readingSessions, titles } };
     },
+    listReadingSessionsOfReader: async (readerId, page, bookId) =>
+      answer((sender) => core.listReadingSessionsOfReader(sender, readerId, page, bookId)),
+    listBooksOfReader: async (readerId) => answer((sender) => core.listBooksOfReader(sender, readerId)),
     suggestWords: async (readingSessionId) => answer((sender) => core.suggestWords(sender, readingSessionId)),
     listUnknownWords: async (page) => answer((sender) => core.listUnknownWords(sender, page)),
     loseDays: () => {

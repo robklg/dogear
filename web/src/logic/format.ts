@@ -85,6 +85,16 @@ export function momentInWords(moment: string, locale: string): string {
   }).format(Date.parse(moment));
 }
 
+/** The time of a moment by the clock of the device: "4:00 PM". */
+export function clockTime(moment: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(Date.parse(moment));
+}
+
+/** A number of tenths with at most one decimal: 25 is "2.5". */
+export function tenthsAsFigure(tenths: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(tenths / 10);
+}
+
 const TEXT_START = 120;
 
 /** The first characters of a text, with an ellipsis where it goes on. */

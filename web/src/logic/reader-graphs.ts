@@ -23,7 +23,7 @@ export interface ReaderGraphs {
 }
 
 export interface ReaderGraphsPorts extends ReaderReadPorts {
-  readonly api: HouseholdReadingApi;
+  readonly api: Pick<HouseholdReadingApi, "getReadingOfReader" | "getStatisticsOfReader">;
   /** The name of the chosen reader, or null while none is known. */
   readonly name: ReadonlySignal<string | null>;
   /** The choice of the account that looks. */

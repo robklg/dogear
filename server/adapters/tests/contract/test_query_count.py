@@ -338,6 +338,54 @@ async def test_the_book_numbers_of_thirty_reading_sessions_take_as_many_queries_
     assert few[:2] == many[:2]
 
 
+@pytest.mark.requirement("ACC-012", "STAT-015", "STAT-018")
+async def test_the_reading_sessions_and_books_of_a_reader_take_as_many_queries_for_thirty_as_three(
+    postgres: PostgresDatabase,
+) -> None:
+    parent = Account(id=AccountId(UUID(int=9)), name=AccountName("Parent"), role="parent")
+    async with postgres.begin() as work:
+        assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+        assert await work.accounts.add(parent, PasswordHash("a hash"))
+    household = HouseholdReadingUseCases(postgres)
+    first = await add_book(postgres, 0)
+    of_all = (
+        partial(household.reading_sessions, parent, ACCOUNT.id),
+        partial(household.books, parent, ACCOUNT.id),
+    )
+    of_first = (partial(household.reading_sessions, parent, ACCOUNT.id, book=first),)
+
+    async def taken(reads: Sequence[Callable[[], Awaitable[object]]]) -> list[int]:
+        found = [await statements_of(read) for read in reads]
+        for statement in (statement for each in found for statement in each):
+            assert statement.startswith("SELECT")
+            assert " FOR UPDATE" not in statement
+            assert " FOR SHARE" not in statement
+        return [len(each) for each in found]
+
+    # Three reading sessions of one finished book: two handed in, and with the second of
+    # them one that is not.
+    await read_a_word(postgres, first, 2)
+    await read_with_pauses(postgres, first, 3)
+    async with postgres.begin() as work:
+        await work.pages.finish(FinishedBook(ACCOUNT.id, first, NOW + timedelta(days=100)))
+    few = await taken(of_all)
+
+    # An earlier reading session of a book that is not asked about tells the speed too. Its
+    # pages take queries of their own. Both measures of one book have such a one, so they
+    # compare.
+    books = [first, *[await add_book(postgres, number) for number in range(1, 5)]]
+    await read_a_word(postgres, books[1], 0)
+    few_of_first = await taken(of_first)
+
+    for number in range(5, 30):
+        await read_a_word(postgres, books[number % 5], number)
+    for number in range(30, 34):
+        await read_with_pauses(postgres, books[number % 5], number)
+
+    assert await taken(of_all) == few
+    assert await taken(of_first) == few_of_first
+
+
 def drawn(after: int, *, is_drawn: bool = True) -> int:
     """The first day from this one on, counted from 1 January 2026, that is drawn or is not."""
     first = date(2026, 1, 1)

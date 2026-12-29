@@ -73,6 +73,8 @@ test("nothing is answered before an account signs in", async () => {
   expect(await api.listBooks()).toEqual(notSignedIn);
   expect(await api.getReadingOfReader(first)).toEqual(notSignedIn);
   expect(await api.getStatisticsOfReader(first)).toEqual(notSignedIn);
+  expect(await api.listReadingSessionsOfReader(first, 1)).toEqual(notSignedIn);
+  expect(await api.listBooksOfReader(first)).toEqual(notSignedIn);
   expect(await api.addBook({ title: "The Fox and the Crow", language: knownLanguage("en") })).toEqual(notSignedIn);
   expect(await api.searchBooks({ text: "fox", page: 1 })).toEqual(notSignedIn);
   expect(await api.recognisePhoto({ bytes: new Uint8Array([255, 216, 255]), mediaType: "image/jpeg" })).toEqual(notSignedIn);

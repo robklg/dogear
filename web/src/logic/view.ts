@@ -4,6 +4,8 @@ import { locale, type MessageKey } from "../messages";
 import type { Bookmarks } from "./bookmarks";
 import type { Books } from "./books";
 import type { ChosenReader } from "./chosen-reader";
+import type { ChosenReaderBook } from "./chosen-reader-book";
+import type { KnownBooks } from "./reader-books";
 import type { FinishedBooks } from "./finished-books";
 import type { Household } from "./household";
 import type { JustFinished } from "./progress";
@@ -19,7 +21,14 @@ import type { SignIn, SignInState } from "./sign-in";
 import { canHandIn, roomFor, type SummaryRoom } from "./summary-room";
 
 /** The screens of the household, which only a parent sees. */
-export const householdRoutes: readonly Screen[] = ["household", "householdReader", "readerSettings", "readerGraphs"];
+export const householdRoutes: readonly Screen[] = [
+  "household",
+  "householdReader",
+  "readerSettings",
+  "readerGraphs",
+  "readerBooks",
+  "readerBook",
+];
 
 /** What the screens show of the sign-in and of the reading session on the device. */
 export interface View {
@@ -114,6 +123,9 @@ export interface ViewPorts {
   readonly isOnboarding: ReadonlySignal<boolean>;
   readonly chosenReader: Pick<ChosenReader, "held">;
   readonly household: Pick<Household, "members">;
+  readonly chosenReaderBook: Pick<ChosenReaderBook, "held">;
+  /** The books that the core server told last of a reader, or null. */
+  readonly knownBooks: ReadonlySignal<KnownBooks | null>;
 }
 
 // The sentence by the number of pages: none read on the device, one, or more.
@@ -188,15 +200,39 @@ export function createView(ports: ViewPorts): View {
     );
   }
 
+  /**
+   * Whether the screen of one book can show: a book of the chosen reader is chosen, and the books of that reader, once
+   * known, hold it. While a choice was not read for this account yet, the chosen screen stays.
+   */
+  function mayShowBook(accountId: string): boolean {
+    const reader = ports.chosenReader.held.value;
+    const held = ports.chosenReaderBook.held.value;
+    if (reader?.accountId !== accountId || held?.accountId !== accountId) {
+      return true;
+    }
+    const { readerId, bookId } = held;
+    if (bookId === null || readerId !== reader.readerId) {
+      return false;
+    }
+    const known = ports.knownBooks.value;
+    return known?.readerId !== readerId || known.bookIds.includes(bookId);
+  }
+
+  /** The screen of the household that the path leads a parent to. */
+  function householdRoute(chosen: Route, accountId: string): Route {
+    if (chosen === "household") {
+      return chosen;
+    }
+    const isThere = mayShowReader(accountId) && (chosen !== "readerBook" || mayShowBook(accountId));
+    return isThere ? chosen : "household";
+  }
+
   const route = computed<Route>(() => {
     const chosen = navigation.route.value;
     // Only a parent sees the household. A reader who opens one of its paths lands on the books.
     if (householdRoutes.includes(chosen)) {
       const account = accountShown(signIn.state.value);
-      if (account?.role !== "parent") {
-        return "books";
-      }
-      return chosen === "household" || mayShowReader(account.id) ? chosen : "household";
+      return account?.role === "parent" ? householdRoute(chosen, account.id) : "books";
     }
     // A path with nothing to show on it shows the screen before it.
     const isEmpty =

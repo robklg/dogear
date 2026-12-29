@@ -2,8 +2,7 @@ import { Fragment, type JSX } from "preact";
 
 import { settingIds, type Logic } from "../logic";
 import { fill, messages } from "../messages";
-import { KeptPhotosNote } from "./KeptPhotosNote";
-import { ParentSeesNote } from "./ParentSeesNote";
+import { AccountNotes } from "./AccountNotes";
 import { Setting } from "./Setting";
 import { Button } from "./ui/Button";
 import { EndActions } from "./ui/EndActions";
@@ -39,8 +38,7 @@ export function AccountScreen({ logic }: { readonly logic: Logic }): JSX.Element
           {id === "theme" ? <ThemesLink logic={logic} /> : null}
         </Fragment>
       ))}
-      {logic.view.isParent.value ? null : <ParentSeesNote />}
-      <KeptPhotosNote days={logic.view.photosKeptDays.value} />
+      <AccountNotes forReader={!logic.view.isParent.value} days={logic.view.photosKeptDays.value} />
       <EndActions>
         <Button press={() => void signOut.signOut()}>{text.signOutAction}</Button>
         <Alert message={signOut.failure.value} />

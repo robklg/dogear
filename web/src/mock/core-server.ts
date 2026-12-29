@@ -67,6 +67,7 @@ import {
   wordQuestionsOf,
   type WithWords,
 } from "./words";
+import { figuresOf, usualFiguresOf, type ForFigures } from "./figures";
 import {
   countedMilliseconds,
   countedMinutes,
@@ -102,6 +103,9 @@ import type {
   FinishedBook,
   ReadingOverview,
   ReadingSessionStatistics,
+  BookOfReader,
+  ReadingSessionOfReader,
+  ReadingSessionsOfReader,
   ThemeList,
 } from "../logic/ports";
 import { isOwned, offeredThemes, purchaseRefusal, type Reached } from "./themes";
@@ -763,19 +767,31 @@ function finishedBooksOf(household: Household, account: Account): readonly Finis
       if (sessions.some((found) => !isBefore(stopOf(found), finishedAt))) {
         return [];
       }
-      const last = sessions
-        .map(stopOf)
-        .sort((one, other) => Date.parse(one) - Date.parse(other))
-        .at(-1);
-      // The finish that began the last reading of the book.
-      const from = finishes.filter((finish) => last !== undefined && !isBefore(last, finish)).at(-1);
-      const counted = sessions.filter((found) => from === undefined || !isBefore(stopOf(found), from));
-      return [{ bookId, finishedAt, statistics: counted.length === 0 ? [] : totalsOf(household, counted) }];
+      const counted = lastReadingOf(sessions, finishes);
+      return [{ bookId, finishedAt, statistics: statisticsOfReading(household, counted) }];
     })
     .sort(
       (one, other) =>
         Date.parse(other.finishedAt) - Date.parse(one.finishedAt) || one.bookId.localeCompare(other.bookId),
     );
+}
+
+/** The sessions of the reading that ended with the last of these finishes, which are in their order. */
+function lastReadingOf(
+  sessions: readonly RecordedReadingSession[],
+  finishes: readonly string[],
+): readonly RecordedReadingSession[] {
+  const last = sessions
+    .map(stopOf)
+    .sort((one, other) => Date.parse(one) - Date.parse(other))
+    .at(-1);
+  // The finish that began the last reading of the book.
+  const from = finishes.filter((finish) => last !== undefined && !isBefore(last, finish)).at(-1);
+  return sessions.filter((found) => from === undefined || !isBefore(stopOf(found), from));
+}
+
+function statisticsOfReading(household: Household, counted: readonly RecordedReadingSession[]): Statistic[] {
+  return counted.length === 0 ? [] : totalsOf(household, counted);
 }
 
 function totalsOf(household: Household, counted: readonly RecordedReadingSession[]): Statistic[] {
@@ -974,6 +990,118 @@ export interface ReaderStatisticsAnswer {
   readonly bookTitles: TitleOfBook[];
 }
 
+const READING_SESSIONS_A_PAGE = 50;
+const LAST_PAGE = 2_147_483_647;
+
+function handedIn({ readingSession }: RecordedReadingSession): boolean {
+  return readingSession.state === "completed";
+}
+
+/** What a handed-in reading session tells a parent beside its reading time, each left out where it has none. */
+function toldOfHandedIn(household: Household, found: RecordedReadingSession): Statistic[] {
+  const values: readonly (readonly [string, number | undefined])[] = [
+    ["points", earnedOf(scoredOf(household, found))?.points],
+    ["pages", progressOf(found).pagesRead],
+    ["unknown_words", found.namedWords?.length],
+  ];
+  return [
+    ...statisticsOverTimeOf(factsOf(found), passageWordsOf(found)).filter(({ key }) => key !== "reading_minutes"),
+    ...values.flatMap(([key, value]) => (value === undefined ? [] : [{ key, value }])),
+  ];
+}
+
+function listedOf(household: Household, book: Book, found: RecordedReadingSession): ReadingSessionOfReader {
+  const { id, startedAt } = found.readingSession;
+  const minutes = Math.floor(streakMilliseconds(factsOf(found)) / 60_000);
+  return {
+    id,
+    book,
+    day: dayOfRecorded(found),
+    startedAt,
+    handedIn: handedIn(found),
+    statistics: [
+      { key: "reading_minutes", value: minutes },
+      ...(handedIn(found) ? toldOfHandedIn(household, found) : []),
+    ],
+  };
+}
+
+/** The reading sessions of the account, the one that started last first. */
+function newestFirst(household: Household, accountId: string): readonly RecordedReadingSession[] {
+  return household.readingSessions
+    .filter((found) => found.accountId === accountId)
+    .sort((one, other) => (isEarlier(one.readingSession, other.readingSession) ? 1 : -1));
+}
+
+/** A page of the reading sessions of a reader, of one book where one is given (STAT-015). */
+function sessionsOfReader(
+  household: Household,
+  reader: Account,
+  page: number,
+  bookId: string | undefined,
+): ReadingSessionsOfReader {
+  const all = newestFirst(household, reader.id).flatMap((found) => {
+    const own = found.readingSession.bookId;
+    const book = household.books.find(({ id }) => id === own);
+    return book === undefined || (bookId !== undefined && own !== bookId) ? [] : [{ book, found }];
+  });
+  const end = page * READING_SESSIONS_A_PAGE;
+  return {
+    readingSessions: all
+      .slice(end - READING_SESSIONS_A_PAGE, end)
+      .map(({ book, found }) => listedOf(household, book, found)),
+    more: all.length > end,
+  };
+}
+
+function forFigures(found: RecordedReadingSession): ForFigures {
+  const told = statisticsOverTimeOf(factsOf(found), passageWordsOf(found));
+  const valueOf = (key: string): number | null => told.find((statistic) => statistic.key === key)?.value ?? null;
+  const words = passageWordsOf(found);
+  return {
+    understanding: valueOf("understanding"),
+    speed: valueOf("reading_speed"),
+    unknownWords: words === 0 ? null : (found.namedWords?.length ?? null),
+    words,
+  };
+}
+
+function bookOfReader(household: Household, reader: Account, book: Book): BookOfReader {
+  const finish = finishedBooksOf(household, reader).find(({ bookId }) => bookId === book.id);
+  const all = handedInOf(household, reader.id);
+  const own = all.filter((found) => found.readingSession.bookId === book.id);
+  const finishes = (household.finishes ?? [])
+    .filter((each) => each.accountId === reader.id && each.bookId === book.id)
+    .map((each) => each.finishedAt)
+    .sort((one, other) => Date.parse(one) - Date.parse(other));
+  const latest =
+    finish === undefined
+      ? handedInSinceFinish(household, reader.id).filter((found) => found.readingSession.bookId === book.id)
+      : lastReadingOf(own, finishes);
+  const lastPage = finish === undefined ? bookmarkPage(household, reader, book.id) : undefined;
+  const isUsual = (found: RecordedReadingSession): boolean =>
+    found.readingSession.bookId !== book.id &&
+    household.books.find(({ id }) => id === found.readingSession.bookId)?.language === book.language;
+  return {
+    book,
+    ...(lastPage === undefined ? {} : { lastPage }),
+    ...(finish === undefined ? {} : { finishedAt: finish.finishedAt }),
+    statistics: statisticsOfReading(household, latest),
+    figures: figuresOf(latest.map(forFigures)),
+    usualFigures: usualFiguresOf(all.filter(isUsual).map(forFigures)),
+  };
+}
+
+/** The books of a reader, the one read last first, then those without a reading session, added last first. */
+function booksOfReader(household: Household, reader: Account, books: readonly Book[]): BookOfReader[] {
+  const read = [...new Set(newestFirst(household, reader.id).map((found) => found.readingSession.bookId))];
+  const addedLastFirst = [...books].reverse();
+  return [
+    ...read.flatMap((bookId) => books.find(({ id }) => id === bookId) ?? []),
+    ...addedLastFirst.filter(({ id }) => !read.includes(id)),
+  ].map((book) => bookOfReader(household, reader, book));
+}
+
 /** Where a stand-in keeps the household between two requests. */
 export interface HouseholdStore {
   readonly read: () => Household;
@@ -1099,6 +1227,13 @@ export interface CoreServer {
   /** Only a parent may ask, and only about a reader (ACC-012). */
   readonly getReadingOfReader: (sender: Account | null, accountId: string) => Outcome<ReadingOverview>;
   readonly getStatisticsOfReader: (sender: Account | null, accountId: string) => Outcome<ReaderStatisticsAnswer>;
+  readonly listReadingSessionsOfReader: (
+    sender: Account | null,
+    accountId: string,
+    page: number,
+    bookId?: string,
+  ) => Outcome<ReadingSessionsOfReader>;
+  readonly listBooksOfReader: (sender: Account | null, accountId: string) => Outcome<BookOfReader[]>;
   /** What happened in a handed-in reading session with photographed pages. */
   readonly tellAgain: (sender: Account | null, readingSessionId: string, language: string) => Outcome<Retelling>;
   /** The reading session is gone, and its identifier starts no other. */
@@ -1898,6 +2033,24 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       aboutReader(sender, accountId, (reader) => readingOf(store.read(), reader)),
     getStatisticsOfReader: (sender, accountId) =>
       aboutReader(sender, accountId, (reader) => statisticsOfReader(store.read(), reader)),
+    listReadingSessionsOfReader: (sender, accountId, page, bookId) => {
+      const told = aboutReader(sender, accountId, (reader) => reader);
+      if (told.kind !== "confirmed") {
+        return told;
+      }
+      const isPage = Number.isInteger(page) && page >= 1 && page <= LAST_PAGE;
+      return isPage
+        ? confirmed(sessionsOfReader(store.read(), told.data, page, bookId))
+        : refused("request_malformed");
+    },
+    listBooksOfReader: (sender, accountId) =>
+      aboutReader(sender, accountId, (reader) =>
+        booksOfReader(
+          store.read(),
+          reader,
+          store.read().books.filter((book) => sees(reader, book.id)),
+        ),
+      ),
     suggestWords: (sender, readingSessionId) =>
       asSignedIn(sender, (account) => {
         const found = recorded(readingSessionId);

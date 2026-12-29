@@ -201,6 +201,12 @@ _Avoid_: metric, KPI
 
 **Book read last**: The book of the reading session of a reader that started last. For a parent it stands in for the current book, which only the device of the reader knows.
 
+**Latest reading of a book**: The reading sessions that a reader handed in of a book since they last finished it or, while the book is finished, those of the reading that ended with that finish.
+
+**Figure of a book**: A statistic that tells how a reader gets on with a book: the understanding, the reading speed or the unknown words per 1000 words read, over its latest reading.
+
+**Usual figure**: The same statistic over the last reading sessions of the reader in other books of the same book language.
+
 **Statistics over time**: The graphs of an account over the last 52 weeks, with the numbers of this week.
 
 **Graph**: A line or bars that show a statistic over time. That of a skill shows moving averages over reading sessions; that of the weeks shows a sum for each week.

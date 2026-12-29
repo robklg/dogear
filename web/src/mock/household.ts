@@ -223,6 +223,21 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
     http.put<AccountPath, TierSettings>("*/accounts/:accountId/tier", async ({ params, request }) =>
       respond(server.setTier(server.signedIn(), params.accountId, await request.json())),
     ),
+    // Before "*/books" and "*/reading-sessions", which match these paths too.
+    http.get<AccountPath>("*/accounts/:accountId/books", ({ params }) => {
+      const told = server.listBooksOfReader(server.signedIn(), params.accountId);
+      return respond(told.kind === "confirmed" ? { ...told, data: { books: told.data } } : told);
+    }),
+    http.get<AccountPath>("*/accounts/:accountId/reading-sessions", ({ params, request }) => {
+      const asked = new URL(request.url).searchParams;
+      const told = server.listReadingSessionsOfReader(
+        server.signedIn(),
+        params.accountId,
+        Number(asked.get("page") ?? "1"),
+        asked.get("book") ?? undefined,
+      );
+      return respond(told.kind === "confirmed" ? { ...told, data: { ...told.data } } : told);
+    }),
     http.put<ReadingSessionPath, Completion>(
       "*/reading-sessions/:readingSessionId/completion",
       async ({ params, request }) =>

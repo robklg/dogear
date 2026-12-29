@@ -6,7 +6,10 @@ import type { ComponentChildren, JSX } from "preact";
 import { AppLanguage } from "../components/AppLanguage";
 import { BookLanguages } from "../components/BookLanguages";
 import { Members } from "../components/HouseholdScreen";
-import { GraphsLink, Overview, SettingsLink } from "../components/ReaderScreen";
+import { ReaderBook } from "../components/ReaderBook";
+import { BookList, Sentence } from "../components/ReaderBooksScreen";
+import { ReaderDays } from "../components/ReaderDays";
+import { BooksLink, GraphsLink, Overview, SettingsLink } from "../components/ReaderScreen";
 import { ReaderSettings } from "../components/ReaderSettingsScreen";
 import { OverTime } from "../components/StatisticsScreen";
 import { Status } from "../components/ui/Notice";
@@ -19,9 +22,17 @@ import { Mark } from "../components/ui/Mark";
 import { ScreenFrame } from "../components/ui/ScreenFrame";
 import {
   languageCodeOf,
+  shownBookSessions,
   shownOverTime,
   shownOverview,
+  shownReaderBook,
+  shownReaderDays,
+  type BookOfReader,
   type DayRead,
+  type Earlier,
+  type ReadingSessionOfReader,
+  type ShownDays,
+  type ShownReaderBook,
   type Member,
   type ReaderMember,
   type ReadingSessionStatistics,
@@ -51,6 +62,14 @@ const fox = {
   hasCover: false,
 };
 const long = "The Town Mouse and the Country Mouse and Everything That Happened to Them on Their Long Way Home";
+
+function known<Value>(value: Value | null): Value {
+  if (value === null) {
+    throw new Error("English is a language of ISO 639-1.");
+  }
+  return value;
+}
+const english = known(fox.language);
 
 function overviewOf(
   days: readonly DayRead[],
@@ -112,18 +131,100 @@ const readerGraphs = shownOverTime({
   wording: wordingAbout("Bookworm"),
 });
 
-function ReaderSample({ name, shown }: { readonly name: string; readonly shown: ShownOverview | null }): JSX.Element {
+/** A reading session of a day or of a book, this many days before the fixed day. */
+function session(
+  days: number,
+  hour: number,
+  statistics: ReadingSessionOfReader["statistics"],
+  told: { readonly title?: string; readonly handedIn?: boolean } = {},
+): ReadingSessionOfReader {
+  const day = dayBefore(days);
+  return {
+    id: `${day}-${String(hour)}`,
+    book: { ...fox, title: told.title ?? fox.title, language: english },
+    day,
+    startedAt: `${day}T${String(hour).padStart(2, "0")}:05:00`,
+    handedIn: told.handedIn ?? true,
+    statistics,
+  };
+}
+
+function figures(
+  minutes: number,
+  more: Readonly<Record<string, number>> = {},
+): ReadingSessionOfReader["statistics"] {
+  return Object.entries({ reading_minutes: minutes, ...more }).map(([key, value]) => ({ key, value }));
+}
+
+const full = figures(25, { pages: 4, understanding: 67, reading_speed: 112, unknown_words: 2, points: 19 });
+const recent = [
+  session(0, 16, figures(20, { understanding: 100, points: 14 })),
+  session(0, 8, figures(5), { handedIn: false }),
+  session(2, 19, figures(65, { understanding: 33, points: 31 }), { title: long }),
+];
+const earlier = [...recent, session(40, 17, full), session(400, 17, figures(15, { points: 6 }))];
+
+const readerDays = shownReaderDays(recent, { today: TODAY });
+const allDays = shownReaderDays(earlier, { today: TODAY, first: dayBefore(414) });
+const oldDays = shownReaderDays([session(30, 17, full)], { today: TODAY });
+
+interface ReaderSampleProps {
+  readonly name: string;
+  readonly shown: ShownOverview | null;
+  readonly days?: ShownDays | null;
+  readonly earlier?: Earlier;
+}
+
+function ReaderSample({ name, shown, days = null, earlier: more = "none" }: ReaderSampleProps): JSX.Element {
   return (
     <Sample name={name}>
       <ScreenFrame title="Bookworm" back={nothing}>
         <SettingsLink href="/household/reader/settings" open={nothing} />
         <Status message={shown === null ? "readerReadingOffline" : null} />
         {shown === null ? null : <Overview shown={shown} level={3} />}
+        <BooksLink href="/household/reader/books" open={nothing} />
         <GraphsLink href="/household/reader/graphs" open={nothing} />
+        <ReaderDays
+          heading="readerDaysTitle"
+          none="readerDaysNone"
+          shown={days}
+          earlier={more}
+          showEarlier={nothing}
+          level={3}
+        />
       </ScreenFrame>
     </Sample>
   );
 }
+
+function bookOf(title: string, told: Partial<BookOfReader> = {}): ShownReaderBook {
+  const book = { ...fox, id: `book-${title}`, title, language: english };
+  return shownReaderBook({ book, statistics: [], figures: [], usualFigures: [], ...told }, "en", () => "");
+}
+
+const totals = figures(95, { reading_sessions: 4, pages: 21, points: 64 });
+const usual = [
+  { key: "understanding", value: 80 },
+  { key: "reading_speed", value: 104 },
+  { key: "unknown_words_rate", value: 25 },
+];
+const foxBook = bookOf(fox.title, {
+  lastPage: 21,
+  statistics: totals,
+  figures: [
+    { key: "understanding", value: 67 },
+    { key: "reading_speed", value: 112 },
+    { key: "unknown_words_rate", value: 41 },
+  ],
+  usualFigures: usual,
+});
+const books = [
+  foxBook,
+  bookOf("The Hare and the Tortoise", { lastPage: 8, statistics: totals, usualFigures: usual.slice(0, 2) }),
+  bookOf(long, { finishedAt: "2026-03-01T10:00:00Z", statistics: totals }),
+  bookOf("The Lion and the Mouse"),
+];
+const hint = { message: "readerFiguresHint", values: { reader: "Bookworm" } } as const;
 const unchanged = async (): Promise<void> => Promise.resolve();
 const bookLanguages = ["nl", "en"].flatMap((code) => languageCodeOf(code) ?? []);
 
@@ -233,11 +334,40 @@ export function HouseholdSamples(): JSX.Element {
           <Members members={members} href="/household/reader" open={nothing} />
         </ScreenFrame>
       </Sample>
-      <ReaderSample name="parent-reader" shown={readToday} />
+      <ReaderSample name="parent-reader" shown={readToday} days={readerDays} earlier="offered" />
       <ReaderSample name="parent-reader-not-today" shown={notToday} />
-      <ReaderSample name="parent-reader-streak-over" shown={streakOver} />
+      <ReaderSample name="parent-reader-streak-over" shown={streakOver} days={oldDays} earlier="offered" />
       <ReaderSample name="parent-reader-none" shown={noReading} />
       <ReaderSample name="parent-reader-offline" shown={null} />
+      <ReaderSample name="parent-reader-earlier" shown={readToday} days={allDays} />
+      <Sample name="parent-reader-books">
+        <ScreenFrame title="Books of Bookworm" back={nothing}>
+          <Sentence line={hint} hint />
+          <BookList books={books} href="/household/reader/book" open={nothing} level={3} />
+        </ScreenFrame>
+      </Sample>
+      <Sample name="parent-reader-books-none">
+        <ScreenFrame title="Books of Bookworm" back={nothing}>
+          <Sentence line={{ message: "readerBooksNone", values: { reader: "Bookworm" } }} />
+        </ScreenFrame>
+      </Sample>
+      <Sample name="parent-reader-book">
+        <ScreenFrame title={fox.title} back={nothing}>
+          <Sentence line={hint} hint />
+          <ReaderBook book={foxBook} title={<p class="about">{foxBook.title}</p>} />
+          <ReaderDays
+            heading="readerBookSessionsTitle"
+            none="readerBookSessionsNone"
+            shown={shownBookSessions(
+              [session(0, 16, full), session(1, 9, figures(5), { handedIn: false }), session(12, 17, full)],
+              TODAY,
+            )}
+            earlier="offered"
+            showEarlier={nothing}
+            level={3}
+          />
+        </ScreenFrame>
+      </Sample>
       <Sample name="parent-reader-graphs">
         <ScreenFrame title="Graphs of Bookworm" back={nothing}>
           {readerGraphs === null ? null : (

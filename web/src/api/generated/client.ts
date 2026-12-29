@@ -20,6 +20,7 @@ import type {
   BookPhoto,
   BookSearch,
   BookmarkList,
+  BooksOfReader,
   CandidateList,
   CatalogueUnavailableResponse,
   ChallengeAnswer,
@@ -35,6 +36,7 @@ import type {
   FinishedBookList,
   Goals,
   Health,
+  ListReadingSessionsOfReaderParams,
   ListUnknownWordsParams,
   NewBook,
   NewSummary,
@@ -46,6 +48,7 @@ import type {
   ReadingSession,
   ReadingSessionList,
   ReadingSessionUnknownResponse,
+  ReadingSessionsOfReader,
   ReadingStart,
   ReadingStop,
   RecognisedResponse,
@@ -1021,6 +1024,157 @@ export const getStatisticsOfReader = async (accountId: string, options?: Request
 
   const data: getStatisticsOfReaderResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getStatisticsOfReaderResponse
+}
+
+
+
+export type listReadingSessionsOfReaderResponse200 = {
+  data: ReadingSessionsOfReader
+  status: 200
+}
+
+export type listReadingSessionsOfReaderResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type listReadingSessionsOfReaderResponse403 = {
+  data: NotAParentResponse
+  status: 403
+}
+
+export type listReadingSessionsOfReaderResponse404 = {
+  data: AccountUnknownResponse
+  status: 404
+}
+
+export type listReadingSessionsOfReaderResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type listReadingSessionsOfReaderResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type listReadingSessionsOfReaderResponseSuccess = (listReadingSessionsOfReaderResponse200) & {
+  headers: Headers;
+};
+export type listReadingSessionsOfReaderResponseError = (listReadingSessionsOfReaderResponse401 | listReadingSessionsOfReaderResponse403 | listReadingSessionsOfReaderResponse404 | listReadingSessionsOfReaderResponse422 | listReadingSessionsOfReaderResponse500) & {
+  headers: Headers;
+};
+
+export type listReadingSessionsOfReaderResponse = (listReadingSessionsOfReaderResponseSuccess | listReadingSessionsOfReaderResponseError)
+
+export const getListReadingSessionsOfReaderUrl = (accountId: string,
+    params?: ListReadingSessionsOfReaderParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/accounts/${accountId}/reading-sessions?${stringifiedParams}` : `/api/accounts/${accountId}/reading-sessions`
+}
+
+/**
+ * The reading sessions of a reader, handed in or not, the one that started last first, 50 to a page. Only a parent may ask, and only about a reader.
+ * @summary List the reading sessions of a reader
+ */
+export const listReadingSessionsOfReader = async (accountId: string,
+    params?: ListReadingSessionsOfReaderParams, options?: RequestInit): Promise<listReadingSessionsOfReaderResponse> => {
+
+  const res = await fetch(getListReadingSessionsOfReaderUrl(accountId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listReadingSessionsOfReaderResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listReadingSessionsOfReaderResponse
+}
+
+
+
+export type listBooksOfReaderResponse200 = {
+  data: BooksOfReader
+  status: 200
+}
+
+export type listBooksOfReaderResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type listBooksOfReaderResponse403 = {
+  data: NotAParentResponse
+  status: 403
+}
+
+export type listBooksOfReaderResponse404 = {
+  data: AccountUnknownResponse
+  status: 404
+}
+
+export type listBooksOfReaderResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type listBooksOfReaderResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type listBooksOfReaderResponseSuccess = (listBooksOfReaderResponse200) & {
+  headers: Headers;
+};
+export type listBooksOfReaderResponseError = (listBooksOfReaderResponse401 | listBooksOfReaderResponse403 | listBooksOfReaderResponse404 | listBooksOfReaderResponse422 | listBooksOfReaderResponse500) & {
+  headers: Headers;
+};
+
+export type listBooksOfReaderResponse = (listBooksOfReaderResponseSuccess | listBooksOfReaderResponseError)
+
+export const getListBooksOfReaderUrl = (accountId: string,) => {
+
+
+
+
+  return `/api/accounts/${accountId}/books`
+}
+
+/**
+ * Each book of a reader with its bookmark, the statistics of its latest reading and its figures beside the usual ones. Only a parent may ask, and only about a reader.
+ * @summary List the books of a reader with how the reading goes
+ */
+export const listBooksOfReader = async (accountId: string, options?: RequestInit): Promise<listBooksOfReaderResponse> => {
+
+  const res = await fetch(getListBooksOfReaderUrl(accountId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listBooksOfReaderResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listBooksOfReaderResponse
 }
 
 

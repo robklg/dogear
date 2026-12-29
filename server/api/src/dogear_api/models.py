@@ -1534,6 +1534,12 @@ class SignInPostResponse200SetCookieHeader(RootModel[str]):
 type SignOutPostCookieDogearSignInParameter = str
 
 
+type AccountsAccountIdReadingSessionsGetQueryPageParameter = Annotated[int, Field(ge=1)]
+
+
+type AccountsAccountIdReadingSessionsGetQueryBookParameter = UUID
+
+
 type ChallengesChallengeIdAnswersQuestionIdPutPathQuestionIdParameter = UUID
 
 
@@ -1813,6 +1819,118 @@ class ReadingOverview(ContractModel):
     ]
     streak: Streak | None = None
     bookReadLast: BookReadLast | None = None
+
+
+class ReadingSessionOfReader(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Annotated[
+        UUID,
+        Field(
+            description="The identifier of the reading session.",
+            examples=["018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f"],
+        ),
+    ]
+    book: Book
+    day: Annotated[
+        date,
+        Field(
+            description="The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC.",
+            examples=["2026-03-14"],
+        ),
+    ]
+    startedAt: Annotated[
+        AwareDatetime,
+        Field(
+            description="The moment the reader started to read.", examples=["2026-03-14T16:00:00Z"]
+        ),
+    ]
+    handedIn: Annotated[
+        bool, Field(description="Whether the reader handed it in.", examples=[True])
+    ]
+    statistics: Annotated[
+        list[Statistic],
+        Field(
+            description="The statistics that it has, each key once. reading_minutes is always there, that of the timer while the reading session is not handed in or its reading time is not told. The others are there only once it is handed in, each left out where the reading session has none: points, understanding and right_inferential_answers (both from 0 to 100), pages, reading_speed (words a minute) and unknown_words (the number that the reader named, also 0).",
+            examples=[
+                [
+                    {"key": "reading_minutes", "value": 20},
+                    {"key": "points", "value": 30},
+                    {"key": "understanding", "value": 67},
+                    {"key": "pages", "value": 4},
+                    {"key": "unknown_words", "value": 0},
+                ]
+            ],
+            max_length=50,
+        ),
+    ]
+
+
+class BookOfReader(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    book: Book
+    lastPage: Annotated[
+        int | None,
+        Field(
+            description="The last page of the bookmark of the reader in this book. Present where the bookmark prints a page number.",
+            examples=[14],
+            ge=1,
+            le=100000,
+        ),
+    ] = None
+    finishedAt: Annotated[
+        AwareDatetime | None,
+        Field(
+            description="The moment of the last finish. Present while the book is finished for the reader.",
+            examples=["2026-03-20T17:00:00Z"],
+        ),
+    ] = None
+    statistics: Annotated[
+        list[Statistic],
+        Field(
+            description="The statistics of the latest reading, each key once: the reading sessions handed in since the reader last finished the book or, while it is finished, those of the reading that ended with that finish. Empty without a handed-in reading session. With one, reading_sessions, reading_minutes and pages (each page once) are always there. points, days_read (the days with a reading session), average_pages (the pages of a reading session with pages, on average, rounded half up) and words_learned are left out while they are zero. words_learned is the unknown words named in these reading sessions that are learned, also later.",
+            examples=[
+                [
+                    {"key": "reading_sessions", "value": 3},
+                    {"key": "reading_minutes", "value": 55},
+                    {"key": "pages", "value": 12},
+                    {"key": "days_read", "value": 2},
+                ]
+            ],
+            max_length=50,
+        ),
+    ]
+    figures: Annotated[
+        list[Statistic],
+        Field(
+            description="The figures of this book over its latest reading, each key once: understanding, reading_speed (words a minute) and unknown_words_rate, each left out below three reading sessions that have it. unknown_words_rate is the unknown words per 1000 words read, in tenths: 25 is 2.5.",
+            examples=[
+                [
+                    {"key": "understanding", "value": 78},
+                    {"key": "reading_speed", "value": 104},
+                    {"key": "unknown_words_rate", "value": 25},
+                ]
+            ],
+            max_length=50,
+        ),
+    ]
+    usualFigures: Annotated[
+        list[Statistic],
+        Field(
+            description="The same figures over the last reading sessions of the reader in other books of the same book language, each key once and each left out below three reading sessions that have it. unknown_words_rate is in tenths: 25 is 2.5.",
+            examples=[
+                [
+                    {"key": "understanding", "value": 72},
+                    {"key": "reading_speed", "value": 112},
+                    {"key": "unknown_words_rate", "value": 18},
+                ]
+            ],
+            max_length=50,
+        ),
+    ]
 
 
 class DayReadList(ContractModel):
@@ -2286,6 +2404,65 @@ class StatisticsOverTime(ContractModel):
             max_length=1000,
         ),
     ] = None
+
+
+class ReadingSessionsOfReader(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    readingSessions: Annotated[
+        list[ReadingSessionOfReader],
+        Field(
+            description="The reading sessions, the one that started last first.",
+            examples=[
+                [
+                    {
+                        "id": "018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f",
+                        "book": {
+                            "id": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+                            "title": "The Fox and the Crow",
+                            "language": "en",
+                            "hasCover": True,
+                        },
+                        "day": "2026-03-14",
+                        "startedAt": "2026-03-14T16:00:00Z",
+                        "handedIn": True,
+                        "statistics": [{"key": "reading_minutes", "value": 20}],
+                    }
+                ]
+            ],
+            max_length=50,
+        ),
+    ]
+    more: Annotated[bool, Field(description="Whether there is a next page.", examples=[False])]
+
+
+class BooksOfReader(ContractModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    books: Annotated[
+        list[BookOfReader],
+        Field(
+            description="The book of the reading session that started last first, then the books without a reading session, the one added last first.",
+            examples=[
+                [
+                    {
+                        "book": {
+                            "id": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+                            "title": "The Fox and the Crow",
+                            "language": "en",
+                            "hasCover": True,
+                        },
+                        "lastPage": 14,
+                        "statistics": [{"key": "reading_sessions", "value": 3}],
+                        "figures": [{"key": "understanding", "value": 78}],
+                        "usualFigures": [{"key": "understanding", "value": 72}],
+                    }
+                ]
+            ],
+        ),
+    ]
 
 
 class Bookmark(ContractModel):

@@ -28,6 +28,8 @@ type StatisticKey = Literal[
     "words_learned",
     "days_read",
     "average_pages",
+    "unknown_words",
+    "unknown_words_rate",
 ]
 
 
@@ -119,6 +121,92 @@ def of_reading_session(
     return found
 
 
+@dataclass(frozen=True, slots=True)
+class ListedSession:
+    """What a list of reading sessions tells of one. All but the time need a hand-in."""
+
+    reading_time: timedelta
+    points: int | None = None
+    understanding: int | None = None
+    # 0 without a photo.
+    pages: int = 0
+    speed: int | None = None
+    right_inferential: int | None = None
+    # How many the reader named. None where they did not look for any.
+    unknown_words: int | None = None
+
+
+def of_listed_session(session: ListedSession) -> Sequence[Statistic]:
+    """The statistics of one reading session in a list, without those that it lacks."""
+    values: tuple[tuple[StatisticKey, int | None], ...] = (
+        ("reading_minutes", session.reading_time // timedelta(minutes=1)),
+        ("points", session.points),
+        ("understanding", session.understanding),
+        ("right_inferential_answers", session.right_inferential),
+        ("pages", session.pages or None),
+        ("reading_speed", session.speed),
+        ("unknown_words", session.unknown_words),
+    )
+    return [Statistic(key, value) for key, value in values if value is not None]
+
+
+# A figure shows from this many reading sessions that have it.
+FEWEST_OF_A_FIGURE = 3
+# A usual figure is that of so many of the newest reading sessions that have it.
+MOST_OF_A_USUAL_FIGURE = 10
+# The unknown words are counted against this many words.
+WORDS_OF_A_RATE = 1000
+
+
+@dataclass(frozen=True, slots=True)
+class SessionFigures:
+    """What one reading session tells for the figures of a book."""
+
+    understanding: int | None
+    speed: int | None
+    # None where the reader did not look for any, and where there are no words.
+    unknown_words: int | None
+    words: int
+
+
+def figures(sessions: Sequence[SessionFigures]) -> Sequence[Statistic]:
+    """The figures of these reading sessions, each where enough of them have it (STAT-016)."""
+    return _figures(sessions, most=None)
+
+
+def usual_figures(sessions: Sequence[SessionFigures]) -> Sequence[Statistic]:
+    """The same over the newest that have each figure. They come in the order of their starts."""
+    return _figures(sessions, most=MOST_OF_A_USUAL_FIGURE)
+
+
+def _figures(sessions: Sequence[SessionFigures], most: int | None) -> Sequence[Statistic]:
+    def newest(having: Sequence[SessionFigures]) -> Sequence[SessionFigures]:
+        return having if most is None else having[-most:]
+
+    understood = newest([each for each in sessions if each.understanding is not None])
+    timed = newest([each for each in sessions if each.speed is not None])
+    searched = newest([each for each in sessions if each.unknown_words is not None])
+    found: list[Statistic] = []
+    if len(understood) >= FEWEST_OF_A_FIGURE:
+        values = [each.understanding for each in understood if each.understanding is not None]
+        found.append(Statistic("understanding", _half_up(sum(values), len(values))))
+    if len(timed) >= FEWEST_OF_A_FIGURE:
+        speeds = sorted(each.speed for each in timed if each.speed is not None)
+        # The one in the middle, or the two.
+        middle = speeds[(len(speeds) - 1) // 2] + speeds[len(speeds) // 2]
+        found.append(Statistic("reading_speed", _half_up(middle, 2)))
+    if len(searched) >= FEWEST_OF_A_FIGURE:
+        # Of all words together, so a short reading session weighs little. In tenths.
+        named = sum(each.unknown_words or 0 for each in searched)
+        words = sum(each.words for each in searched)
+        found.append(Statistic("unknown_words_rate", _half_up(10 * WORDS_OF_A_RATE * named, words)))
+    return found
+
+
+def _half_up(total: int, number: int) -> int:
+    return (2 * total + number) // (2 * number)
+
+
 def total(
     each: Sequence[Statistics], pages: int, days_read: int = 0, words_learned: int = 0
 ) -> Statistics:
@@ -136,7 +224,7 @@ def total(
         pages=pages,
         points=sum(one.points for one in each),
         days_read=days_read,
-        average_pages=(2 * sum(with_pages) + number) // (2 * number) if number else 0,
+        average_pages=_half_up(sum(with_pages), number) if number else 0,
         words_learned=words_learned,
     )
 

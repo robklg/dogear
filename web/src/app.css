@@ -1128,6 +1128,86 @@ main > .end-actions {
   margin-top: var(--space-3);
 }
 
+/* --- The reading of a reader, by day and by book -------------------------- */
+
+.reader-days .day-name {
+  font-size: var(--text-body);
+}
+
+/* One reading session stands apart from the next by a line. */
+.reader-days li {
+  padding: var(--space-3) 0;
+  border-top: var(--border) solid var(--soft);
+}
+
+.reader-days li .about {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.reader-days li > * + * {
+  margin-top: var(--space-1);
+}
+
+/* Three numbers beside each other in the width of a phone, in the size of the text. */
+.reader-days .statistics {
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: var(--space-2);
+}
+
+.reader-days .statistics dd {
+  font-size: var(--text-body);
+}
+
+.reader-books > li + li {
+  margin-top: var(--space-6);
+}
+
+.reader-books > li > a {
+  margin-top: var(--space-3);
+}
+
+.reader-book .session-book > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.reader-book h2,
+.reader-book h3 {
+  font-size: var(--text-body);
+}
+
+.figures {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.figures caption {
+  text-align: start;
+  font-weight: 600;
+}
+
+.figures th,
+.figures td {
+  padding: var(--space-2) 0 var(--space-2) var(--space-2);
+  border-bottom: var(--border) solid var(--soft);
+  text-align: end;
+  vertical-align: top;
+}
+
+.figures thead th {
+  white-space: nowrap;
+  color: var(--quiet);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.figures tbody th {
+  padding-left: 0;
+  text-align: start;
+  font-weight: 400;
+}
+
 /* The accounts of the household, the name at the start and the role at the end. Only a reader's row is a control. */
 .members li + li {
   margin-top: var(--space-3);

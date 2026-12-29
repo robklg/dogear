@@ -1264,6 +1264,77 @@ export interface ReadingOverview {
 }
 
 /**
+ * What a parent sees of one reading session of a reader, handed in or not.
+ */
+export interface ReadingSessionOfReader {
+  /** The identifier of the reading session. */
+  id: string;
+  book: Book;
+  /** The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC. */
+  day: string;
+  /** The moment the reader started to read. */
+  startedAt: string;
+  /** Whether the reader handed it in. */
+  handedIn: boolean;
+  /**
+     * The statistics that it has, each key once. reading_minutes is always there, that of the timer while the reading session is not handed in or its reading time is not told. The others are there only once it is handed in, each left out where the reading session has none: points, understanding and right_inferential_answers (both from 0 to 100), pages, reading_speed (words a minute) and unknown_words (the number that the reader named, also 0).
+     * @maxItems 50
+     */
+  statistics: Statistic[];
+}
+
+/**
+ * One page of the reading sessions of a reader, for a parent.
+ */
+export interface ReadingSessionsOfReader {
+  /**
+     * The reading sessions, the one that started last first.
+     * @maxItems 50
+     */
+  readingSessions: ReadingSessionOfReader[];
+  /** Whether there is a next page. */
+  more: boolean;
+}
+
+/**
+ * How a reader reads in one of their books.
+ */
+export interface BookOfReader {
+  book: Book;
+  /**
+     * The last page of the bookmark of the reader in this book. Present where the bookmark prints a page number.
+     * @minimum 1
+     * @maximum 100000
+     */
+  lastPage?: number;
+  /** The moment of the last finish. Present while the book is finished for the reader. */
+  finishedAt?: string;
+  /**
+     * The statistics of the latest reading, each key once: the reading sessions handed in since the reader last finished the book or, while it is finished, those of the reading that ended with that finish. Empty without a handed-in reading session. With one, reading_sessions, reading_minutes and pages (each page once) are always there. points, days_read (the days with a reading session), average_pages (the pages of a reading session with pages, on average, rounded half up) and words_learned are left out while they are zero. words_learned is the unknown words named in these reading sessions that are learned, also later.
+     * @maxItems 50
+     */
+  statistics: Statistic[];
+  /**
+     * The figures of this book over its latest reading, each key once: understanding, reading_speed (words a minute) and unknown_words_rate, each left out below three reading sessions that have it. unknown_words_rate is the unknown words per 1000 words read, in tenths: 25 is 2.5.
+     * @maxItems 50
+     */
+  figures: Statistic[];
+  /**
+     * The same figures over the last reading sessions of the reader in other books of the same book language, each key once and each left out below three reading sessions that have it. unknown_words_rate is in tenths: 25 is 2.5.
+     * @maxItems 50
+     */
+  usualFigures: Statistic[];
+}
+
+/**
+ * The books of a reader, for a parent.
+ */
+export interface BooksOfReader {
+  /** The book of the reading session that started last first, then the books without a reading session, the one added last first. */
+  books: BookOfReader[];
+}
+
+/**
  * The days read of an account.
  */
 export interface DayReadList {
@@ -1568,6 +1639,16 @@ export type RefusedResponse = Problem;
  * A fault occurred in the core server. The request changed nothing.
  */
 export type FaultResponse = Fault;
+
+export type ListReadingSessionsOfReaderParams = {
+  /**
+   * The page of reading sessions to return, counted from 1. Left out, the first one.
+   * @minimum 1
+   */
+  page?: number;
+  /** Only the reading sessions in this book. One that the reader does not have gives none. */
+  book?: string;
+};
 
 export type ListUnknownWordsParams = {
   /**

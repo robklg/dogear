@@ -4,7 +4,7 @@
 // its key to the table and its names to both message catalogs, and derive it in
 // server/derived/src/dogear_derived/statistics.py.
 import type { MessageKey } from "../messages";
-import { minutesAsFigure, numberAsFigure, percentAsFigure } from "./format";
+import { minutesAsFigure, numberAsFigure, percentAsFigure, tenthsAsFigure } from "./format";
 import type { Statistic } from "./ports";
 
 /** A statistic as a person reads it: the number and its name. */
@@ -36,6 +36,12 @@ const table = {
   },
   days_read: { format: numberAsFigure, one: "statisticDayRead", many: "statisticDaysRead" },
   words_learned: { format: numberAsFigure, one: "statisticWordLearned", many: "statisticWordsLearned" },
+  unknown_words: { format: numberAsFigure, one: "statisticUnknownWord", many: "statisticUnknownWords" },
+  unknown_words_rate: {
+    format: tenthsAsFigure,
+    one: "statisticUnknownWordsRate",
+    many: "statisticUnknownWordsRate",
+  },
 } as const satisfies Readonly<Record<string, Entry>>;
 
 export type StatisticKey = keyof typeof table;
@@ -57,6 +63,22 @@ export const celebrationStatistics: readonly StatisticKey[] = [
   "points",
   "words_learned",
 ];
+
+/** What a parent sees of each reading session on a day of a reader, in this order (SCREEN-103). */
+export const readerDayStatistics: readonly StatisticKey[] = ["reading_minutes", "understanding", "points"];
+
+/** What a parent sees of each reading session in a book of a reader, in this order (SCREEN-104). */
+export const readerBookSessionStatistics: readonly StatisticKey[] = [
+  "reading_minutes",
+  "pages",
+  "understanding",
+  "reading_speed",
+  "unknown_words",
+  "points",
+];
+
+/** The figures of a book of a reader, each beside the usual one, in this order (SCREEN-104). */
+export const bookFigures: readonly StatisticKey[] = ["understanding", "reading_speed", "unknown_words_rate"];
 
 /** The value of a statistic in an answer, or null where the answer lacks it. */
 export function valueIn(answer: readonly Statistic[], key: StatisticKey): number | null {

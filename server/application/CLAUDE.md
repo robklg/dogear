@@ -310,6 +310,22 @@ of each book in them.
 Rationale: both look at the same graphs. The device of a parent does not hold the
 books of a reader, and a graph names the books that start in it.
 
+### STAT-015 The reading sessions of a reader
+When a parent asks for the reading sessions of a reader (ACC-012), also of one book, the
+core server shall answer 50 a page, the newest first, each with its book, day (STAT-005),
+start and reading time (SES-020), whether it is handed in, and once handed in any points,
+understanding, pages, reading speed, right inferential answers and unknown words.
+Rationale: a parent sees which day and which reading session went how. The bound keeps
+the answer small.
+
+### STAT-018 The books of a reader
+When a parent asks for the books of a reader (ACC-012), the core server shall answer with
+each book of that reader, the one read last first, with the last page of its bookmark
+(SES-009), when it was finished (SES-012), the statistics of its latest reading (SES-016),
+its figures (STAT-016) and the usual ones (STAT-017).
+Rationale: a parent sees where a reader is in each book and how it goes, in the numbers
+that the reader sees.
+
 ### WORD-005 Each unknown word is explained and asked
 When a reading session is assessed, the core server shall store for each of its
 unknown words that the passage holds, or that has a near match there (WORD-012),

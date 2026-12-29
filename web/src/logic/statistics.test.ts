@@ -58,6 +58,8 @@ test("SCREEN-043 one of a thing has its own name", () => {
     "right answers",
     "day read",
     "word learned",
+    "unknown word",
+    "unknown words per 1,000 words",
   ]);
 });
 

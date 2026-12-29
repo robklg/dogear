@@ -55,12 +55,16 @@ interface Session {
   readonly scanned?: boolean;
   readonly stop?: boolean;
   readonly handIn?: boolean;
+  /** Start with the goal vocabulary, so that the hand-in takes unknown words. */
+  readonly words?: boolean;
 }
 
-async function read(server: Api, { id, bookId, day, scanned, stop = true, handIn = stop }: Session): Promise<void> {
+async function read(server: Api, session: Session): Promise<void> {
+  const { id, bookId, day, scanned, stop = true, handIn = stop, words } = session;
   const startedAt = `${day}T10:00:00.000Z`;
   const stoppedAt = `${day}T10:20:00.000Z`;
-  await dataOf(server.startReadingSession(id, { bookId, startedAt }));
+  const goals = words === true ? { goals: ["vocabulary" as const] } : {};
+  await dataOf(server.startReadingSession(id, { bookId, startedAt, ...goals }));
   if (stop) {
     await dataOf(server.stopReading(id, { stoppedAt }));
   }
@@ -85,13 +89,19 @@ async function household(open: () => Api) {
 describe.each(standIns)("what a parent is told of a reader, as $name answers it", ({ open }) => {
   test("ACC-012 only a parent is told, and only of a reader", async () => {
     const { server, readerId, parentId, asReader } = await household(open);
+    const asks: readonly ((id: string) => Promise<unknown>)[] = [
+      server.getReadingOfReader,
+      server.getStatisticsOfReader,
+      async (id) => server.listReadingSessionsOfReader(id, 1),
+      server.listBooksOfReader,
+    ];
 
-    for (const ask of [server.getReadingOfReader, server.getStatisticsOfReader]) {
+    for (const ask of asks) {
       expect(await ask(unknown)).toEqual({ kind: "rejected", code: "account_not_found" });
       expect(await ask(parentId)).toEqual({ kind: "rejected", code: "account_not_a_reader" });
     }
     await asReader();
-    for (const ask of [server.getReadingOfReader, server.getStatisticsOfReader]) {
+    for (const ask of asks) {
       for (const id of [readerId, parentId, unknown]) {
         expect(await ask(id)).toEqual({ kind: "rejected", code: "not_a_parent" });
       }
@@ -152,6 +162,123 @@ describe.each(standIns)("what a parent is told of a reader, as $name answers it"
     expect(running.days.map(({ day }) => day)).toEqual(["2026-03-12"]);
     expect([...statistics.titles.keys()]).toEqual([fox]);
   });
+
+  test("STAT-015 the reading sessions of a reader come newest first, handed in or not, also of one book", async () => {
+    const { server, readerId, asReader, asParent } = await household(open);
+    expect(await dataOf(server.listReadingSessionsOfReader(readerId, 1))).toEqual({
+      readingSessions: [],
+      more: false,
+    });
+    await asReader();
+    const fox = await add(server, "The Fox and the Crow");
+    const lion = await add(server, "The Lion and the Mouse");
+    await read(server, { id: first, bookId: fox, day: "2026-03-12", scanned: true });
+    await read(server, { id: second, bookId: lion, day: "2026-03-13", handIn: false });
+    await asParent();
+
+    const told = await dataOf(server.listReadingSessionsOfReader(readerId, 1));
+
+    expect(told.more).toBe(false);
+    expect(told.readingSessions.map(({ id, day, handedIn, book }) => [id, day, handedIn, book.id])).toEqual([
+      [second, "2026-03-13", false, lion],
+      [first, "2026-03-12", true, fox],
+    ]);
+    expect(told.readingSessions[0]?.statistics).toEqual([{ key: "reading_minutes", value: 20 }]);
+    expect(told.readingSessions[1]?.statistics).toEqual(
+      expect.arrayContaining([
+        { key: "reading_minutes", value: 20 },
+        { key: "pages", value: 1 },
+      ]),
+    );
+    const ofFox = await dataOf(server.listReadingSessionsOfReader(readerId, 1, fox));
+    expect(ofFox.readingSessions.map(({ id }) => id)).toEqual([first]);
+    expect((await dataOf(server.listReadingSessionsOfReader(readerId, 1, unknown))).readingSessions).toEqual([]);
+    expect(await dataOf(server.listReadingSessionsOfReader(readerId, 2))).toEqual({
+      readingSessions: [],
+      more: false,
+    });
+    expect(await server.listReadingSessionsOfReader(readerId, 0)).toEqual({
+      kind: "rejected",
+      code: "request_malformed",
+    });
+  });
+
+  test("STAT-015 50 reading sessions are a page, and the next one holds the rest", async () => {
+    const { server, readerId, asReader, asParent } = await household(open);
+    await asReader();
+    const bookId = await add(server, "The Fox and the Crow");
+    for (let nth = 1; nth <= 51; nth += 1) {
+      const id = `00000000-0000-4000-8000-${String(100 + nth).padStart(12, "0")}`;
+      await read(server, { id, bookId, day: "2026-03-10" });
+    }
+    await asParent();
+
+    const page = await dataOf(server.listReadingSessionsOfReader(readerId, 1));
+    const next = await dataOf(server.listReadingSessionsOfReader(readerId, 2));
+
+    expect([page.readingSessions.length, page.more]).toEqual([50, true]);
+    expect([next.readingSessions.length, next.more]).toEqual([1, false]);
+    // Of one start, the higher identifier first.
+    expect(next.readingSessions[0]?.id).toBe("00000000-0000-4000-8000-000000000101");
+  });
+
+  test("STAT-016 STAT-017 STAT-018 the books of a reader hold their place, statistics and figures", async () => {
+    const { server, readerId, asReader, asParent } = await household(open);
+    await asReader();
+    const lion = await add(server, "The Lion and the Mouse");
+    const fox = await add(server, "The Fox and the Crow");
+    const hare = await add(server, "The Hare and the Tortoise");
+    const nth = (place: number): string => `00000000-0000-4000-8000-${String(200 + place).padStart(12, "0")}`;
+    const reading = async (place: number, bookId: string, words: readonly string[]): Promise<void> => {
+      const day = `2026-03-0${String(place)}`;
+      await read(server, { id: nth(place), bookId, day, scanned: true, handIn: false, words: true });
+      const unknownWords = words.map((text) => ({ text, way: "typed" as const }));
+      await dataOf(
+        server.completeWithoutSummary(nth(place), { completedAt: `${day}T10:20:00.000Z`, unknownWords }),
+      );
+    };
+    for (const place of [1, 2, 3]) {
+      await reading(place, lion, ["beak", "flattery"]);
+    }
+    for (const place of [4, 5, 6]) {
+      await reading(place, fox, ["beak"]);
+    }
+    await asParent();
+
+    const books = await dataOf(server.listBooksOfReader(readerId));
+
+    expect(books.map(({ book }) => book.id)).toEqual([fox, lion, hare]);
+    const [ofFox, , ofHare] = books;
+    expect(ofFox).toMatchObject({ lastPage: 12 });
+    expect(ofFox?.finishedAt).toBeUndefined();
+    expect(ofFox?.statistics).toContainEqual({ key: "reading_sessions", value: 3 });
+    // 3 words in 33, and 6 words in 33, per 1000 words in tenths.
+    expect(ofFox?.figures).toEqual([{ key: "unknown_words_rate", value: 909 }]);
+    expect(ofFox?.usualFigures).toEqual([{ key: "unknown_words_rate", value: 1818 }]);
+    expect(ofHare).toEqual({ book: ofHare?.book, statistics: [], figures: [], usualFigures: ofHare?.usualFigures });
+
+    await asReader();
+    await dataOf(server.finishBook(fox, { finishedAt: "2026-03-08T11:00:00.000Z" }));
+    await asParent();
+    const [finished] = await dataOf(server.listBooksOfReader(readerId));
+    expect(finished?.finishedAt).toBe("2026-03-08T11:00:00.000Z");
+    expect(finished?.lastPage).toBeUndefined();
+    expect(finished?.figures).toEqual(ofFox?.figures);
+    expect(finished?.statistics).toEqual(ofFox?.statistics);
+  });
+});
+
+test("STAT-015 STAT-018 over HTTP the reading of a reader and that of the account have handlers of their own", async () => {
+  mockApi.use(...mockHouseholdHandlers(fakeStorage()));
+  const readerId = await signIn(api, "bookworm");
+  const bookId = await add(api, "The Fox and the Crow");
+  await read(api, { id: first, bookId, day: "2026-03-12", stop: false });
+  await signIn(api, "parent");
+
+  expect((await dataOf(api.listBooksOfReader(readerId))).map(({ book }) => book.id)).toEqual([bookId]);
+  expect(await dataOf(api.listBooks())).toEqual([]);
+  expect((await dataOf(api.listReadingSessionsOfReader(readerId, 1))).readingSessions).toHaveLength(1);
+  expect(await dataOf(api.listUnfinishedReadingSessions())).toEqual([]);
 });
 
 test("STAT-014 over HTTP the statistics of a reader and those of the account have handlers of their own", async () => {

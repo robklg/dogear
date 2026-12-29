@@ -9,7 +9,7 @@ from dogear_domain.accounts import Account, Role
 
 START = "2026-03-14T16:00:00Z"
 STOP = "2026-03-14T16:20:00Z"
-OPERATIONS = ("reading", "statistics")
+OPERATIONS = ("reading", "statistics", "reading-sessions", "books")
 TITLE = "The Fox and the Crow"
 
 
@@ -150,3 +150,102 @@ async def test_a_reader_without_a_reading_session_has_empty_lists(
     response = await client.get(f"/accounts/{child.id}/statistics")
 
     assert response.json() == {"readingSessions": [], "bookTitles": []}
+
+
+@pytest.mark.requirement("STAT-015", "ACC-012")
+@pytest.mark.usefixtures("parent")
+async def test_the_reading_sessions_of_a_reader_are_listed_with_their_book(
+    client: httpx.AsyncClient, child: Account
+) -> None:
+    await sign_in(client, "Bookworm")
+    book_id = await read_a_book(client, {"title": TITLE, "language": "en"})
+    await sign_in(client, "Parent")
+
+    response = await client.get(f"/accounts/{child.id}/reading-sessions")
+
+    assert response.status_code == httpx.codes.OK
+    assert response.json() == {
+        "readingSessions": [
+            {
+                "id": str(UUID(int=201)),
+                "book": {"id": book_id, "title": TITLE, "language": "en", "hasCover": False},
+                "day": "2026-03-14",
+                "startedAt": START,
+                "handedIn": True,
+                "statistics": [
+                    {"key": "reading_minutes", "value": 20},
+                    {"key": "points", "value": 40},
+                ],
+            }
+        ],
+        "more": False,
+    }
+
+
+@pytest.mark.requirement("STAT-015")
+@pytest.mark.usefixtures("parent")
+async def test_the_list_is_narrowed_to_a_book_and_a_page(
+    client: httpx.AsyncClient, child: Account
+) -> None:
+    await sign_in(client, "Bookworm")
+    book_id = await read_a_book(client, {"title": TITLE, "language": "en"})
+    await sign_in(client, "Parent")
+    path = f"/accounts/{child.id}/reading-sessions"
+
+    of_book = await client.get(path, params={"book": book_id})
+    of_another = await client.get(path, params={"book": str(UUID(int=999))})
+    past_the_end = await client.get(path, params={"page": 2})
+
+    assert (
+        len(models.ReadingSessionsOfReader.model_validate_json(of_book.content).readingSessions)
+        == 1
+    )
+    assert of_another.json() == {"readingSessions": [], "more": False}
+    assert past_the_end.json() == {"readingSessions": [], "more": False}
+
+
+@pytest.mark.requirement("STAT-015", "API-001")
+@pytest.mark.usefixtures("parent")
+@pytest.mark.parametrize(
+    "query",
+    [{"page": "0"}, {"page": str(2**31)}, {"book": "a-fox"}],
+    ids=["page zero", "page above int32", "no identifier"],
+)
+async def test_a_malformed_request_for_reading_sessions_is_refused(
+    client: httpx.AsyncClient, child: Account, query: dict[str, str]
+) -> None:
+    await sign_in(client, "Parent")
+
+    response = await client.get(f"/accounts/{child.id}/reading-sessions", params=query)
+
+    assert (response.status_code, response.json()) == (422, {"code": "request_malformed"})
+
+
+@pytest.mark.requirement("STAT-018", "ACC-012")
+@pytest.mark.usefixtures("parent")
+async def test_the_books_of_a_reader_leave_out_a_field_without_a_value(
+    client: httpx.AsyncClient, child: Account
+) -> None:
+    await sign_in(client, "Bookworm")
+    book_id = await read_a_book(client, {"title": TITLE, "language": "en"})
+    await sign_in(client, "Parent")
+
+    response = await client.get(f"/accounts/{child.id}/books")
+
+    assert response.status_code == httpx.codes.OK
+    assert response.json() == {
+        "books": [
+            {
+                "book": {"id": book_id, "title": TITLE, "language": "en", "hasCover": False},
+                "statistics": [
+                    {"key": "reading_sessions", "value": 1},
+                    {"key": "reading_minutes", "value": 20},
+                    {"key": "pages", "value": 0},
+                    {"key": "points", "value": 40},
+                    {"key": "days_read", "value": 1},
+                ],
+                "figures": [],
+                "usualFigures": [],
+            }
+        ]
+    }

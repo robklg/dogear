@@ -7,12 +7,17 @@ import pytest
 from dogear_derived.reading import since_last_finish
 from dogear_derived.score import Part, Score
 from dogear_derived.statistics import (
+    ListedSession,
+    SessionFigures,
     Statistic,
     as_statistics,
     days_read,
+    figures,
+    of_listed_session,
     of_reading_session,
     of_session,
     total,
+    usual_figures,
 )
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId
 from dogear_domain.reading import CompletedWithoutSummary, FinishedBook
@@ -188,3 +193,147 @@ def test_the_words_learned_are_a_statistic_of_a_reading_session_where_there_are_
     found = of_reading_session(MINUTE, None, None, None, words_learned=4)
 
     assert found == [Statistic("reading_minutes", 1), Statistic("words_learned", 4)]
+
+
+def told(
+    understanding: int | None = None,
+    speed: int | None = None,
+    unknown_words: int | None = None,
+    words: int = 400,
+) -> SessionFigures:
+    return SessionFigures(understanding, speed, unknown_words, words)
+
+
+@pytest.mark.requirement("STAT-016")
+@pytest.mark.parametrize(
+    ("one", "key"),
+    [
+        (told(understanding=67), "understanding"),
+        (told(speed=100), "reading_speed"),
+        (told(unknown_words=1), "unknown_words_rate"),
+    ],
+    ids=["understanding", "speed", "unknown words"],
+)
+def test_a_figure_shows_from_three_reading_sessions_that_have_it(
+    one: SessionFigures, key: str
+) -> None:
+    assert figures([one, one, told()]) == []
+    assert [each.key for each in figures([one, one, one])] == [key]
+
+
+@pytest.mark.requirement("STAT-016")
+@pytest.mark.parametrize(
+    ("values", "mean"), [((67, 67, 100), 78), ((0, 0, 1, 1), 1)], ids=["down", "half up"]
+)
+def test_the_understanding_of_a_book_is_the_mean_rounded_half_up(
+    values: tuple[int, ...], mean: int
+) -> None:
+    found = figures([told(understanding=value) for value in values])
+
+    assert found == [Statistic("understanding", mean)]
+
+
+@pytest.mark.requirement("STAT-016")
+@pytest.mark.parametrize(
+    ("values", "median"),
+    [((100, 90, 200), 100), ((90, 100, 101, 200), 101)],
+    ids=["odd", "even, half up"],
+)
+def test_the_speed_of_a_book_is_the_median_rounded_half_up(
+    values: tuple[int, ...], median: int
+) -> None:
+    found = figures([told(speed=value) for value in values])
+
+    assert found == [Statistic("reading_speed", median)]
+
+
+@pytest.mark.requirement("STAT-016")
+@pytest.mark.parametrize(
+    ("sessions", "rate"),
+    [
+        ([(1, 400), (1, 400), (1, 400)], 25),
+        ([(1, 100), (1, 2000), (1, 2000)], 7),
+        ([(0, 400), (0, 400), (0, 400)], 0),
+        # 1 in 4000 words is 2.5 tenths.
+        ([(1, 1000), (0, 1000), (0, 2000)], 3),
+    ],
+    ids=["3 in 1200", "of all words together", "none named", "half up"],
+)
+def test_the_unknown_words_are_a_rate_of_all_words_in_tenths(
+    sessions: list[tuple[int, int]], rate: int
+) -> None:
+    found = figures([told(unknown_words=named, words=words) for named, words in sessions])
+
+    assert found == [Statistic("unknown_words_rate", rate)]
+
+
+@pytest.mark.requirement("STAT-016")
+def test_one_without_a_search_for_words_counts_neither_in_the_words_nor_in_the_rate() -> None:
+    searched = [told(unknown_words=1) for _ in range(3)]
+
+    assert figures([*searched, told(words=5000)]) == figures(searched)
+
+
+@pytest.mark.requirement("STAT-016")
+def test_the_figures_stand_in_one_order() -> None:
+    found = figures([told(understanding=100, speed=90, unknown_words=1) for _ in range(3)])
+
+    assert [each.key for each in found] == ["understanding", "reading_speed", "unknown_words_rate"]
+
+
+@pytest.mark.requirement("STAT-017")
+def test_the_usual_figures_are_those_of_the_last_ten_that_have_each_figure() -> None:
+    oldest = told(understanding=0, speed=500)
+    both = [told(understanding=100, speed=100) for _ in range(9)]
+    # The newest one lacks a speed, and takes no place in it.
+    newest = told(understanding=100)
+
+    found = usual_figures([oldest, *both, newest])
+
+    # The oldest is the eleventh with an understanding and the tenth with a speed.
+    assert found == [Statistic("understanding", 100), Statistic("reading_speed", 100)]
+    assert usual_figures([oldest, *both[:2]]) == [
+        Statistic("understanding", 67),
+        Statistic("reading_speed", 100),
+    ]
+
+
+@pytest.mark.requirement("STAT-017")
+def test_the_oldest_of_eleven_that_have_a_figure_does_not_count() -> None:
+    later = [told(understanding=100) for _ in range(10)]
+
+    assert usual_figures([told(understanding=0), *later]) == [Statistic("understanding", 100)]
+    assert usual_figures([told(understanding=0), *later[1:]]) == [Statistic("understanding", 90)]
+
+
+@pytest.mark.requirement("STAT-017")
+def test_two_reading_sessions_give_no_usual_figure_and_three_give_one() -> None:
+    one = told(understanding=67)
+
+    assert usual_figures([one, one]) == []
+    assert usual_figures([one, one, one]) == [Statistic("understanding", 67)]
+
+
+@pytest.mark.requirement("STAT-015", "API-003")
+def test_a_listed_reading_session_has_the_statistics_that_it_has() -> None:
+    time = 20 * MINUTE + timedelta(seconds=59)
+    full = ListedSession(
+        time,
+        points=0,
+        understanding=67,
+        pages=4,
+        speed=100,
+        right_inferential=50,
+        unknown_words=0,
+    )
+
+    assert of_listed_session(full) == [
+        Statistic("reading_minutes", 20),
+        Statistic("points", 0),
+        Statistic("understanding", 67),
+        Statistic("right_inferential_answers", 50),
+        Statistic("pages", 4),
+        Statistic("reading_speed", 100),
+        Statistic("unknown_words", 0),
+    ]
+    assert of_listed_session(ListedSession(MINUTE, pages=0)) == [Statistic("reading_minutes", 1)]

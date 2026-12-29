@@ -25,6 +25,8 @@ import {
   getGetReadingOfReaderMockHandler,
   getGetStatisticsMockHandler,
   getGetStatisticsOfReaderMockHandler,
+  getListBooksOfReaderMockHandler,
+  getListReadingSessionsOfReaderMockHandler,
   getSuggestWordsMockHandler,
   getListUnknownWordsMockHandler,
   getListBookmarksMockHandler,
@@ -103,6 +105,10 @@ export function mockApiHandlers(): RequestHandler[] {
       ...getCompleteWithoutSummaryResponseMock(),
       id: params.readingSessionId,
     })),
+    // Random days and languages are none. Before the books and the unfinished reading sessions of the account,
+    // whose paths match these too.
+    getListBooksOfReaderMockHandler({ books: [] }),
+    getListReadingSessionsOfReaderMockHandler({ readingSessions: [], more: false }),
     // A random whole number is beyond the 32 bits of a page count, and a random
     // identifier does not match the pattern of a cover.
     getListBooksMockHandler(() => ({

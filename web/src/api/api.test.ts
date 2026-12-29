@@ -30,6 +30,8 @@ import {
   setTier,
   getReadingOfReader,
   getStatisticsOfReader,
+  listBooksOfReader,
+  listReadingSessionsOfReader,
   setAppLanguage,
   setGoals,
   setTheme,
@@ -217,6 +219,13 @@ const requests = [
   ["setTier", "put", "*/accounts/:id/tier", async () => setTier(account.id, { birthDate: "2018-03-14" })],
   ["getReadingOfReader", "get", "*/accounts/:id/reading", async () => getReadingOfReader(account.id)],
   ["getStatisticsOfReader", "get", "*/accounts/:id/statistics", async () => getStatisticsOfReader(account.id)],
+  [
+    "listReadingSessionsOfReader",
+    "get",
+    "*/accounts/:id/reading-sessions",
+    async () => listReadingSessionsOfReader(account.id, 1),
+  ],
+  ["listBooksOfReader", "get", "*/accounts/:id/books", async () => listBooksOfReader(account.id)],
   [
     "setAppLanguage",
     "put",
@@ -763,6 +772,55 @@ describe("a confirmed request", () => {
 
     expect(await getReadingOfReader(account.id)).toEqual({ kind: "failed" });
     expect(takeFaults()).toMatchObject([{ kind: "outsideContract", operation: "getReadingOfReader" }]);
+  });
+
+  test("listReadingSessionsOfReader asks for the page and the book that it is given", async () => {
+    const asked: string[] = [];
+    mockApi.use(
+      http.get("*/accounts/:id/reading-sessions", ({ request }) => {
+        asked.push(new URL(request.url).search);
+        return HttpResponse.json({ readingSessions: [], more: false });
+      }),
+    );
+
+    await listReadingSessionsOfReader(account.id, 1);
+    expect(await listReadingSessionsOfReader(account.id, 2, book.id)).toEqual({
+      kind: "confirmed",
+      data: { readingSessions: [], more: false },
+    });
+    expect(asked).toEqual(["?page=1", `?page=2&book=${book.id}`]);
+  });
+
+  test.each([
+    [
+      "listReadingSessionsOfReader",
+      "*/accounts/:id/reading-sessions",
+      {
+        readingSessions: [
+          {
+            id: book.id,
+            book: { ...book, language: "xx" },
+            day: "2026-03-14",
+            startedAt: "2026-03-14T10:00:00Z",
+            handedIn: true,
+            statistics: [],
+          },
+        ],
+        more: false,
+      },
+      async () => listReadingSessionsOfReader(account.id, 1),
+    ],
+    [
+      "listBooksOfReader",
+      "*/accounts/:id/books",
+      { books: [{ book: { ...book, language: "xx" }, statistics: [], figures: [], usualFigures: [] }] },
+      async () => listBooksOfReader(account.id),
+    ],
+  ] as const)("%s takes a language of a book that is no code of ISO 639-1 as a failure", async (name, path, body, send) => {
+    mockApi.use(http.get(path, () => HttpResponse.json(body)));
+
+    expect(await send()).toEqual({ kind: "failed" });
+    expect(takeFaults()).toMatchObject([{ kind: "outsideContract", operation: name }]);
   });
 
   test("getStatistics gives the statistics of each reading session", async () => {

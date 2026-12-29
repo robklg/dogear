@@ -275,6 +275,67 @@ export const GetStatisticsOfReaderResponse = v.pipe(v.object({
 
 
 /**
+ * The reading sessions of a reader, handed in or not, the one that started last first, 50 to a page. Only a parent may ask, and only about a reader.
+ * @summary List the reading sessions of a reader
+ */
+export const ListReadingSessionsOfReaderResponse = v.pipe(v.object({
+  readingSessions: v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the reading session.')),
+  book: v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
+  title: v.pipe(v.string(), v.description('The title of the book.')),
+  language: v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.')),
+  author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
+  pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
+  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.')),
+  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The accounts of an earlier version. It is never sent.')))
+}), v.description('A work a reader is reading or has read.')),
+  day: v.pipe(v.string(), v.isoDate(), v.description('The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC.')),
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read.')),
+  handedIn: v.pipe(v.boolean(), v.description('Whether the reader handed it in.')),
+  statistics: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('What the value counts. The key alone tells how the value reads.')),
+  value: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The number.'))
+}), v.description('A derived value that the app shows as a number with its name.'))), v.maxLength(50), v.description('The statistics that it has, each key once. reading_minutes is always there, that of the timer while the reading session is not handed in or its reading time is not told. The others are there only once it is handed in, each left out where the reading session has none: points, understanding and right_inferential_answers (both from 0 to 100), pages, reading_speed (words a minute) and unknown_words (the number that the reader named, also 0).'))
+}), v.description('What a parent sees of one reading session of a reader, handed in or not.'))), v.maxLength(50), v.description('The reading sessions, the one that started last first.')),
+  more: v.pipe(v.boolean(), v.description('Whether there is a next page.'))
+}), v.description('One page of the reading sessions of a reader, for a parent.'))
+
+
+/**
+ * Each book of a reader with its bookmark, the statistics of its latest reading and its figures beside the usual ones. Only a parent may ask, and only about a reader.
+ * @summary List the books of a reader with how the reading goes
+ */
+export const ListBooksOfReaderResponse = v.pipe(v.object({
+  books: v.pipe(v.array(v.pipe(v.object({
+  book: v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
+  title: v.pipe(v.string(), v.description('The title of the book.')),
+  language: v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.')),
+  author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
+  pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
+  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.')),
+  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The accounts of an earlier version. It is never sent.')))
+}), v.description('A work a reader is reading or has read.')),
+  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The last page of the bookmark of the reader in this book. Present where the bookmark prints a page number.'))),
+  finishedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment of the last finish. Present while the book is finished for the reader.'))),
+  statistics: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('What the value counts. The key alone tells how the value reads.')),
+  value: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The number.'))
+}), v.description('A derived value that the app shows as a number with its name.'))), v.maxLength(50), v.description('The statistics of the latest reading, each key once: the reading sessions handed in since the reader last finished the book or, while it is finished, those of the reading that ended with that finish. Empty without a handed-in reading session. With one, reading_sessions, reading_minutes and pages (each page once) are always there. points, days_read (the days with a reading session), average_pages (the pages of a reading session with pages, on average, rounded half up) and words_learned are left out while they are zero. words_learned is the unknown words named in these reading sessions that are learned, also later.')),
+  figures: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('What the value counts. The key alone tells how the value reads.')),
+  value: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The number.'))
+}), v.description('A derived value that the app shows as a number with its name.'))), v.maxLength(50), v.description('The figures of this book over its latest reading, each key once: understanding, reading_speed (words a minute) and unknown_words_rate, each left out below three reading sessions that have it. unknown_words_rate is the unknown words per 1000 words read, in tenths: 25 is 2.5.')),
+  usualFigures: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('What the value counts. The key alone tells how the value reads.')),
+  value: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The number.'))
+}), v.description('A derived value that the app shows as a number with its name.'))), v.maxLength(50), v.description('The same figures over the last reading sessions of the reader in other books of the same book language, each key once and each left out below three reading sessions that have it. unknown_words_rate is in tenths: 25 is 2.5.'))
+}), v.description('How a reader reads in one of their books.'))), v.description('The book of the reading session that started last first, then the books without a reading session, the one added last first.'))
+}), v.description('The books of a reader, for a parent.'))
+
+
+/**
  * A reader and a parent alike are given the books that belong to them, and no book of another account.
  * @summary List the books of the account that is signed in
  */

@@ -4,7 +4,7 @@ import { computed, signal, type ReadonlySignal } from "@preact/signals";
 
 import { locale, type MessageKey } from "../messages";
 import { MINUTE, numberAsFigure, readingTimeInWords } from "./format";
-import type { Clock, Covers, HouseholdReadingApi, ReadingOverview, Scheduler } from "./ports";
+import type { Book, Clock, Covers, HouseholdReadingApi, ReadingOverview, Scheduler } from "./ports";
 import type { Line } from "./progress";
 import { createRead, type ReadState } from "./read";
 import type { ShownStatistic } from "./statistics";
@@ -66,16 +66,25 @@ function bookOf({ bookReadLast }: ReadingOverview, { coverOf }: Looking): ShownB
     return null;
   }
   const { book, lastPage, finished } = bookReadLast;
-  let place: Line | null = null;
+  return {
+    title: book.title,
+    author: book.author ?? null,
+    cover: book.hasCover ? coverOf(book.id) : null,
+    place: placeOfBook(book, lastPage, finished),
+  };
+}
+
+/** The line that tells where a reader is in a book: that it is finished, the page of the bookmark, or null. */
+export function placeOfBook(book: Book, lastPage: number | undefined, finished: boolean): Line | null {
   if (finished) {
-    place = { message: "readerBookFinished", values: {} };
-  } else if (lastPage !== undefined) {
-    place =
-      book.pageCount === undefined || lastPage > book.pageCount
-        ? { message: "readerBookPage", values: { page: String(lastPage) } }
-        : { message: "readerBookPageOf", values: { page: String(lastPage), count: String(book.pageCount) } };
+    return { message: "readerBookFinished", values: {} };
   }
-  return { title: book.title, author: book.author ?? null, cover: book.hasCover ? coverOf(book.id) : null, place };
+  if (lastPage === undefined) {
+    return null;
+  }
+  return book.pageCount === undefined || lastPage > book.pageCount
+    ? { message: "readerBookPage", values: { page: String(lastPage) } }
+    : { message: "readerBookPageOf", values: { page: String(lastPage), count: String(book.pageCount) } };
 }
 
 /** The overview as it shows on a day. */
@@ -115,6 +124,10 @@ interface Answered<Data> {
 }
 
 export interface ReaderRead<Data> {
+  /** How far the request has come. */
+  readonly state: ReadonlySignal<ReadState>;
+  /** Ask again, for a request that asks for more than before. */
+  readonly refresh: () => Promise<void>;
   /** The answer of today, or null. One of an earlier day would be told as the state of today. */
   readonly value: ReadonlySignal<Data | null>;
   /** The date of the device, read anew with each answer, when the screen shows and on `wake`. */
@@ -128,28 +141,32 @@ function isOutOfReach({ kind }: ReadState): boolean {
   return kind === "unreachable" || kind === "refused";
 }
 
-/** A read about the chosen reader, asked for again each time its screen shows. */
+/**
+ * A read about the chosen reader, asked for again each time its screen shows. With a part, such as a book of the
+ * reader, it is about that part, and nothing is asked while the part is null.
+ */
 export function createReaderRead<Data>(
   ports: ReaderReadPorts,
-  request: (readerId: string) => ReturnType<Parameters<typeof createRead<string, Data>>[0]["request"]>,
+  request: (readerId: string, part: string) => ReturnType<Parameters<typeof createRead<string, Data>>[0]["request"]>,
+  part?: ReadonlySignal<string | null>,
 ): ReaderRead<Data> {
   const { clock, accountId, readerId } = ports;
   const today = signal(dayOf(clock.now()));
   function lookUpDay(): void {
     today.value = dayOf(clock.now());
   }
-  // One text of the two identifiers: an equal text is the same key, so nothing is asked anew for it.
+  // One text of the identifiers: an equal text is the same key, so nothing is asked anew for it.
   const key = computed(() => {
-    const account = accountId.value;
-    const reader = readerId.value;
-    return account === null || reader === null ? null : `${account} ${reader}`;
+    const identifiers = [accountId.value, readerId.value, part === undefined ? "" : part.value];
+    return identifiers.includes(null) ? null : identifiers.join(" ");
   });
   const read = createRead<string, Answered<Data>>({
     scheduler: ports.scheduler,
     key,
     maySend: computed(() => ports.maySend.value && ports.shown.value),
     request: async (asked) => {
-      const answer = await request(asked.slice(asked.indexOf(" ") + 1));
+      const [, reader = "", own = ""] = asked.split(" ");
+      const answer = await request(reader, own);
       lookUpDay();
       return answer.kind === "confirmed" ? { kind: "confirmed", data: { day: today.peek(), data: answer.data } } : answer;
     },
@@ -161,6 +178,8 @@ export function createReaderRead<Data>(
     }
   });
   return {
+    state: read.state,
+    refresh: read.refresh,
     value: computed(() => {
       const answered = read.value.value;
       return answered?.day === today.value ? answered.data : null;

@@ -26,6 +26,8 @@ import {
   type Photo,
   type ReaderStatistics,
   type ReadingOverview,
+  type BookOfReader,
+  type ReadingSessionsOfReader,
   type ReadingSessionStatistics,
   type Recognition,
   type RejectionCode,
@@ -132,6 +134,21 @@ const readingOverviewSchema = v.object({
 const readerStatisticsSchema = v.object({
   ...statisticsSchema.entries,
   bookTitles: contract.GetStatisticsOfReaderResponse.pipe[0].entries.bookTitles,
+});
+
+const readingSessionsEntries = contract.ListReadingSessionsOfReaderResponse.pipe[0].entries;
+const listedSessions = readingSessionsEntries.readingSessions;
+const readingSessionsOfReaderSchema = v.object({
+  ...readingSessionsEntries,
+  // The bound of the list is the one of the contract.
+  readingSessions: v.pipe(
+    v.array(v.object({ ...listedSessions.pipe[0].item.pipe[0].entries, book: bookSchema })),
+    v.maxLength(listedSessions.pipe[1].requirement),
+  ),
+});
+const booksOfReaderOfContract = contract.ListBooksOfReaderResponse.pipe[0].entries.books;
+const booksOfReaderSchema = v.object({
+  books: v.array(v.object({ ...booksOfReaderOfContract.pipe[0].item.pipe[0].entries, book: bookSchema })),
 });
 
 /** Each start with the offset of the device at that moment, which tells the core server its day (SES-015). */
@@ -766,6 +783,32 @@ export async function getStatisticsOfReader(readerId: string): Promise<Answer<Re
   const { readingSessions, bookTitles = [] } = answer.data;
   const titles = new Map(bookTitles.map(({ bookId, title }) => [bookId, title]));
   return { kind: "confirmed", data: { sessions: readingSessions, titles } };
+}
+
+/** A page of the reading sessions of a reader, of one book where one is given. */
+export async function listReadingSessionsOfReader(
+  readerId: string,
+  page: number,
+  bookId?: string,
+): Promise<Answer<ReadingSessionsOfReader>> {
+  return answerTo(
+    "listReadingSessionsOfReader",
+    async () =>
+      client.listReadingSessionsOfReader(readerId, { page, ...(bookId === undefined ? {} : { book: bookId }) }, inTime()),
+    200,
+    shaped(readingSessionsOfReaderSchema),
+  );
+}
+
+/** The books of a reader with how the reading goes, the one read last first. */
+export async function listBooksOfReader(readerId: string): Promise<Answer<readonly BookOfReader[]>> {
+  const answer = await answerTo(
+    "listBooksOfReader",
+    async () => client.listBooksOfReader(readerId, inTime()),
+    200,
+    shaped(booksOfReaderSchema),
+  );
+  return answer.kind === "confirmed" ? { kind: "confirmed", data: answer.data.books } : answer;
 }
 
 /** The statistics of the account in a book. A key that the app has no name for is no fault. */

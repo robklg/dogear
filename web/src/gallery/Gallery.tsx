@@ -11,7 +11,7 @@ import { Findings } from "../components/Findings";
 import { Asked } from "../components/QuizScreen";
 import { Goals } from "../components/Goals";
 import { KeptPhotosNote } from "../components/KeptPhotosNote";
-import { ParentSeesNote } from "../components/ParentSeesNote";
+import { AccountNotes } from "../components/AccountNotes";
 import { OnboardingStep } from "../components/OnboardingScreen";
 import { Theme } from "../components/Theme";
 import { BeingRead } from "../components/ui/BeingRead";
@@ -464,8 +464,7 @@ function Components(): JSX.Element {
         <Theme editor={themeEditor} />
         <ThemeSamples />
         <div data-sample="reader-account">
-          <ParentSeesNote />
-          <KeptPhotosNote days={7} />
+          <AccountNotes forReader days={7} />
         </div>
         <div data-sample="kept-photos">
           <KeptPhotosNote days={7} />

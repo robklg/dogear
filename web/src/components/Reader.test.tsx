@@ -62,6 +62,7 @@ test("SCREEN-100 the screen of a reader shows the way to the settings, the overv
   const links = within(main).getAllByRole("link");
   expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
     ["View or edit settings", "/household/reader/settings"],
+    ["See the books", "/household/reader/books"],
     ["See the graphs", "/household/reader/graphs"],
   ]);
   expect(main.textContent.indexOf("View or edit settings")).toBeLessThan(main.textContent.indexOf("Read for"));

@@ -15,6 +15,8 @@ export type Route =
   | "householdReader"
   | "readerSettings"
   | "readerGraphs"
+  | "readerBooks"
+  | "readerBook"
   | "themes"
   | "statistics"
   | "collection"
@@ -32,6 +34,8 @@ const table: Readonly<Record<Route, { readonly path: string; readonly parent: Ro
   householdReader: { path: "/household/reader", parent: "household" },
   readerSettings: { path: "/household/reader/settings", parent: "householdReader" },
   readerGraphs: { path: "/household/reader/graphs", parent: "householdReader" },
+  readerBooks: { path: "/household/reader/books", parent: "householdReader" },
+  readerBook: { path: "/household/reader/book", parent: "readerBooks" },
   themes: { path: "/themes", parent: "account" },
   statistics: { path: "/statistics", parent: "books" },
   collection: { path: "/words", parent: "books" },
@@ -59,6 +63,8 @@ export interface Navigation {
   readonly open: (route: Route) => void;
   /** Go to the screen before this one. */
   readonly back: () => void;
+  /** Go to a screen that stands before this one, in one move. */
+  readonly backTo: (route: Route) => void;
   /** Go to the first screen of the app, as many entries back as it is deep. */
   readonly home: () => void;
   /** Read the entry that the browser moved to. */
@@ -111,6 +117,15 @@ export function createNavigation(history: BrowserHistory): Navigation {
         history.go(-1);
       } else if (parent !== null) {
         history.replace(table[parent].path, 0);
+        read();
+      }
+    },
+    backTo: (target) => {
+      const steps = lineOf(route.value).length - lineOf(target).length;
+      if (depth >= steps) {
+        history.go(-steps);
+      } else {
+        history.replace(table[target].path, depth);
         read();
       }
     },

@@ -12,7 +12,8 @@ from ..security import sign_in
 from ..services import HouseholdService
 from collections.abc import Sequence
 from dogear_api import models
-from fastapi import APIRouter, Depends, Path, Security, params
+from fastapi import APIRouter, Depends, Path, Query, Security, params
+from pydantic import Field
 from typing import Annotated, Final, Generic, TypedDict
 from uuid import UUID
 
@@ -137,10 +138,142 @@ def _add_get_statistics_of_reader(
     )
 
 
+def _add_list_reading_sessions_of_reader(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    household: HouseholdService[PrincipalT] = wiring.services["household"]
+    list_reading_sessions_of_reader_handler = checked(
+        household.list_reading_sessions_of_reader,
+        "The household.list_reading_sessions_of_reader method of GET /accounts/{accountId}/reading-sessions",
+        ("principal", "accountId", "page", "book"),
+        asynchronous=True,
+    )
+
+    list_reading_sessions_of_reader_authorize = wiring.authorizer()
+
+    async def list_reading_sessions_of_reader_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            list_reading_sessions_of_reader_authorize,
+            "APIKey",
+        )
+
+    async def list_reading_sessions_of_reader(
+        *,
+        principal: Annotated[PrincipalT, Depends(list_reading_sessions_of_reader_principal)],
+        accountId: Annotated[
+            UUID, Path(alias="accountId", description="The identifier of an account.")
+        ],
+        page: Annotated[
+            Annotated[int, Field(ge=1)] | None,
+            Query(
+                alias="page",
+                description="The page of reading sessions to return, counted from 1. Left out, the first one.",
+            ),
+        ] = None,
+        book: Annotated[
+            UUID | None,
+            Query(
+                alias="book",
+                description="Only the reading sessions in this book. One that the reader does not have gives none.",
+            ),
+        ] = None,
+    ) -> object:
+        return dispatch(
+            await list_reading_sessions_of_reader_handler(
+                principal=principal,
+                accountId=accountId,
+                page=page,
+                book=book,
+            ),
+            contract.ListReadingSessionsOfReader.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/accounts/{accountId}/reading-sessions",
+        list_reading_sessions_of_reader,
+        methods=["GET"],
+        status_code=200,
+        response_model=models.ReadingSessionsOfReader,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="listReadingSessionsOfReader",
+        tags=["household"],
+        summary="List the reading sessions of a reader",
+        description="The reading sessions of a reader, handed in or not, the one that started last first, 50 to a page. Only a parent may ask, and only about a reader.",
+        response_description="A page of the reading sessions of the reader.",
+        dependencies=wiring.dependencies.get("list_reading_sessions_of_reader"),
+    )
+
+
+def _add_list_books_of_reader(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    household: HouseholdService[PrincipalT] = wiring.services["household"]
+    list_books_of_reader_handler = checked(
+        household.list_books_of_reader,
+        "The household.list_books_of_reader method of GET /accounts/{accountId}/books",
+        ("principal", "accountId"),
+        asynchronous=True,
+    )
+
+    list_books_of_reader_authorize = wiring.authorizer()
+
+    async def list_books_of_reader_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            list_books_of_reader_authorize,
+            "APIKey",
+        )
+
+    async def list_books_of_reader(
+        *,
+        principal: Annotated[PrincipalT, Depends(list_books_of_reader_principal)],
+        accountId: Annotated[
+            UUID, Path(alias="accountId", description="The identifier of an account.")
+        ],
+    ) -> object:
+        return dispatch(
+            await list_books_of_reader_handler(
+                principal=principal,
+                accountId=accountId,
+            ),
+            contract.ListBooksOfReader.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/accounts/{accountId}/books",
+        list_books_of_reader,
+        methods=["GET"],
+        status_code=200,
+        response_model=models.BooksOfReader,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="listBooksOfReader",
+        tags=["household"],
+        summary="List the books of a reader with how the reading goes",
+        description="Each book of a reader with its bookmark, the statistics of its latest reading and its figures beside the usual ones. Only a parent may ask, and only about a reader.",
+        response_description="The books of the reader, the one read last first.",
+        dependencies=wiring.dependencies.get("list_books_of_reader"),
+    )
+
+
 LITERAL_ROUTES: Final = ()
 TEMPLATED_ROUTES: Final = (
     ("get_reading_of_reader", _add_get_reading_of_reader),
     ("get_statistics_of_reader", _add_get_statistics_of_reader),
+    ("list_reading_sessions_of_reader", _add_list_reading_sessions_of_reader),
+    ("list_books_of_reader", _add_list_books_of_reader),
 )
 
 

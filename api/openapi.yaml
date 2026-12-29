@@ -580,6 +580,127 @@ paths:
           $ref: "#/components/responses/Refused"
         "500":
           $ref: "#/components/responses/Fault"
+  /accounts/{accountId}/reading-sessions:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+    get:
+      operationId: listReadingSessionsOfReader
+      summary: List the reading sessions of a reader
+      description: >-
+        The reading sessions of a reader, handed in or not, the one that started
+        last first, 50 to a page. Only a parent may ask, and only about a reader.
+      tags: [household]
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: The page of reading sessions to return, counted from 1. Left out, the first one.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+          example: 1
+        - name: book
+          in: query
+          required: false
+          description: Only the reading sessions in this book. One that the reader does not have gives none.
+          schema:
+            type: string
+            format: uuid
+          example: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+      responses:
+        "200":
+          description: A page of the reading sessions of the reader.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadingSessionsOfReader"
+              example:
+                readingSessions:
+                  - id: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+                    book:
+                      id: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                      title: The Fox and the Crow
+                      language: en
+                      author: Aesop
+                      pageCount: 48
+                      hasCover: true
+                    day: "2026-03-14"
+                    startedAt: "2026-03-14T16:00:00Z"
+                    handedIn: true
+                    statistics:
+                      - key: reading_minutes
+                        value: 20
+                      - key: points
+                        value: 30
+                      - key: understanding
+                        value: 67
+                more: false
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          $ref: "#/components/responses/NotAParent"
+        "404":
+          $ref: "#/components/responses/AccountUnknown"
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
+  /accounts/{accountId}/books:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+    get:
+      operationId: listBooksOfReader
+      summary: List the books of a reader with how the reading goes
+      description: >-
+        Each book of a reader with its bookmark, the statistics of its latest
+        reading and its figures beside the usual ones. Only a parent may ask, and
+        only about a reader.
+      tags: [household]
+      responses:
+        "200":
+          description: The books of the reader, the one read last first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BooksOfReader"
+              example:
+                books:
+                  - book:
+                      id: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                      title: The Fox and the Crow
+                      language: en
+                      author: Aesop
+                      pageCount: 48
+                      hasCover: true
+                    lastPage: 14
+                    statistics:
+                      - key: reading_sessions
+                        value: 3
+                      - key: reading_minutes
+                        value: 55
+                      - key: pages
+                        value: 12
+                    figures:
+                      - key: understanding
+                        value: 78
+                      - key: unknown_words_rate
+                        value: 25
+                    usualFigures:
+                      - key: understanding
+                        value: 72
+                      - key: unknown_words_rate
+                        value: 18
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          $ref: "#/components/responses/NotAParent"
+        "404":
+          $ref: "#/components/responses/AccountUnknown"
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
   /books:
     get:
       operationId: listBooks
@@ -3498,6 +3619,199 @@ components:
           type: boolean
           description: Whether the book is finished for the reader.
           example: false
+    ReadingSessionsOfReader:
+      type: object
+      description: One page of the reading sessions of a reader, for a parent.
+      additionalProperties: false
+      required: [readingSessions, more]
+      properties:
+        readingSessions:
+          type: array
+          maxItems: 50
+          description: The reading sessions, the one that started last first.
+          example:
+            - id: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+              book:
+                id: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                title: The Fox and the Crow
+                language: en
+                hasCover: true
+              day: "2026-03-14"
+              startedAt: "2026-03-14T16:00:00Z"
+              handedIn: true
+              statistics:
+                - key: reading_minutes
+                  value: 20
+          items:
+            $ref: "#/components/schemas/ReadingSessionOfReader"
+        more:
+          type: boolean
+          description: Whether there is a next page.
+          example: false
+    ReadingSessionOfReader:
+      type: object
+      description: What a parent sees of one reading session of a reader, handed in or not.
+      additionalProperties: false
+      required: [id, book, day, startedAt, handedIn, statistics]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The identifier of the reading session.
+          example: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+        book:
+          $ref: "#/components/schemas/Book"
+        day:
+          type: string
+          format: date
+          description: >-
+            The day of the reading session where the reader was. For one that was
+            recorded without a day, the date of its start in UTC.
+          example: "2026-03-14"
+        startedAt:
+          type: string
+          format: date-time
+          description: The moment the reader started to read.
+          example: "2026-03-14T16:00:00Z"
+        handedIn:
+          type: boolean
+          description: Whether the reader handed it in.
+          example: true
+        statistics:
+          type: array
+          maxItems: 50
+          description: >-
+            The statistics that it has, each key once. reading_minutes is always
+            there, that of the timer while the reading session is not handed in
+            or its reading time is not told. The others are there only once it
+            is handed in, each left out where the reading session has none:
+            points, understanding and right_inferential_answers (both from 0 to
+            100), pages, reading_speed (words a minute) and unknown_words (the
+            number that the reader named, also 0).
+          example:
+            - key: reading_minutes
+              value: 20
+            - key: points
+              value: 30
+            - key: understanding
+              value: 67
+            - key: pages
+              value: 4
+            - key: unknown_words
+              value: 0
+          items:
+            $ref: "#/components/schemas/Statistic"
+    BooksOfReader:
+      type: object
+      description: The books of a reader, for a parent.
+      additionalProperties: false
+      required: [books]
+      properties:
+        books:
+          type: array
+          description: >-
+            The book of the reading session that started last first, then the
+            books without a reading session, the one added last first.
+          example:
+            - book:
+                id: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                title: The Fox and the Crow
+                language: en
+                hasCover: true
+              lastPage: 14
+              statistics:
+                - key: reading_sessions
+                  value: 3
+              figures:
+                - key: understanding
+                  value: 78
+              usualFigures:
+                - key: understanding
+                  value: 72
+          items:
+            $ref: "#/components/schemas/BookOfReader"
+    BookOfReader:
+      type: object
+      description: How a reader reads in one of their books.
+      additionalProperties: false
+      required: [book, statistics, figures, usualFigures]
+      properties:
+        book:
+          $ref: "#/components/schemas/Book"
+        lastPage:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100000
+          description: >-
+            The last page of the bookmark of the reader in this book. Present
+            where the bookmark prints a page number.
+          example: 14
+        finishedAt:
+          type: string
+          format: date-time
+          description: The moment of the last finish. Present while the book is finished for the reader.
+          example: "2026-03-20T17:00:00Z"
+        statistics:
+          type: array
+          maxItems: 50
+          description: >-
+            The statistics of the latest reading, each key once: the reading
+            sessions handed in since the reader last finished the book or, while
+            it is finished, those of the reading that ended with that finish.
+            Empty without a handed-in reading session. With one,
+            reading_sessions, reading_minutes and pages (each page once) are
+            always there. points, days_read (the days with a reading session),
+            average_pages (the pages of a reading session with pages, on average,
+            rounded half up) and words_learned are left out while they are zero.
+            words_learned is the unknown words named in these reading sessions
+            that are learned, also later.
+          example:
+            - key: reading_sessions
+              value: 3
+            - key: reading_minutes
+              value: 55
+            - key: pages
+              value: 12
+            - key: days_read
+              value: 2
+          items:
+            $ref: "#/components/schemas/Statistic"
+        figures:
+          type: array
+          maxItems: 50
+          description: >-
+            The figures of this book over its latest reading, each key once:
+            understanding, reading_speed (words a minute) and
+            unknown_words_rate, each left out below three reading sessions that
+            have it. unknown_words_rate is the unknown words per 1000 words read,
+            in tenths: 25 is 2.5.
+          example:
+            - key: understanding
+              value: 78
+            - key: reading_speed
+              value: 104
+            - key: unknown_words_rate
+              value: 25
+          items:
+            $ref: "#/components/schemas/Statistic"
+        usualFigures:
+          type: array
+          maxItems: 50
+          description: >-
+            The same figures over the last reading sessions of the reader in
+            other books of the same book language, each key once and each left
+            out below three reading sessions that have it. unknown_words_rate is
+            in tenths: 25 is 2.5.
+          example:
+            - key: understanding
+              value: 72
+            - key: reading_speed
+              value: 112
+            - key: unknown_words_rate
+              value: 18
+          items:
+            $ref: "#/components/schemas/Statistic"
     DayReadList:
       type: object
       description: The days read of an account.

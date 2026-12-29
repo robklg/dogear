@@ -181,6 +181,22 @@ session, from 0 to 100, once every inferential question of it has its answer.
 Rationale: a share that changes with each answer of one reading session tells
 nothing yet. A reading session without such a question has none.
 
+### STAT-016 The figures of a book
+The core server shall derive as the figures of a book for a reader, over its latest
+reading, the mean understanding (SCORE-001), the median reading speed (STAT-001) and,
+of the reading sessions in which the reader looked for unknown words, those named per
+1000 words read, each figure only where three or more of its reading sessions have it.
+Rationale: together they tell how a reader gets on with a book. One reading session says
+little, and pages differ in size between books, so words are counted against words.
+
+### STAT-017 The usual figures for a book
+The core server shall derive as the usual figures for a book those of STAT-016 over the
+last ten reading sessions, by their starts, that have the figure and that the reader
+handed in of other books of the same book language, each figure only where there are
+three or more.
+Rationale: a figure of a book tells something only beside what is usual for this
+reader. A reader reads another language at another speed.
+
 ### STAT-003 Start of a book
 The core server shall take a reading session as the start of a book where it is
 the first, in the order of the stops, that the reader handed in of the book, or

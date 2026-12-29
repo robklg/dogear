@@ -3,6 +3,7 @@ import type { JSX } from "preact";
 import type { Logic, ShownOverview } from "../logic";
 import { fill, messages } from "../messages";
 import { HouseholdNotice } from "./HouseholdScreen";
+import { ReaderDays } from "./ReaderDays";
 import { Cover } from "./ui/Cover";
 import { Link } from "./ui/Link";
 import { Status } from "./ui/Notice";
@@ -28,6 +29,15 @@ export function GraphsLink({ href, open }: WayProps): JSX.Element {
   return (
     <Link href={href} open={open}>
       {messages.value.readerGraphsLink}
+    </Link>
+  );
+}
+
+/** The way to the books of a reader. */
+export function BooksLink({ href, open }: WayProps): JSX.Element {
+  return (
+    <Link href={href} open={open}>
+      {messages.value.readerBooksLink}
     </Link>
   );
 }
@@ -88,9 +98,12 @@ export function Overview({ shown, level = 2 }: OverviewProps): JSX.Element {
   );
 }
 
-/** What a parent is told of the chosen reader, between the ways to their settings and to their graphs. */
+/**
+ * What a parent is told of the chosen reader: after the way to their settings the overview, the ways to their books
+ * and graphs, and the days.
+ */
 function OfReader({ logic }: { readonly logic: Logic }): JSX.Element {
-  const { navigation, readerOverview } = logic;
+  const { navigation, readerOverview, readerDays } = logic;
   const shown = readerOverview.shown.value;
   return (
     <>
@@ -102,11 +115,25 @@ function OfReader({ logic }: { readonly logic: Logic }): JSX.Element {
       />
       <Status message={readerOverview.notice.value} />
       {shown === null ? null : <Overview shown={shown} />}
+      <BooksLink
+        href={navigation.pathOf("readerBooks")}
+        open={() => {
+          navigation.open("readerBooks");
+        }}
+      />
       <GraphsLink
         href={navigation.pathOf("readerGraphs")}
         open={() => {
           navigation.open("readerGraphs");
         }}
+      />
+      <Status message={readerDays.notice.value} />
+      <ReaderDays
+        heading="readerDaysTitle"
+        none="readerDaysNone"
+        shown={readerDays.shown.value}
+        earlier={readerDays.earlier.value}
+        showEarlier={readerDays.showEarlier}
       />
     </>
   );
