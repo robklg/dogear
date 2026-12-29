@@ -9,9 +9,9 @@ nothing.
 ### ASM-005 An assessment names its origin
 When the assessment worker assesses a reading session, the assessment worker
 shall answer with the ID of the model and the version of the rubric that it
-used.
+used, followed by the version of the rewording where a question was reworded.
 Rationale: the core server stores the origin with the assessment, so assessments
-stay comparable when a model or a rubric changes.
+stay comparable when a model, a rubric or a rewording changes.
 
 ### ASM-006 No assessment without a judgement
 If the LLM provider gives no usable answer, then the assessment worker shall
@@ -47,6 +47,29 @@ which one is right, and for wrong options that a reader who did not follow the
 passage could take.
 Rationale: a question that is answered by its options shows nothing about the
 reading. A list of signs to avoid would never be complete.
+
+### QUIZ-010 A rewording where the languages differ
+Where the assessment worker has a model for the rewording, when an assessment
+request names an app language other than the book language and asks for basic or
+inferential questions, the assessment worker shall ask that model to word these
+questions and their options as a native writer of the app language would, from
+the questions alone.
+Rationale: a model that writes in one language about a text in another follows
+the phrasing of the text, and a request without the text does not.
+
+### QUIZ-011 A rewording changes the words and nothing else
+The assessment worker shall change by a rewording nothing but the text of a basic
+or inferential question and of its options.
+Rationale: the first request decided what is asked and what is right, with the
+passage at hand.
+
+### QUIZ-012 A rewording that fails
+If a rewording gives no usable answer within its time limit, or gives a question
+outside the worker contract, with a blank text or with options that are not all
+different, then the assessment worker shall answer with that question as it was
+written first.
+Rationale: an awkward question still tests the reading, and no assessment is lost
+for it.
 
 ### ASM-007 The LLM provider is chosen explicitly
 If its configuration names no known LLM provider, then the assessment worker
@@ -84,8 +107,9 @@ says so.
 ### KEPT-003 Raw answers on request
 When a photo of pages or a reading session comes in at the path that asks for
 raw answers, the assessment worker shall answer, also when no answer of the
-model is usable, with what the model returned to each attempt and to each second
-look, why it stopped, the model and the version of the instructions.
+model is usable, with what the model returned to each attempt, to each second
+look and to each rewording, why it stopped, the model and the version of the
+instructions.
 Rationale: the worker stores nothing, and an answer that breaks the format is
 the one that a person looks into.
 

@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol, runtime_checkable
 
 from dogear_worker.check_format import Check
+from dogear_worker.rewording_instructions import RewordedQuestion
 from dogear_worker.second_look_instructions import PagePlace
 from dogear_worker.story_note_instructions import StoryNotes
 from dogear_worker_contract.assessment import AssessmentRequest
@@ -35,6 +36,14 @@ class ProviderUnavailable:
     raw: RawAnswer | None = field(default=None, compare=False, repr=False)
 
 
+@dataclass(frozen=True, slots=True)
+class QuestionsReworded:
+    """Questions as a model reworded them. The worker contract decides which are usable."""
+
+    items: tuple[RewordedQuestion, ...]
+    raw: RawAnswer | None = field(default=None, compare=False, repr=False)
+
+
 @runtime_checkable
 class LlmProvider(Protocol):
     async def check(
@@ -45,6 +54,17 @@ class LlmProvider(Protocol):
         The instructions and the material are what the request is as text.
         """
         ...
+
+    async def reword(
+        self, instructions: str, material: str
+    ) -> QuestionsReworded | BrokenOutput | ProviderUnavailable:
+        """Have a model reword the questions in the material by the instructions.
+
+        A provider without a rewording gives no answer, so the questions stand as
+        they were written.
+        """
+        _ = instructions, material
+        return ProviderUnavailable()
 
 
 @dataclass(frozen=True, slots=True)

@@ -17,6 +17,7 @@ from dogear_worker.ports import (
     PageReader,
     PagesRead,
     ProviderUnavailable,
+    QuestionsReworded,
     UnderlineFinder,
     WordsFound,
 )
@@ -83,5 +84,14 @@ class RecordingProvider(LlmProvider):
         self, request: AssessmentRequest, instructions: str, material: str
     ) -> CheckWritten | BrokenOutput | ProviderUnavailable:
         output = await self.provider.check(request, instructions, material)
+        self.raw_answers.take(output.raw)
+        return output
+
+    # Without it the default of the port would switch the rewording off here.
+    @override
+    async def reword(
+        self, instructions: str, material: str
+    ) -> QuestionsReworded | BrokenOutput | ProviderUnavailable:
+        output = await self.provider.reword(instructions, material)
         self.raw_answers.take(output.raw)
         return output

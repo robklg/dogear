@@ -28,6 +28,7 @@ from dogear_worker.ports import (
     PageReader,
     PagesRead,
     ProviderUnavailable,
+    QuestionsReworded,
     UnderlineFinder,
     WordsFound,
 )
@@ -38,6 +39,7 @@ from dogear_worker.providers.fixed_page_reader import FIXED_PAGES, FixedPageRead
 from dogear_worker.providers.fixed_recogniser import FixedRecogniser
 from dogear_worker.providers.fixed_underline_finder import FixedUnderlineFinder
 from dogear_worker.raw_answers import RawAnswers, RecordingPageReader, RecordingProvider
+from dogear_worker.rewording_instructions import RewordedQuestion
 from dogear_worker.second_look_instructions import PagePlace
 from dogear_worker_contract.assessment import (
     ASSESSMENT_PATH,
@@ -527,6 +529,112 @@ async def test_both_paths_answer_the_same_pages_after_a_second_look() -> None:
     answer = WithRawAnswers[PageReadingResponse].model_validate_json(response.content)
     assert answer.answer.model_dump(mode="json") == plain.json()
     assert [each.framing for each in answer.answer.pages] == ["whole"]
+
+
+REWORDING_RAW = RawAnswer(
+    text=f"reworded: {SENTENCE}",
+    stop_reason="end_turn",
+    model_id="model-b",
+    instructions_version="rewording-1",
+)
+REWORDED = "Who sat there, by the water?"
+
+type Rewording = QuestionsReworded | BrokenOutput | ProviderUnavailable
+
+
+@dataclass
+class RewordingProvider(ScriptedProvider):
+    """Rewords as given. Without a rewording it never answers."""
+
+    rewording: Rewording | None
+
+    @override
+    async def reword(self, instructions: str, material: str) -> Rewording:
+        return await never() if self.rewording is None else self.rewording
+
+
+async def rewording_provider(rewording: Rewording | None) -> RewordingProvider:
+    """A provider whose one attempt gives the fixed questions with the raw answer `FIRST`."""
+    good = await FixedProvider().check(
+        AssessmentRequest.model_validate_json(ASSESSMENT_BODY), "", ""
+    )
+    assert isinstance(good, CheckWritten)
+    return RewordingProvider([replace(good, raw=FIRST)], rewording)
+
+
+def reworded(raw_answer: RawAnswer | None = REWORDING_RAW) -> QuestionsReworded:
+    item = RewordedQuestion(number=1, question=REWORDED, options=("a", "b", "c"))
+    return QuestionsReworded(items=(item,), raw=raw_answer)
+
+
+def basic_questions(response: httpx.Response) -> list[str]:
+    answer = WithRawAnswers[AssessmentResponse].model_validate_json(response.content)
+    return [each.question for each in answer.answer.basic_questions]
+
+
+@pytest.mark.requirement("KEPT-003")
+async def test_a_rewording_gives_its_raw_answer_after_those_of_the_attempts() -> None:
+    provider = await rewording_provider(reworded())
+
+    response = await post(ASSESSMENT_RAW_PATH, ASSESSMENT_BODY, provider=provider)
+
+    answer = WithRawAnswers[AssessmentResponse].model_validate_json(response.content)
+    assert answer.raw_answers == [FIRST, REWORDING_RAW]
+    assert basic_questions(response) == [REWORDED]
+
+
+@pytest.mark.requirement("KEPT-003")
+@pytest.mark.parametrize(
+    "rewording",
+    [
+        BrokenOutput(("output: the JSON of the format",), raw=REWORDING_RAW),
+        ProviderUnavailable(raw=REWORDING_RAW),
+    ],
+    ids=["broken", "refused"],
+)
+async def test_an_unusable_rewording_still_gives_its_raw_answer_and_the_questions(
+    rewording: BrokenOutput | ProviderUnavailable,
+) -> None:
+    plain = await post(ASSESSMENT_RAW_PATH, ASSESSMENT_BODY)
+
+    response = await post(
+        ASSESSMENT_RAW_PATH, ASSESSMENT_BODY, provider=await rewording_provider(rewording)
+    )
+
+    answer = WithRawAnswers[AssessmentResponse].model_validate_json(response.content)
+    assert answer.raw_answers == [FIRST, REWORDING_RAW]
+    assert basic_questions(response) == basic_questions(plain)
+
+
+@pytest.mark.requirement("KEPT-003")
+async def test_a_rewording_that_runs_out_of_time_leaves_the_raw_answers_of_the_attempts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("dogear_worker.assessment.REWORDING_SECONDS", 0.01)
+    plain = await post(ASSESSMENT_RAW_PATH, ASSESSMENT_BODY)
+
+    response = await post(
+        ASSESSMENT_RAW_PATH, ASSESSMENT_BODY, provider=await rewording_provider(None)
+    )
+
+    answer = WithRawAnswers[AssessmentResponse].model_validate_json(response.content)
+    assert answer.raw_answers == [FIRST]
+    assert basic_questions(response) == basic_questions(plain)
+
+
+@pytest.mark.requirement("KEPT-003")
+async def test_both_paths_answer_the_same_questions_after_a_rewording() -> None:
+    plain = await post(
+        ASSESSMENT_PATH, ASSESSMENT_BODY, provider=await rewording_provider(reworded())
+    )
+    response = await post(
+        ASSESSMENT_RAW_PATH, ASSESSMENT_BODY, provider=await rewording_provider(reworded())
+    )
+
+    answer = WithRawAnswers[AssessmentResponse].model_validate_json(response.content)
+    assert answer.answer.model_dump(mode="json") == plain.json()
+    assert basic_questions(response) == [REWORDED]
+    assert answer.answer.rubric_version == "assessment-6+rewording-1"
 
 
 def test_the_text_of_an_output_holds_no_raw_answer() -> None:

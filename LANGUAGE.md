@@ -143,6 +143,9 @@ _Avoid_: grade, verdict, marking
 
 **Inferential question**: A question whose answer follows from the passage and is not stated in it, such as why somebody does something.
 
+**Rewording**: A second request about the basic and inferential questions of an assessment whose book language differs from the app language. It sees the questions and not the passage, and changes their words and nothing else.
+_Avoid_: polish, post-edit
+
 **Finding**: One thing that a summary got wrong (a misunderstanding) or left out, with the quote of the passage that shows it.
 
 **Practice**: What a goal adds to a reading session, such as inferential questions, a summary and the search for unknown words.

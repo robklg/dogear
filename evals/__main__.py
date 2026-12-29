@@ -35,6 +35,11 @@ from evals.page_pictures import Pictures, Sips
 from evals.page_report import render_pages
 from evals.pages import View, evaluate_pages, load_views
 from evals.question_report import render_questions
+from evals.question_wording import PAIRS_FILE as QUESTION_WORDING_PAIRS
+from evals.question_wording import evaluate_question_wording
+from evals.question_wording import load_cases as load_wording_cases
+from evals.question_wording import load_pairs as load_wording_pairs
+from evals.question_wording_report import render_question_wording
 from evals.questions import JUDGE_PAIRS as QUESTION_PAIRS
 from evals.questions import NOTES_DIR, evaluate_questions, load_cases, load_pairs
 from evals.report import render
@@ -78,6 +83,7 @@ SETS = (
     "story-notes",
     "retellings",
     "second-look",
+    "question-wording",
 )
 # The sets that read photos of real pages, which leave no trace (EVAL-004).
 PHOTO_SETS = ("underlines", "pages", "second-look")
@@ -110,6 +116,7 @@ class Places:
     dictionary_pairs: Path = DICTIONARY_PAIRS
     retelling_passages: Path = RETELLING_PASSAGES
     retelling_pairs: Path = RETELLING_PAIRS
+    question_wording_pairs: Path = QUESTION_WORDING_PAIRS
     # Outside git: the text of a dictionary is under CC BY-SA.
     dictionary_entries: Path = Path(".work/evals/dictionary-entries.json")
     # None: the dictionary is reached over HTTP.
@@ -207,6 +214,14 @@ def run_basic_questions(
     return render_basic_questions(asyncio.run(evaluate_basic_questions(session(), cases, check)))
 
 
+def run_question_wording(
+    session: Callable[[], Session], names: tuple[str, ...], places: Places
+) -> str:
+    cases = load_wording_cases(places.passages, places.stories, places.texts, names)
+    pairs = load_wording_pairs(places.question_wording_pairs)
+    return render_question_wording(asyncio.run(evaluate_question_wording(session(), cases, pairs)))
+
+
 def run_words(session: Callable[[], Session], names: tuple[str, ...], places: Places) -> str:
     cases = load_word_cases(places.word_cases, names)
     pairs = load_word_pairs(places.word_pairs)
@@ -272,6 +287,7 @@ def run_of(arguments: Arguments, places: Places, pictures: Pictures | None, dire
         "words": run_words,
         "story-notes": run_story_notes,
         "retellings": run_retellings,
+        "question-wording": run_question_wording,
     }
     run = of_texts.get(arguments.set, run_check)
     return lambda session: run(session, names, places)

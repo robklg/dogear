@@ -4,14 +4,16 @@ import json
 
 import httpx2
 import pytest
-from anthropic import DefaultAsyncHttpxClient
+from anthropic import DefaultAsyncHttpxClient, transform_schema
 from pydantic import BaseModel, Field
 
 from dogear_logs.lines import JsonLines
+from dogear_worker import rewording_instructions as rewording
 from dogear_worker import rubrics
 from dogear_worker.assessment import assess
-from dogear_worker.ports import BrokenOutput, CheckWritten, ProviderUnavailable
+from dogear_worker.ports import BrokenOutput, CheckWritten, ProviderUnavailable, QuestionsReworded
 from dogear_worker.providers.anthropic_assessor import AnthropicAssessor
+from dogear_worker.rewording_instructions import RewordedQuestion
 from dogear_worker_contract.assessment import AssessmentRequest
 from dogear_worker_contract.raw_answer import RAW_ANSWER_MAX_LENGTH, RawAnswer
 
@@ -148,6 +150,117 @@ async def test_the_format_asked_of_the_model_follows_from_the_words(
     asked = Asked.model_validate_json(sent[0])
     plain = {"misunderstandings", "missing", "basic_questions", "inferential_questions"}
     assert set(asked.output_config.format.format_schema.properties) == plain | extra
+
+
+REWORDED = json.dumps(
+    {"items": [{"number": 1, "question": "Who sat there?", "options": ["a", "b", "c"]}]}
+)
+QUESTIONS = "<questions>\n1. Who sat?\n   - a\n   - b\n   - c\n</questions>"
+
+
+class SentMessage(BaseModel):
+    role: str
+    content: str
+
+
+class SentOutput(BaseModel):
+    effort: str
+    format: dict[str, object]
+
+
+class SentRewording(BaseModel):
+    """A request for a rewording, as the model gets it."""
+
+    model: str
+    max_tokens: int
+    system: str
+    messages: list[SentMessage]
+    output_config: SentOutput
+
+
+def rewording_assessor(
+    response: httpx2.Response, sent: list[bytes], model: str | None = "model-rewording"
+) -> AnthropicAssessor:
+    def answered(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request.content)
+        return response
+
+    client = DefaultAsyncHttpxClient(transport=httpx2.MockTransport(answered))
+    return AnthropicAssessor(api_key="test-key", http_client=client, rewording_model=model)
+
+
+@pytest.mark.requirement("QUIZ-010")
+async def test_a_rewording_is_asked_of_its_model_with_the_questions_alone() -> None:
+    sent: list[bytes] = []
+    assessor = rewording_assessor(message(REWORDED), sent)
+
+    output = await assessor.reword("Reword.", QUESTIONS)
+
+    assert isinstance(output, QuestionsReworded)
+    assert output.items == (
+        RewordedQuestion(number=1, question="Who sat there?", options=("a", "b", "c")),
+    )
+    (request,) = sent
+    asked = SentRewording.model_validate_json(request)
+    assert (asked.model, asked.max_tokens) == ("model-rewording", rewording.MAX_TOKENS)
+    assert asked.system == "Reword."
+    assert asked.messages == [SentMessage(role="user", content=QUESTIONS)]
+    assert asked.output_config.effort == rewording.EFFORT
+    assert asked.output_config.format == {
+        "type": "json_schema",
+        "schema": transform_schema(rewording.Reworded),
+    }
+
+
+@pytest.mark.requirement("QUIZ-010")
+async def test_without_a_model_no_rewording_is_asked() -> None:
+    sent: list[bytes] = []
+    assessor = rewording_assessor(message(REWORDED), sent, model=None)
+
+    output = await assessor.reword("Reword.", QUESTIONS)
+
+    assert output == ProviderUnavailable()
+    assert sent == []
+    assert AnthropicAssessor(api_key="test-key").rewording_model == rewording.MODEL
+
+
+@pytest.mark.requirement("KEPT-003")
+@pytest.mark.parametrize(
+    ("text", "stop_reason", "outcome"),
+    [
+        (REWORDED, "end_turn", QuestionsReworded),
+        (SENTENCE, "end_turn", BrokenOutput),
+        ('{"items": [', "max_tokens", BrokenOutput),
+        ("", "refusal", ProviderUnavailable),
+    ],
+    ids=["whole", "no JSON", "cut", "refused"],
+)
+async def test_each_answer_to_a_rewording_comes_with_its_raw_answer(
+    text: str, stop_reason: str, outcome: type
+) -> None:
+    assessor = rewording_assessor(message(text, stop_reason), [])
+
+    output = await assessor.reword("Reword.", QUESTIONS)
+
+    assert type(output) is outcome
+    assert output.raw == RawAnswer(
+        text=text,
+        stop_reason=stop_reason,
+        model_id="model-served",
+        instructions_version=rewording.VERSION,
+    )
+
+
+@pytest.mark.requirement("QUIZ-012")
+async def test_a_rewording_that_the_service_fails_is_asked_once() -> None:
+    sent: list[bytes] = []
+    assessor = rewording_assessor(httpx2.Response(500, json={"type": "error"}), sent)
+
+    output = await assessor.reword("Reword.", QUESTIONS)
+
+    assert output == ProviderUnavailable()
+    assert output.raw is None
+    assert len(sent) == 1
 
 
 @pytest.mark.requirement("KEPT-003")

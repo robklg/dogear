@@ -306,7 +306,7 @@ RUN ?=
 TEXTS ?=
 PHOTOS ?=
 BUDGET ?= 15
-eval: ## Evaluate the models: make eval [SET=memory|breaks|questions|basic-questions|words|underlines|pages|second-look|dictionary-lookup|dictionary|story-notes|retellings] [RUN=<name>] [TEXTS=<names>] [PHOTOS=<directory>] [BUDGET=15]
+eval: ## Evaluate the models: make eval [SET=memory|breaks|questions|basic-questions|words|underlines|pages|second-look|dictionary-lookup|dictionary|story-notes|retellings|question-wording] [RUN=<name>] [TEXTS=<names>] [PHOTOS=<directory>] [BUDGET=15]
 	$(UV) python -m evals --set "$(SET)" --run "$(RUN)" --texts "$(TEXTS)" --photos "$(PHOTOS)" --budget "$(BUDGET)"
 
 account: db-migrate ## Create an account: make account NAME=bookworm ROLE=reader

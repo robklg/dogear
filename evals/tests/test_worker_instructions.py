@@ -10,16 +10,21 @@ from anthropic import DefaultAsyncHttpxClient, transform_schema
 from pydantic import BaseModel, Field
 
 from dogear_worker import page_instructions, rubrics
+from dogear_worker import rewording_instructions as rewording
 from dogear_worker import second_look_instructions as second_look
 from dogear_worker import underline_instructions as underlines
 from dogear_worker.assessment import assess
+from dogear_worker.check_format import Check, Question
 from dogear_worker.page_break_instructions import DEFAULT_MODEL, EFFORT, MAX_TOKENS, PAGE_BREAK
-from dogear_worker.ports import LlmProvider, ProviderUnavailable
+from dogear_worker.ports import CheckWritten, LlmProvider, ProviderUnavailable
+from dogear_worker.providers.anthropic_assessor import AnthropicAssessor
 from dogear_worker.providers.anthropic_page_reader import DEFAULT_PAGE_MODEL, AnthropicPageReader
 from dogear_worker.story_note_instructions import STORY_NOTES, StoryNotes, language_name
 from dogear_worker.story_notes import instructions_of, material_of
 from dogear_worker_contract import story_notes as contract
-from dogear_worker_contract.assessment import AssessmentRequest
+from dogear_worker_contract.assessment import AssessmentRequest, AssessmentResponse
+from evals import question_wording as wording
+from evals.basic_questions import PASSAGES
 from evals.cases import TEXTS, Language
 from evals.memory_instructions import for_book, with_earlier, written
 from evals.page_breaks import CHECKERS, BreakCase, request_of
@@ -208,4 +213,95 @@ async def test_a_second_look_asks_as_the_worker_does() -> None:
     )
     assert second_look.MODEL is None or (second_look.MODEL, second_look.EFFORT) in {
         (one.model, one.effort) for one in CANDIDATES
+    }
+
+
+def written_questions() -> CheckWritten:
+    def question(number: int) -> Question:
+        return Question(
+            question=f"What happens in part {number}?",
+            options=("This", "That", "Something else"),
+            answer=number % 3,
+            passage_quote="",
+        )
+
+    check = Check(
+        misunderstandings=(),
+        missing=(),
+        basic_questions=tuple(question(number) for number in (1, 2, 3)),
+        inferential_questions=tuple(question(number) for number in (4, 5)),
+    )
+    return CheckWritten(check, "model-a")
+
+
+class Reworder(LlmProvider):
+    """A provider of the worker that writes questions and keeps what a rewording is asked."""
+
+    def __init__(self, written: CheckWritten) -> None:
+        self.written: CheckWritten = written
+        self.asked: list[tuple[str, str]] = []
+
+    @override
+    async def check(
+        self, request: AssessmentRequest, instructions: str, material: str
+    ) -> CheckWritten:
+        return self.written
+
+    @override
+    async def reword(self, instructions: str, material: str) -> ProviderUnavailable:
+        self.asked.append((instructions, material))
+        return ProviderUnavailable()
+
+
+class SentText(BaseModel):
+    role: str
+    content: str
+
+
+class SentRewording(BaseModel):
+    model: str
+    max_tokens: int
+    system: str
+    messages: list[SentText]
+    output_config: Format
+
+
+@pytest.mark.parametrize(
+    "candidate", wording.CANDIDATES, ids=[one.name for one in wording.CANDIDATES]
+)
+async def test_a_rewording_asks_as_the_worker_does(candidate: wording.Candidate) -> None:
+    sent: list[SentRewording] = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        sent.append(SentRewording.model_validate_json(request.content))
+        return httpx2.Response(500)
+
+    for case in wording.load_cases(PASSAGES, STORIES, TEXTS):
+        provider = Reworder(written_questions())
+        response = await assess(provider, case.request())
+        assert isinstance(response, AssessmentResponse)
+        measured = wording.rewording_request(candidate, wording.Written(case, 1, "ok", response))
+
+        assert provider.asked == [(measured.instructions, measured.content)]
+        assert (measured.model, measured.effort) == (candidate.model, candidate.effort)
+
+        assessor = AnthropicAssessor(
+            api_key="test-key",
+            http_client=DefaultAsyncHttpxClient(transport=httpx2.MockTransport(answer)),
+            rewording_model=candidate.model,
+        )
+        _ = await assessor.reword(measured.instructions, measured.content)
+
+        asked = sent.pop()
+        assert (asked.system, asked.messages) == (
+            measured.instructions,
+            [SentText(role="user", content=measured.content)],
+        )
+        assert (asked.model, asked.max_tokens) == (measured.model, measured.max_tokens)
+        assert asked.output_config.effort == rewording.EFFORT
+        assert json.dumps(asked.output_config.format, sort_keys=True) == json.dumps(
+            {"type": "json_schema", "schema": transform_schema(measured.answer)}, sort_keys=True
+        )
+    assert rewording.MODEL is None or (rewording.MODEL, rewording.EFFORT) in {
+        (one.model, one.effort) for one in wording.CANDIDATES
     }

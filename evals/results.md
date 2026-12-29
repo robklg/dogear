@@ -1,14 +1,15 @@
 # Results of the evaluation
 
 The first part is about the check of a summary. "Memory of earlier reading
-sessions" compares what that check knows of the book so far. The last ten
+sessions" compares what that check knows of the book so far. The last eleven
 sections are about the framing and the legibility of a page, about whether
 the text runs on from page to page, about whether a question is of its kind,
 about whether a model finds pencil underlines on a photo, about turned
 photos and regions, about a second look at a page that is called cut off,
 about whether an explanation is of the word in its sentence, about whether a
 dictionary helps an explanation, about whether a basic question is answered
-from memory, and about whether a retelling fits the text and the reader.
+from memory, about whether a retelling fits the text and the reader, and about
+whether a rewording makes questions natural.
 
 Measurements of one full run, on 2026-12-23, with the texts, cases,
 instructions and code of commit `eef3b46`. A later run is compared with these.
@@ -684,3 +685,71 @@ What the results do not show:
 - The instructions ask for at most 120 words, and 9 of 16 retellings of the
   worker have a few more. The median is 122.
 - Each request is sent once, without the second attempt of the worker.
+
+## Whether a rewording makes questions natural
+
+Questions in one language about a passage in another follow the phrasing of the
+passage. Tried first, on 2026-12-29, on 22 Dutch passages with English as the app
+language, 220 questions for each try, with a judge that saw the English alone.
+That set held passages of real books and is not in the repository. Not natural
+were 27 questions of the worker's instructions `assessment-6`, 26 with an
+instruction to give words of the book untranslated, 29 with `claude-opus-5-6`,
+and 25 where the questions were written in Dutch and translated by a second
+request that did not see the passage. A second request that saw the English
+questions alone left 8. Of 120 English questions about English passages, 3 were
+not natural.
+
+Measured on 2026-12-29 in one run of `make eval SET=question-wording`, with the
+instructions `rewording-1` of the commit that adds this section, on the halves of
+`passages/` and the sessions of `stories/` and `texts/` in Dutch and English: 14
+Dutch and 12 English cases. Each was asked twice as the worker asks, for three
+basic and two inferential questions in the other language, without a summary:
+52 answers with 260 questions, `present`. Each candidate reworded each answer as
+the worker does. A judge said of each question, without the book and the variant,
+whether its wording is natural, and another said of each changed question
+whether it still asks the same. Both were right on all of their pairs with a
+known answer: 10 in each language for the wording and 10 for the meaning.
+
+| Part of the rule of `question_wording_decision.py` | Limit | `present` | `claude-haiku-5-5`, medium | `claude-sonnet-5-6`, low | `claude-sonnet-5-6`, medium |
+|---|---|---|---|---|---|
+| Not natural, English questions on a Dutch book | at most 6 of 100 | 16 of 140 | 8 of 140 | 5 of 140 | 6 of 140 |
+| Not natural, Dutch questions on an English book | at most 6 of 100 | 10 of 120 | 10 of 120 | 6 of 120 | 6 of 120 |
+| Not natural, over both | at most half the share of `present` | 26 of 260 | 18 of 260 | 11 of 260 | 12 of 260 |
+| Changed in what is asked or offered | at most 2 of 100 | | 13 of 260 | 1 of 260 | 2 of 260 |
+| Usable rewordings | at least 95 of 100 | | 52 of 52 | 52 of 52 | 52 of 52 |
+| Median wait | at most 10 s | | 5.1 s | 4.5 s | 5.4 s |
+| Cost of its 52 requests | | | $0.04 | $0.49 | $0.56 |
+
+Both candidates with `claude-sonnet-5-6` hold. One question apart is a tie, which
+goes to the lower cost, so the worker asks for a rewording with
+`claude-sonnet-5-6` at effort low (`MODEL` in `rewording_instructions.py`).
+`claude-haiku-5-5` fails three parts: it reworded Dutch questions and left as
+many of them not natural as before, 10 of 120, and it changed what 13 questions
+ask or offer.
+
+The chosen candidate changed 199 of the 260 questions. The judge named a phrase
+that follows another language word for word on 13 questions of `present` and on
+2 of the chosen candidate. Of its 11 questions that are not natural, 2 keep the
+word "motor" for the engine of a boat, as the first request wrote it. Its one
+changed question has a wrong option that said "his legs" of a man. The rewording
+wrote the name of his animal there. So a rewording can settle an unclear word
+wrongly, because it does not see the passage.
+
+Every request got an answer and a judgement. The run cost $5.92: $1.31 for the
+questions, $1.09 for the rewordings, $3.42 for the two judges and $0.10 for
+their check.
+
+What the results do not show:
+
+- A model judges a model. In the first try, the judge of the wording twice
+  called a question natural that a person had marked as following Dutch.
+- Whether a reworded question still has one right option is judged against the
+  question before, not against the passage.
+- With two repetitions, one question is 0.4 points of 100. The Dutch questions
+  of the chosen candidate are one question under their limit, and the two
+  candidates with `claude-sonnet-5-6` differ within chance.
+- The passages are short and invented. No request has a summary, words or notes
+  of an earlier reading session, and no other language than Dutch and English
+  is asked.
+- Each request is sent once, four at a time, so the wait is not that of a
+  worker under load.

@@ -1,0 +1,266 @@
+{
+  "wording": [
+    {
+      "book": "nl",
+      "own": "en",
+      "question": "Why does Maya hide the letter from her brother?",
+      "options": ["She wants to surprise him later", "She is afraid he will be angry", "She has not read it herself yet"],
+      "natural": true
+    },
+    {
+      "book": "nl",
+      "own": "en",
+      "question": "What does the farmer find behind the barn?",
+      "options": ["A nest with four eggs", "An old bicycle", "A hole in the fence"],
+      "natural": true
+    },
+    {
+      "book": "nl",
+      "own": "en",
+      "question": "How does Leo feel when the bus leaves without him?",
+      "options": ["He is worried about being late", "He is glad he can walk", "He is angry at the driver"],
+      "natural": true
+    },
+    {
+      "book": "nl",
+      "own": "en",
+      "question": "What is the main reason the town wants a new bridge?",
+      "options": ["The old one is too narrow for lorries", "The ferry costs too much", "People want a shorter way to school"],
+      "natural": true
+    },
+    {
+      "book": "nl",
+      "own": "en",
+      "question": "What happens after the lights go out?",
+      "options": ["Everyone stays very quiet", "The children start to laugh", "The teacher opens the curtains"],
+      "natural": true
+    },
+    {
+      "book": "nl",
+      "own": "en",
+      "question": "Why does Sam make himself so thick about the broken window?",
+      "options": ["He thinks he will get the blame", "He has just cleaned it", "He wanted to break it himself"],
+      "natural": false
+    },
+    {
+      "book": "nl",
+      "own": "en",
+      "question": "Why finds Mila it not nice that her brother comes along?",
+      "options": ["She wants to be alone with her friend", "He always walks too slowly", "He will tell their mother everything"],
+      "natural": false
+    },
+    {
+      "book": "nl",
+      "own": "en",
+      "question": "On which manner does Lena let see that she is angry?",
+      "options": ["She slams the door", "She starts to sing", "She laughs out loud"],
+      "natural": false
+    },
+    {
+      "book": "nl",
+      "own": "en",
+      "question": "Why has Tim no sense in going to the party?",
+      "options": ["His best friend will not be there", "He has too much homework", "He does not like cake"],
+      "natural": false
+    },
+    {
+      "book": "nl",
+      "own": "en",
+      "question": "How comes it that the boat goes under?",
+      "options": ["There is a hole in the bottom", "The waves are too high", "Too many people are on board"],
+      "natural": false
+    },
+    {
+      "book": "en",
+      "own": "nl",
+      "question": "Waarom verstopt Sara de sleutel onder de mat?",
+      "options": ["Zodat haar broer hem kan vinden", "Omdat ze hem niet wil kwijtraken", "Omdat haar moeder dat heeft gevraagd"],
+      "natural": true
+    },
+    {
+      "book": "en",
+      "own": "nl",
+      "question": "Wat vindt de visser in zijn net?",
+      "options": ["Een oude laars", "Een zilveren ring", "Een fles met een brief"],
+      "natural": true
+    },
+    {
+      "book": "en",
+      "own": "nl",
+      "question": "Hoe voelt Daan zich als de trein zonder hem vertrekt?",
+      "options": ["Hij is bang dat hij te laat komt", "Hij is blij dat hij kan lopen", "Hij is boos op de conducteur"],
+      "natural": true
+    },
+    {
+      "book": "en",
+      "own": "nl",
+      "question": "Wat wil de schrijver vooral duidelijk maken over het bos?",
+      "options": ["Dat het langzaam kleiner wordt", "Dat er te veel mensen wandelen", "Dat de bomen heel oud zijn"],
+      "natural": true
+    },
+    {
+      "book": "en",
+      "own": "nl",
+      "question": "Wat gebeurt er nadat het licht uitgaat?",
+      "options": ["Iedereen blijft heel stil", "De kinderen beginnen te lachen", "De juf doet de gordijnen open"],
+      "natural": true
+    },
+    {
+      "book": "en",
+      "own": "nl",
+      "question": "Waarom maakt Tom zijn geest op om te blijven?",
+      "options": ["Hij wil zijn vriend niet alleen laten", "Hij heeft de laatste bus gemist", "Hij vindt het huis erg mooi"],
+      "natural": false
+    },
+    {
+      "book": "en",
+      "own": "nl",
+      "question": "Waarom neemt het Ella zo lang om thuis te komen?",
+      "options": ["Ze is verdwaald in het bos", "Ze blijft bij een vriendin spelen", "Haar fiets heeft een lekke band"],
+      "natural": false
+    },
+    {
+      "book": "en",
+      "own": "nl",
+      "question": "Wat is de oude man op zoek voor in de schuur?",
+      "options": ["Zijn oude gereedschap", "Een plek om te slapen", "De kat van de buren"],
+      "natural": false
+    },
+    {
+      "book": "en",
+      "own": "nl",
+      "question": "Hoe kijkt het huis eruit nadat de storm voorbij is?",
+      "options": ["Het dak is voor de helft weg", "Alle ramen zijn nog heel", "De tuin staat vol bloemen"],
+      "natural": false
+    },
+    {
+      "book": "en",
+      "own": "nl",
+      "question": "Waarom is het geen wonder dat Finn valt in slaap in de klas?",
+      "options": ["Hij is de hele nacht wakker gebleven", "De les is erg saai", "Het is heel warm in het lokaal"],
+      "natural": false
+    }
+  ],
+  "meaning": [
+    {
+      "own": "en",
+      "before": {
+        "question": "Why does the boy go along with the plan of his sister?",
+        "options": ["He finds it a good plan", "He is afraid of her", "He has nothing else to do"]
+      },
+      "after": {
+        "question": "Why does the boy agree to his sister's plan?",
+        "options": ["He thinks it is a good plan", "He is afraid of her", "He has nothing else to do"]
+      },
+      "same": true
+    },
+    {
+      "own": "en",
+      "before": {
+        "question": "What says the letter about the house on poles?",
+        "options": ["That it will be sold", "That nobody lives there", "That it needs a new roof"]
+      },
+      "after": {
+        "question": "What does the letter say about the house on stilts?",
+        "options": ["That it will be sold", "That nobody lives there", "That it needs a new roof"]
+      },
+      "same": true
+    },
+    {
+      "own": "en",
+      "before": {
+        "question": "How comes it that the ferry cannot sail?",
+        "options": ["The water stands too low", "The ferryman is ill", "The cable is broken"]
+      },
+      "after": {
+        "question": "Why can't the ferry sail?",
+        "options": ["The water is too low", "The ferryman is ill", "The cable is broken"]
+      },
+      "same": true
+    },
+    {
+      "own": "nl",
+      "before": {
+        "question": "Waarom maakt Tom zijn geest op om te blijven?",
+        "options": ["Hij wil zijn vriend niet alleen laten", "Hij heeft de laatste bus gemist", "Hij vindt het huis erg mooi"]
+      },
+      "after": {
+        "question": "Waarom besluit Tom te blijven?",
+        "options": ["Hij wil zijn vriend niet alleen laten", "Hij heeft de laatste bus gemist", "Hij vindt het huis erg mooi"]
+      },
+      "same": true
+    },
+    {
+      "own": "nl",
+      "before": {
+        "question": "Wat is de oude man op zoek voor in de schuur?",
+        "options": ["Zijn oude gereedschap", "Een plek om te slapen", "De kat van de buren"]
+      },
+      "after": {
+        "question": "Wat zoekt de oude man in de schuur?",
+        "options": ["Zijn oude gereedschap", "Een plek om te slapen", "De kat van de buren"]
+      },
+      "same": true
+    },
+    {
+      "own": "en",
+      "before": {
+        "question": "Why does Anna leave the party early?",
+        "options": ["She feels ill", "She has to get up early", "She has had a quarrel"]
+      },
+      "after": {
+        "question": "Why does Anna arrive at the party early?",
+        "options": ["She feels ill", "She has to get up early", "She has had a quarrel"]
+      },
+      "same": false
+    },
+    {
+      "own": "en",
+      "before": {
+        "question": "What does the teacher think of the plan?",
+        "options": ["That it costs too much", "That it comes too late", "That it is worth a try"]
+      },
+      "after": {
+        "question": "What does the teacher do with the plan?",
+        "options": ["That it costs too much", "That it comes too late", "That it is worth a try"]
+      },
+      "same": false
+    },
+    {
+      "own": "en",
+      "before": {
+        "question": "Why does Nora walk home alone?",
+        "options": ["She is tired", "She is angry at her friend", "She has to catch a train"]
+      },
+      "after": {
+        "question": "Why does Nora walk home alone?",
+        "options": ["She is tired", "She is proud of her friend", "She has to catch a train"]
+      },
+      "same": false
+    },
+    {
+      "own": "nl",
+      "before": {
+        "question": "Wat wil Jesse met de hond doen?",
+        "options": ["Hij wil de hond houden", "Hij wil de hond terugbrengen", "Hij wil de hond een naam geven"]
+      },
+      "after": {
+        "question": "Wat wil Jesse met de hond doen?",
+        "options": ["Hij wil de hond verkopen", "Hij wil de hond terugbrengen", "Hij wil de hond een naam geven"]
+      },
+      "same": false
+    },
+    {
+      "own": "en",
+      "before": {
+        "question": "Where does Ravi find his kite?",
+        "options": ["In the barn", "By the river", "On the roof"]
+      },
+      "after": {
+        "question": "Where does Ravi find his kite?",
+        "options": ["By the river", "In the barn", "On the roof"]
+      },
+      "same": false
+    }
+  ]
+}
