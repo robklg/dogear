@@ -23,14 +23,24 @@ nothing about people.
   14 and 20 of 30 whole pages as whole, and the present instructions 22 and
   21. Measure it alone or drop it.
 - **A whole page that is judged as cut off.** A page that is whole in its
-  photo, with things around the book, is judged `partial` or `clipped` in
-  about three of ten readings, and the judgement changes between readings of
-  the same photo (`evals/results.md`). The app then asks for a photo that is
-  not needed. A region with room around the pages was judged whole more
-  often, and one cut at the edge of the paper less often. Decide what the app
-  asks of a judgement that does not reproduce: a second reading before a
-  reader is asked, a judgement from the text itself, such as a line that
-  breaks off, or a mark that asks less.
+  photo is called `partial` or `clipped` in about three of ten readings, and
+  the app then asks for a photo that is not needed. A second look at the
+  edges of the photo is built and off (`MODEL` in
+  `second_look_instructions.py`): in `make eval SET=second-look` no model met
+  the rule, because each called whole at least 3 of 105 cut pages, and 1 of
+  the 86 that the first reading marked (`evals/results.md`). All but one of
+  those cuts took whole lines away and no letter. No model called whole one
+  of the 69 cut pages that the first reading called `clipped`, and
+  `claude-sonnet-5-6` took the mark off all 13 whole pages.
+  To take the mark away where the text runs on to the next page was measured
+  too, and lost real cuts. Decide whether the second look is asked only for a
+  page called `clipped`, with a rule of its own and photos of single pages
+  that no run has used, or whether the mark asks less of a reader.
+- **A cut page that the page reader calls whole.** The first reading called 19
+  of 105 cut pages whole (`make eval SET=second-look`, `evals/results.md`).
+  Such a page gets no mark, and no reader is told. Decide whether every photo
+  gets a second look, at its cost and its wait, or whether the first reading
+  asks for the framing in another way.
 - **Instructions that speak of a child.** The check of a summary, the
   questions and the explanations (`rubrics.py`) and the search for hard words
   (`hard_word_instructions.py`) speak of "a child" with the ages of the tier,
@@ -49,7 +59,7 @@ nothing about people.
   The instructions state the aim, and stating it more sharply moved some
   questions back to a detail. First find what is measured: the three questions
   of an answer are rated in one request, and a model knows what is likely in a
-  text. Then decide what to change: the instructions, a second look at the
+  text. Then decide what to change: the instructions, a second check of the
   options before a reader sees them, or the measure.
 - **Language modes.** A parent sets a mode per reader and book language, and a
   reader may choose a harder one: Own (the summary, the quiz and the feedback
@@ -138,11 +148,11 @@ nothing about people.
   tag beside it for a person who reads it, and say how the digest is raised.
 
 - **A reader disputes a mistake.** A reader who does not agree with the right
-  answer of a question asks for a second look.
-  It reads the full text of the passage and of the earlier reading sessions,
-  not the story notes, because a wrong note can be the cause. In doubt the
-  reader is right, and a dispute never lowers a score. Decide whether another
-  model takes the second look, by an evaluation with false accusations; whether
+  answer of a question asks for it to be checked again.
+  That check reads the full text of the passage and of the earlier reading
+  sessions, not the story notes, because a wrong note can be the cause. In
+  doubt the reader is right, and a dispute never lowers a score. Decide whether
+  another model does that check, by an evaluation with false accusations; whether
   each mistake gets one before a reader sees it; and what happens when the text
   of a page was read wrongly from its photo. A dispute and its outcome are
   stored, as they show where the check fails.

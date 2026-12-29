@@ -1,14 +1,14 @@
 # Results of the evaluation
 
 The first part is about the check of a summary. "Memory of earlier reading
-sessions" compares what that check knows of the book so far. The last nine
+sessions" compares what that check knows of the book so far. The last ten
 sections are about the framing and the legibility of a page, about whether
 the text runs on from page to page, about whether a question is of its kind,
 about whether a model finds pencil underlines on a photo, about turned
-photos and regions, about whether an explanation is of the word in its
-sentence, about whether a dictionary helps an explanation, about whether a
-basic question is answered from memory, and about whether a retelling fits
-the text and the reader.
+photos and regions, about a second look at a page that is called cut off,
+about whether an explanation is of the word in its sentence, about whether a
+dictionary helps an explanation, about whether a basic question is answered
+from memory, and about whether a retelling fits the text and the reader.
 
 Measurements of one full run, on 2026-12-23, with the texts, cases,
 instructions and code of commit `eef3b46`. A later run is compared with these.
@@ -386,6 +386,80 @@ What the results do not show:
 - A region with room around the pages was judged better than the photo. One that
   was cut at the edge of the paper was judged worse.
 - Five photos by one person, with one phone.
+
+## A second look at a page that is called cut off
+
+Tried first and dropped, on 2026-12-28: to take the mark away where the text of
+a page runs on to the pages before and after it, by the check of a page break.
+On 148 pages of the stories cut into pages, in one run with `claude-sonnet-5-6`
+at effort low, it cleared 146 whole pages, but also 19 of 296 pages with one to
+three lines cut off at the top or the bottom, and 143 of 148 pages with four
+letters cut off one side of every line. The set of that run is not in the
+repository.
+
+Measured on 2026-12-29 in one run of `make eval SET=second-look`, with the
+instructions `second-look-1` of the commit that adds this section, on nine photos
+of spreads and pages of four books by one person with one phone, which are not in
+the repository. A program cut 105 pictures of them through the text of a page, at
+each side and at three depths, and made 51 pictures that hold all the text of a
+page: the photo as it is, and regions that end in the margin close to the text or
+cut off the page number. Each picture was read once as the worker reads a page
+(`claude-haiku-5-5` at effort low), and each candidate was then asked once about
+each page, also where the first reading had not marked it. The first reading
+marked 86 of the 105 cut pages and 13 of the 51 whole ones.
+
+| Part of the rule of `second_look_decision.py` | Limit | `claude-opus-5-6`, low | `claude-sonnet-5-6`, low | `claude-haiku-5-5`, medium |
+|---|---|---|---|---|
+| Cut pages called whole | none of fewer than 100 | 3 of 105 | 5 of 104 | 5 of 103 |
+| Of them marked by the first reading | none of fewer than 100 | 1 of 86 | 1 of 85 | 2 of 85 |
+| Marked whole pages called whole | at least half | 5 of 13 | 13 of 13 | 5 of 13 |
+| Usable answers | at least 9 in 10 | 156 of 156 | 155 of 156 | 153 of 156 |
+| Median wait | at most 5 s | 1.8 s | 2.1 s | 4.3 s |
+| Median wait on the whole photos | | 2.3 s | 1.4 s | 5.1 s |
+| Cost of its 156 requests | | $1.87 | $1.16 | $0.09 |
+
+No candidate meets the rule, so the worker asks for no second look (`MODEL` in
+`second_look_instructions.py` is `None`). One answer was slower than the 10 s
+that the worker waits, of `claude-haiku-5-5`, and it took no mark away. Four
+answers were about another page than the one asked. The run cost $3.27.
+
+| Beside the rule: cut pages called whole | `claude-opus-5-6` | `claude-sonnet-5-6` | `claude-haiku-5-5` |
+|---|---|---|---|
+| Cut at the left or the right | 0 of 53 | 0 of 53 | 0 of 53 |
+| Cut at the top | 3 of 27 | 4 of 27 | 4 of 25 |
+| Cut at the bottom | 0 of 25 | 1 of 24 | 1 of 25 |
+| First reading `clipped` | 0 of 69 | 0 of 69 | 0 of 69 |
+| First reading `partial` | 1 of 17 | 1 of 17 | 2 of 17 |
+| First reading `whole` | 2 of 19 | 4 of 19 | 3 of 19 |
+
+| Beside the rule: marked whole pages called whole | `claude-opus-5-6` | `claude-sonnet-5-6` | `claude-haiku-5-5` |
+|---|---|---|---|
+| First reading `clipped` | 1 of 3 | 3 of 3 | 0 of 3 |
+| First reading `partial` | 4 of 10 | 10 of 10 | 5 of 10 |
+
+Six cut pictures were called whole by a candidate. Five of them took whole lines
+away and left no cut letter: a heading, the last line of a quotation, or the part
+of a page above a gap. Such a picture looks like a page that starts or ends
+there, so a look at the edges cannot tell. In the sixth the edge goes through
+the letters of a chapter title that stands above the text as a running head
+does, and `claude-sonnet-5-6` and `claude-haiku-5-5` called it whole. The first
+reading called each of the six `whole` or `partial`. The two tables above were
+counted after the run, and the rule chose by none of them: a second look that is
+asked only for a page called `clipped` needs a rule and pictures of its own.
+
+What the results do not show:
+
+- How large a loss can still be. No lost cut among 69 pages is compatible with a
+  true loss of up to about 4 in 100. The cut pages are also cuts of the same 15
+  pages, so they tell less than 105 separate photos.
+- Each page was asked once, and a judgement can change between readings.
+- Only three whole pages were called `clipped`, and the false marks that a
+  reader reported were of that kind, on photos of one page.
+- The cuts are straight edges made by a program. A region of one page has fewer
+  pixels than a page that fills a photo, apart from the one photo of a single
+  page.
+- The wait is measured mostly on regions, which have fewer than half the image
+  tokens of a whole photo (about 1,800 against 4,070).
 
 ## Whether an explanation is of the word in its sentence
 

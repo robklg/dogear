@@ -3,6 +3,10 @@
 The answer of a model is checked against the worker contract. A model that
 breaks the format is asked again with the rules that it broke, a bounded
 number of times. A log line holds a number, never the text of a page.
+
+A page that is called partial or clipped gets a second look at the same photo,
+because that judgement changes between readings. A real cut that loses its mark
+costs text, so doubt, silence and a fault keep the mark.
 """
 
 import asyncio
@@ -13,12 +17,15 @@ from pydantic import ValidationError
 
 from dogear_logs.events import get_logger
 from dogear_worker.ports import BrokenOutput, PageRead, PageReader, PagesRead, ProviderUnavailable
+from dogear_worker.second_look_instructions import PagePlace, place_of
 from dogear_worker_contract.page_reading import PageReadingResponse, ReadPage
 
 logger = get_logger(__name__)
 ATTEMPTS = 2
 # All attempts together. It ends before the time limit of the core server.
 TIME_LIMIT_SECONDS = 45.0
+# One second look, out of the time of the photo. A reader waits for it.
+SECOND_LOOK_SECONDS = 10.0
 RULES = {
     "too_long": "at most {max_length}",
     "string_too_long": "at most {max_length} characters",
@@ -72,12 +79,63 @@ async def read_pages(
     *,
     time_limit: float = TIME_LIMIT_SECONDS,
 ) -> PageReadingResponse | ProviderUnavailable:
+    deadline = asyncio.get_running_loop().time() + time_limit
     try:
-        async with asyncio.timeout(time_limit):
-            return await attempted(reader, content, media_type, language)
+        async with asyncio.timeout_at(deadline):
+            answer = await attempted(reader, content, media_type, language)
     except TimeoutError:
         logger.warning("page_reader_out_of_time")
         return ProviderUnavailable()
+    if isinstance(answer, ProviderUnavailable):
+        return answer
+    # Outside the `try`: a second look that runs out of time costs no page.
+    return await after_second_look(reader, content, media_type, answer, deadline=deadline)
+
+
+async def after_second_look(
+    reader: PageReader,
+    content: bytes,
+    media_type: str,
+    read: PageReadingResponse,
+    *,
+    deadline: float,
+) -> PageReadingResponse:
+    """The pages, with those as whole that a second look finds whole.
+
+    `deadline` is a time of the running loop. The marked pages are looked at
+    together.
+    """
+    marked = [index for index, page in enumerate(read.pages) if page.framing != "whole"]
+    if not marked:
+        return read
+    found = await asyncio.gather(
+        *(
+            found_whole(reader, content, media_type, place_of(index, len(read.pages)), deadline)
+            for index in marked
+        )
+    )
+    pages = list(read.pages)
+    for index, is_whole in zip(marked, found, strict=True):
+        if is_whole:
+            pages[index] = pages[index].model_copy(update={"framing": "whole"})
+    return read.model_copy(update={"pages": pages})
+
+
+async def found_whole(
+    reader: PageReader, content: bytes, media_type: str, place: PagePlace, deadline: float
+) -> bool:
+    """Whether a second look found the page at this place whole, in its own time."""
+    end = min(deadline, asyncio.get_running_loop().time() + SECOND_LOOK_SECONDS)
+    try:
+        async with asyncio.timeout_at(end):
+            look = await reader.look_again(content, media_type, place)
+    except TimeoutError:
+        logger.warning("second_look_out_of_time")
+        return False
+    if isinstance(look, BrokenOutput):
+        logger.warning("second_look_outside_format")
+        return False
+    return not isinstance(look, ProviderUnavailable) and look.is_whole
 
 
 async def attempted(

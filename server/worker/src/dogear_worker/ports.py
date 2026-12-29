@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol, runtime_checkable
 
 from dogear_worker.check_format import Check
+from dogear_worker.second_look_instructions import PagePlace
 from dogear_worker.story_note_instructions import StoryNotes
 from dogear_worker_contract.assessment import AssessmentRequest
 from dogear_worker_contract.raw_answer import RawAnswer
@@ -65,6 +66,14 @@ class PagesRead:
     raw: RawAnswer | None = field(default=None, compare=False, repr=False)
 
 
+@dataclass(frozen=True, slots=True)
+class LookedAgain:
+    """Whether a second look found each edge of a photo clear of the text of one page."""
+
+    is_whole: bool
+    raw: RawAnswer | None = field(default=None, compare=False, repr=False)
+
+
 @runtime_checkable
 class PageReader(Protocol):
     async def read_pages(
@@ -75,6 +84,17 @@ class PageReader(Protocol):
         `broken` names the rules that the answer before this one broke.
         """
         ...
+
+    async def look_again(
+        self, content: bytes, media_type: str, place: PagePlace
+    ) -> LookedAgain | BrokenOutput | ProviderUnavailable:
+        """Have a model say whether an edge of the photo cuts the text of the page at this place.
+
+        A page reader without a second look gives no answer, so the framing that it
+        read stands.
+        """
+        _ = content, media_type, place
+        return ProviderUnavailable()
 
 
 @dataclass(frozen=True, slots=True)

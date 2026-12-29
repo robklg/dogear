@@ -1,17 +1,21 @@
 """What the worker asks a model is what the evaluation measured."""
 
 import hashlib
+import json
 from typing import override
 
+import httpx2
 import pytest
+from anthropic import DefaultAsyncHttpxClient, transform_schema
 from pydantic import BaseModel, Field
 
 from dogear_worker import page_instructions, rubrics
+from dogear_worker import second_look_instructions as second_look
 from dogear_worker import underline_instructions as underlines
 from dogear_worker.assessment import assess
 from dogear_worker.page_break_instructions import DEFAULT_MODEL, EFFORT, MAX_TOKENS, PAGE_BREAK
 from dogear_worker.ports import LlmProvider, ProviderUnavailable
-from dogear_worker.providers.anthropic_page_reader import DEFAULT_PAGE_MODEL
+from dogear_worker.providers.anthropic_page_reader import DEFAULT_PAGE_MODEL, AnthropicPageReader
 from dogear_worker.story_note_instructions import STORY_NOTES, StoryNotes, language_name
 from dogear_worker.story_notes import instructions_of, material_of
 from dogear_worker_contract import story_notes as contract
@@ -23,6 +27,8 @@ from evals.page_variants import ORIENTATION, PRESENT
 from evals.pages import View
 from evals.pages import request_of as page_request
 from evals.questions import NOTES_DIR, asking, load_cases
+from evals.second_looks import CANDIDATES
+from evals.second_looks import request_of as second_look_request
 from evals.story_cases import STORIES
 from evals.underlines import MODELS, Photo
 from evals.underlines import request_of as underline_request
@@ -148,3 +154,58 @@ async def test_the_worker_asks_for_questions_as_the_set_measures() -> None:
             rubrics.EFFORT,
             rubrics.MAX_TOKENS,
         )
+
+
+class Part(BaseModel):
+    type: str
+    text: str = ""
+
+
+class Sent(BaseModel):
+    role: str
+    content: list[Part]
+
+
+class Format(BaseModel):
+    format: dict[str, object]
+    effort: str
+
+
+class SentRequest(BaseModel):
+    model: str
+    max_tokens: int
+    system: str | None = None
+    messages: list[Sent]
+    output_config: Format
+
+
+async def test_a_second_look_asks_as_the_worker_does() -> None:
+    sent: list[SentRequest] = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        sent.append(SentRequest.model_validate_json(request.content))
+        return httpx2.Response(500)
+
+    model = CANDIDATES[0].model
+    reader = AnthropicPageReader(
+        api_key="test-key",
+        http_client=DefaultAsyncHttpxClient(transport=httpx2.MockTransport(answer)),
+        second_look_model=model,
+    )
+    measured = second_look_request(CANDIDATES[0], "left", b"\xff\xd8\xff-a-photo")
+
+    _ = await reader.look_again(b"\xff\xd8\xff-a-photo", "image/jpeg", "left")
+
+    (asked,) = sent
+    (message,) = asked.messages
+    assert [part.type for part in message.content] == ["image", "text"]
+    assert (message.content[1].text, asked.system) == (measured.content, None)
+    assert measured.instructions == ""
+    assert (asked.model, asked.max_tokens) == (measured.model, measured.max_tokens)
+    assert asked.output_config.effort == second_look.EFFORT
+    assert json.dumps(asked.output_config.format, sort_keys=True) == json.dumps(
+        {"type": "json_schema", "schema": transform_schema(measured.answer)}, sort_keys=True
+    )
+    assert second_look.MODEL is None or (second_look.MODEL, second_look.EFFORT) in {
+        (one.model, one.effort) for one in CANDIDATES
+    }

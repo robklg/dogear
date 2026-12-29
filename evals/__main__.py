@@ -44,6 +44,8 @@ from evals.retellings import RETELLING_PASSAGES, evaluate_retellings
 from evals.retellings import load_cases as load_retelling_cases
 from evals.retellings import load_pairs as load_retelling_pairs
 from evals.run import evaluate
+from evals.second_look_report import render_second_looks
+from evals.second_looks import Target, evaluate_second_looks, load_targets
 from evals.session import Session
 from evals.story_note_report import render_story_notes
 from evals.story_notes_set import evaluate_story_notes
@@ -75,9 +77,10 @@ SETS = (
     "dictionary",
     "story-notes",
     "retellings",
+    "second-look",
 )
 # The sets that read photos of real pages, which leave no trace (EVAL-004).
-PHOTO_SETS = ("underlines", "pages")
+PHOTO_SETS = ("underlines", "pages", "second-look")
 
 
 class Arguments(argparse.Namespace):
@@ -218,11 +221,18 @@ def run_pages(session: Callable[[], Session], views: tuple[View, ...]) -> str:
     return render_pages(asyncio.run(evaluate_pages(session(), views)))
 
 
+def run_second_looks(session: Callable[[], Session], targets: tuple[Target, ...]) -> str:
+    return render_second_looks(asyncio.run(evaluate_second_looks(session(), targets)))
+
+
 def photos_run(name: str, named: str, pictures: Pictures) -> Callable[[Callable[[], Session]], str]:
     """The run of a set on photos, with everything read and made that it sends."""
     if name == "pages":
         views = asyncio.run(load_views(named, pictures))
         return lambda session: run_pages(session, views)
+    if name == "second-look":
+        targets = asyncio.run(load_targets(named, pictures))
+        return lambda session: run_second_looks(session, targets)
     photos = load_photos(named)
     return lambda session: run_underlines(session, photos)
 

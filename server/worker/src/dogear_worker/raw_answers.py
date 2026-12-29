@@ -13,12 +13,14 @@ from dogear_worker.ports import (
     BrokenOutput,
     CheckWritten,
     LlmProvider,
+    LookedAgain,
     PageReader,
     PagesRead,
     ProviderUnavailable,
     UnderlineFinder,
     WordsFound,
 )
+from dogear_worker.second_look_instructions import PagePlace
 from dogear_worker_contract.assessment import AssessmentRequest
 from dogear_worker_contract.raw_answer import RawAnswer
 
@@ -44,6 +46,15 @@ class RecordingPageReader(PageReader):
         self, content: bytes, media_type: str, language: str, broken: Sequence[str]
     ) -> PagesRead | BrokenOutput | ProviderUnavailable:
         output = await self.reader.read_pages(content, media_type, language, broken)
+        self.raw_answers.take(output.raw)
+        return output
+
+    # Without it the default of the port would switch the second look off here.
+    @override
+    async def look_again(
+        self, content: bytes, media_type: str, place: PagePlace
+    ) -> LookedAgain | BrokenOutput | ProviderUnavailable:
+        output = await self.reader.look_again(content, media_type, place)
         self.raw_answers.take(output.raw)
         return output
 

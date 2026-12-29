@@ -84,8 +84,8 @@ says so.
 ### KEPT-003 Raw answers on request
 When a photo of pages or a reading session comes in at the path that asks for
 raw answers, the assessment worker shall answer, also when no answer of the
-model is usable, with what the model returned to each attempt, why it stopped,
-the model and the version of the instructions.
+model is usable, with what the model returned to each attempt and to each second
+look, why it stopped, the model and the version of the instructions.
 Rationale: the worker stores nothing, and an answer that breaks the format is
 the one that a person looks into.
 
@@ -94,6 +94,27 @@ When the assessment worker reads a page, the assessment worker shall answer
 with its framing and its legibility.
 Rationale: a reader can photograph a page again only while the book is at
 hand, so the first reading has to tell that a page is cut off or unreadable.
+
+### SCAN-062 A second look before a page is called cut off
+Where the assessment worker has a model for the second look, when the page reader
+calls a page partial or clipped, the assessment worker shall ask that model
+whether an edge of the photo cuts text of the page, and answer that the page is
+whole where the second look finds each edge clear of its text.
+Rationale: many whole pages are called cut off, and a reader who photographed all
+of a page has nothing to repair. A real cut without a mark costs text, so doubt
+keeps the mark.
+
+### SCAN-063 A second look takes a mark away and nothing else
+The assessment worker shall change by a second look nothing but a framing that
+becomes whole.
+Rationale: the question is about the edges of the photo. What was read of the
+page is not in question.
+
+### SCAN-064 A second look that fails
+If a second look gives no usable answer within its time limit, then the
+assessment worker shall answer with the framing that the page reader gave.
+Rationale: a reader waits for the photo. A mark that stays costs one look at the
+page, and a mark that is lost costs text.
 
 ### SCAN-040 The check of a page break
 When the assessment worker checks a page break, the assessment worker shall

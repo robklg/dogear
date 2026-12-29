@@ -7,18 +7,33 @@ from typing import ClassVar
 
 import httpx2
 import pytest
-from anthropic import DefaultAsyncHttpxClient
-from pydantic import BaseModel, ConfigDict
+from anthropic import DefaultAsyncHttpxClient, transform_schema
+from pydantic import BaseModel, ConfigDict, Field
 
 from dogear_logs.lines import JsonLines
 from dogear_worker.page_instructions import VERSION
-from dogear_worker.page_reading import TIME_LIMIT_SECONDS, read_pages
-from dogear_worker.ports import BrokenOutput, PageRead, PagesRead, ProviderUnavailable
+from dogear_worker.page_reading import SECOND_LOOK_SECONDS, TIME_LIMIT_SECONDS, read_pages
+from dogear_worker.ports import (
+    BrokenOutput,
+    LookedAgain,
+    PageRead,
+    PagesRead,
+    ProviderUnavailable,
+)
 from dogear_worker.providers.anthropic_page_reader import (
     DEFAULT_PAGE_MODEL,
+    SECOND_LOOK_TIMEOUT_SECONDS,
     TIMEOUT_SECONDS,
     AnthropicPageReader,
 )
+from dogear_worker.second_look_instructions import (
+    EFFORT,
+    MAX_TOKENS,
+    MODEL,
+    SecondLook,
+    second_look_at,
+)
+from dogear_worker.second_look_instructions import VERSION as SECOND_LOOK_VERSION
 from dogear_worker_contract.page_reading import PageReadingResponse
 from dogear_worker_contract.raw_answer import RAW_ANSWER_MAX_LENGTH, RawAnswer
 
@@ -47,9 +62,13 @@ def message(text: str, stop_reason: str = "end_turn") -> httpx2.Response:
     return httpx2.Response(200, json=body)
 
 
-def reader_on(handler: Handler, model: str = DEFAULT_PAGE_MODEL) -> AnthropicPageReader:
+def reader_on(
+    handler: Handler, model: str = DEFAULT_PAGE_MODEL, second_look_model: str | None = None
+) -> AnthropicPageReader:
     client = DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler))
-    return AnthropicPageReader(api_key="test-key", model=model, http_client=client)
+    return AnthropicPageReader(
+        api_key="test-key", model=model, http_client=client, second_look_model=second_look_model
+    )
 
 
 async def read(reader: AnthropicPageReader) -> PagesRead | BrokenOutput | ProviderUnavailable:
@@ -75,6 +94,7 @@ class Turn(BaseModel):
 
 class Format(BaseModel):
     type: str
+    json_schema: dict[str, object] = Field(alias="schema")
 
 
 class OutputConfig(BaseModel):
@@ -325,12 +345,12 @@ async def test_a_service_that_gives_no_answer_is_unavailable_and_told_once(
     assert [record.levelname for record in caplog.records] == [level]
 
 
-def raw(text: str, stop_reason: str = "end_turn") -> RawAnswer:
+def raw(text: str, stop_reason: str = "end_turn", version: str = VERSION) -> RawAnswer:
     return RawAnswer(
         text=text,
         stop_reason=stop_reason,
         model_id="model-served",
-        instructions_version=VERSION,
+        instructions_version=version,
     )
 
 
@@ -387,3 +407,144 @@ async def test_no_log_line_holds_the_photo_or_the_text_of_a_page(
     for line in lines:
         assert PHOTO_BASE64 not in line
         assert SENTENCE not in line
+
+
+LOOKING = "model-looking"
+CLEAR = {"page": "right", "top": "clear", "right": "clear", "bottom": "clear", "left": "clear"}
+
+
+def looking_on(handler: Handler) -> AnthropicPageReader:
+    return reader_on(handler, second_look_model=LOOKING)
+
+
+async def look(reader: AnthropicPageReader) -> LookedAgain | BrokenOutput | ProviderUnavailable:
+    return await reader.look_again(PHOTO, "image/jpeg", "right")
+
+
+@pytest.mark.requirement("SCAN-062")
+async def test_a_second_look_sends_the_photo_and_then_the_question() -> None:
+    captured = Captured(message(json.dumps(CLEAR)))
+
+    _ = await look(looking_on(captured))
+
+    sent = captured.sent
+    assert (sent.model, sent.max_tokens) == (LOOKING, MAX_TOKENS)
+    assert sent.output_config.effort == EFFORT
+    assert "system" not in (sent.model_extra or {})
+    assert sent.output_config.format.type == "json_schema"
+    assert sent.output_config.format.json_schema == transform_schema(SecondLook)
+    (turn,) = sent.messages
+    image, question = turn.content
+    assert image.source == Source(type="base64", media_type="image/jpeg", data=PHOTO_BASE64)
+    assert question.text == second_look_at("right")
+
+
+@pytest.mark.requirement("SCAN-062")
+@pytest.mark.parametrize(
+    ("edges", "found"),
+    [
+        (CLEAR, LookedAgain(is_whole=True)),
+        ({**CLEAR, "bottom": "unsure"}, LookedAgain(is_whole=False)),
+        ({**CLEAR, "left": "cuts"}, LookedAgain(is_whole=False)),
+    ],
+    ids=["clear", "unsure", "cuts"],
+)
+async def test_a_second_look_says_whether_each_edge_is_clear(
+    edges: dict[str, str], found: LookedAgain
+) -> None:
+    output = await look(looking_on(Captured(message(json.dumps(edges)))))
+
+    assert output == found
+    assert isinstance(output, LookedAgain)
+    assert output.raw == raw(json.dumps(edges), version=SECOND_LOOK_VERSION)
+
+
+@pytest.mark.requirement("SCAN-062")
+async def test_without_a_model_no_second_look_is_asked(caplog: pytest.LogCaptureFixture) -> None:
+    captured = Captured()
+
+    with caplog.at_level("DEBUG", logger="dogear_worker"):
+        output = await look(reader_on(captured))
+
+    assert output == ProviderUnavailable()
+    assert captured.requests == []
+    assert caplog.records == []
+
+
+@pytest.mark.requirement("SCAN-062")
+def test_the_model_of_the_second_look_is_the_one_that_is_named_in_the_code() -> None:
+    assert AnthropicPageReader(api_key="test-key").second_look_model == MODEL
+
+
+@pytest.mark.requirement("SCAN-062")
+async def test_a_clipped_page_with_four_clear_edges_is_read_as_whole() -> None:
+    captured = Captured(message(json.dumps(ANSWER)), message(json.dumps(CLEAR)))
+
+    answer = await read_pages(looking_on(captured), PHOTO, "image/jpeg", "nl")
+
+    assert isinstance(answer, PageReadingResponse)
+    assert [page.framing for page in answer.pages] == ["whole", "whole"]
+    assert len(captured.requests) == 2
+    assert captured.instructions == second_look_at("right")
+
+
+@pytest.mark.requirement("SCAN-064")
+@pytest.mark.parametrize(
+    ("text", "stop_reason", "outcome"),
+    [
+        ("", "refusal", ProviderUnavailable),
+        ('{"page": "right", "top": "cle', "max_tokens", BrokenOutput),
+        (SENTENCE, "end_turn", BrokenOutput),
+        (json.dumps({**CLEAR, "top": "fine"}), "end_turn", BrokenOutput),
+        (json.dumps({**CLEAR, "why": SENTENCE}), "end_turn", BrokenOutput),
+        (json.dumps({**CLEAR, "page": "left"}), "end_turn", BrokenOutput),
+    ],
+    ids=["refused", "cut", "no JSON", "another word", "extra field", "another page"],
+)
+async def test_an_unusable_second_look_comes_with_its_raw_answer(
+    text: str, stop_reason: str, outcome: type, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level("DEBUG", logger="dogear_worker"):
+        output = await look(looking_on(Captured(message(text, stop_reason))))
+
+    assert isinstance(output, BrokenOutput | ProviderUnavailable)
+    assert type(output) is outcome
+    assert output.raw == raw(text, stop_reason, version=SECOND_LOOK_VERSION)
+    for record in caplog.records:
+        assert SENTENCE not in JsonLines().format(record) + record.getMessage()
+
+
+@pytest.mark.requirement("SCAN-064")
+@pytest.mark.parametrize(
+    "fault",
+    [answers(529), raises(httpx2.ConnectError("down"))],
+    ids=["an overload", "a lost connection"],
+)
+async def test_a_second_look_without_an_answer_is_asked_once(fault: Handler) -> None:
+    requests: list[httpx2.Request] = []
+
+    def counted(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        return fault(request)
+
+    assert await look(looking_on(counted)) == ProviderUnavailable()
+    assert len(requests) == 1
+
+
+@pytest.mark.requirement("SCAN-064")
+async def test_the_request_of_a_second_look_ends_within_its_time() -> None:
+    captured = Captured(message(json.dumps(CLEAR)))
+
+    _ = await look(looking_on(captured))
+
+    assert captured.requests[0].extensions["timeout"]["read"] == SECOND_LOOK_TIMEOUT_SECONDS
+    assert SECOND_LOOK_TIMEOUT_SECONDS <= SECOND_LOOK_SECONDS
+
+
+async def test_a_second_look_at_a_photo_that_no_model_takes_is_not_sent() -> None:
+    captured = Captured()
+
+    output = await looking_on(captured).look_again(PHOTO, "image/gif", "only")
+
+    assert output == ProviderUnavailable()
+    assert captured.requests == []

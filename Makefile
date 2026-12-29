@@ -296,7 +296,9 @@ run-worker:
 # `underlines` for whether a model finds pencil underlines on the photos of
 # PHOTOS, a directory outside the repository or in .work/ with their key.json;
 # `pages` for the reading of pages that are turned or cut, on the photos of
-# PHOTOS with their pages.json, which needs macOS; `dictionary-lookup` for the
+# PHOTOS with their pages.json, which needs macOS; `second-look` for the second
+# look at a page that was called cut off, on the photos of PHOTOS with their
+# page-edges.json, which needs macOS too; `dictionary-lookup` for the
 # entries of the dictionary for its words, which asks no model, and `dictionary`
 # for the explanations with and without those entries.
 SET ?= check
@@ -304,7 +306,7 @@ RUN ?=
 TEXTS ?=
 PHOTOS ?=
 BUDGET ?= 15
-eval: ## Evaluate the models: make eval [SET=memory|breaks|questions|basic-questions|words|underlines|pages|dictionary-lookup|dictionary|story-notes|retellings] [RUN=<name>] [TEXTS=<names>] [PHOTOS=<directory>] [BUDGET=15]
+eval: ## Evaluate the models: make eval [SET=memory|breaks|questions|basic-questions|words|underlines|pages|second-look|dictionary-lookup|dictionary|story-notes|retellings] [RUN=<name>] [TEXTS=<names>] [PHOTOS=<directory>] [BUDGET=15]
 	$(UV) python -m evals --set "$(SET)" --run "$(RUN)" --texts "$(TEXTS)" --photos "$(PHOTOS)" --budget "$(BUDGET)"
 
 account: db-migrate ## Create an account: make account NAME=bookworm ROLE=reader

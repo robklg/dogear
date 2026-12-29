@@ -125,7 +125,7 @@ def _key_of(directory: Path) -> Key:
         ) from None
 
 
-def _file_of(directory: Path, number: int, name: str) -> Path:
+def file_of(directory: Path, number: int, name: str) -> Path:
     if name != Path(name).name or "\\" in name or name in {"", ".."}:
         raise PhotosError(f"The file of photo {number} is a path, and a name is asked.")
     photo = directory / name
@@ -136,7 +136,7 @@ def _file_of(directory: Path, number: int, name: str) -> Path:
     return photo
 
 
-def _named_directory(named: str) -> Path:
+def named_directory(named: str) -> Path:
     if not named:
         raise PhotosError("PHOTOS is not set: name the directory of the photos and their key.")
     directory = Path(named)
@@ -170,9 +170,9 @@ async def _views_of(
 
 async def load_views(named: str, pictures: Pictures) -> tuple[View, ...]:
     """Every picture of a run, made before the first request."""
-    directory = _named_directory(named)
+    directory = named_directory(named)
     key = _key_of(directory)
-    files = [_file_of(directory, number, one.file) for number, one in enumerate(key.photos, 1)]
+    files = [file_of(directory, number, one.file) for number, one in enumerate(key.photos, 1)]
     views: list[View] = []
     for number, (photo, keyed) in enumerate(zip(files, key.photos, strict=True), 1):
         language = keyed.language or key.language

@@ -8,7 +8,9 @@ from dataclasses import dataclass, replace
 from typing import override
 
 import httpx
+import httpx2
 import pytest
+from anthropic import DefaultAsyncHttpxClient
 
 from dogear_logs.lines import JsonLines
 from dogear_worker import rubrics, underline_instructions
@@ -21,18 +23,22 @@ from dogear_worker.ports import (
     BrokenOutput,
     CheckWritten,
     LlmProvider,
+    LookedAgain,
+    PageRead,
     PageReader,
     PagesRead,
     ProviderUnavailable,
     UnderlineFinder,
     WordsFound,
 )
+from dogear_worker.providers.anthropic_page_reader import AnthropicPageReader
 from dogear_worker.providers.fixed import FixedProvider
 from dogear_worker.providers.fixed_hard_word_finder import FixedHardWordFinder
 from dogear_worker.providers.fixed_page_reader import FIXED_PAGES, FixedPageReader
 from dogear_worker.providers.fixed_recogniser import FixedRecogniser
 from dogear_worker.providers.fixed_underline_finder import FixedUnderlineFinder
 from dogear_worker.raw_answers import RawAnswers, RecordingPageReader, RecordingProvider
+from dogear_worker.second_look_instructions import PagePlace
 from dogear_worker_contract.assessment import (
     ASSESSMENT_PATH,
     AssessmentRequest,
@@ -388,6 +394,139 @@ async def test_no_log_line_holds_the_text_of_a_raw_answer(
     assert caplog.records
     for record in caplog.records:
         assert SENTENCE not in JsonLines().format(record) + record.getMessage()
+
+
+LOOK_VERSION = "second-look-1"
+
+
+def marked(*framings: str) -> PagesRead:
+    pages = [
+        PageRead(number=number, text=SENTENCE, framing=framing, legibility="clear")
+        for number, framing in enumerate(framings, start=1)
+    ]
+    return PagesRead(pages=pages, model_id="model-a", raw=FIRST)
+
+
+def look_raw(place: PagePlace) -> RawAnswer:
+    return RawAnswer(
+        text=f"{place}: {SENTENCE}",
+        stop_reason="end_turn",
+        model_id="model-b",
+        instructions_version=LOOK_VERSION,
+    )
+
+
+@dataclass
+class LookingReader(ScriptedReader):
+    """Looks again by the place. A missing place never answers."""
+
+    looks: dict[PagePlace, LookedAgain | BrokenOutput | ProviderUnavailable]
+
+    @override
+    async def look_again(
+        self, content: bytes, media_type: str, place: PagePlace
+    ) -> LookedAgain | BrokenOutput | ProviderUnavailable:
+        look = self.looks.get(place)
+        return await never() if look is None else look
+
+
+def served_by_anthropic(reading: str, looks: dict[str, str]) -> AnthropicPageReader:
+    """The Anthropic page reader with a second look, which answers by the place asked."""
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        asked = request.content.decode()
+        text = next(
+            (look for place, look in looks.items() if f"Give '{place}' as the page" in asked),
+            reading,
+        )
+        body = {
+            "id": "msg_1",
+            "type": "message",
+            "role": "assistant",
+            "model": "model-served",
+            "content": [{"type": "text", "text": text}],
+            "stop_reason": "end_turn",
+            "stop_sequence": None,
+            "usage": {"input_tokens": 10, "output_tokens": 10},
+        }
+        return httpx2.Response(200, json=body)
+
+    client = DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler))
+    return AnthropicPageReader(
+        api_key="test-key", http_client=client, second_look_model="model-looking"
+    )
+
+
+@pytest.mark.requirement("KEPT-003")
+@pytest.mark.parametrize(
+    "places", [("only",), ("left", "right")], ids=["one marked page", "two marked pages"]
+)
+async def test_each_second_look_gives_its_raw_answer_after_that_of_the_reading(
+    places: tuple[str, ...],
+) -> None:
+    page = {"number": 1, "text": SENTENCE, "framing": "clipped", "legibility": "clear"}
+    reading = json.dumps({"pages": [page for _ in places]})
+    edges = dict.fromkeys(("top", "right", "bottom", "left"), "clear")
+    looks = {place: json.dumps({"page": place, **edges}) for place in places}
+
+    response = await post(
+        PAGE_READING_RAW_PATH, PAGE_BODY, reader=served_by_anthropic(reading, looks)
+    )
+
+    answer = WithRawAnswers[PageReadingResponse].model_validate_json(response.content)
+    first, *rest = [(each.text, each.instructions_version) for each in answer.raw_answers]
+    assert first == (reading, PAGE_VERSION)
+    # The second looks run together, so either can answer first.
+    assert sorted(rest) == sorted((look, LOOK_VERSION) for look in looks.values())
+    assert [each.framing for each in answer.answer.pages] == ["whole" for _ in places]
+
+
+@pytest.mark.requirement("KEPT-003")
+@pytest.mark.parametrize(
+    "look",
+    [
+        BrokenOutput(("output: the JSON of the format",), raw=look_raw("only")),
+        ProviderUnavailable(raw=look_raw("only")),
+    ],
+    ids=["broken", "refused"],
+)
+async def test_an_unusable_second_look_still_gives_its_raw_answer_and_the_pages(
+    look: BrokenOutput | ProviderUnavailable,
+) -> None:
+    reader = LookingReader([marked("clipped")], {"only": look})
+
+    response = await post(PAGE_READING_RAW_PATH, PAGE_BODY, reader=reader)
+
+    answer = WithRawAnswers[PageReadingResponse].model_validate_json(response.content)
+    assert answer.raw_answers == [FIRST, look_raw("only")]
+    assert [each.framing for each in answer.answer.pages] == ["clipped"]
+
+
+@pytest.mark.requirement("KEPT-003")
+async def test_a_second_look_that_runs_out_of_time_leaves_the_raw_answer_of_the_reading(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("dogear_worker.page_reading.SECOND_LOOK_SECONDS", 0.01)
+    reader = LookingReader([marked("clipped")], {})
+
+    response = await post(PAGE_READING_RAW_PATH, PAGE_BODY, reader=reader)
+
+    answer = WithRawAnswers[PageReadingResponse].model_validate_json(response.content)
+    assert answer.raw_answers == [FIRST]
+    assert [each.framing for each in answer.answer.pages] == ["clipped"]
+
+
+@pytest.mark.requirement("KEPT-003")
+async def test_both_paths_answer_the_same_pages_after_a_second_look() -> None:
+    def reader() -> LookingReader:
+        return LookingReader([marked("clipped")], {"only": LookedAgain(is_whole=True)})
+
+    plain = await post(PAGE_READING_PATH, PAGE_BODY, reader=reader())
+    response = await post(PAGE_READING_RAW_PATH, PAGE_BODY, reader=reader())
+
+    answer = WithRawAnswers[PageReadingResponse].model_validate_json(response.content)
+    assert answer.answer.model_dump(mode="json") == plain.json()
+    assert [each.framing for each in answer.answer.pages] == ["whole"]
 
 
 def test_the_text_of_an_output_holds_no_raw_answer() -> None:

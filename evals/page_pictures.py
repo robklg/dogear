@@ -50,6 +50,9 @@ def crop_of(box: Box, width: int, height: int) -> Crop:
     if x == 0 and y == 0:
         x, y = 1, 1
         wide, high = min(wide, width - 1), min(high, height - 1)
+    # An offset of zero from the left down to the bottom cuts nothing, with status 0.
+    elif x == 0 and y + high >= height:
+        x, wide = 1, min(wide, width - 1)
     return Crop(max(high, 1), max(wide, 1), y, x)
 
 

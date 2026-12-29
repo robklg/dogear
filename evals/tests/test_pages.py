@@ -550,7 +550,16 @@ def test_a_cut_names_its_size_and_its_offset() -> None:
 def test_an_offset_of_zero_in_both_becomes_one_because_sips_would_cut_the_centre() -> None:
     assert crop_of((0.0, 0.0, 0.5, 0.5), 400, 200) == Crop(height=100, width=200, y=1, x=1)
     assert crop_of((0.0, 0.0, 1.0, 1.0), 400, 200) == Crop(height=199, width=399, y=1, x=1)
-    assert crop_of((0.0, 0.5, 1.0, 1.0), 400, 200) == Crop(height=100, width=400, y=100, x=0)
+
+
+def test_a_cut_from_the_left_edge_down_to_the_bottom_starts_one_pixel_in() -> None:
+    # `sips` cuts nothing there and gives the whole picture, with status 0.
+    assert crop_of((0.0, 0.5, 1.0, 1.0), 400, 200) == Crop(height=100, width=399, y=100, x=1)
+    assert crop_of((0.0, 0.5, 0.5, 1.0), 400, 200) == Crop(height=100, width=200, y=100, x=1)
+
+
+def test_a_cut_from_the_left_edge_that_ends_above_the_bottom_stays_as_it_is() -> None:
+    assert crop_of((0.0, 0.5, 1.0, 0.75), 400, 200) == Crop(height=50, width=400, y=100, x=0)
 
 
 def bmp(width: int, height: int, *, red_width: int, red_height: int) -> bytes:

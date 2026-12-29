@@ -84,7 +84,9 @@ _Avoid_: excerpt, fragment, book text
 
 **Story note**: An event with its reason, a character or an open question of a passage, as a model writes it to follow the story, with a literal quote of the passage.
 
-**Framing**: How much of a page its photo shows: whole, partial (lines above or below are missing) or clipped (the edge of the photo cuts words off).
+**Framing**: How much of a page its photo shows: whole (all its text, also where the paper, the page number or a running head goes on outside the photo), partial (lines above or below are missing) or clipped (the edge of the photo cuts words off).
+
+**Second look**: A second request about a photo, for a page that the page reader called partial or clipped: whether an edge of the photo cuts its text. It can make the framing whole and changes nothing else.
 
 **Legibility**: How well the words of a page can be read on its photo: clear, partly or poor.
 
