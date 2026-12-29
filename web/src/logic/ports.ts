@@ -15,6 +15,7 @@ export const problemCodes = [
   "book_author_too_long",
   "book_page_count_out_of_range",
   "book_unknown",
+  "book_not_owned",
   "book_read_too_much",
   "book_cover_unknown",
   "book_search_blank",
@@ -104,6 +105,7 @@ export const codesOfOperation = {
   startReadingSession: [
     "request_malformed",
     "book_unknown",
+    "book_not_owned",
     "reading_session_conflict",
     "reading_session_discarded",
   ],
@@ -136,7 +138,7 @@ export const codesOfOperation = {
     "reading_session_completed",
     "reading_intervals_out_of_order",
   ],
-  finishBook: ["request_malformed", "book_unknown"],
+  finishBook: ["request_malformed", "book_unknown", "book_not_owned"],
   scanPages: [
     "request_malformed",
     "reading_session_unknown",
@@ -433,6 +435,11 @@ export interface Book {
   readonly pageCount?: number;
   /** Whether the core server holds a cover of the book. */
   readonly hasCover: boolean;
+  /**
+   * The names of the accounts that the book belongs to, for a parent and a book that is not one of their own.
+   * Empty where nobody has it any more. Left out for a book of the account that asks.
+   */
+  readonly belongsTo?: readonly string[];
 }
 
 export interface NewBook {
@@ -442,6 +449,8 @@ export interface NewBook {
   readonly pageCount?: number;
   /** The cover of the candidate that the book was chosen from. */
   readonly coverId?: string;
+  /** A book that the account sees, whose cover the new book gets. */
+  readonly coverOfBook?: string;
 }
 
 /** What a search asks. The core server holds the bounds of the page and the author. */

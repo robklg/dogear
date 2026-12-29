@@ -17,7 +17,7 @@ from dogear_application.ports import (
     UnitOfWork,
 )
 from dogear_application.quiz import history_of, time_of
-from dogear_domain.accounts import Account, sees_every_book
+from dogear_domain.accounts import Account, AccountName, sees_every_book
 from dogear_domain.books import (
     SEARCH_PAGES,
     Book,
@@ -64,9 +64,28 @@ class BookDetails:
 
     author: str | None = None
     cover_id: str | None = None
+    # A book that the adder sees, whose cover counts in place of that of `cover_id`.
+    cover_of: BookId | None = None
 
 
 NO_DETAILS = BookDetails()
+
+
+@dataclass(frozen=True, slots=True)
+class ListedBook:
+    """A book as an account sees it in its list."""
+
+    book: Book
+    # The names of the accounts of a book that is not one of the account's own, for a parent only.
+    belongs_to: tuple[AccountName, ...] | None = None
+
+
+async def seen_cover(work: UnitOfWork, account: Account, book_id: BookId) -> Cover | None:
+    """The cover of the book, where the account sees it and it has one."""
+    every = sees_every_book(account)
+    if not await work.books.is_seen(book_id, account.id, every_book=every):
+        return None
+    return await work.books.cover(book_id)
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,9 +138,7 @@ class BookUseCases:
         self, principal: Account, book_id: BookId
     ) -> Cover | Rejected[CoverRejection]:
         async with self.database.begin() as work:
-            every = sees_every_book(principal)
-            seen = await work.books.is_seen(book_id, principal.id, every_book=every)
-            cover = await work.books.cover(book_id) if seen else None
+            cover = await seen_cover(work, principal, book_id)
         if cover is None:
             return Rejected("book_cover_unknown")
         return cover
@@ -138,10 +155,16 @@ class BookUseCases:
         if isinstance(book, Rejected):
             return book
         # No unit of work is open while the catalogue answers: it may take 10 seconds.
-        cover = await self.fetch_cover(details.cover_id)
-        if cover is not None:
-            book = replace(book, has_cover=True)
+        cover = None
+        if details.cover_of is None:
+            cover = await self.fetch_cover(details.cover_id)
         async with self.database.begin() as work:
+            if details.cover_of is not None:
+                account = await work.accounts.account(adder)
+                if account is None:
+                    raise LookupError(f"account {adder} is not stored")
+                cover = await seen_cover(work, account, details.cover_of)
+            book = replace(book, has_cover=cover is not None)
             await work.books.add(book, self.clock.now(), adder, cover)
         return book
 
@@ -152,12 +175,19 @@ class BookUseCases:
         answer = await self.catalogue.cover(cover_id)
         return None if isinstance(answer, Rejected) else answer
 
-    async def list_all(self, principal: Account) -> Sequence[Book]:
+    async def list_all(self, principal: Account) -> Sequence[ListedBook]:
         """The books that this account sees."""
         async with self.database.begin() as work:
-            if sees_every_book(principal):
-                return await work.books.list_all()
-            return await work.books.list_of(principal.id)
+            if not sees_every_book(principal):
+                return [ListedBook(book) for book in await work.books.list_of(principal.id)]
+            household = await work.accounts.household()
+            owners = await work.books.owners()
+            listed: list[ListedBook] = []
+            for book in await work.books.list_all():
+                of = owners.get(book.id, frozenset[AccountId]())
+                names = tuple(each.name for each in household if each.id in of)
+                listed.append(ListedBook(book, None if principal.id in of else names))
+            return listed
 
     async def delete(
         self, principal: Account, book_id: BookId

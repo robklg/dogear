@@ -74,6 +74,11 @@ export function readForOf(startedAt: string, stoppedAt: string, locale: string, 
   return time === null ? { message: "readForUnderMinute", values: {} } : { message: "readFor", values: { time } };
 }
 
+/** Names as a list in words: "Bookworm and Owl". */
+export function namesInWords(names: readonly string[], locale: string): string {
+  return new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(names);
+}
+
 /** A moment by the calendar and the clock of the device: "Saturday, March 14 at 4:00 PM". */
 export function momentInWords(moment: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, {

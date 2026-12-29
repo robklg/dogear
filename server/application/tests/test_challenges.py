@@ -598,6 +598,59 @@ async def test_a_deleted_book_takes_the_points_of_its_speed_challenge(app: App) 
     assert await app.balance() == 0
 
 
+async def parent_stored(app: App) -> None:
+    async with app.database.begin() as work:
+        parent = Account(id=PARENT, name=AccountName("Parent"), role="parent")
+        assert await work.accounts.add(parent, PasswordHash("a hash"))
+
+
+async def read_by_the_parent(app: App, *, own: bool) -> BookId:
+    """Three reading sessions of the parent, in their own book or in one of a reader."""
+    await parent_stored(app)
+    await app.set_goals("reading_speed", account=PARENT)
+    book = await app.add_book(PARENT if own else READER)
+    if not own:
+        app.database.link(book, PARENT)
+    for number in range(3):
+        _ = await app.read(book, number, minutes=5, words=500, reader=PARENT)
+    return book
+
+
+async def taken_from_the_parent(app: App, book: BookId) -> None:
+    async with app.database.begin() as work:
+        await work.books.unlink(book, PARENT)
+
+
+@pytest.mark.requirement("CHAL-014")
+async def test_no_speed_is_asked_in_the_book_of_another(app: App) -> None:
+    book = await read_by_the_parent(app, own=False)
+    await taken_from_the_parent(app, book)
+
+    found = await app.offered(drawn(10, "reading_speed", KINDS_OF_SPEED, PARENT), PARENT)
+
+    assert found.offer.kind == "weekly_reading_time"
+
+
+@pytest.mark.requirement("CHAL-014")
+@pytest.mark.parametrize("accepted", [False, True])
+@pytest.mark.parametrize("own", [False, True])
+async def test_a_speed_challenge_is_told_only_in_a_book_of_the_account(
+    app: App, *, accepted: bool, own: bool
+) -> None:
+    book = await read_by_the_parent(app, own=own)
+    on = drawn(10, "reading_speed", KINDS_OF_SPEED, PARENT)
+    found = await app.offered(on, PARENT)
+    assert found.offer.kind == "reading_speed"
+    if accepted:
+        _ = await app.answer(found.offer.id, "accepted", on, account=PARENT)
+    if not own:
+        await taken_from_the_parent(app, book)
+
+    told = await app.of_day(on, PARENT)
+
+    assert (told is not None) == own
+
+
 @pytest.mark.requirement("CHAL-004")
 async def test_a_parent_gets_the_challenges_of_its_goals_and_else_the_weekly_one(
     app: App,

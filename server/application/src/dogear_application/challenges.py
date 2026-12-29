@@ -33,7 +33,7 @@ from dogear_derived.challenges import (
 )
 from dogear_derived.reading import since_last_finish
 from dogear_derived.words import to_check
-from dogear_domain.accounts import Account, sees_every_book
+from dogear_domain.accounts import Account
 from dogear_domain.assessment import Question, answer_question, asked_again
 from dogear_domain.challenges import (
     ChallengeAnswer,
@@ -94,7 +94,7 @@ async def told(
     if not may_stand(offer, answers, day):
         return None
     if offer.book is not None and not await work.books.is_seen(
-        offer.book, account.id, every_book=sees_every_book(account)
+        offer.book, account.id, every_book=False
     ):
         return None
     points = entry_of(offer.kind).points
@@ -231,6 +231,9 @@ class ChallengeUseCases:
                 questions = await work.unknown_words.questions_of(due)
                 words = [word for word in due if word in questions]
         book = None if last is None or not since else last.book
+        # In a book of another account the reader starts nothing, so it is asked no speed.
+        if book is not None and not await work.books.is_seen(book, account.id, every_book=False):
+            book = None
         return SoFar(day, reads, book, frozenset(since), words), questions
 
     async def answer(

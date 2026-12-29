@@ -303,6 +303,8 @@ export interface FakeCoreServer
     StatisticsApi,
     ScanApi,
     WordsApi {
+  /** Make a book that of this account alone, and add the account to the household where it is missing. */
+  giveBook: (bookId: string, account: Account) => void;
   /** Give the account points beside those that it earned. */
   givePoints: (account: Account, points: number) => void;
   /** Let the account own a theme, as if it had bought it for nothing. */
@@ -660,6 +662,14 @@ export function fakeCoreServer(
       answer((sender) => core.answerChallengeQuestion(sender, challengeId, questionId, { ...chosen })),
     listThemes: async () => answer(core.listThemes),
     buyTheme: async (theme, price) => answer((sender) => core.buyTheme(sender, { theme, price })),
+    giveBook: (bookId, account) => {
+      const { accounts, bookOwners = [] } = household;
+      household = {
+        ...household,
+        accounts: accounts.some((other) => other.id === account.id) ? accounts : [...accounts, account],
+        bookOwners: [...bookOwners.filter((entry) => entry.bookId !== bookId), { bookId, accountId: account.id }],
+      };
+    },
     givePoints: (account, points) => {
       household = { ...household, gifts: [...(household.gifts ?? []), { accountId: account.id, points }] };
     },

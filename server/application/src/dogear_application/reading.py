@@ -113,9 +113,8 @@ type GivenWords = Sequence[tuple[str, Way]]
 type Unknown = Literal["reading_session_unknown"]
 type PagesCompleteRejection = LanguageRejection | Unknown | Literal["reading_session_not_completed"]
 type AnswerQuestionRejection = Unknown | AnswerRejection | Literal["question_unknown"]
-type StartRejection = Literal[
-    "book_unknown", "reading_session_conflict", "reading_session_discarded"
-]
+type BookRefusal = Literal["book_unknown", "book_not_owned"]
+type StartRejection = BookRefusal | Literal["reading_session_conflict", "reading_session_discarded"]
 type PagePhotoRejection = Literal["page_photo_too_large", "page_photo_malformed"]
 type NewScanRejection = (
     PagePhotoRejection
@@ -165,14 +164,23 @@ def owned(session: ReadingSession | None, reader: AccountId) -> ReadingSession |
     return session
 
 
-async def sees(work: UnitOfWork, reader: AccountId, book: BookId) -> bool:
-    """Whether the account sees the book (BOOK-016). The book is held, for a write that names it."""
+async def not_readable(
+    work: UnitOfWork, reader: AccountId, book: BookId
+) -> Rejected[BookRefusal] | None:
+    """Why the account may not read in the book (BOOK-016), or None for a book of its own.
+
+    The book is held, for a write that names it.
+    """
     account = await work.accounts.account(reader)
     if account is None:
-        return False
+        return Rejected("book_unknown")
     # A deletion and this write take turns, so this one sees what that one left.
     await work.books.hold(book)
-    return await work.books.is_seen(book, reader, every_book=sees_every_book(account))
+    if await work.books.is_seen(book, reader, every_book=False):
+        return None
+    if await work.books.is_seen(book, reader, every_book=sees_every_book(account)):
+        return Rejected("book_not_owned")
+    return Rejected("book_unknown")
 
 
 def with_intervals(
@@ -305,18 +313,18 @@ class ReadingUseCases:
             # Told first: a device that waits for the book would wait for nothing.
             if await work.reading_sessions.is_discarded(session_id):
                 return Rejected("reading_session_discarded")
-            if not await sees(work, reader, book):
-                return Rejected("book_unknown")
-            if await work.reading_sessions.add(started):
+            refusal = await not_readable(work, reader, book)
+            if refusal is None and await work.reading_sessions.add(started):
                 return ReadingSessionView(started)
+            # A repeat of a lost answer counts, also once the book is no longer the reader's.
             recorded = await work.reading_sessions.get(session_id)
-            if recorded is None or (recorded.reader, recorded.book, recorded.started_at) != (
+            if recorded is not None and (recorded.reader, recorded.book, recorded.started_at) == (
                 reader,
                 book,
                 at,
             ):
-                return Rejected("reading_session_conflict")
-            return await view_of(work, recorded)
+                return await view_of(work, recorded)
+            return refusal or Rejected("reading_session_conflict")
 
     async def get(
         self, reader: AccountId, session_id: ReadingSessionId
@@ -743,10 +751,11 @@ class ReadingUseCases:
 
     async def finish_book(
         self, reader: AccountId, book: BookId, at: datetime
-    ) -> Rejected[Literal["book_unknown"]] | None:
+    ) -> Rejected[BookRefusal] | None:
         """Record that the reader finished the book."""
         async with self.database.begin() as work:
-            if not await sees(work, reader, book):
-                return Rejected("book_unknown")
+            refusal = await not_readable(work, reader, book)
+            if refusal is not None:
+                return refusal
             await work.pages.finish(FinishedBook(reader=reader, book=book, finished_at=at))
         return None

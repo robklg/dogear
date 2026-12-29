@@ -14,14 +14,15 @@ function isBook(value: unknown): value is Book {
   if (!isRecord(value)) {
     return false;
   }
-  const { id, title, language, author, pageCount, hasCover } = value;
+  const { id, title, language, author, pageCount, hasCover, belongsTo } = value;
   return (
     isString(id) &&
     isString(title) &&
     isLanguageCode(language) &&
     (author === undefined || isString(author)) &&
     (pageCount === undefined || typeof pageCount === "number") &&
-    typeof hasCover === "boolean"
+    typeof hasCover === "boolean" &&
+    (belongsTo === undefined || (Array.isArray(belongsTo) && belongsTo.every(isString)))
   );
 }
 

@@ -963,7 +963,7 @@ export interface CoreServer {
   readonly listThemes: (sender: Account | null) => Outcome<ThemeList>;
   /** The sender buys a theme at the price that they confirmed, and is answered with the list. */
   readonly buyTheme: (sender: Account | null, purchase: ThemePurchase) => Outcome<ThemeList>;
-  /** A reader gets their own books, and a parent every book. */
+  /** A reader gets their own books, and a parent every book, with whose each one is that is not their own. */
   readonly listBooks: (sender: Account | null) => Outcome<readonly Book[]>;
   readonly addBook: (sender: Account | null, book: NewBook) => Outcome<Book>;
   /** Refused where more is read in the book than a deletion may take with it. */
@@ -1259,6 +1259,24 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
     );
   }
 
+  /** Why the account may not start to read the book or finish it, or null where the book is its own. */
+  function mayNotRead(account: Account, bookId: string): "book_not_owned" | "book_unknown" | null {
+    if (!sees(account, bookId)) {
+      return "book_unknown";
+    }
+    return ownersOf(bookId).includes(account.id) ? null : "book_not_owned";
+  }
+
+  /** The book as the account is told it: with the names of the accounts that it belongs to, where it is not one of them. */
+  function listedFor(account: Account, book: Book): Book {
+    const owners = ownersOf(book.id);
+    if (currentOf(account).role !== "parent" || owners.includes(account.id)) {
+      return book;
+    }
+    const named = [...store.read().accounts].sort(byName).filter((other) => owners.includes(other.id));
+    return { ...book, belongsTo: named.map((other) => other.name) };
+  }
+
   function deleteBook(account: Account, bookId: string): Outcome<null> {
     if (!sees(account, bookId)) {
       return refused("book_unknown");
@@ -1467,7 +1485,14 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         return confirmed(changed);
       }),
     listBooks: (sender) =>
-      asSignedIn(sender, (account) => confirmed(store.read().books.filter((book) => sees(account, book.id)))),
+      asSignedIn(sender, (account) =>
+        confirmed(
+          store
+            .read()
+            .books.filter((book) => sees(account, book.id))
+            .map((book) => listedFor(account, book)),
+        ),
+      ),
     deleteBook: (sender, bookId) => asSignedIn(sender, (account) => deleteBook(currentOf(account), bookId)),
     addBook: (sender, newBook) =>
       asSignedIn(sender, (account) => {
@@ -1491,8 +1516,12 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
           return refused("book_page_count_out_of_range");
         }
         const { books, booksAdded = books.length, bookOwners = [] } = store.read();
-        // A cover that the catalogue does not give leaves the book without one.
-        const hasCover = newBook.coverId !== undefined && knowsCover(newBook.coverId);
+        // A cover that is not to be had leaves the book without one. That of a book counts before one of the catalogue.
+        const { coverOfBook, coverId } = newBook;
+        const hasCover =
+          coverOfBook === undefined
+            ? coverId !== undefined && knowsCover(coverId)
+            : sees(account, coverOfBook) && books.some((other) => other.id === coverOfBook && other.hasCover);
         const book: Book = {
           id: bookIdOf(booksAdded + 1),
           title,
@@ -1578,9 +1607,7 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         if (store.read().discarded.includes(readingSessionId)) {
           return refused("reading_session_discarded");
         }
-        if (!sees(account, start.bookId)) {
-          return refused("book_unknown");
-        }
+        const refusal = mayNotRead(account, start.bookId);
         const found = recorded(readingSessionId);
         if (found !== undefined) {
           // The identifier is taken: a repeat gets the recorded state, another start a conflict.
@@ -1589,7 +1616,11 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
             found.accountId === account.id &&
             readingSession.bookId === start.bookId &&
             isSameMoment(start.startedAt, readingSession.startedAt);
-          return isRepeat ? confirmed(readingSession) : refused("reading_session_conflict");
+          // A repeat is answered also in a book that is no longer the account's own: the fact stays.
+          return isRepeat ? confirmed(readingSession) : refused(refusal ?? "reading_session_conflict");
+        }
+        if (refusal !== null) {
+          return refused(refusal);
         }
         // The goals of the first start stay. A start without goals records none.
         const { goals = [], ...rest } = start;
@@ -1765,8 +1796,9 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       }),
     finishBook: (sender, bookId, { finishedAt }) =>
       asSignedIn(sender, (account) => {
-        if (!sees(account, bookId)) {
-          return refused("book_unknown");
+        const refusal = mayNotRead(account, bookId);
+        if (refusal !== null) {
+          return refused(refusal);
         }
         change((household) => ({
           ...household,

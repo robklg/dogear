@@ -12,6 +12,7 @@ from dogear_application.ports import (
     Catalogue,
     CatalogueRejection,
     CoverRejection,
+    PasswordHash,
 )
 from dogear_domain.accounts import Account, AccountName
 from dogear_domain.books import (
@@ -39,27 +40,103 @@ FOX = Candidate(
 PICTURE = Cover(b"\xff\xd8\xff\xe0 a picture of a fox")
 # A parent sees every book, so an empty list says that none is stored.
 PARENT = Account(id=AccountId(UUID(int=1)), name=AccountName("A parent"), role="parent")
+READER = Account(id=AccountId(UUID(int=101)), name=AccountName("Reader 101"), role="reader")
+OTHER = Account(id=AccountId(UUID(int=102)), name=AccountName("Reader 102"), role="reader")
+
+
+@pytest.fixture
+async def household(with_readers: MemoryDatabase) -> None:
+    async with with_readers.begin() as work:
+        _ = await work.accounts.add(PARENT, PasswordHash("a hash"))
+
+
+async def listed(books: BookUseCases) -> list[Book]:
+    return [each.book for each in await books.list_all(PARENT)]
+
+
+async def covered(books: BookUseCases, catalogue: ScriptedCatalogue) -> Book:
+    """A book of a reader with the cover of a candidate, after which nothing was asked."""
+    catalogue.covers["8461797"] = PICTURE
+    book = await books.add(
+        READER.id, "The Fox and the Crow", "en", 48, BookDetails(cover_id="8461797")
+    )
+    assert isinstance(book, Book)
+    catalogue.asked_covers.clear()
+    return book
+
+
+async def copied(books: BookUseCases, adder: Account, details: BookDetails) -> Book:
+    book = await books.add(adder.id, "The Fox and the Crow", "en", 48, details)
+    assert isinstance(book, Book)
+    return book
+
+
+@pytest.mark.requirement("BOOK-005")
+@pytest.mark.usefixtures("household")
+async def test_a_book_keeps_the_cover_of_a_book_that_the_account_sees(
+    books: BookUseCases, catalogue: ScriptedCatalogue
+) -> None:
+    other = await covered(books, catalogue)
+
+    book = await copied(books, PARENT, BookDetails(cover_of=other.id))
+    assert await books.delete(READER, other.id) is None
+
+    assert book.has_cover
+    assert await books.stored_cover(PARENT, book.id) == PICTURE
+    assert catalogue.asked_covers == []
+
+
+@pytest.mark.requirement("BOOK-005")
+@pytest.mark.parametrize("why", ["without a cover", "not stored", "not seen"])
+@pytest.mark.usefixtures("household")
+async def test_a_book_is_added_without_a_cover_that_no_book_gives(
+    books: BookUseCases, catalogue: ScriptedCatalogue, why: str
+) -> None:
+    adder, named = PARENT, BookId(UUID(int=999))
+    if why == "without a cover":
+        named = (await copied(books, READER, BookDetails())).id
+    if why == "not seen":
+        adder, named = OTHER, (await covered(books, catalogue)).id
+
+    book = await copied(books, adder, BookDetails(cover_of=named))
+
+    assert not book.has_cover
+    assert await books.stored_cover(adder, book.id) == Rejected("book_cover_unknown")
+
+
+@pytest.mark.requirement("BOOK-005")
+@pytest.mark.usefixtures("household")
+async def test_the_cover_of_a_book_counts_in_place_of_that_of_a_candidate(
+    books: BookUseCases, catalogue: ScriptedCatalogue
+) -> None:
+    other = await covered(books, catalogue)
+    catalogue.covers["1"] = Cover(b"\xff\xd8\xff\xe0 a picture of a crow")
+
+    book = await copied(books, PARENT, BookDetails(cover_id="1", cover_of=other.id))
+
+    assert await books.stored_cover(PARENT, book.id) == PICTURE
+    assert catalogue.asked_covers == []
 
 
 async def test_an_added_book_is_listed(books: BookUseCases) -> None:
     book = await books.add(PARENT.id, "The Fox and the Crow", "en", 48)
 
     assert isinstance(book, Book)
-    assert await books.list_all(PARENT) == [book]
+    assert await listed(books) == [book]
 
 
 async def test_books_are_listed_in_the_order_in_which_they_were_added(books: BookUseCases) -> None:
     first = await books.add(PARENT.id, "The Fox and the Crow", "en", 48)
     second = await books.add(PARENT.id, "De vos en de raaf", "nl", None)
 
-    assert await books.list_all(PARENT) == [first, second]
+    assert await listed(books) == [first, second]
 
 
 async def test_a_refused_book_is_not_stored(books: BookUseCases) -> None:
     book = await books.add(PARENT.id, "  ", "en", 48)
 
     assert book == Rejected("book_title_blank")
-    assert await books.list_all(PARENT) == []
+    assert await listed(books) == []
 
 
 async def test_a_book_keeps_its_author(books: BookUseCases) -> None:
@@ -69,7 +146,7 @@ async def test_a_book_keeps_its_author(books: BookUseCases) -> None:
 
     assert isinstance(book, Book)
     assert book.author == "Aesop"
-    assert await books.list_all(PARENT) == [book]
+    assert await listed(books) == [book]
 
 
 async def test_an_author_that_is_too_long_refuses_the_book(books: BookUseCases) -> None:
@@ -78,7 +155,7 @@ async def test_an_author_that_is_too_long_refuses_the_book(books: BookUseCases) 
     )
 
     assert book == Rejected("book_author_too_long")
-    assert await books.list_all(PARENT) == []
+    assert await listed(books) == []
 
 
 @pytest.mark.requirement("BOOK-003")
@@ -214,7 +291,7 @@ async def test_a_book_added_with_a_cover_stores_the_cover(
 
     assert isinstance(book, Book)
     assert book.has_cover
-    assert await books.list_all(PARENT) == [book]
+    assert await listed(books) == [book]
     assert await books.stored_cover(PARENT, book.id) == PICTURE
 
 

@@ -24,6 +24,7 @@ const recoveries: Recoveries = {
   startReadingSession: {
     request_malformed: "keep",
     book_unknown: "wait",
+    book_not_owned: "keep",
     reading_session_conflict: "keep",
     reading_session_discarded: "keep",
   },
@@ -68,6 +69,7 @@ const recoveries: Recoveries = {
   finishBook: {
     request_malformed: "keep",
     book_unknown: "keep",
+    book_not_owned: "keep",
   },
   scanPages: {
     request_malformed: "keep",

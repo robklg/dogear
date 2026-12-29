@@ -71,7 +71,7 @@ export interface BookmarkPorts {
     Reading,
     "accountId" | "session" | "sessions" | "pendingWrites" | "statedTimes" | "takenTime" | "start"
   >;
-  readonly books: Pick<Books, "current">;
+  readonly books: Pick<Books, "current" | "belongsTo">;
   readonly navigation: Pick<Navigation, "home">;
   /** The language of the app, in which a retelling is asked for. */
   readonly language: ReadonlySignal<LanguageCode>;
@@ -337,7 +337,7 @@ export function createBookmarks(ports: BookmarkPorts): Bookmarks {
     }),
     start: () => {
       const book = books.current.peek();
-      if (book !== null) {
+      if (book !== null && books.belongsTo(book.id) === null) {
         reading.start(book.id);
         // Behind the reading session, so that the reader comes back to the books.
         navigation.home();

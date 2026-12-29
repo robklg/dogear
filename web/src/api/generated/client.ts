@@ -915,7 +915,7 @@ export const getListBooksUrl = () => {
 }
 
 /**
- * A reader sees their own books, and a parent every book of the household.
+ * A reader sees their own books, and a parent every book of the household. A parent is told whose book each other book is.
  * @summary List the books that the account sees
  */
 export const listBooks = async ( options?: RequestInit): Promise<listBooksResponse> => {
@@ -2017,6 +2017,11 @@ export type finishBookResponse401 = {
   status: 401
 }
 
+export type finishBookResponse409 = {
+  data: Problem
+  status: 409
+}
+
 export type finishBookResponse422 = {
   data: RefusedResponse
   status: 422
@@ -2030,7 +2035,7 @@ export type finishBookResponse500 = {
 export type finishBookResponseSuccess = (finishBookResponse204) & {
   headers: Headers;
 };
-export type finishBookResponseError = (finishBookResponse401 | finishBookResponse422 | finishBookResponse500) & {
+export type finishBookResponseError = (finishBookResponse401 | finishBookResponse409 | finishBookResponse422 | finishBookResponse500) & {
   headers: Headers;
 };
 

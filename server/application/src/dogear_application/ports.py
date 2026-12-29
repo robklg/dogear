@@ -238,6 +238,10 @@ class Books(Protocol):
         """Whether the book is stored and is one of the account, or the account sees every book."""
         ...
 
+    async def owners(self) -> Mapping[BookId, AbstractSet[AccountId]]:
+        """The accounts that each book belongs to. A book that nobody has is left out."""
+        ...
+
     async def cover(self, book_id: BookId) -> Cover | None:
         """Return the cover of the book, or None when it has none or is unknown."""
         ...

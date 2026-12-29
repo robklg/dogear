@@ -72,7 +72,7 @@ def _add_list_books(
         operation_id="listBooks",
         tags=["books"],
         summary="List the books that the account sees",
-        description="A reader sees their own books, and a parent every book of the household.",
+        description="A reader sees their own books, and a parent every book of the household. A parent is told whose book each other book is.",
         response_description="The books that the account sees.",
         dependencies=wiring.dependencies.get("list_books"),
     )

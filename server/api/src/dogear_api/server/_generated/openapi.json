@@ -778,7 +778,7 @@
    "get": {
     "operationId": "listBooks",
     "summary": "List the books that the account sees",
-    "description": "A reader sees their own books, and a parent every book of the household.",
+    "description": "A reader sees their own books, and a parent every book of the household. A parent is told whose book each other book is.",
     "tags": [
      "books"
     ],
@@ -1302,7 +1302,7 @@
       "$ref": "#/components/responses/NotSignedIn"
      },
      "409": {
-      "description": "A reading session with this identifier exists with another book or start, or was discarded.",
+      "description": "A reading session with this identifier exists with another book or start, or was discarded, or the book belongs to another account.",
       "content": {
        "application/json": {
         "schema": {
@@ -1795,6 +1795,19 @@
      },
      "401": {
       "$ref": "#/components/responses/NotSignedIn"
+     },
+     "409": {
+      "description": "The book belongs to another account.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        },
+        "example": {
+         "code": "book_not_owned"
+        }
+       }
+      }
      },
      "422": {
       "$ref": "#/components/responses/Refused"
@@ -3265,6 +3278,7 @@
        "book_author_too_long",
        "book_page_count_out_of_range",
        "book_unknown",
+       "book_not_owned",
        "book_read_too_much",
        "book_cover_unknown",
        "book_search_blank",
@@ -3984,6 +3998,12 @@
       "pattern": "^([0-9]{1,12}|gb-[A-Za-z0-9_-]{1,32})$",
       "description": "The cover of the candidate that the book was chosen from. The core server stores the cover with the book.",
       "example": "8461797"
+     },
+     "coverOfBook": {
+      "type": "string",
+      "format": "uuid",
+      "description": "A book that the account sees, whose cover the core server copies to the new book. It counts in place of `coverId`.",
+      "example": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"
      }
     }
    },
@@ -4029,6 +4049,18 @@
       "type": "boolean",
       "description": "Whether the core server holds a cover of the book.",
       "example": true
+     },
+     "belongsTo": {
+      "type": "array",
+      "description": "The names of the accounts that the book belongs to, by name, for a parent and a book that is not one of their own. Empty where nobody has it any more. Left out for a book of the account that asks.",
+      "example": [
+       "Bookworm"
+      ],
+      "items": {
+       "type": "string",
+       "description": "The name of an account.",
+       "example": "Bookworm"
+      }
      }
     }
    },

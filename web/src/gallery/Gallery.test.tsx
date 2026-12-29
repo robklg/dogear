@@ -61,6 +61,20 @@ test("SCAN-065 SCAN-066 the gallery shows photos that are being read and that ca
   }
 });
 
+test("SCREEN-096 SCREEN-097 the gallery shows the screens of a book of another account", () => {
+  render(<Gallery />);
+
+  for (const theme of ["light", "dark"]) {
+    const samples = screen.getByRole("region", { name: `The ${theme} theme` });
+    const names = Array.from(samples.querySelectorAll<HTMLElement>("[data-sample^='book-of-another-']"), (sample) =>
+      sample.getAttribute("data-sample"),
+    );
+    expect(names).toEqual(
+      ["books", "book", "unfinished", "two", "nobody"].map((name) => `book-of-another-${name}`),
+    );
+  }
+});
+
 test("SCREEN-094 the gallery shows the note of the kept photos for seven days and for one", () => {
   render(<Gallery />);
 

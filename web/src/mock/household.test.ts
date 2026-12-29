@@ -212,6 +212,17 @@ test("BOOK-016 a book and a reading session are those of their account", async (
   expect(await api.startReadingSession(first, { bookId, startedAt })).toEqual(rejected("book_unknown"));
 });
 
+test("BOOK-016 BOOK-018 a parent sees whose a reader's book is, and neither reads nor finishes it", async () => {
+  loadPage();
+  await signIn("Bookworm");
+  const bookId = await addFox();
+  await signIn("parent");
+
+  expect(await api.listBooks()).toMatchObject({ kind: "confirmed", data: [{ id: bookId, belongsTo: ["Bookworm"] }] });
+  expect(await api.startReadingSession(first, { bookId, startedAt })).toEqual(rejected("book_not_owned"));
+  expect(await api.finishBook(bookId, { finishedAt: later })).toEqual(rejected("book_not_owned"));
+});
+
 test("BOOK-017 the household deletes a book with little read in it", async () => {
   const { bookId } = await reading();
 

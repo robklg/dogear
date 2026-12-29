@@ -87,6 +87,7 @@ export { attemptOptional, attemptStorage } from "./stored";
 export type { Fault, FaultNotices } from "./faults";
 export type { DeviceReadingSession, PendingWrite, Rejection } from "./device-record";
 export { flagOf } from "./flags";
+export { namesInWords } from "./format";
 export { everyLanguage, languageCodeOf, languageName, languageOfApp } from "./languages";
 export type { Language, LanguageCode } from "./languages";
 export { rejectionMessage } from "./message-keys";

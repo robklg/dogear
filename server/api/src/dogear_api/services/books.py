@@ -1,5 +1,6 @@
 """The books of the household."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import override
 from uuid import UUID
@@ -25,7 +26,7 @@ COVER_HEADERS = {
 }
 
 
-def book_model(book: Book) -> models.Book:
+def book_model(book: Book, belongs_to: Sequence[str] | None = None) -> models.Book:
     """A field without a value is left out of the answer, as the HTTP contract says."""
     fields: dict[str, object] = {
         "id": book.id,
@@ -37,6 +38,9 @@ def book_model(book: Book) -> models.Book:
         fields["author"] = book.author
     if book.page_count is not None:
         fields["pageCount"] = book.page_count
+    # An empty list is a value: nobody has the book any more.
+    if belongs_to is not None:
+        fields["belongsTo"] = list(belongs_to)
     return models.Book.model_validate(fields)
 
 
@@ -90,8 +94,8 @@ class Books(BooksService[Account]):
     async def list_books(
         self, *, principal: Account
     ) -> models.BookList | HTTPResult[models.BookList | models.Problem] | Response:
-        books = await self.use_cases.list_all(principal)
-        return models.BookList(books=[book_model(book) for book in books])
+        listed = await self.use_cases.list_all(principal)
+        return models.BookList(books=[book_model(each.book, each.belongs_to) for each in listed])
 
     @override
     async def add_book(
@@ -102,7 +106,8 @@ class Books(BooksService[Account]):
         nulls = {name for name in body.model_fields_set if getattr(body, name) is None}
         if nulls:
             return refused("request_malformed")
-        details = BookDetails(body.author, body.coverId)
+        cover_of = None if body.coverOfBook is None else BookId(body.coverOfBook)
+        details = BookDetails(body.author, body.coverId, cover_of)
         book = await self.use_cases.add(
             principal.id, body.title, body.language, body.pageCount, details
         )

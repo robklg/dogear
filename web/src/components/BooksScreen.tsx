@@ -4,6 +4,7 @@ import { useId, useLayoutEffect } from "preact/hooks";
 import type { Book, Line, Logic } from "../logic";
 import { fill, messages } from "../messages";
 import { changeScreen } from "../motion";
+import { nameWithWhose, WhoseBook } from "./BookOfAnother";
 import { ChallengeOnBooks } from "./ChallengeNote";
 import { Button } from "./ui/Button";
 import { Cover } from "./ui/Cover";
@@ -57,6 +58,7 @@ function CurrentBook({ logic, book }: BookProps): JSX.Element {
         {book.title}
       </h2>
       {book.author === undefined ? null : <p class="author">{book.author}</p>}
+      <WhoseBook names={logic.books.belongsTo(book.id)} />
     </section>
   );
 }
@@ -68,10 +70,12 @@ function CurrentBook({ logic, book }: BookProps): JSX.Element {
 function SpineButton({ logic, book, left }: BookProps & { readonly left: boolean }): JSX.Element {
   const text = messages.value;
   const isMarked = logic.unfinished.bookIds.value.has(book.id);
+  const chooses = fill(isMarked ? text.chooseUnfinishedBook : text.chooseBook, { title: book.title });
   return (
     <Button
       variant="spine"
-      name={fill(isMarked ? text.chooseUnfinishedBook : text.chooseBook, { title: book.title })}
+      // Two books can have one title, so the name of the button says whose a book of another account is.
+      name={nameWithWhose(chooses, logic.books.belongsTo(book.id))}
       press={() => {
         changeScreen(() => {
           chosen.id = book.id;

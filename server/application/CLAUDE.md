@@ -241,18 +241,27 @@ If the LLM names no title and no ISBN, then the core server shall answer with
 the code `book_not_recognised`.
 Rationale: an empty recognition starts no search.
 
-### BOOK-005 A book keeps the cover of its candidate
-When a book is added with the cover of a candidate, the core server shall
-store the cover in the same unit of work as the book. If the catalogue does
-not give the cover, then the core server shall add the book without a cover.
-Rationale: a stored cover does not depend on the catalogue, and a missing
-picture stops nobody from adding a book.
+### BOOK-005 A book keeps the cover that it is added with
+When a book is added with the cover of a candidate, or with that of a book that
+the account sees, the core server shall store the cover in the same unit of work
+as the book. If that cover is not to be had, then the core server shall add the
+book without a cover.
+Rationale: a stored cover depends neither on the catalogue nor on another book,
+and a missing picture stops nobody from adding a book.
 
-### BOOK-016 Whose books an account sees
-The core server shall show a book, list it, give its cover, and accept a
-reading session or a finish of it, only to the account that added it and to a
-parent.
-Rationale: what a reader reads is theirs, and a parent follows every reader.
+### BOOK-016 Whose books an account sees and reads
+The core server shall show a book, list it and give its cover only to the
+account that it belongs to and to a parent, and record a new reading session or
+a finish of it only for the account that it belongs to.
+Rationale: what a reader reads is theirs, and a parent follows every reader. A
+parent who reads a book too reads it as a book of their own.
+
+### BOOK-018 Whose book it is
+When a parent asks for the books, the core server shall name, for each book that
+is not one of their own, the accounts that it belongs to.
+Rationale: a parent sees at once that a book is one of a reader, and why they
+cannot start to read in it. A reader sees no other account (ACC-007), and is told
+none.
 
 ### BOOK-017 A book can be deleted while little is read in it
 When an account deletes a book that it sees, the core server shall delete what
@@ -389,11 +398,11 @@ with the moment and the date of the core server.
 Rationale: a time zone moves a date by one day at most. A wrong clock would end a
 challenge at once or keep the next one away for years.
 
-### CHAL-014 A challenge in a book that is gone
-If an account does not see the book of its challenge of a reading speed
-(BOOK-016), then the core server shall answer without that challenge.
-Rationale: a deleted book takes its reading sessions along (BOOK-017), so the
-challenge cannot be met, and its text has no title.
+### CHAL-014 A challenge in a book that the account does not read
+If a book does not belong to the account (BOOK-016), then the core server shall
+make no challenge of a reading speed in it, and answer without one that was made.
+Rationale: a deleted book takes its reading sessions along (BOOK-017), and in a
+book of another account the reader cannot start, so the challenge cannot be met.
 
 ### THEME-005 The themes of an account
 When an account asks for its themes, the core server shall answer with its

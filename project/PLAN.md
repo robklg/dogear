@@ -89,6 +89,12 @@ nothing about people.
   session runs or awaits its summary. Decide how SCREEN-008 allows it.
 - **The screens of a parent.** Decide what a parent sees of a reader's
   progress. A parent gets the screens of a reader and the household screen.
+- **The reading of a child at their book.** A parent who opens a book of a reader
+  sees only what they read in it themselves, which is nothing in most cases. Show
+  how the reader reads in it, such as the book progress, the bookmark and whether
+  it is finished. Decide which facts a parent sees, because a reading session is
+  told only to its reader today (SES-004), what the screen shows for a book that
+  belongs to several accounts, and whether a reader is told what a parent sees.
 
 ## Later
 

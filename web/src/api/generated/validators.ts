@@ -224,7 +224,7 @@ export const SetTierResponse = v.pipe(v.object({
 
 
 /**
- * A reader sees their own books, and a parent every book of the household.
+ * A reader sees their own books, and a parent every book of the household. A parent is told whose book each other book is.
  * @summary List the books that the account sees
  */
 export const ListBooksResponse = v.pipe(v.object({
@@ -234,7 +234,8 @@ export const ListBooksResponse = v.pipe(v.object({
   language: v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.')),
   author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
   pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
-  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.'))
+  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.')),
+  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The names of the accounts that the book belongs to, by name, for a parent and a book that is not one of their own. Empty where nobody has it any more. Left out for a book of the account that asks.')))
 }), v.description('A work a reader is reading or has read.'))), v.description('The books, in the order in which they were added.'))
 }), v.description('The books of the household.'))
 
@@ -248,7 +249,8 @@ export const AddBookResponse = v.pipe(v.object({
   language: v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.')),
   author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
   pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
-  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.'))
+  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.')),
+  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The names of the accounts that the book belongs to, by name, for a parent and a book that is not one of their own. Empty where nobody has it any more. Left out for a book of the account that asks.')))
 }), v.description('A work a reader is reading or has read.'))
 
 

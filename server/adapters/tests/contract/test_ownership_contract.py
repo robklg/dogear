@@ -1,11 +1,14 @@
 """What every implementation of the storage does about whose book a book is."""
 
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
+from sqlalchemy import insert
 
 from dogear_adapters.fakes import MemoryDatabase
+from dogear_adapters.postgres.schema import account_books, owner_account, owner_book
 from dogear_adapters.postgres.storage import PostgresDatabase
 from dogear_application.ports import Database, PasswordHash
 from dogear_domain.accounts import Account, AccountName
@@ -42,6 +45,8 @@ SESSION = ReadingSessionId(UUID(int=3))
 QUESTION = QuestionId(UUID(int=4))
 PICTURE = Cover(b"\xff\xd8\xff\xe0 a picture of a fox")
 
+type Share = Callable[[BookId, AccountId], Awaitable[None]]
+
 
 def book(identifier: BookId) -> Book:
     return Book(id=identifier, title=BookTitle("The Fox"), language=Language("en"), page_count=None)
@@ -70,6 +75,20 @@ class OwnershipContract:
             every = [each.id for each in await work.books.list_all()]
 
         assert (of_reader, seen, every) == ([BOOK], (True, False, True, False), [BOOK, SECOND])
+
+    async def test_the_owners_of_each_book_are_named_together(
+        self, stored: Database, share: Share
+    ) -> None:
+        async with stored.begin() as work:
+            before = dict(await work.books.owners())
+        await share(BOOK, OTHER)
+        async with stored.begin() as work:
+            await work.books.unlink(SECOND, OTHER)
+        async with stored.begin() as work:
+            after = dict(await work.books.owners())
+
+        assert before == {BOOK: {READER}, SECOND: {OTHER}}
+        assert after == {BOOK: {READER, OTHER}}
 
     async def test_a_removed_book_leaves_nothing(self, stored: Database) -> None:
         async with stored.begin() as work:
@@ -137,11 +156,29 @@ class OwnershipContract:
 
 class TestMemoryOwnership(OwnershipContract):
     @pytest.fixture
-    def database(self) -> Database:
+    def database(self) -> MemoryDatabase:
         return MemoryDatabase()
+
+    @pytest.fixture
+    def share(self, database: MemoryDatabase) -> Share:
+        async def shared(book: BookId, account: AccountId) -> None:
+            database.link(book, account)
+
+        return shared
 
 
 class TestPostgresOwnership(OwnershipContract):
     @pytest.fixture
-    def database(self, postgres: PostgresDatabase) -> Database:
+    def database(self, postgres: PostgresDatabase) -> PostgresDatabase:
         return postgres
+
+    @pytest.fixture
+    def share(self, database: PostgresDatabase) -> Share:
+        # No use case gives a book to a second account. A migration did.
+        async def shared(book: BookId, account: AccountId) -> None:
+            async with database.engine.begin() as connection:
+                _ = await connection.execute(
+                    insert(account_books).values({owner_account: account, owner_book: book})
+                )
+
+        return shared

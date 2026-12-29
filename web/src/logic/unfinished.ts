@@ -66,6 +66,10 @@ export interface Unfinished {
   readonly confirmation: ReadonlySignal<MessageKey>;
   /** Discard those of the current book and start a new one. The reader confirmed it. */
   readonly startAgain: () => void;
+  /** Discard those of the current book and start none, as in a book of another account. The reader confirmed it. */
+  readonly discard: () => void;
+  /** What confirms a discard without a new start. */
+  readonly discardConfirmation: ReadonlySignal<MessageKey>;
   /** Ask the core server for its list: a screen that shows it appears. */
   readonly show: () => void;
   /** Ask once more: when the network returns. */
@@ -79,9 +83,9 @@ export interface UnfinishedPorts {
   readonly scheduler: Scheduler;
   readonly reading: Pick<
     Reading,
-    "accountId" | "sessions" | "unfinished" | "discards" | "startInstead" | "goOn" | "readOnIn"
+    "accountId" | "sessions" | "unfinished" | "discards" | "startInstead" | "discard" | "goOn" | "readOnIn"
   >;
-  readonly books: Pick<Books, "current">;
+  readonly books: Pick<Books, "current" | "belongsTo">;
   readonly navigation: Pick<Navigation, "open" | "home">;
   /** Whether the core server confirmed the sign-in of the account whose record the device shows. */
   readonly maySend: ReadonlySignal<boolean>;
@@ -228,7 +232,7 @@ export function createUnfinished(ports: UnfinishedPorts): Unfinished {
     confirmation: computed(() => (isOne.value ? "startAgainConfirm" : "startAgainConfirmMany")),
     startAgain: () => {
       const book = books.current.peek();
-      if (book !== null && asked.peek()) {
+      if (book !== null && asked.peek() && books.belongsTo(book.id) === null) {
         asked.value = false;
         reading.startInstead(
           ofCurrent.peek().map(({ session }) => session.id),
@@ -237,6 +241,16 @@ export function createUnfinished(ports: UnfinishedPorts): Unfinished {
         navigation.home();
       }
     },
+    discard: () => {
+      if (asked.peek()) {
+        asked.value = false;
+        // Taken first: each discard takes one off the list.
+        for (const { session } of [...ofCurrent.peek()]) {
+          reading.discard(session.id);
+        }
+      }
+    },
+    discardConfirmation: computed(() => (isOne.value ? "discardConfirm" : "discardConfirmMany")),
     show: () => {
       if (wanted.peek()) {
         void list.refresh();

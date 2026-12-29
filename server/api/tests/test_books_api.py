@@ -227,6 +227,25 @@ async def test_a_book_is_added_without_the_cover_that_the_catalogue_does_not_giv
     assert (response.status_code, problem(response)) == (404, "book_cover_unknown")
 
 
+@pytest.mark.requirement("BOOK-005")
+async def test_a_book_added_with_the_cover_of_another_book_keeps_it(
+    reader: httpx.AsyncClient, catalogue: ScriptedCatalogue
+) -> None:
+    catalogue.covers["8461797"] = PICTURE
+    first = await reader.post("/books", json={**NEW_BOOK, "coverId": "8461797"})
+    other = models.Book.model_validate_json(first.content)
+    catalogue.asked_covers.clear()
+
+    added = await reader.post(
+        "/books", json={**NEW_BOOK, "coverId": "1", "coverOfBook": str(other.id)}
+    )
+
+    book = models.Book.model_validate_json(added.content)
+    assert (added.status_code, book.hasCover) == (httpx.codes.CREATED, True)
+    assert (await reader.get(f"/books/{book.id}/cover")).content == PICTURE
+    assert catalogue.asked_covers == []
+
+
 async def test_a_book_without_an_author_leaves_the_field_out(reader: httpx.AsyncClient) -> None:
     response = await reader.post("/books", json={"title": "De vos en de raaf", "language": "nl"})
 
@@ -248,6 +267,8 @@ async def test_the_cover_of_an_unknown_book_is_unknown(reader: httpx.AsyncClient
         ({**NEW_BOOK, "author": None}, "request_malformed"),
         ({**NEW_BOOK, "coverId": None}, "request_malformed"),
         ({**NEW_BOOK, "coverId": "x"}, "request_malformed"),
+        ({**NEW_BOOK, "coverOfBook": None}, "request_malformed"),
+        ({**NEW_BOOK, "coverOfBook": "x"}, "request_malformed"),
     ],
 )
 async def test_a_refused_author_or_cover_names_the_reason_as_a_code(

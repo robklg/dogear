@@ -145,7 +145,7 @@ export interface Reading {
   readonly tryAgain: (readingSessionId: string) => void;
   /** Show a refused summary as the draft again. */
   readonly reopen: (readingSessionId: string) => void;
-  /** Forget a reading session. The reader confirmed it. */
+  /** Forget a reading session, of this device or of another. The reader confirmed it. */
   readonly discard: (readingSessionId: string) => void;
   /**
    * The core server lacks a reading session from this step on: send it again,
@@ -611,7 +611,7 @@ export function createReading(ports: ReadingPorts): Reading {
       update((current) => reopen(current, id));
     },
     discard: (id) => {
-      act((current) => discard(current, id));
+      act((current) => discardAny(current, id));
       setWaiting(id, null);
     },
     sendAgain: (id, from) => {

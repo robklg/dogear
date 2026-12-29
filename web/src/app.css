@@ -292,6 +292,13 @@ blockquote:empty {
   font-size: var(--text-small);
 }
 
+/* Whose a book of another account is. A long name wraps. */
+.whose {
+  color: var(--quiet);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
 /* The word of an answered word question, close above what it means there. */
 .meaning {
   margin-bottom: 0;

@@ -74,14 +74,14 @@ books screen starts a timer.
 
 ### SCREEN-035 A book opens on its book screen
 When a reader opens a book, the browser app shall show its book screen, with
-the action to start reading and, where the book has a bookmark, where the
-reader is, when they last read and the retelling.
+the action to start reading where the book is one of the account and, where the
+book has a bookmark, where the reader is, when they last read and the retelling.
 Rationale: a reader who comes back after some days knows again where they
 were, and every book has one place for what is done with it.
 
 ### SCREEN-036 A retelling holds up nobody
 While a retelling is awaited or missing, the book screen shall offer to start
-reading.
+reading as it does with one.
 Rationale: reading never waits for a model.
 
 ### SCREEN-011 Reduced motion moves nothing
@@ -220,7 +220,7 @@ Rationale: a reader who cannot finish now is not stuck, and loses nothing.
 While the current book has an unfinished reading session, the book screen shall
 offer, in place of a start, only to go on with it where the reader left it, to
 read on in it at once where its timer stands, or to discard it after a warning
-and start a new one.
+and, in a book of the account, start a new one.
 Rationale: a reading session is finished or given up by the choice of the
 reader, and never by accident.
 
@@ -370,9 +370,9 @@ Rationale: a reader sees what they put into the book. The statistics wait for
 the core server, and reading never waits for them.
 
 ### SCREEN-044 A book is finished after a question
-While a book is not finished, the book screen and the screen of a submitted
-reading session shall offer to record it as finished, and record it only after a
-question.
+While a book of the account is not finished, the book screen and the screen of a
+submitted reading session shall offer to record it as finished, and record it
+only after a question.
 Rationale: a finish removes the bookmark, so a tap by mistake costs the reader
 their place.
 
@@ -629,6 +629,20 @@ While the core server tells that it keeps photos, the browser app shall say on t
 account screen for how many days and why.
 Rationale: every account can take a photo that shows more than a page. A line at
 each photo would stand between a reader and the book.
+
+### SCREEN-096 A book of another account says whose it is
+Where a book does not belong to the account, the browser app shall name the
+accounts that it belongs to, or say that nobody has it any more: in a line at the
+current book and on the book screen, and in the name of the button of its spine.
+Rationale: a parent sees the books of every reader on one shelf, also two with
+the same title, and knows whose book is open.
+
+### SCREEN-097 A book of another account becomes one's own
+While the book screen shows a book that does not belong to the account, the
+browser app shall offer, in place of a start, to add that book as one of the
+account, which fills the add-book form with its properties and its cover.
+Rationale: a parent who wants to read along gets there in two taps, and searches
+for nothing that the household already holds.
 
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, also after the reader read on, the

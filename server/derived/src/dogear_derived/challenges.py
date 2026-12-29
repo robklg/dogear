@@ -103,7 +103,8 @@ class SoFar:
 
     day: date
     reads: Sequence[SessionRead]
-    # The book that the reader is in: that of the last handed-in reading session.
+    # The book that the reader is in: that of the last handed-in reading session, where it
+    # belongs to the reader.
     book: BookId | None
     # The reading sessions of that book since it was last finished. None once it is finished.
     since_finish: AbstractSet[ReadingSessionId]
