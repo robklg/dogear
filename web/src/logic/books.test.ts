@@ -15,7 +15,7 @@ import {
 } from "../test/fakes";
 import { createBooks, type BookForm, type Books } from "./books";
 import type { LanguageCode } from "./languages";
-import type { Account, Answer, Book, BookApi, Candidate, CandidatePage, NewBook } from "./ports";
+import type { Account, Answer, Book, BookApi, Candidate, CandidatePage } from "./ports";
 import { knownLanguage } from "../mock/language";
 
 const bookworm: Account = { id: "00000000-0000-4000-8000-00000000000a", name: "bookworm", role: "reader", bookLanguages: [], tier: "navigator", goals: ["comprehension"] };
@@ -848,89 +848,6 @@ test("SCREEN-006 what a reader typed for a book that was not added comes back af
   form.fillFrom({ title: "The Fox and the Crow", authors: [], otherPageCounts: [] });
 
   expect(values(form)).toEqual(["The Fox and the Crow", "de", "99"]);
-});
-
-/** A parent's device: the fox is bookworm's book. */
-async function deviceOfStoryteller(householdBooks: readonly Book[] = [fox]): Promise<Device> {
-  const made = device(householdBooks);
-  for (const book of householdBooks) {
-    made.server.giveBook(book.id, bookworm);
-  }
-  made.server.holdSignIn(storyteller);
-  made.accountId.value = storyteller.id;
-  await settled();
-  return made;
-}
-
-test("BOOK-018 the books say whose book it is for a book of another account only", async () => {
-  const { books } = await deviceOfStoryteller();
-  fill(books.form, "The Owl", "en", "");
-
-  await books.form.submit();
-
-  expect(books.belongsTo(fox.id)).toEqual(["bookworm"]);
-  expect(books.belongsTo(books.current.value?.id ?? "")).toBeNull();
-  expect(books.belongsTo(fakeBookId(9))).toBeNull();
-});
-
-test("SCREEN-097 a book of another account fills the form with its properties and its cover", async () => {
-  const theirs: Book = { ...fox, author: "Aesop", language: knownLanguage("es"), hasCover: true };
-  const { books } = await deviceOfStoryteller([theirs]);
-  const { form } = books;
-
-  books.addAsOwn(theirs.id);
-
-  expect(values(form)).toEqual(["The Fox and the Crow", "es", "48"]);
-  expect(form.author.value).toBe("Aesop");
-  expect(form.languages.value).toContain("es");
-  expect(form.coverUrl.value).toBe(fakeCovers.ofBook(theirs.id));
-});
-
-test("SCREEN-097 what a book lacks is empty, never what was typed for another book", async () => {
-  const bare: Book = { id: fox.id, title: fox.title, language: fox.language, hasCover: false };
-  const { books } = await deviceOfStoryteller([bare]);
-  const { form } = books;
-  fill(form, "The Hare", "fr", "99");
-  form.changeAuthor("Someone");
-
-  books.addAsOwn(bare.id);
-
-  expect(values(form)).toEqual(["The Fox and the Crow", "en", ""]);
-  expect(form.author.value).toBe("");
-  expect(form.coverUrl.value).toBeNull();
-});
-
-test("SCREEN-097 the copy is added with the cover of the book, which can be left out, and another candidate takes it away", async () => {
-  const theirs: Book = { ...fox, hasCover: true };
-  const { server, books } = await deviceOfStoryteller([theirs]);
-  const sent: NewBook[] = [];
-  const add = server.addBook;
-  server.addBook = async (book) => {
-    sent.push(book);
-    return add(book);
-  };
-  const { form } = books;
-
-  books.addAsOwn(theirs.id);
-  form.fillFrom(foxOfAesop);
-  expect(form.coverUrl.value).toBe(fakeCovers.ofCandidate("8461797"));
-  books.addAsOwn(theirs.id);
-  form.leaveOutCover();
-  expect(form.coverUrl.value).toBeNull();
-
-  books.addAsOwn(theirs.id);
-  server.goDown();
-  await form.submit();
-  expect(values(form)).toEqual(["The Fox and the Crow", "en", "48"]);
-  expect(form.coverUrl.value).toBe(fakeCovers.ofBook(theirs.id));
-  server.comeUp();
-  await form.submit();
-
-  expect(sent.at(-1)).toEqual({ title: fox.title, language: fox.language, pageCount: 48, coverOfBook: theirs.id });
-  expect(books.current.value).toMatchObject({ title: fox.title, hasCover: true });
-  expect(books.current.value?.id).not.toBe(theirs.id);
-  expect(books.belongsTo(books.current.value?.id ?? "")).toBeNull();
-  expect(form.coverUrl.value).toBeNull();
 });
 
 test("a search that is under way when a book is added gives its candidates", async () => {

@@ -35,7 +35,6 @@ class Problem(ContractModel):
             "book_author_too_long",
             "book_page_count_out_of_range",
             "book_unknown",
-            "book_not_owned",
             "book_read_too_much",
             "book_cover_unknown",
             "book_search_blank",
@@ -414,7 +413,7 @@ class NewBook(ContractModel):
     coverOfBook: Annotated[
         UUID | None,
         Field(
-            description="A book that the account sees, whose cover the core server copies to the new book. It counts in place of `coverId`.",
+            description="A book of the account, whose cover the core server copies to the new book. It counts in place of `coverId`.",
             examples=["018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e"],
         ),
     ] = None
@@ -458,7 +457,8 @@ class Book(ContractModel):
     belongsTo: Annotated[
         list[str] | None,
         Field(
-            description="The names of the accounts that the book belongs to, by name, for a parent and a book that is not one of their own. Empty where nobody has it any more. Left out for a book of the account that asks.",
+            deprecated=True,
+            description="The accounts of an earlier version. It is never sent.",
             examples=[["Bookworm"]],
         ),
     ] = None

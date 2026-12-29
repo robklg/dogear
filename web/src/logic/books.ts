@@ -94,13 +94,6 @@ export interface Books {
   readonly pageCountOf: (bookId: string | null) => number | null;
   /** The book language of a book of the list, or null. */
   readonly languageOf: (bookId: string) => string | null;
-  /**
-   * The names of the accounts that a book of another account belongs to, empty where nobody has it any more.
-   * Null for a book of one's own, and for one that the list lacks.
-   */
-  readonly belongsTo: (bookId: string | null) => readonly string[] | null;
-  /** Fill the form with a book of the list, to add it as one of the account. */
-  readonly addAsOwn: (bookId: string) => void;
   /** Ask now for books that wait for a retry: when the network returns. */
   readonly wake: () => Promise<void>;
 }
@@ -133,7 +126,7 @@ export interface BooksPorts {
   readonly bookLanguages: ReadonlySignal<readonly LanguageCode[]>;
   /** Called when the core server answers a request with "not signed in". */
   readonly onNotSignedIn: () => void;
-  /** Called when a candidate or a book of another account filled the form: the reader checks it next. */
+  /** Called when a candidate filled the form: the reader checks it next. */
   readonly onCandidateChosen: () => void;
   /** Called when the core server added the book of the form. */
   readonly onBookAdded: () => void;
@@ -163,15 +156,13 @@ interface FormValues {
   readonly pageCount: string;
   readonly author: string;
   readonly coverId: string | null;
-  /** The book whose cover the new one gets. A form has this or `coverId`, never both. */
-  readonly coverOfBook?: string | null;
 }
 
 /**
  * The book of a form, or null when the page count is text that is no whole
  * number. The core server holds the bounds and refuses what lies outside them.
  */
-export function newBookOf({ title, language, pageCount, author, coverId, coverOfBook }: FormValues): NewBook | null {
+export function newBookOf({ title, language, pageCount, author, coverId }: FormValues): NewBook | null {
   const digits = pageCount.trim();
   const count = Number(digits);
   if (digits !== "" && !(WHOLE_NUMBER.test(digits) && Number.isSafeInteger(count))) {
@@ -183,7 +174,6 @@ export function newBookOf({ title, language, pageCount, author, coverId, coverOf
     ...(author.trim() === "" ? {} : { author }),
     ...(digits === "" ? {} : { pageCount: count }),
     ...(coverId === null ? {} : { coverId }),
-    ...(coverOfBook === undefined || coverOfBook === null ? {} : { coverOfBook }),
   };
 }
 
@@ -193,8 +183,7 @@ function sameValues(one: FormValues, other: FormValues): boolean {
     one.language === other.language &&
     one.pageCount === other.pageCount &&
     one.author === other.author &&
-    one.coverId === other.coverId &&
-    one.coverOfBook === other.coverOfBook
+    one.coverId === other.coverId
   );
 }
 
@@ -247,7 +236,6 @@ export function createBooks({
   const nothingTyped = (): Typed => ({ language: defaultLanguage.peek(), pageCount: "", author: "" });
   let typed = nothingTyped();
   const coverId = signal<string | null>(null);
-  const coverOfBook = signal<string | null>(null);
   const pageCountChoices = signal<readonly number[]>([]);
   const fills = signal(0);
   const sending = signal(false);
@@ -293,7 +281,6 @@ export function createBooks({
       pageCount: pageCount.value,
       author: author.value,
       coverId: coverId.value,
-      coverOfBook: coverOfBook.value,
     };
   }
 
@@ -305,7 +292,6 @@ export function createBooks({
     pageCount.value = typed.pageCount;
     author.value = typed.author;
     coverId.value = null;
-    coverOfBook.value = null;
     pageCountChoices.value = [];
   }
 
@@ -316,30 +302,10 @@ export function createBooks({
     language.value = candidate.language ?? (accountLanguages.peek().includes(typed.language) ? typed.language : defaultLanguage.peek());
     pageCount.value = candidate.pageCount === undefined ? typed.pageCount : String(candidate.pageCount);
     coverId.value = candidate.coverId ?? null;
-    coverOfBook.value = null;
     pageCountChoices.value = choicesOf(candidate);
     clearMessages();
     success.value = "bookFilled";
     fills.value += 1;
-  }
-
-  function addAsOwn(bookId: string): void {
-    const book = list.peek().find((other) => other.id === bookId);
-    if (book === undefined) {
-      return;
-    }
-    // The form holds one book: nothing of another one stays in it.
-    emptyForm();
-    fillFrom({
-      title: book.title,
-      language: book.language,
-      authors: [],
-      otherPageCounts: [],
-      ...(book.author === undefined ? {} : { author: book.author }),
-      ...(book.pageCount === undefined ? {} : { pageCount: book.pageCount }),
-    });
-    coverOfBook.value = book.hasCover ? book.id : null;
-    onCandidateChosen();
   }
 
   async function send(book: NewBook): Promise<void> {
@@ -483,12 +449,7 @@ export function createBooks({
       languages,
       pageCount,
       author,
-      coverUrl: computed(() => {
-        if (coverOfBook.value !== null) {
-          return covers.ofBook(coverOfBook.value);
-        }
-        return coverId.value === null ? null : covers.ofCandidate(coverId.value);
-      }),
+      coverUrl: computed(() => (coverId.value === null ? null : covers.ofCandidate(coverId.value))),
       pageCountChoices,
       fills,
       sending,
@@ -515,7 +476,6 @@ export function createBooks({
       },
       leaveOutCover: () => {
         coverId.value = null;
-        coverOfBook.value = null;
       },
       fillFrom,
       clearMessages,
@@ -538,8 +498,6 @@ export function createBooks({
     titleOf: (bookId) => list.value.find((book) => book.id === bookId)?.title ?? null,
     pageCountOf: (bookId) => list.value.find((book) => book.id === bookId)?.pageCount ?? null,
     languageOf: (bookId) => list.value.find((book) => book.id === bookId)?.language ?? null,
-    belongsTo: (bookId) => list.value.find((book) => book.id === bookId)?.belongsTo ?? null,
-    addAsOwn,
     wake: read.wake,
   };
 }

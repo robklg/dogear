@@ -76,19 +76,26 @@ class OwnershipContract:
 
         assert (of_reader, seen, every) == ([BOOK], (True, False, True, False), [BOOK, SECOND])
 
-    async def test_the_owners_of_each_book_are_named_together(
+    async def test_a_shared_book_is_a_book_of_each_account_and_stays_that_of_the_other(
         self, stored: Database, share: Share
     ) -> None:
-        async with stored.begin() as work:
-            before = dict(await work.books.owners())
         await share(BOOK, OTHER)
         async with stored.begin() as work:
-            await work.books.unlink(SECOND, OTHER)
+            shared = (
+                [each.id for each in await work.books.list_of(READER)],
+                [each.id for each in await work.books.list_of(OTHER)],
+            )
         async with stored.begin() as work:
-            after = dict(await work.books.owners())
+            await work.books.unlink(BOOK, READER)
+        async with stored.begin() as work:
+            after = (
+                [each.id for each in await work.books.list_of(READER)],
+                [each.id for each in await work.books.list_of(OTHER)],
+                await work.books.has_owner(BOOK),
+            )
 
-        assert before == {BOOK: {READER}, SECOND: {OTHER}}
-        assert after == {BOOK: {READER, OTHER}}
+        assert shared == ([BOOK], [BOOK, SECOND])
+        assert after == ([], [BOOK, SECOND], True)
 
     async def test_a_removed_book_leaves_nothing(self, stored: Database) -> None:
         async with stored.begin() as work:

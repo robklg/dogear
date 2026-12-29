@@ -5,7 +5,7 @@ import type { LanguageCode } from "./languages";
 import { failureMessage } from "./message-keys";
 import type { Account, AccountApi } from "./ports";
 
-/** One editor of the book languages of one account. The account screen and the household screen use it. */
+/** One editor of the book languages of one account. The account screen and the settings screen of a reader use it. */
 export interface BookLanguagesEditor {
   /** The languages as the core server holds them, the first one first. The language of the app stands alone while the account has none. */
   readonly languages: ReadonlySignal<readonly LanguageCode[]>;

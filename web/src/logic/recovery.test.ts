@@ -7,7 +7,6 @@ const table: Readonly<Record<SessionOperation, Readonly<Record<string, Recovery>
   startReadingSession: {
     request_malformed: "keep",
     book_unknown: "wait",
-    book_not_owned: "keep",
     reading_session_conflict: "keep",
     reading_session_discarded: "keep",
   },
@@ -44,7 +43,7 @@ const table: Readonly<Record<SessionOperation, Readonly<Record<string, Recovery>
     reading_session_completed: "done",
     reading_intervals_out_of_order: "keep",
   },
-  finishBook: { request_malformed: "keep", book_unknown: "keep", book_not_owned: "keep" },
+  finishBook: { request_malformed: "keep", book_unknown: "keep" },
   scanPages: {
     request_malformed: "keep",
     reading_session_unknown: "fromStart",

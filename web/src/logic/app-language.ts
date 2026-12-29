@@ -17,7 +17,7 @@ export const appLanguageChoices: readonly AppLanguageChoice[] = locales.map((loc
   name: languageName(languageOfApp(locale), locale),
 }));
 
-/** The app language of one account. The account screen and the household screen use it. */
+/** The app language of one account. The account screen and the settings screen of a reader use it. */
 export interface AppLanguageEditor {
   /** The value of the choice that holds. Empty for the language of the device. */
   readonly chosen: ReadonlySignal<string>;

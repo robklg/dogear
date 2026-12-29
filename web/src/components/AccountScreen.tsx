@@ -28,7 +28,7 @@ function ThemesLink({ logic }: { readonly logic: Logic }): JSX.Element | null {
 
 export function AccountScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
-  const { signOut, navigation } = logic;
+  const { signOut } = logic;
   return (
     <ScreenFrame title={text.accountTitle} back={logic.navigation.back}>
       <p>{fill(text.greeting, { name: signOut.accountName.value ?? "" })}</p>
@@ -38,16 +38,6 @@ export function AccountScreen({ logic }: { readonly logic: Logic }): JSX.Element
           {id === "theme" ? <ThemesLink logic={logic} /> : null}
         </Fragment>
       ))}
-      {logic.view.isParent.value ? (
-        <Link
-          href={navigation.pathOf("household")}
-          open={() => {
-            navigation.open("household");
-          }}
-        >
-          {text.householdLink}
-        </Link>
-      ) : null}
       <KeptPhotosNote days={logic.view.photosKeptDays.value} />
       <EndActions>
         <Button press={() => void signOut.signOut()}>{text.signOutAction}</Button>

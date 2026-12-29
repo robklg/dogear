@@ -3,20 +3,28 @@ import { expect, test } from "vitest";
 import { fakeHistory } from "../test/fakes";
 import { createNavigation } from "./navigation";
 
-test("SCREEN-015 a page opened on the household writes the account screen before it, and Back goes there", async () => {
-  const history = fakeHistory("/household");
+test.each([
+  ["/household", "household", ["/", "/household"]],
+  ["/household/reader", "householdReader", ["/", "/household", "/household/reader"]],
+  [
+    "/household/reader/settings",
+    "readerSettings",
+    ["/", "/household", "/household/reader", "/household/reader/settings"],
+  ],
+] as const)("SCREEN-015 a page opened on %s writes the screens before it", async (path, route, line) => {
+  const history = fakeHistory(path);
   const navigation = createNavigation(history);
   history.onMove(navigation.follow);
 
-  expect(history.entries().map((entry) => entry.path)).toEqual(["/", "/account", "/household"]);
-  expect(navigation.route.value).toBe("household");
+  expect(history.entries().map((entry) => entry.path)).toEqual(line);
+  expect(navigation.route.value).toBe(route);
 
   navigation.back();
   await history.moved();
-  expect(navigation.route.value).toBe("account");
+  expect(history.entry().path).toBe(line.at(-2));
 });
 
-test("SCREEN-015 the account screen opens the household as a new entry", () => {
+test("SCREEN-098 the household opens as a new entry over the screen that shows", () => {
   const history = fakeHistory("/account");
   const navigation = createNavigation(history);
 

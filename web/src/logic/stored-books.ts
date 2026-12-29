@@ -14,20 +14,24 @@ function isBook(value: unknown): value is Book {
   if (!isRecord(value)) {
     return false;
   }
-  const { id, title, language, author, pageCount, hasCover, belongsTo } = value;
+  const { id, title, language, author, pageCount, hasCover } = value;
   return (
     isString(id) &&
     isString(title) &&
     isLanguageCode(language) &&
     (author === undefined || isString(author)) &&
     (pageCount === undefined || typeof pageCount === "number") &&
-    typeof hasCover === "boolean" &&
-    (belongsTo === undefined || (Array.isArray(belongsTo) && belongsTo.every(isString)))
+    typeof hasCover === "boolean"
   );
 }
 
+// An earlier version also kept the books of others for a parent, each with the names of their accounts.
+function isOfAnother(value: unknown): boolean {
+  return isRecord(value) && value["belongsTo"] !== undefined;
+}
+
 function booksOf(data: unknown): readonly Book[] | null {
-  return Array.isArray(data) && data.every(isBook) ? data : null;
+  return Array.isArray(data) && data.every(isBook) ? data.filter((book) => !isOfAnother(book)) : null;
 }
 
 /** The kept books, or null when the device holds none for the account. */

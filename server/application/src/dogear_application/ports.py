@@ -235,11 +235,7 @@ class Books(Protocol):
         ...
 
     async def is_seen(self, book_id: BookId, account: AccountId, *, every_book: bool) -> bool:
-        """Whether the book is stored and is one of the account, or the account sees every book."""
-        ...
-
-    async def owners(self) -> Mapping[BookId, AbstractSet[AccountId]]:
-        """The accounts that each book belongs to. A book that nobody has is left out."""
+        """Whether the book is stored and, unless `every_book`, is one of the account."""
         ...
 
     async def cover(self, book_id: BookId) -> Cover | None:

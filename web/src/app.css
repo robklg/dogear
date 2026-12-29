@@ -292,13 +292,6 @@ blockquote:empty {
   font-size: var(--text-small);
 }
 
-/* Whose a book of another account is. A long name wraps. */
-.whose {
-  color: var(--quiet);
-  font-size: var(--text-small);
-  overflow-wrap: anywhere;
-}
-
 /* The word of an answered word question, close above what it means there. */
 .meaning {
   margin-bottom: 0;
@@ -1135,10 +1128,44 @@ main > .end-actions {
   margin-top: var(--space-3);
 }
 
-/* One account of the household: its settings apart, and further from the next account. */
-.member > * + *,
-.member > div > * + :not(:empty) {
+/* The accounts of the household, the name at the start and the role at the end. Only a reader's row is a control. */
+.members li + li {
+  margin-top: var(--space-3);
+}
+
+.members a.quiet,
+.members p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  min-height: var(--touch);
+  overflow-wrap: anywhere;
+}
+
+/* The same room as the border and the padding of a link, so that the names and roles line up. */
+.members p {
+  padding: var(--space-2) calc(var(--space-4) + var(--border));
+}
+
+/* The birth date, the tier and what follows from them stand apart. */
+.tier > div > * + :not(:empty) {
   margin-top: var(--space-4);
+}
+
+/* A book language at the start of its row and the action to remove it at the end. */
+.book-languages li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+
+/* The languages of a reader, as text or as their editors. */
+.languages > * + :not(:empty) {
+  margin-top: var(--space-3);
 }
 
 .unsaved-sessions {

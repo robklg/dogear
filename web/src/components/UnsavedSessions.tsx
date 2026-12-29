@@ -52,7 +52,7 @@ function Choices({ logic, session, describedBy }: ItemProps & { readonly describ
   );
 }
 
-/** What the reader decides on a refused reading session. */
+/** What the reader decides on a reading session that they may give up. */
 function Decision({ logic, session, describedBy }: ItemProps & { readonly describedBy: string }): JSX.Element {
   const text = messages.value;
   return (
@@ -75,7 +75,7 @@ function Decision({ logic, session, describedBy }: ItemProps & { readonly descri
 function Item({ logic, session }: ItemProps): JSX.Element {
   const text = messages.value;
   const id = useId();
-  const { title, cover, readFor, summary, reason, refused } = session;
+  const { title, cover, readFor, summary, reason, canDiscard } = session;
   return (
     <li class="unsaved-session">
       <div class="session-book">
@@ -87,7 +87,7 @@ function Item({ logic, session }: ItemProps): JSX.Element {
         <p>{text[reason]}</p>
       </div>
       {summary === "" ? null : <blockquote>{summary}</blockquote>}
-      {refused ? <Decision logic={logic} session={session} describedBy={id} /> : null}
+      {canDiscard ? <Decision logic={logic} session={session} describedBy={id} /> : null}
     </li>
   );
 }

@@ -22,6 +22,7 @@ from dogear_domain.accounts import (
     parse_account_name,
     parse_birth_date,
     role_named,
+    sees_every_cover,
     takes_a_tier,
     theme_named,
     tier_named,
@@ -72,18 +73,27 @@ def account_of(role: Role) -> Account:
 def test_an_account_manages_itself(role: Role) -> None:
     account = account_of(role)
 
-    assert may_manage(account, account.id)
-
-
-@pytest.mark.requirement("ACC-006")
-def test_a_reader_manages_no_other_account() -> None:
-    assert not may_manage(account_of("reader"), AccountId(uuid4()))
+    assert may_manage(account, account)
 
 
 @pytest.mark.requirement("ACC-006")
 @pytest.mark.parametrize("role", ROLES)
-def test_a_parent_manages_every_account(role: Role) -> None:
-    assert may_manage(account_of("parent"), account_of(role).id)
+def test_a_reader_manages_no_other_account(role: Role) -> None:
+    assert not may_manage(account_of("reader"), account_of(role))
+
+
+@pytest.mark.requirement("ACC-006")
+def test_a_parent_manages_every_reader_and_no_other_parent() -> None:
+    parent = account_of("parent")
+
+    assert may_manage(parent, account_of("reader"))
+    assert not may_manage(parent, account_of("parent"))
+
+
+@pytest.mark.requirement("BOOK-016")
+@pytest.mark.parametrize(("role", "sees"), [("parent", True), ("reader", False)])
+def test_only_a_parent_sees_the_cover_of_every_book(role: Role, *, sees: bool) -> None:
+    assert sees_every_cover(account_of(role)) is sees
 
 
 TODAY = date(2026, 3, 14)

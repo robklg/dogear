@@ -26,7 +26,8 @@ import { createPageNote } from "./next-page";
 import { createReadingCamera, type ReadingCamera } from "./reading-camera";
 import { createCollection, type Collection } from "./collection";
 import { createWordNaming, type WordNaming } from "./word-naming";
-import { createNavigation, type Navigation } from "./navigation";
+import { createNavigation, type Navigation, type Route } from "./navigation";
+import { createChosenReader } from "./chosen-reader";
 import { createProgress, type JustFinished, type Progress } from "./progress";
 import { createBehind } from "./behind";
 import { confirmedMomentsOf } from "./device-record";
@@ -34,7 +35,7 @@ import { createCelebration, type Celebration } from "./celebration";
 import { hasAverages } from "./graphs";
 import { createBookDeletion, type BookDeletion } from "./book-deletion";
 import { createScanning, type Scanning } from "./scanning";
-import { bookIdOf } from "./screen";
+import { bookIdOf, type Screen } from "./screen";
 import type {
   Api,
   BrowserHistory,
@@ -56,7 +57,7 @@ import { createSignInForm, type SignInForm } from "./sign-in-form";
 import { createSignOut, type SignOut } from "./sign-out";
 import { createUnfinished, type Unfinished } from "./unfinished";
 import { createUnsaved, type Unsaved } from "./unsaved";
-import { createView, type View } from "./view";
+import { createView, householdRoutes, type View } from "./view";
 import { createTimeEditor, type TimeEditor } from "./reading-time";
 
 export type { Quiz, QuizState, ShownFinding, ShownOption, ShownQuestion } from "./quiz";
@@ -87,13 +88,12 @@ export { attemptOptional, attemptStorage } from "./stored";
 export type { Fault, FaultNotices } from "./faults";
 export type { DeviceReadingSession, PendingWrite, Rejection } from "./device-record";
 export { flagOf } from "./flags";
-export { namesInWords } from "./format";
 export { everyLanguage, languageCodeOf, languageName, languageOfApp } from "./languages";
 export type { Language, LanguageCode } from "./languages";
 export { rejectionMessage } from "./message-keys";
 export { appLanguageChoices, type AppLanguageEditor } from "./app-language";
 export type { BookLanguagesEditor } from "./book-languages";
-export type { Household, Member } from "./household";
+export type { Household, Member, ParentMember, ReaderMember } from "./household";
 export type { GoalsEditor } from "./goals-editor";
 export type { Onboarding } from "./onboarding";
 export { settingIds, settingQuestions, type SettingId, type Settings } from "./settings";
@@ -476,11 +476,16 @@ export function createLogic(ports: LogicPorts): Logic {
     onNotSignedIn: signIn.expire,
   });
   const onboarding = createOnboarding({ signIn: signIn.state, settings });
+  // Read for the account that the device shows, so also before the sign-in is confirmed.
+  const chosenReader = createChosenReader({ storage, accountId: computed(() => owner.value?.accountId ?? null) });
   const household = createHousehold({
     api,
     unanswered: signIn.unanswered,
     fallback: appLanguage,
-    onConfirmed: signIn.accountChanged,
+    chosen: chosenReader,
+    onChosen: () => {
+      navigation.open("householdReader");
+    },
     onNotSignedIn: signIn.expire,
   });
   const unsaved = createUnsaved({ signIn, reading, books, waitingSessions: scanning.waitingSessions });
@@ -497,7 +502,6 @@ export function createLogic(ports: LogicPorts): Logic {
   const deletion = createBookDeletion({
     api,
     accountId: signedInAccountId,
-    isParent: computed(() => deviceAccount.value?.role === "parent"),
     holdsUnsent: (bookId) =>
       reading.sessions
         .peek()
@@ -541,6 +545,8 @@ export function createLogic(ports: LogicPorts): Logic {
     bookmarks,
     summaryAsked,
     isOnboarding: onboarding.isOpen,
+    chosenReader,
+    household,
     recordedTime: computed(() => quiz.recorded.value?.readingTime),
   });
   // Asked for only while the books screen or the screen of the submitted reading session shows it:
@@ -731,14 +737,33 @@ export function createLogic(ports: LogicPorts): Logic {
     if (screen !== "signIn") {
       signInForm.clear();
     }
+    if (screen !== "readerSettings") {
+      household.leaveSettings();
+    }
   });
   // The screen before it stands in for a book where the household has none, for the questions of a book
   // without a bookmark and for the celebration of a book that is not finished. Once that is known, the
   // history follows. The value names the route to leave, so the history, which moves later than it is
   // asked to, is asked once.
+  // A path of the household that shows another screen is left only once the core server confirmed the sign-in: the
+  // parent who signs in lands on the screen that they opened.
+  function leavesHousehold(route: Route, screen: Screen): boolean {
+    const accountId = signedInAccountId.value;
+    if (accountId === null || !householdRoutes.includes(route)) {
+      return false;
+    }
+    if (screen === "books") {
+      return true;
+    }
+    // A choice that was not read for this account yet says nothing.
+    return screen === "household" && route !== "household" && chosenReader.held.value?.accountId === accountId;
+  }
   const vacant = computed(() => {
     const route = navigation.route.value;
     const screen = view.screen.value;
+    if (leavesHousehold(route, screen)) {
+      return route;
+    }
     if (screen === "books" && books.empty.value) {
       return route === "book" || route === "questions" || route === "celebration" ? route : null;
     }
@@ -753,8 +778,11 @@ export function createLogic(ports: LogicPorts): Logic {
       navigation.back();
     }
   });
-  // The household screen can open before the sign-in is confirmed, and asks for the accounts once it is.
-  const showsHousehold = computed(() => view.screen.value === "household" && signedInAccountId.value !== null);
+  // The screens of the household can open before the sign-in is confirmed, and ask for the accounts once it is. They
+  // count as one, so a move between them asks nothing and replaces no editor.
+  const showsHousehold = computed(
+    () => householdRoutes.includes(view.screen.value) && signedInAccountId.value !== null,
+  );
   showsHousehold.subscribe((shows) => {
     if (shows) {
       void household.load();

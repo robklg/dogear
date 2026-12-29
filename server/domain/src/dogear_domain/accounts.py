@@ -53,7 +53,8 @@ type ThemeRejection = Literal["theme_not_owned"]
 
 BirthDate = NewType("BirthDate", date)
 type BirthDateRejection = Literal["birth_date_out_of_range"]
-type TierRejection = AccountRejection | Literal["account_not_a_reader"]
+# Why an account cannot be changed where only that of a reader can.
+type ReaderRejection = AccountRejection | Literal["account_not_a_reader"]
 
 
 def role_named(name: str) -> Role | None:
@@ -93,13 +94,13 @@ class ThemePurchase:
     bought_at: datetime
 
 
-def may_manage(principal: Account, account: AccountId) -> bool:
-    """An account manages itself, and a parent manages every account of the household."""
-    return principal.id == account or principal.role == "parent"
+def may_manage(principal: Account, account: Account) -> bool:
+    """An account manages itself, and a parent manages the accounts of the readers."""
+    return principal.id == account.id or (principal.role == "parent" and account.role == "reader")
 
 
-def sees_every_book(account: Account) -> bool:
-    """A parent follows every reader. A reader sees the books that are theirs."""
+def sees_every_cover(account: Account) -> bool:
+    """A parent knows by its cover which book a reader reads. The book is the reader's."""
     return account.role == "parent"
 
 

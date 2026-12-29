@@ -360,7 +360,7 @@ paths:
       description: >-
         The languages replace the earlier ones, in the order given. The add-book
         form of the account offers them and starts at the first. An account sets
-        its own book languages, and a parent those of every account.
+        its own, and a parent those of a reader.
       tags: [accounts]
       requestBody:
         description: The book languages of the account.
@@ -404,8 +404,8 @@ paths:
       description: >-
         The language replaces the earlier one, and is cleared when left out. The
         browser app shows its text in it on every device, and in the language of
-        the browser while there is none. An account sets its own app language,
-        and a parent that of every account.
+        the browser while there is none. An account sets its own, and a parent
+        those of a reader.
       tags: [accounts]
       requestBody:
         description: The app language of the account.
@@ -493,14 +493,14 @@ paths:
   /books:
     get:
       operationId: listBooks
-      summary: List the books that the account sees
+      summary: List the books of the account that is signed in
       description: >-
-        A reader sees their own books, and a parent every book of the household.
-        A parent is told whose book each other book is.
+        A reader and a parent alike are given the books that belong to them, and
+        no book of another account.
       tags: [books]
       responses:
         "200":
-          description: The books that the account sees.
+          description: The books of the account.
           content:
             application/json:
               schema:
@@ -557,10 +557,10 @@ paths:
       operationId: deleteBook
       summary: Delete a book in which little is read
       description: >-
-        For a reader, the core server deletes the book from their books, with
-        their reading sessions of it. For a parent, it deletes it for every
-        account. It refuses where those reading sessions hold more than 10
-        handed-in ones or more than 30 minutes of reading time.
+        The core server deletes what it holds of the book for the account: the
+        book among its books and its reading sessions of it. What it holds for
+        another account stays. It refuses where those reading sessions hold more
+        than 10 handed-in ones or more than 30 minutes of reading time.
       tags: [books]
       responses:
         "204":
@@ -646,8 +646,10 @@ paths:
       - $ref: "#/components/parameters/BookId"
     get:
       operationId: getBookCover
-      summary: Return the cover of a book that the account sees
-      description: The cover of a book never changes, so a browser may keep it.
+      summary: Return the cover of a book
+      description: >-
+        An account is given the cover of each of its books, and a parent that of
+        any book. The cover of a book never changes, so a browser may keep it.
       tags: [books]
       responses:
         "200":
@@ -842,7 +844,7 @@ paths:
         "409":
           description: >-
             A reading session with this identifier exists with another book or
-            start, or was discarded, or the book belongs to another account.
+            start, or was discarded.
           content:
             application/json:
               schema:
@@ -1163,14 +1165,6 @@ paths:
           description: The finished book is recorded.
         "401":
           $ref: "#/components/responses/NotSignedIn"
-        "409":
-          description: The book belongs to another account.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Problem"
-              example:
-                code: book_not_owned
         "422":
           $ref: "#/components/responses/Refused"
         "500":
@@ -2121,7 +2115,6 @@ components:
             - book_author_too_long
             - book_page_count_out_of_range
             - book_unknown
-            - book_not_owned
             - book_read_too_much
             - book_cover_unknown
             - book_search_blank
@@ -2636,7 +2629,7 @@ components:
         coverOfBook:
           type: string
           format: uuid
-          description: A book that the account sees, whose cover the core server copies to the new book. It counts in place of `coverId`.
+          description: A book of the account, whose cover the core server copies to the new book. It counts in place of `coverId`.
           example: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
     Book:
       type: object
@@ -2672,10 +2665,8 @@ components:
           example: true
         belongsTo:
           type: array
-          description: >-
-            The names of the accounts that the book belongs to, by name, for a
-            parent and a book that is not one of their own. Empty where nobody
-            has it any more. Left out for a book of the account that asks.
+          deprecated: true
+          description: The accounts of an earlier version. It is never sent.
           example: [Bookworm]
           items:
             type: string
@@ -2832,7 +2823,7 @@ components:
           example: "8461797"
     BookList:
       type: object
-      description: The books of the household.
+      description: The books of an account.
       additionalProperties: false
       required: [books]
       properties:

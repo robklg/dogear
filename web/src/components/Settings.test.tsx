@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/preact";
 import { expect, test } from "vitest";
 
 import type { Account } from "../logic";
-import { bookworm, choose, device, follow, fox, heading, said, valueOf } from "../test/app";
+import { bookworm, choose, device, follow, fox, heading, press, said, valueOf } from "../test/app";
 
 const parent: Account = { ...bookworm, id: "00000000-0000-4000-8000-00000000000c", name: "Storyteller", role: "parent", goals: [] };
 
@@ -110,11 +110,20 @@ test("SCREEN-053 the last goal stays chosen, and the screen says why", async () 
   expect(screen.getByRole("checkbox", { name: "Understanding what I read", checked: true })).toBeDefined();
 });
 
-test("SCREEN-050 the household screen shows no goals and no theme of another account", async () => {
-  await openAccount(parent);
+test("SCREEN-050 the settings screen of a reader shows no goals and no theme", async () => {
+  const { server, open } = device([fox], parent);
+  server.holdSignIn(bookworm);
+  server.holdSignIn(parent);
+  const { logic } = await open();
+  await heading("Books");
 
-  follow("Everyone in the household");
+  logic.navigation.open("household");
   await heading("The household");
+  follow("Bookworm Reader");
+  await heading("Bookworm");
+  follow("View or edit settings");
+  await heading("Settings of Bookworm");
+  press("Edit");
 
   expect(screen.queryByRole("group", { name: "Your goals" })).toBeNull();
   expect(screen.queryByRole("combobox", { name: "Colours of the app" })).toBeNull();

@@ -28,7 +28,7 @@ from dogear_application.ports import (
     ToldToModel,
 )
 from dogear_application.reading import GivenWords, ReadingUseCases, Retake
-from dogear_domain.accounts import Account, AccountName, BirthDate
+from dogear_domain.accounts import BirthDate
 from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
 from dogear_domain.language import Language
@@ -38,7 +38,6 @@ from dogear_domain.skills import Skill
 
 READER = AccountId(UUID(int=101))
 OTHER_READER = AccountId(UUID(int=102))
-PARENT = Account(id=AccountId(UUID(int=103)), name=AccountName("Parent"), role="parent")
 SESSION = ReadingSessionId(UUID(int=201))
 OTHER_SESSION = ReadingSessionId(UUID(int=202))
 SCAN = ScanId(UUID(int=301))
@@ -456,15 +455,14 @@ async def test_a_reading_session_that_is_discarded_while_its_photo_is_read_keeps
 
 
 @pytest.mark.requirement("PRIV-008")
-@pytest.mark.parametrize("who", ["reader", "parent"])
-async def test_a_deleted_book_keeps_nothing(app: App, who: str) -> None:
+async def test_a_deleted_book_keeps_nothing(app: App) -> None:
     book = await stop_session(app)
     _ = await app.scan()
     async with app.database.begin() as work:
         account = await work.accounts.account(READER)
     assert account is not None
 
-    assert await app.books.delete(PARENT if who == "parent" else account, book) is None
+    assert await app.books.delete(account, book) is None
 
     assert (await app.photos(), await app.answers()) == ([], [])
 

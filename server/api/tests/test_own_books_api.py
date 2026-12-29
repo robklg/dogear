@@ -5,7 +5,6 @@ import pytest
 
 from dogear_api import models
 from dogear_api.composition import Wiring
-from dogear_domain.identifiers import BookId
 
 NEW_BOOK = {"title": "The Fox and the Crow", "language": "en"}
 MOMENT = "2026-03-14T16:00:00Z"
@@ -52,13 +51,15 @@ async def test_a_parent_starts_and_finishes_no_book_of_a_reader(
 
     started = await reader.put(path, json={"bookId": str(book), "startedAt": MOMENT})
     finished = await reader.put(f"/books/{book}/finished", json={"finishedAt": MOMENT})
+    progress = await reader.get(f"/books/{book}/progress")
 
-    assert (started.status_code, started.json()) == (409, {"code": "book_not_owned"})
-    assert (finished.status_code, finished.json()) == (409, {"code": "book_not_owned"})
+    assert (started.status_code, started.json()) == (422, {"code": "book_unknown"})
+    assert (finished.status_code, finished.json()) == (422, {"code": "book_unknown"})
+    assert (progress.status_code, progress.json()) == (404, {"code": "book_unknown"})
 
 
 @pytest.mark.requirement("BOOK-016")
-async def test_a_discarded_session_is_told_before_whose_the_book_is(
+async def test_a_discarded_session_is_told_before_the_book_is_unknown(
     wiring: Wiring, reader: httpx.AsyncClient
 ) -> None:
     book = await added(reader)
@@ -72,32 +73,19 @@ async def test_a_discarded_session_is_told_before_whose_the_book_is(
     assert (started.status_code, started.json()) == (409, {"code": "reading_session_discarded"})
 
 
-@pytest.mark.requirement("BOOK-018")
-async def test_a_parent_is_told_whose_a_book_is(wiring: Wiring, reader: httpx.AsyncClient) -> None:
+@pytest.mark.requirement("BOOK-016")
+async def test_a_parent_lists_only_their_own_books(
+    wiring: Wiring, reader: httpx.AsyncClient
+) -> None:
     _ = await added(reader)
     await signed_in_as_parent_after(wiring, reader)
     own = await added(reader)
 
-    listed = models.BookList.model_validate_json((await reader.get("/books")).content)
+    response = await reader.get("/books")
 
-    assert [each.belongsTo for each in listed.books] == [["Bookworm"], None]
-    assert listed.books[1].id == own
-    assert (await reader.get("/books")).text.count("belongsTo") == 1
-
-
-@pytest.mark.requirement("BOOK-018")
-async def test_a_book_that_nobody_has_has_an_empty_list_of_accounts(
-    wiring: Wiring, reader: httpx.AsyncClient
-) -> None:
-    book = await added(reader)
-    async with wiring.database.begin() as work:
-        for owner in (await work.books.owners())[BookId(book)]:
-            await work.books.unlink(BookId(book), owner)
-    await signed_in_as_parent_after(wiring, reader)
-
-    listed = await reader.get("/books")
-
-    assert listed.json()["books"][0]["belongsTo"] == []
+    listed = models.BookList.model_validate_json(response.content)
+    assert [each.id for each in listed.books] == [own]
+    assert "belongsTo" not in response.text
 
 
 @pytest.mark.requirement("BOOK-017")

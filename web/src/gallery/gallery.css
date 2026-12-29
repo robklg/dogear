@@ -29,3 +29,9 @@
   padding: 0 var(--space-4);
   border: var(--border) dashed var(--line);
 }
+
+/* A heading of a screen that stands a level lower in the outline of the gallery looks as on the screen. */
+.gallery .window .languages h3 {
+  padding-top: var(--space-5);
+  font-size: var(--text-body);
+}

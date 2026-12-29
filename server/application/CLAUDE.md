@@ -250,26 +250,19 @@ Rationale: a stored cover depends neither on the catalogue nor on another book,
 and a missing picture stops nobody from adding a book.
 
 ### BOOK-016 Whose books an account sees and reads
-The core server shall show a book, list it and give its cover only to the
-account that it belongs to and to a parent, and record a new reading session or
-a finish of it only for the account that it belongs to.
-Rationale: what a reader reads is theirs, and a parent follows every reader. A
-parent who reads a book too reads it as a book of their own.
-
-### BOOK-018 Whose book it is
-When a parent asks for the books, the core server shall name, for each book that
-is not one of their own, the accounts that it belongs to.
-Rationale: a parent sees at once that a book is one of a reader, and why they
-cannot start to read in it. A reader sees no other account (ACC-007), and is told
-none.
+The core server shall show a book and list it only to an account that it belongs
+to, give its cover only to such an account and to a parent, and record a new
+reading session or a finish of it only for such an account.
+Rationale: what a person reads is theirs, and the books of others are of no use
+to them. A parent knows by its cover which book a reader reads.
 
 ### BOOK-017 A book can be deleted while little is read in it
-When an account deletes a book that it sees, the core server shall delete what
-it holds of the book for that account, and for a parent for every account. If
-the reading sessions to delete hold more than 10 handed-in ones, or more than
-30 minutes of reading time, then it shall refuse with `book_read_too_much`.
-Rationale: a wrong or accidental entry can be removed, and a reading history
-of some size is not lost by a tap.
+When an account deletes one of its books, the core server shall delete what it
+holds of the book for that account. If the reading sessions to delete hold more
+than 10 handed-in ones, or more than 30 minutes of reading time, then it shall
+refuse with `book_read_too_much`.
+Rationale: a wrong or accidental entry can be removed, and a reading history of
+some size is not lost by a tap.
 
 ### STAT-004 Statistics of each reading session
 When an account asks for its statistics over time, the core server shall answer

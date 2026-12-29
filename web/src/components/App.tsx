@@ -15,6 +15,8 @@ import { HouseholdScreen } from "./HouseholdScreen";
 import { Notices } from "./Notices";
 import { OnboardingScreen } from "./OnboardingScreen";
 import { QuizScreen } from "./QuizScreen";
+import { ReaderScreen } from "./ReaderScreen";
+import { ReaderSettingsScreen } from "./ReaderSettingsScreen";
 import { ReadingScreen } from "./ReadingScreen";
 import { ScanScreen } from "./ScanScreen";
 import { SignInScreen } from "./SignInScreen";
@@ -41,6 +43,8 @@ const screens: Readonly<Record<Screen, (props: { readonly logic: Logic }) => JSX
   checkBook: CheckBookScreen,
   account: AccountScreen,
   household: HouseholdScreen,
+  householdReader: ReaderScreen,
+  readerSettings: ReaderSettingsScreen,
   themes: ThemesScreen,
   statistics: StatisticsScreen,
   collection: CollectionScreen,
@@ -79,6 +83,24 @@ function AccountLink({ logic }: { readonly logic: Logic }): JSX.Element | null {
       }}
     >
       <span aria-hidden="true">{initial}</span>
+    </Link>
+  );
+}
+
+/** The way to the household, for a parent, while the app bar offers the account (SCREEN-098). */
+function HouseholdLink({ logic }: { readonly logic: Logic }): JSX.Element | null {
+  const { navigation, view, signOut } = logic;
+  return !view.isParent.value || signOut.accountInitial.value === null || isOfSession(logic) ? null : (
+    <Link
+      variant="account"
+      href={navigation.pathOf("household")}
+      name={messages.value.householdTitle}
+      current={view.screen.value === "household"}
+      open={() => {
+        navigation.open("household");
+      }}
+    >
+      <Icon name="people" />
     </Link>
   );
 }
@@ -140,6 +162,7 @@ export function App({ logic }: { readonly logic: Logic }): JSX.Element {
           <div class="app-links">
             <WordsLink logic={logic} />
             <ProgressLink logic={logic} />
+            <HouseholdLink logic={logic} />
             <AccountLink logic={logic} />
           </div>
         </header>

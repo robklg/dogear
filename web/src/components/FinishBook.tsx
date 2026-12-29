@@ -8,13 +8,13 @@ import { Button } from "./ui/Button";
 
 /**
  * The way for a reader to say that they read a book to the end, after a question
- * whether they mean it. A finished book has none, nor has a book of another account (SCREEN-044).
+ * whether they mean it. A finished book has none (SCREEN-044).
  */
 export function FinishBook({ logic, bookId }: { readonly logic: Logic; readonly bookId: string }): JSX.Element | null {
   const text = messages.value;
   const { progress } = logic;
   const { message, values } = progress.question.value;
-  return logic.finishedBooks.isFinished(bookId) || logic.books.belongsTo(bookId) !== null ? null : (
+  return logic.finishedBooks.isFinished(bookId) ? null : (
     <AskFirst
       label={text.finishBookAction}
       asked={progress.asked.value === bookId}

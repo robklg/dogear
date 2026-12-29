@@ -300,6 +300,8 @@ describe("the app opened during an outage", () => {
     const { server, storage, open } = await openedInOutage();
     // Only a parent has the household screen.
     storage.setItem("dogear.account", JSON.stringify({ ...bookworm, role: "parent" }));
+    // The screens of a reader are of the reader that was chosen.
+    storage.setItem(`dogear.chosenReader.${bookworm.id}`, JSON.stringify({ readerId: fakeBookId(9) }));
     const sent: string[] = [];
     const proxied = new Proxy(server, {
       get: (target, name) => {
@@ -313,7 +315,8 @@ describe("the app opened during an outage", () => {
     const { logic } = open(undefined, undefined, proxied);
     await logic.wake();
 
-    for (const route of ["findBook", "checkBook", "account", "household", "books"] as const) {
+    const routes = ["findBook", "checkBook", "account", "household", "householdReader", "readerSettings", "books"] as const;
+    for (const route of routes) {
       logic.navigation.open(route);
       await logic.wake();
       await settled();

@@ -963,9 +963,10 @@ export interface CoreServer {
   readonly listThemes: (sender: Account | null) => Outcome<ThemeList>;
   /** The sender buys a theme at the price that they confirmed, and is answered with the list. */
   readonly buyTheme: (sender: Account | null, purchase: ThemePurchase) => Outcome<ThemeList>;
-  /** A reader gets their own books, and a parent every book, with whose each one is that is not their own. */
+  /** An account gets its own books. */
   readonly listBooks: (sender: Account | null) => Outcome<readonly Book[]>;
-  readonly addBook: (sender: Account | null, book: NewBook) => Outcome<Book>;
+  /** The HTTP contract also takes a book whose cover the new one gets, which the browser app does not send. */
+  readonly addBook: (sender: Account | null, book: NewBook & { readonly coverOfBook?: string }) => Outcome<Book>;
   /** Refused where more is read in the book than a deletion may take with it. */
   readonly deleteBook: (sender: Account | null, bookId: string) => Outcome<null>;
   readonly searchBooks: (sender: Account | null, search: BookSearch) => Outcome<CandidatePage>;
@@ -1251,38 +1252,26 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
     return own.length > 0 ? own : accounts.map((account) => account.id);
   }
 
-  /** Whether the book exists and the account sees it: its own, or any for a parent. */
+  /** Whether the book exists and is one of the account. */
   function sees(account: Account, bookId: string): boolean {
-    return (
-      store.read().books.some((book) => book.id === bookId) &&
-      (currentOf(account).role === "parent" || ownersOf(bookId).includes(account.id))
-    );
+    return store.read().books.some((book) => book.id === bookId) && ownersOf(bookId).includes(account.id);
+  }
+
+  /** A parent knows by its cover which book a reader reads. */
+  function seesCover(account: Account, bookId: string): boolean {
+    return currentOf(account).role === "parent" || sees(account, bookId);
   }
 
   /** Why the account may not start to read the book or finish it, or null where the book is its own. */
-  function mayNotRead(account: Account, bookId: string): "book_not_owned" | "book_unknown" | null {
-    if (!sees(account, bookId)) {
-      return "book_unknown";
-    }
-    return ownersOf(bookId).includes(account.id) ? null : "book_not_owned";
-  }
-
-  /** The book as the account is told it: with the names of the accounts that it belongs to, where it is not one of them. */
-  function listedFor(account: Account, book: Book): Book {
-    const owners = ownersOf(book.id);
-    if (currentOf(account).role !== "parent" || owners.includes(account.id)) {
-      return book;
-    }
-    const named = [...store.read().accounts].sort(byName).filter((other) => owners.includes(other.id));
-    return { ...book, belongsTo: named.map((other) => other.name) };
+  function mayNotRead(account: Account, bookId: string): "book_unknown" | null {
+    return sees(account, bookId) ? null : "book_unknown";
   }
 
   function deleteBook(account: Account, bookId: string): Outcome<null> {
     if (!sees(account, bookId)) {
       return refused("book_unknown");
     }
-    const everyone = account.role === "parent";
-    const isMine = (accountId: string): boolean => everyone || accountId === account.id;
+    const isMine = (accountId: string): boolean => accountId === account.id;
     const { readingSessions } = store.read();
     const doomed = readingSessions.filter(
       (found) => found.readingSession.bookId === bookId && isMine(found.accountId),
@@ -1313,12 +1302,12 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
           ? found
           : { ...found, wordQuestions: found.wordQuestions.map(forgotten) },
       );
-    const owners = everyone ? [] : ownersOf(bookId).filter((accountId) => accountId !== account.id);
+    const owners = ownersOf(bookId).filter((accountId) => accountId !== account.id);
     const isGone = owners.length === 0 && !kept.some((found) => found.readingSession.bookId === bookId);
     change((household) => ({
       ...household,
       books: household.books.filter((book) => !(isGone && book.id === bookId)),
-      // A book without owners that stays for a parent gets the parent, so that it is not everyone's.
+      // A book that stays without owners gets an entry of nobody, so that it is not everyone's.
       bookOwners: [
         ...(household.bookOwners ?? []).filter((entry) => entry.bookId !== bookId),
         ...(isGone ? [] : owners.length > 0 ? owners : [""]).map((accountId) => ({ bookId, accountId })),
@@ -1397,6 +1386,9 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         if (target === undefined) {
           return refused("account_not_found");
         }
+        if (target.id !== account.id && target.role !== "reader") {
+          return refused("account_not_a_reader");
+        }
         const codes = bookLanguageCodes(bookLanguages);
         if (typeof codes === "string") {
           return refused(codes);
@@ -1417,6 +1409,9 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
         const target = store.read().accounts.find((other) => other.id === accountId);
         if (target === undefined) {
           return refused("account_not_found");
+        }
+        if (target.id !== account.id && target.role !== "reader") {
+          return refused("account_not_a_reader");
         }
         const code = appLanguage === undefined ? null : languageCodeOf(appLanguage);
         if (appLanguage !== undefined && code === null) {
@@ -1486,12 +1481,7 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       }),
     listBooks: (sender) =>
       asSignedIn(sender, (account) =>
-        confirmed(
-          store
-            .read()
-            .books.filter((book) => sees(account, book.id))
-            .map((book) => listedFor(account, book)),
-        ),
+        confirmed(store.read().books.filter((book) => sees(account, book.id))),
       ),
     deleteBook: (sender, bookId) => asSignedIn(sender, (account) => deleteBook(currentOf(account), bookId)),
     addBook: (sender, newBook) =>
@@ -1596,7 +1586,7 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       }),
     getBookCover: (sender, bookId) =>
       asSignedIn(sender, (account) =>
-        sees(account, bookId) && store.read().books.some((book) => book.id === bookId && book.hasCover)
+        seesCover(account, bookId) && store.read().books.some((book) => book.id === bookId && book.hasCover)
           ? confirmed(coverBytes())
           : refused("book_cover_unknown"),
       ),

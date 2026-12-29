@@ -14,16 +14,16 @@ from dogear_application.ports import (
     SignInToken,
     TokenDigest,
     Tokens,
+    UnitOfWork,
 )
 from dogear_derived.tiers import tier_by_age, tier_of
 from dogear_domain.accounts import (
     Account,
     AccountNameRejection,
-    AccountRejection,
     BirthDateRejection,
+    ReaderRejection,
     Role,
     Tier,
-    TierRejection,
     may_manage,
     may_set_tier,
     parse_account_name,
@@ -56,6 +56,21 @@ class SignedIn:
 def digest_of(token: str) -> TokenDigest:
     """The core server stores the digest, so a copy of its data signs nobody in."""
     return TokenDigest(hashlib.sha256(token.encode()).digest())
+
+
+async def managed(
+    work: UnitOfWork, principal: Account, account_id: AccountId
+) -> Account | Rejected[ReaderRejection]:
+    """The account that the principal changes a language of (ACC-006)."""
+    # Before any lookup, so a reader learns nothing about which accounts exist.
+    if principal.role != "parent" and principal.id != account_id:
+        return Rejected("not_a_parent")
+    account = await work.accounts.account(account_id)
+    if account is None:
+        return Rejected("account_not_found")
+    if not may_manage(principal, account):
+        return Rejected("account_not_a_reader")
+    return account
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,13 +119,11 @@ class AccountUseCases:
 
     async def set_book_languages(
         self, principal: Account, account_id: AccountId, codes: Sequence[str]
-    ) -> Account | Rejected[AccountRejection | BookLanguagesRejection]:
-        if not may_manage(principal, account_id):
-            return Rejected("not_a_parent")
+    ) -> Account | Rejected[ReaderRejection | BookLanguagesRejection]:
         async with self.database.begin() as work:
-            account = await work.accounts.account(account_id)
-            if account is None:
-                return Rejected("account_not_found")
+            account = await managed(work, principal, account_id)
+            if isinstance(account, Rejected):
+                return account
             languages = parse_book_languages(codes)
             if isinstance(languages, Rejected):
                 return languages
@@ -119,14 +132,12 @@ class AccountUseCases:
 
     async def set_app_language(
         self, principal: Account, account_id: AccountId, code: str | None
-    ) -> Account | Rejected[AccountRejection | LanguageRejection]:
+    ) -> Account | Rejected[ReaderRejection | LanguageRejection]:
         """Replace the app language of an account. None clears it."""
-        if not may_manage(principal, account_id):
-            return Rejected("not_a_parent")
         async with self.database.begin() as work:
-            account = await work.accounts.account(account_id)
-            if account is None:
-                return Rejected("account_not_found")
+            account = await managed(work, principal, account_id)
+            if isinstance(account, Rejected):
+                return account
             language = None
             if code is not None:
                 language = parse_language(code)
@@ -152,7 +163,7 @@ class AccountUseCases:
         account_id: AccountId,
         birth_date: date | None,
         given_tier: Tier | None,
-    ) -> Account | Rejected[TierRejection | BirthDateRejection]:
+    ) -> Account | Rejected[ReaderRejection | BirthDateRejection]:
         """Replace the birth date and the given tier of a reader. None clears one."""
         if not may_set_tier(principal):
             return Rejected("not_a_parent")

@@ -720,7 +720,7 @@ export const getSetBookLanguagesUrl = (accountId: string,) => {
 }
 
 /**
- * The languages replace the earlier ones, in the order given. The add-book form of the account offers them and starts at the first. An account sets its own book languages, and a parent those of every account.
+ * The languages replace the earlier ones, in the order given. The add-book form of the account offers them and starts at the first. An account sets its own, and a parent those of a reader.
  * @summary Set the book languages of an account
  */
 export const setBookLanguages = async (accountId: string,
@@ -790,7 +790,7 @@ export const getSetAppLanguageUrl = (accountId: string,) => {
 }
 
 /**
- * The language replaces the earlier one, and is cleared when left out. The browser app shows its text in it on every device, and in the language of the browser while there is none. An account sets its own app language, and a parent that of every account.
+ * The language replaces the earlier one, and is cleared when left out. The browser app shows its text in it on every device, and in the language of the browser while there is none. An account sets its own, and a parent those of a reader.
  * @summary Set the app language of an account
  */
 export const setAppLanguage = async (accountId: string,
@@ -915,8 +915,8 @@ export const getListBooksUrl = () => {
 }
 
 /**
- * A reader sees their own books, and a parent every book of the household. A parent is told whose book each other book is.
- * @summary List the books that the account sees
+ * A reader and a parent alike are given the books that belong to them, and no book of another account.
+ * @summary List the books of the account that is signed in
  */
 export const listBooks = async ( options?: RequestInit): Promise<listBooksResponse> => {
 
@@ -1044,7 +1044,7 @@ export const getDeleteBookUrl = (bookId: string,) => {
 }
 
 /**
- * For a reader, the core server deletes the book from their books, with their reading sessions of it. For a parent, it deletes it for every account. It refuses where those reading sessions hold more than 10 handed-in ones or more than 30 minutes of reading time.
+ * The core server deletes what it holds of the book for the account: the book among its books and its reading sessions of it. What it holds for another account stays. It refuses where those reading sessions hold more than 10 handed-in ones or more than 30 minutes of reading time.
  * @summary Delete a book in which little is read
  */
 export const deleteBook = async (bookId: string, options?: RequestInit): Promise<deleteBookResponse> => {
@@ -1176,8 +1176,8 @@ export const getGetBookCoverUrl = (bookId: string,) => {
 }
 
 /**
- * The cover of a book never changes, so a browser may keep it.
- * @summary Return the cover of a book that the account sees
+ * An account is given the cover of each of its books, and a parent that of any book. The cover of a book never changes, so a browser may keep it.
+ * @summary Return the cover of a book
  */
 export const getBookCover = async (bookId: string, options?: RequestInit): Promise<getBookCoverResponse> => {
 
@@ -2017,11 +2017,6 @@ export type finishBookResponse401 = {
   status: 401
 }
 
-export type finishBookResponse409 = {
-  data: Problem
-  status: 409
-}
-
 export type finishBookResponse422 = {
   data: RefusedResponse
   status: 422
@@ -2035,7 +2030,7 @@ export type finishBookResponse500 = {
 export type finishBookResponseSuccess = (finishBookResponse204) & {
   headers: Headers;
 };
-export type finishBookResponseError = (finishBookResponse401 | finishBookResponse409 | finishBookResponse422 | finishBookResponse500) & {
+export type finishBookResponseError = (finishBookResponse401 | finishBookResponse422 | finishBookResponse500) & {
   headers: Headers;
 };
 

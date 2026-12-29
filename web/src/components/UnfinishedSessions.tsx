@@ -5,9 +5,7 @@ import type { Logic, UnfinishedSession } from "../logic";
 import { fill, messages } from "../messages";
 import { changeScreen } from "../motion";
 import { AskFirst } from "./AskFirst";
-import { isOwnCurrent } from "./BookOfAnother";
 import { Button } from "./ui/Button";
-import { focusScreenHeading } from "./ui/ScreenFrame";
 
 /** Go on with an unfinished reading session. */
 export function goOn(logic: Logic, session: UnfinishedSession): () => void {
@@ -101,28 +99,6 @@ function StartAgain({ logic }: { readonly logic: Logic }): JSX.Element {
   );
 }
 
-/** In a book of another account no new one starts: discard the unfinished ones, after the same warning. */
-function Discard({ logic }: { readonly logic: Logic }): JSX.Element {
-  const text = messages.value;
-  const { unfinished } = logic;
-  const { message, values } = unfinished.question.value;
-  return (
-    <AskFirst
-      label={text.discardAction}
-      asked={unfinished.asked.value}
-      ask={unfinished.ask}
-      warning={fill(text[message], values)}
-      confirmLabel={text[unfinished.discardConfirmation.value]}
-      cancelLabel={text.discardCancel}
-      confirm={() => {
-        unfinished.discard();
-        focusScreenHeading();
-      }}
-      cancel={unfinished.cancel}
-    />
-  );
-}
-
 interface UnfinishedProps {
   readonly logic: Logic;
   /**
@@ -132,7 +108,7 @@ interface UnfinishedProps {
   readonly beforeStart?: ComponentChildren;
 }
 
-/** The unfinished reading sessions of the current book: go on with one, start again, or discard them. */
+/** The unfinished reading sessions of the current book: go on with one, or start again. */
 export function UnfinishedSessions({ logic, beforeStart }: UnfinishedProps): JSX.Element | null {
   const text = messages.value;
   const id = useId();
@@ -148,7 +124,7 @@ export function UnfinishedSessions({ logic, beforeStart }: UnfinishedProps): JSX
         ))}
       </ul>
       {only.value === null ? beforeStart : null}
-      {isOwnCurrent(logic) ? <StartAgain logic={logic} /> : <Discard logic={logic} />}
+      <StartAgain logic={logic} />
     </section>
   );
 }

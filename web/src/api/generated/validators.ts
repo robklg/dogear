@@ -164,7 +164,7 @@ export const ListAccountsResponse = v.pipe(v.object({
 
 
 /**
- * The languages replace the earlier ones, in the order given. The add-book form of the account offers them and starts at the first. An account sets its own book languages, and a parent those of every account.
+ * The languages replace the earlier ones, in the order given. The add-book form of the account offers them and starts at the first. An account sets its own, and a parent those of a reader.
  * @summary Set the book languages of an account
  */
 export const SetBookLanguagesResponse = v.pipe(v.object({
@@ -184,7 +184,7 @@ export const SetBookLanguagesResponse = v.pipe(v.object({
 
 
 /**
- * The language replaces the earlier one, and is cleared when left out. The browser app shows its text in it on every device, and in the language of the browser while there is none. An account sets its own app language, and a parent that of every account.
+ * The language replaces the earlier one, and is cleared when left out. The browser app shows its text in it on every device, and in the language of the browser while there is none. An account sets its own, and a parent those of a reader.
  * @summary Set the app language of an account
  */
 export const SetAppLanguageResponse = v.pipe(v.object({
@@ -224,8 +224,8 @@ export const SetTierResponse = v.pipe(v.object({
 
 
 /**
- * A reader sees their own books, and a parent every book of the household. A parent is told whose book each other book is.
- * @summary List the books that the account sees
+ * A reader and a parent alike are given the books that belong to them, and no book of another account.
+ * @summary List the books of the account that is signed in
  */
 export const ListBooksResponse = v.pipe(v.object({
   books: v.pipe(v.array(v.pipe(v.object({
@@ -235,9 +235,9 @@ export const ListBooksResponse = v.pipe(v.object({
   author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
   pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
   hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.')),
-  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The names of the accounts that the book belongs to, by name, for a parent and a book that is not one of their own. Empty where nobody has it any more. Left out for a book of the account that asks.')))
+  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The accounts of an earlier version. It is never sent.')))
 }), v.description('A work a reader is reading or has read.'))), v.description('The books, in the order in which they were added.'))
-}), v.description('The books of the household.'))
+}), v.description('The books of an account.'))
 
 
 /**
@@ -250,7 +250,7 @@ export const AddBookResponse = v.pipe(v.object({
   author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
   pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
   hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.')),
-  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The names of the accounts that the book belongs to, by name, for a parent and a book that is not one of their own. Empty where nobody has it any more. Left out for a book of the account that asks.')))
+  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The accounts of an earlier version. It is never sent.')))
 }), v.description('A work a reader is reading or has read.'))
 
 

@@ -125,40 +125,29 @@ test("SCREEN-014 an account without book languages shows the language of the app
   expect(listed(region)).toEqual(["English"]);
 });
 
-test("SCREEN-015 a parent's account screen links to the household, and a reader's does not", async () => {
-  await openAs(child);
-  await heading("Your account");
-  expect(screen.queryByRole("link", { name: "Everyone in the household" })).toBeNull();
+test("SCREEN-015 the household screen lists each account by name and role, and only a reader can be opened", async () => {
+  await openAs(parent, "/household");
+  await heading("The household");
+
+  const rows = await screen.findAllByRole("listitem");
+  expect(rows.map((row) => row.textContent)).toEqual(["Alice Reader", "Bookworm Reader", "Storyteller Parent"]);
+  expect(within(screen.getByRole("main")).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+    "/household/reader",
+    "/household/reader",
+  ]);
+  expect(screen.queryByLabelText("Language of the app")).toBeNull();
+  expect(screen.queryByRole("region", { name: /Languages of the books/ })).toBeNull();
 });
 
-test("SCREEN-015 the household screen lists each account by name and role, with an editor for each", async () => {
-  await openAs(parent);
-  await heading("Your account");
-
-  follow("Everyone in the household");
+test("SCREEN-099 SCREEN-012 the parent changes the languages of a reader after Edit", async () => {
+  await openAs(parent, "/household");
   await heading("The household");
-  await screen.findByRole("region", { name: "Languages of the books of Bookworm" });
 
-  expect(screen.getAllByRole("heading", { level: 2 }).map((item) => item.textContent)).toEqual([
-    "Alice",
-    "Bookworm",
-    "Storyteller",
-  ]);
-  // The name of an account is above its settings, so the languages are a part of it.
-  expect(
-    within(screen.getByRole("region", { name: "Alice" }))
-      .getAllByRole("heading")
-      .map((item) => [item.tagName, item.textContent]),
-  ).toEqual([
-    ["H2", "Alice"],
-    ["H3", "Languages of the books of Alice"],
-  ]);
-  expect(screen.getByRole("region", { name: "Alice" }).textContent).toContain("Reader");
-  expect(screen.getByRole("region", { name: "Storyteller" }).textContent).toContain("Parent");
-  expect(listed(screen.getByRole("region", { name: "Languages of the books of Storyteller" }))).toEqual([
-    "English",
-    "German",
-  ]);
+  follow("Alice Reader");
+  await heading("Alice");
+  follow("View or edit settings");
+  await heading("Settings of Alice");
+  press("Edit");
 
   const region = screen.getByRole("region", { name: "Languages of the books of Alice" });
   fireEvent.change(within(region).getByLabelText("Add a language"), { target: { value: dutch } });
@@ -166,8 +155,8 @@ test("SCREEN-015 the household screen lists each account by name and role, with 
   expect(listed(region)).toEqual(["English", "Dutch"]);
 });
 
-test("SCREEN-015 a reader who opens the household path sees the account screen", async () => {
+test("SCREEN-015 a reader who opens the household path sees the books screen", async () => {
   await openAs(child, "/household");
 
-  await heading("Your account");
+  await heading("Books");
 });

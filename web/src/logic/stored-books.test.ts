@@ -36,19 +36,17 @@ test("DEVICE-010 the books of one account are not those of another, and forgetti
   expect(storedBooks(storage, bookworm)).toBeNull();
 });
 
-test("BOOK-018 the device keeps whose book it is, and takes a list that says nothing of it", () => {
+test("BOOK-016 a book of another account that an earlier version stored is left out", () => {
   const storage = fakeStorage();
-  const ofAnother: Book = { ...owl, belongsTo: ["Bookworm"] };
-  const ofNobody: Book = { ...fox, id: fakeBookId(3), belongsTo: [] };
+  const ofAnother = { ...owl, belongsTo: ["Bookworm"] };
+  const ofNobody = { ...fox, id: fakeBookId(3), belongsTo: [] };
+  storage.setItem(booksKey(storyteller), JSON.stringify([fox, ofAnother, ofNobody]));
 
-  keepBooks(storage, storyteller, [fox, ofAnother, ofNobody]);
-
-  expect(storedBooks(storage, storyteller)).toEqual([fox, ofAnother, ofNobody]);
+  expect(storedBooks(storage, storyteller)).toEqual([fox]);
+  expect(takeFaults()).toEqual([]);
 });
 
 test.each([
-  ["owners that are no list", JSON.stringify([{ ...fox, belongsTo: "Bookworm" }])],
-  ["an owner that is no text", JSON.stringify([{ ...fox, belongsTo: [1] }])],
   ["no JSON", "{"],
   ["no list", JSON.stringify({ fox })],
   ["a book without a title", JSON.stringify([{ ...fox, title: undefined }])],

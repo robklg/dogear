@@ -21,8 +21,13 @@ export interface UnsavedSession {
   /** What the reader wrote. Empty when there is nothing. */
   readonly summary: string;
   readonly reason: MessageKey;
-  /** Whether the core server refused it for good, so the reader decides. */
+  /** Whether the core server refused it for good. */
   readonly refused: boolean;
+  /**
+   * Whether the reader may discard it: it is refused for good, or the core server does not know its book, which may
+   * never change. One that only waits because of an outage or a fault is not given up.
+   */
+  readonly canDiscard: boolean;
   /** Whether a change of the summary can repair the refusal. */
   readonly canChange: boolean;
   /** Whether sending it again can help: not where it was discarded or handed in on another device. */
@@ -103,8 +108,9 @@ export function createUnsaved({ signIn, reading, books, waitingSessions }: Unsav
                 summary: session.summary?.text ?? session.draft,
                 reason,
                 refused: session.refusal?.final === true,
+                canDiscard: session.refusal?.final === true || session.refusal?.code === "book_unknown",
                 canChange: canChangeSummary(session),
-                canTryAgain: !canChangeSummary(session) && !isEnded(session),
+                canTryAgain: session.refusal?.final === true && !canChangeSummary(session) && !isEnded(session),
               },
             ];
       }),

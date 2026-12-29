@@ -287,6 +287,8 @@ const YOUNG = `${String(new Date().getFullYear() - 5)}-01-01`;
 async function household(): Promise<FakeCoreServer> {
   const server = fakeCoreServer([parent, bookworm]);
   server.holdSignIn(parent);
+  const storage = fakeStorage();
+  storage.setItem(`dogear.chosenReader.${parent.id}`, JSON.stringify({ readerId: bookworm.id }));
   const logic = createLogic({
     api: server,
     covers: fakeCovers,
@@ -294,8 +296,8 @@ async function household(): Promise<FakeCoreServer> {
     photoStore: fakePhotoStore(),
     coverStore: fakeCoverStore(),
     coverPixels: fakeCoverPixels(),
-    storage: fakeStorage(),
-    history: fakeHistory("/household"),
+    storage,
+    history: fakeHistory("/household/reader/settings"),
     clock: fakeClock(),
     scheduler: fakeScheduler(),
     newId: fakeUuidSource(),
@@ -304,13 +306,12 @@ async function household(): Promise<FakeCoreServer> {
   });
   render(<App logic={logic} />);
   await logic.wake();
-  await heading("The household");
-  await screen.findByRole("region", { name: "Bookworm" });
+  await heading("Settings of Bookworm");
   return server;
 }
 
 function reader() {
-  return within(screen.getByRole("region", { name: "Bookworm" }));
+  return within(screen.getByRole("main"));
 }
 
 /** Type the birth date and leave the field. */
@@ -325,20 +326,19 @@ function tierOptions(): (string | null)[] {
     .map((option) => option.textContent);
 }
 
-test("SCREEN-032 a reader has a birth date field, and a parent has none", async () => {
+test("SCREEN-032 a reader has a birth date field without Edit, and no tier without a birth date", async () => {
   await household();
 
   expect(reader().getByLabelText("Birth date")).toBeTruthy();
   expect(reader().queryByLabelText("Tier")).toBeNull();
-  expect(within(screen.getByRole("region", { name: "Storyteller" })).queryByLabelText("Birth date")).toBeNull();
 });
 
 const asked = "A summary is asked after reading, with the goal “Understanding what I read”.";
 const notAsked = "No summary is asked after reading.";
 
-test("SCREEN-031 the household screen says whether a summary can be asked at a tier", async () => {
+test("SCREEN-031 the settings screen of a reader says whether a summary can be asked at a tier", async () => {
   await household();
-  const section = screen.getByRole("region", { name: "Bookworm" });
+  const section = screen.getByRole("main");
   expect(section.textContent).toContain(asked);
 
   giveBirthDate(YOUNG);
@@ -359,7 +359,7 @@ test("SCREEN-032 with a birth date the parent is offered the tiers above that of
   await waitFor(() => {
     expect(tierOptions()).toEqual(["By age (Starter)", "Explorer", "Navigator"]);
   });
-  const section = screen.getByRole("region", { name: "Bookworm" });
+  const section = screen.getByRole("main");
   expect(section.textContent).toContain(notAsked);
   choose("Tier", "Navigator");
   await waitFor(() => {
@@ -374,7 +374,7 @@ test("SCREEN-032 a date is saved when the parent leaves the field, and not while
     expect(tierOptions()).toHaveLength(3);
   });
   choose("Tier", "Navigator");
-  const section = screen.getByRole("region", { name: "Bookworm" });
+  const section = screen.getByRole("main");
   await waitFor(() => {
     expect(section.textContent).toContain(asked);
   });

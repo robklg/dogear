@@ -3,7 +3,6 @@ import type { ComponentChildren, JSX } from "preact";
 import type { Book, Logic, ShownBookmark } from "../logic";
 import { fill, messages } from "../messages";
 import { changeScreen } from "../motion";
-import { AddAsOwn, isOwnCurrent, WhoseBook } from "./BookOfAnother";
 import { ChallengeNote } from "./ChallengeNote";
 import { DeleteBook } from "./DeleteBook";
 import { FinishBook, FinishedNote } from "./FinishBook";
@@ -50,7 +49,6 @@ function AboutBook({ logic, book }: BookProps): JSX.Element {
       <Cover url={logic.books.coverOf(book.id)} title={book.title} bookId={book.id} />
       <div class="about">
         {book.author === undefined ? null : <p class="author">{book.author}</p>}
-        <WhoseBook names={logic.books.belongsTo(book.id)} />
         <Place page={logic.bookmarks.shown.value?.page} />
       </div>
     </div>
@@ -84,17 +82,14 @@ function OpenQuestions({ logic }: { readonly logic: Logic }): JSX.Element | null
   );
 }
 
-/**
- * Start to read, or go on where a reading session is unfinished. Each of several has its own way on. A book of
- * another account has no start.
- */
-function primaryOf(logic: Logic, title: string, isOwn: boolean): PrimaryAction | undefined {
+/** Start to read, or go on where a reading session is unfinished. Each of several has its own way on. */
+function primaryOf(logic: Logic, title: string): PrimaryAction | undefined {
   const text = messages.value;
   const { sessions, only } = logic.unfinished;
   if (only.value !== null) {
     return { label: text.goOnAction, act: goOn(logic, only.value) };
   }
-  return sessions.value.length > 0 || !isOwn
+  return sessions.value.length > 0
     ? undefined
     : {
         label: text.startReading,
@@ -103,14 +98,6 @@ function primaryOf(logic: Logic, title: string, isOwn: boolean): PrimaryAction |
           changeScreen(logic.bookmarks.start);
         },
       };
-}
-
-/**
- * The line about a challenge of a speed. It stands above the action to start, where it is in sight before the reader
- * reads (SCREEN-079), so a book without a start has none.
- */
-function noteOf(logic: Logic, isOwn: boolean): JSX.Element | null {
-  return isOwn ? <ChallengeNote line={logic.challenge.bookLine.value} /> : null;
 }
 
 interface PartsProps extends BookProps {
@@ -125,15 +112,6 @@ function Parts({ logic, book, beforeStart }: PartsProps): JSX.Element {
       <AboutBook logic={logic} book={book} />
       {logic.finishedBooks.isFinished(book.id) ? <FinishedNote open={logic.celebration.open} /> : null}
       <UnfinishedSessions logic={logic} beforeStart={beforeStart} />
-      {logic.books.belongsTo(book.id) === null ? null : (
-        <AddAsOwn
-          add={() => {
-            changeScreen(() => {
-              logic.books.addAsOwn(book.id);
-            });
-          }}
-        />
-      )}
       <SoFar logic={logic} />
       {last === null ? null : <LastTime logic={logic} shown={last} />}
       <OpenQuestions logic={logic} />
@@ -149,10 +127,11 @@ function Parts({ logic, book, beforeStart }: PartsProps): JSX.Element {
 export function BookScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   const book = logic.books.current.value;
   const title = book?.title ?? messages.value.bookScreenTitle;
-  const isOwn = isOwnCurrent(logic);
-  const note = noteOf(logic, isOwn);
+  // The line about a challenge of a speed stands above the action to start, where it is in sight before the reader
+  // reads (SCREEN-079).
+  const note = <ChallengeNote line={logic.challenge.bookLine.value} />;
   return (
-    <ScreenFrame title={title} back={logic.navigation.back} primary={primaryOf(logic, title, isOwn)} warning={note}>
+    <ScreenFrame title={title} back={logic.navigation.back} primary={primaryOf(logic, title)} warning={note}>
       {book === null ? null : <Parts logic={logic} book={book} beforeStart={note} />}
     </ScreenFrame>
   );

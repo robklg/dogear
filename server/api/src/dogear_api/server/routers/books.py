@@ -71,9 +71,9 @@ def _add_list_books(
         response_model_exclude_unset=True,
         operation_id="listBooks",
         tags=["books"],
-        summary="List the books that the account sees",
-        description="A reader sees their own books, and a parent every book of the household. A parent is told whose book each other book is.",
-        response_description="The books that the account sees.",
+        summary="List the books of the account that is signed in",
+        description="A reader and a parent alike are given the books that belong to them, and no book of another account.",
+        response_description="The books of the account.",
         dependencies=wiring.dependencies.get("list_books"),
     )
 
@@ -180,7 +180,7 @@ def _add_delete_book(
         operation_id="deleteBook",
         tags=["books"],
         summary="Delete a book in which little is read",
-        description="For a reader, the core server deletes the book from their books, with their reading sessions of it. For a parent, it deletes it for every account. It refuses where those reading sessions hold more than 10 handed-in ones or more than 30 minutes of reading time.",
+        description="The core server deletes what it holds of the book for the account: the book among its books and its reading sessions of it. What it holds for another account stays. It refuses where those reading sessions hold more than 10 handed-in ones or more than 30 minutes of reading time.",
         response_description="The book is deleted.",
         dependencies=wiring.dependencies.get("delete_book"),
     )
@@ -233,8 +233,8 @@ def _add_get_book_cover(
         response_class=Response,
         operation_id="getBookCover",
         tags=["books"],
-        summary="Return the cover of a book that the account sees",
-        description="The cover of a book never changes, so a browser may keep it.",
+        summary="Return the cover of a book",
+        description="An account is given the cover of each of its books, and a parent that of any book. The cover of a book never changes, so a browser may keep it.",
         response_description="The cover.",
         dependencies=wiring.dependencies.get("get_book_cover"),
     )

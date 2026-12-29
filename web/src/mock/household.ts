@@ -131,7 +131,6 @@ const STATUS: Partial<Readonly<Record<ProblemCode, number>>> = {
   account_not_found: 404,
   credentials_rejected: 401,
   book_cover_unknown: 404,
-  book_not_owned: 409,
   book_read_too_much: 409,
   book_catalogue_unavailable: 503,
   book_recognition_unavailable: 503,

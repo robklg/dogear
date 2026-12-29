@@ -232,6 +232,21 @@ async def test_a_parent_who_names_an_unknown_account_gets_not_found(
     assert problem(response) == "account_not_found"
 
 
+@pytest.mark.requirement("ACC-006")
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [("book-languages", {"bookLanguages": ["nl"]}), ("app-language", {"appLanguage": "nl"})],
+)
+async def test_a_parent_changes_no_language_of_another_parent(
+    wiring: Wiring, parent: httpx.AsyncClient, path: str, body: dict[str, object]
+) -> None:
+    other = await account_id_of(wiring, "Other", "parent")
+
+    response = await parent.put(f"/accounts/{other}/{path}", json=body)
+
+    assert (response.status_code, problem(response)) == (422, "account_not_a_reader")
+
+
 @pytest.mark.requirement("ACC-007")
 async def test_a_reader_cannot_list_the_household(reader: httpx.AsyncClient) -> None:
     response = await reader.get("/accounts")

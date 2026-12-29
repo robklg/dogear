@@ -435,3 +435,80 @@ def test_a_stored_book_goes_to_who_read_it_and_an_unread_one_to_everyone(
         ("Unread", "Owl"),
         ("Unread", "Parent"),
     ]
+
+
+@pytest.mark.requirement("BOOK-019")
+@pytest.mark.requirement("MIG-002")
+def test_a_book_belongs_to_every_account_with_a_reading_session_in_it(
+    alembic_runner: MigrationContext, alembic_engine: Engine
+) -> None:
+    _ = alembic_runner.migrate_up_before("0032")
+    with alembic_engine.begin() as connection:
+        for name, role in (("Bookworm", "reader"), ("Owl", "reader"), ("Parent", "parent")):
+            _ = connection.execute(
+                text(
+                    "INSERT INTO accounts (id, name, name_key, role, password_hash) "
+                    "VALUES (gen_random_uuid(), :name, :key, :role, 'a hash')"
+                ),
+                {"name": name, "key": name.lower(), "role": role},
+            )
+        for title in ("Handed in", "Unfinished", "Finished", "Nobody"):
+            _ = connection.execute(
+                text(
+                    "INSERT INTO books (id, title, language, added_at) "
+                    "VALUES (gen_random_uuid(), :title, 'en', now())"
+                ),
+                {"title": title},
+            )
+        for name, title in (("Bookworm", "Handed in"), ("Bookworm", "Unfinished")):
+            _ = connection.execute(
+                text(
+                    "INSERT INTO account_books (account_id, book_id) "
+                    "SELECT accounts.id, books.id FROM accounts, books "
+                    "WHERE accounts.name = :name AND books.title = :title"
+                ),
+                {"name": name, "title": title},
+            )
+        # The reader read twice in one book, the parent once in it and once in another.
+        for name, title, ended in (
+            ("Bookworm", "Handed in", True),
+            ("Bookworm", "Handed in", True),
+            ("Parent", "Handed in", True),
+            ("Parent", "Unfinished", False),
+            ("Owl", "Nobody", True),
+        ):
+            _ = connection.execute(
+                text(
+                    "INSERT INTO reading_sessions "
+                    "(id, reader_id, book_id, started_at, completed_without_summary_at) "
+                    "SELECT gen_random_uuid(), accounts.id, books.id, now(), "
+                    "CASE WHEN :ended THEN now() END FROM accounts, books "
+                    "WHERE accounts.name = :name AND books.title = :title"
+                ),
+                {"name": name, "title": title, "ended": ended},
+            )
+        _ = connection.execute(
+            text(
+                "INSERT INTO finished_books (reader_id, book_id, finished_at) "
+                "SELECT accounts.id, books.id, now() FROM accounts, books "
+                "WHERE accounts.name = 'Owl' AND books.title = 'Finished'"
+            )
+        )
+
+    _ = alembic_runner.migrate_up_to("heads")
+
+    with alembic_engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "SELECT books.title, accounts.name FROM account_books "
+                "JOIN books ON books.id = book_id JOIN accounts ON accounts.id = account_id "
+                "ORDER BY books.title, accounts.name"
+            )
+        ).all()
+    assert [tuple(row) for row in rows] == [
+        ("Handed in", "Bookworm"),
+        ("Handed in", "Parent"),
+        ("Nobody", "Owl"),
+        ("Unfinished", "Bookworm"),
+        ("Unfinished", "Parent"),
+    ]

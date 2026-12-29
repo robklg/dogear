@@ -85,11 +85,12 @@ Rationale: the forms of the browser app offer the languages a reader reads, with
 the most read one first.
 
 ### ACC-006 Who manages an account
-If an account that is not a parent changes the book languages or the app
-language of another account, then the core server shall refuse it with
-`not_a_parent`.
-Rationale: a reader decides about their own account, and a parent manages every
-account of the household.
+If an account changes the book languages or the app language of another account,
+then the core server shall refuse it with `not_a_parent` where it is not a
+parent, and with `account_not_a_reader` where the other account is not that of a
+reader.
+Rationale: a person decides about their own account, and a parent sets up that
+of a reader.
 
 ### ACC-007 Who sees the household
 If an account that is not a parent asks for the accounts of the household, then

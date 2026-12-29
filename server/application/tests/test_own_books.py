@@ -72,12 +72,12 @@ async def is_stored(database: MemoryDatabase, number: int) -> bool:
 
 
 async def listed(books: BookUseCases, account: Account) -> list[Book]:
-    return [each.book for each in await books.list_all(account)]
+    return list(await books.list_all(account))
 
 
-async def belonging(books: BookUseCases, account: Account) -> list[tuple[str, ...] | None]:
-    """Whose each book is, as the account is told it."""
-    return [each.belongs_to for each in await books.list_all(account)]
+async def is_in_store(database: MemoryDatabase, book: BookId) -> bool:
+    async with database.begin() as work:
+        return await work.books.get(book) is not None
 
 
 async def unlinked(database: MemoryDatabase, book: BookId, account: Account) -> None:
@@ -86,17 +86,18 @@ async def unlinked(database: MemoryDatabase, book: BookId, account: Account) -> 
 
 
 @pytest.mark.requirement("BOOK-016")
-async def test_a_reader_sees_their_own_books_and_a_parent_every_book(books: BookUseCases) -> None:
+async def test_an_account_sees_its_own_books_only(books: BookUseCases) -> None:
     mine = await added(books, READER)
     theirs = await added(books, OTHER, "The Crow")
+    own = await added(books, PARENT, "The Owl")
 
     assert await listed(books, READER) == [mine]
     assert await listed(books, OTHER) == [theirs]
-    assert await listed(books, PARENT) == [mine, theirs]
+    assert await listed(books, PARENT) == [own]
 
 
 @pytest.mark.requirement("BOOK-016")
-async def test_the_cover_of_anothers_book_is_unknown(
+async def test_the_cover_of_anothers_book_is_given_to_a_parent_only(
     books: BookUseCases, catalogue: ScriptedCatalogue
 ) -> None:
     catalogue.covers = {"1": PICTURE}
@@ -116,9 +117,9 @@ async def test_anothers_book_is_neither_read_nor_finished(
 
     assert await reading.start(OTHER.id, session(1), book.id, START) == Rejected("book_unknown")
     assert await reading.finish_book(OTHER.id, book.id, START) == Rejected("book_unknown")
-    assert await reading.finish_book(PARENT.id, book.id, START) == Rejected("book_not_owned")
+    assert await reading.finish_book(PARENT.id, book.id, START) == Rejected("book_unknown")
     refused = await reading.start(PARENT.id, session(1), book.id, START)
-    assert refused == Rejected("book_not_owned")
+    assert refused == Rejected("book_unknown")
 
 
 @pytest.mark.requirement("BOOK-016")
@@ -126,10 +127,12 @@ async def test_a_parent_records_nothing_in_the_book_of_a_reader(
     books: BookUseCases, reading: ReadingUseCases, database: MemoryDatabase
 ) -> None:
     book = await added(books, READER)
+    statistics = StatisticsUseCases(database)
 
     _ = await reading.start(PARENT.id, session(1), book.id, START)
     _ = await reading.finish_book(PARENT.id, book.id, START)
 
+    assert await statistics.book_progress(PARENT, book.id) == Rejected("book_unknown")
     assert not await is_stored(database, 1)
     async with database.begin() as work:
         assert list(await work.pages.all_finishes(PARENT.id)) == []
@@ -184,7 +187,7 @@ async def test_a_recorded_start_is_answered_again_in_a_book_of_another(
 
     assert not isinstance(repeated, Rejected)
     assert repeated.session.started_at == START
-    assert other == Rejected("book_not_owned")
+    assert other == Rejected("book_unknown")
 
 
 @pytest.mark.requirement("BOOK-016")
@@ -242,46 +245,10 @@ async def test_what_a_parent_read_in_the_book_of_a_reader_stays_there(
 
     assert [each.session.book for each in bookmarks] == [book.id]
     assert [each.book for each in over_time] == [book.id]
-    assert not isinstance(at_the_book, Rejected)
-    assert {each.key: each.value for each in at_the_book}["reading_sessions"] == 1
+    assert at_the_book == Rejected("book_unknown")
     assert not isinstance(at_the_copy, Rejected)
     assert {each.key: each.value for each in at_the_copy}["reading_sessions"] == 0
     assert own.id not in {each.session.book for each in bookmarks}
-
-
-@pytest.mark.requirement("BOOK-018")
-async def test_a_parent_is_told_whose_each_other_book_is(
-    books: BookUseCases, database: MemoryDatabase
-) -> None:
-    _ = await added(books, READER)
-    _ = await added(books, PARENT)
-    both = await added(books, READER)
-    database.link(both.id, PARENT.id)
-
-    assert await belonging(books, PARENT) == [("Reader 101",), None, None]
-
-
-@pytest.mark.requirement("BOOK-018")
-async def test_every_account_of_a_book_is_named_by_name(
-    books: BookUseCases, database: MemoryDatabase
-) -> None:
-    shared = await added(books, OTHER)
-    database.link(shared.id, READER.id)
-    left = await added(books, READER)
-    await unlinked(database, left.id, READER)
-
-    assert await belonging(books, PARENT) == [("Reader 101", "Reader 102"), ()]
-
-
-@pytest.mark.requirement("BOOK-018", "ACC-007")
-async def test_a_reader_is_told_of_no_other_account(
-    books: BookUseCases, database: MemoryDatabase
-) -> None:
-    _ = await added(books, READER)
-    shared = await added(books, OTHER)
-    database.link(shared.id, READER.id)
-
-    assert await belonging(books, READER) == [None, None]
 
 
 @pytest.mark.requirement("BOOK-017")
@@ -315,7 +282,7 @@ async def test_a_book_is_deleted_while_little_is_read_in_it(
 
     assert await books.delete(READER, book.id) is None
 
-    assert await listed(books, PARENT) == []
+    assert not await is_in_store(database, book.id)
     assert not any([await is_stored(database, number) for number in range(len(minutes))])
 
 
@@ -336,7 +303,7 @@ async def test_a_book_with_more_read_in_it_stays_with_all_of_it(
 
     assert await books.delete(READER, book.id) == Rejected("book_read_too_much")
 
-    assert await listed(books, PARENT) == [book]
+    assert await listed(books, READER) == [book]
     assert all([await is_stored(database, number) for number in range(len(minutes))])
 
 
@@ -395,18 +362,47 @@ async def test_a_reader_who_shares_a_book_deletes_only_their_part(
 
 
 @pytest.mark.requirement("BOOK-017")
-async def test_a_parent_deletes_what_every_account_holds_of_a_book(
+async def test_a_parents_delete_leaves_the_part_of_the_reader(
     books: BookUseCases, reading: ReadingUseCases, database: MemoryDatabase
 ) -> None:
     book = await added(books, READER)
-    database.link(book.id, OTHER.id)
-    await read(reading, READER, book.id, 1, 20)
-    await read(reading, OTHER, book.id, 2, 20)
-    # The limit holds for all that would be lost, not for each account.
-    assert await books.delete(PARENT, book.id) == Rejected("book_read_too_much")
-
-    _ = await reading.state_reading_time(OTHER.id, session(2), 10)
+    database.link(book.id, PARENT.id)
+    await read(reading, READER, book.id, 1, 45)
+    assert await reading.finish_book(READER.id, book.id, START + timedelta(days=1)) is None
+    await read(reading, PARENT, book.id, 2)
+    assert await reading.finish_book(PARENT.id, book.id, START + timedelta(days=1)) is None
 
     assert await books.delete(PARENT, book.id) is None
+
     assert await listed(books, PARENT) == []
-    assert (await is_stored(database, 1), await is_stored(database, 2)) == (False, False)
+    assert await listed(books, READER) == [book]
+    assert (await is_stored(database, 1), await is_stored(database, 2)) == (True, False)
+    async with database.begin() as work:
+        assert len(await work.pages.all_finishes(READER.id)) == 1
+        assert list(await work.pages.all_finishes(PARENT.id)) == []
+
+
+@pytest.mark.requirement("BOOK-017")
+async def test_the_last_account_that_deletes_a_book_removes_it(
+    books: BookUseCases, database: MemoryDatabase
+) -> None:
+    book = await added(books, READER)
+    database.link(book.id, PARENT.id)
+
+    assert await books.delete(READER, book.id) is None
+    assert await is_in_store(database, book.id)
+    assert await books.delete(PARENT, book.id) is None
+
+    assert not await is_in_store(database, book.id)
+
+
+@pytest.mark.requirement("BOOK-017")
+async def test_a_parent_does_not_delete_the_book_of_a_reader(
+    books: BookUseCases, database: MemoryDatabase
+) -> None:
+    book = await added(books, READER)
+
+    assert await books.delete(PARENT, book.id) == Rejected("book_unknown")
+
+    assert await is_in_store(database, book.id)
+    assert await listed(books, READER) == [book]

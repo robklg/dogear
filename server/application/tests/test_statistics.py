@@ -355,16 +355,16 @@ async def test_a_deleted_book_is_not_listed(
 
 
 @pytest.mark.requirement("BOOK-016", "SES-011")
-async def test_a_parent_gets_their_own_book_progress_of_any_book(
+async def test_a_parent_gets_no_book_progress_of_a_book_of_another(
     reading: ReadingUseCases, statistics: StatisticsUseCases, books: BookUseCases
 ) -> None:
     theirs = await books.add(OTHER_READER, "The Crow", "en", None)
     assert isinstance(theirs, Book)
     await read(reading, theirs.id, 1, reader=OTHER_READER)
 
-    found = await progress(statistics, account(READER, role="parent"), theirs.id)
+    found = await statistics.book_progress(account(READER, role="parent"), theirs.id)
 
-    assert found["reading_sessions"] == 0
+    assert found == Rejected("book_unknown")
 
 
 def day_of(nth: int) -> date:

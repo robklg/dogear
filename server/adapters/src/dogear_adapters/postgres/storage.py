@@ -721,13 +721,6 @@ class PostgresBooks(Books):
             statement = statement.where(owned)
         return (await self.connection.execute(statement)).one_or_none() is not None
 
-    @override
-    async def owners(self) -> Mapping[BookId, AbstractSet[AccountId]]:
-        found: defaultdict[BookId, set[AccountId]] = defaultdict(set)
-        for book, account in await self.connection.execute(select(owner_book, owner_account)):
-            found[BookId(book)].add(AccountId(account))
-        return dict(found)
-
     async def _listed(self, *wanted: ColumnElement[bool]) -> Sequence[Book]:
         statement = (
             select(book_key, book_title, book_language, book_page_count, book_author, cover_exists)

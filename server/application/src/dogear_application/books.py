@@ -17,7 +17,7 @@ from dogear_application.ports import (
     UnitOfWork,
 )
 from dogear_application.quiz import history_of, time_of
-from dogear_domain.accounts import Account, AccountName, sees_every_book
+from dogear_domain.accounts import Account, sees_every_cover
 from dogear_domain.books import (
     SEARCH_PAGES,
     Book,
@@ -34,28 +34,22 @@ from dogear_domain.books import (
     new_search,
     new_search_text,
 )
-from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId
+from dogear_domain.identifiers import AccountId, BookId
 from dogear_domain.rejection import Rejected
 
 MOST_CANDIDATES = 5
 
 
-async def time_read(
-    work: UnitOfWork, book_id: BookId, readers: set[AccountId]
-) -> tuple[int, timedelta]:
-    """The handed-in reading sessions of these readers in the book, and their reading time."""
-    count, total = 0, timedelta(0)
-    for reader in readers:
-        account = await work.accounts.account(reader)
-        if account is None:
-            raise LookupError(f"account {reader} is not stored")
-        history = await history_of(work, account)
-        own = [session for session in history.sessions if session.book == book_id]
-        await history.gather(work, own)
-        for session in own:
-            time = await time_of(work, history, session, history.facts[session.id], untold=False)
-            count, total = count + 1, total + time.counted
-    return count, total
+async def time_read(work: UnitOfWork, book_id: BookId, account: Account) -> tuple[int, timedelta]:
+    """The handed-in reading sessions of the account in the book, and their reading time."""
+    history = await history_of(work, account)
+    own = [session for session in history.sessions if session.book == book_id]
+    await history.gather(work, own)
+    total = timedelta(0)
+    for session in own:
+        time = await time_of(work, history, session, history.facts[session.id], untold=False)
+        total += time.counted
+    return len(own), total
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,28 +58,11 @@ class BookDetails:
 
     author: str | None = None
     cover_id: str | None = None
-    # A book that the adder sees, whose cover counts in place of that of `cover_id`.
+    # A book of the adder, whose cover counts in place of that of `cover_id`.
     cover_of: BookId | None = None
 
 
 NO_DETAILS = BookDetails()
-
-
-@dataclass(frozen=True, slots=True)
-class ListedBook:
-    """A book as an account sees it in its list."""
-
-    book: Book
-    # The names of the accounts of a book that is not one of the account's own, for a parent only.
-    belongs_to: tuple[AccountName, ...] | None = None
-
-
-async def seen_cover(work: UnitOfWork, account: Account, book_id: BookId) -> Cover | None:
-    """The cover of the book, where the account sees it and it has one."""
-    every = sees_every_book(account)
-    if not await work.books.is_seen(book_id, account.id, every_book=every):
-        return None
-    return await work.books.cover(book_id)
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,7 +115,9 @@ class BookUseCases:
         self, principal: Account, book_id: BookId
     ) -> Cover | Rejected[CoverRejection]:
         async with self.database.begin() as work:
-            cover = await seen_cover(work, principal, book_id)
+            every = sees_every_cover(principal)
+            seen = await work.books.is_seen(book_id, principal.id, every_book=every)
+            cover = await work.books.cover(book_id) if seen else None
         if cover is None:
             return Rejected("book_cover_unknown")
         return cover
@@ -159,11 +138,9 @@ class BookUseCases:
         if details.cover_of is None:
             cover = await self.fetch_cover(details.cover_id)
         async with self.database.begin() as work:
-            if details.cover_of is not None:
-                account = await work.accounts.account(adder)
-                if account is None:
-                    raise LookupError(f"account {adder} is not stored")
-                cover = await seen_cover(work, account, details.cover_of)
+            named = details.cover_of
+            if named is not None and await work.books.is_seen(named, adder, every_book=False):
+                cover = await work.books.cover(named)
             book = replace(book, has_cover=cover is not None)
             await work.books.add(book, self.clock.now(), adder, cover)
         return book
@@ -175,46 +152,30 @@ class BookUseCases:
         answer = await self.catalogue.cover(cover_id)
         return None if isinstance(answer, Rejected) else answer
 
-    async def list_all(self, principal: Account) -> Sequence[ListedBook]:
-        """The books that this account sees."""
+    async def list_all(self, principal: Account) -> Sequence[Book]:
+        """The books of this account."""
         async with self.database.begin() as work:
-            if not sees_every_book(principal):
-                return [ListedBook(book) for book in await work.books.list_of(principal.id)]
-            household = await work.accounts.household()
-            owners = await work.books.owners()
-            listed: list[ListedBook] = []
-            for book in await work.books.list_all():
-                of = owners.get(book.id, frozenset[AccountId]())
-                names = tuple(each.name for each in household if each.id in of)
-                listed.append(ListedBook(book, None if principal.id in of else names))
-            return listed
+            return await work.books.list_of(principal.id)
 
     async def delete(
         self, principal: Account, book_id: BookId
     ) -> Rejected[DeletionRejection] | None:
-        """Delete what is stored of the book for this account, and for a parent for every one."""
+        """Delete what is stored of the book for this account."""
         async with self.database.begin() as work:
-            everyone = sees_every_book(principal)
-            if not await work.books.is_seen(book_id, principal.id, every_book=everyone):
+            if not await work.books.is_seen(book_id, principal.id, every_book=False):
                 return Rejected("book_unknown")
             await work.books.hold(book_id)
             stored = await work.reading_sessions.hold_of_book(book_id)
-            doomed: list[ReadingSessionId] = []
-            readers: set[AccountId] = set()
-            for session, reader in stored:
-                if everyone or reader == principal.id:
-                    doomed.append(session)
-                    readers.add(reader)
-            refusal = deletion_refusal(*await time_read(work, book_id, readers))
+            refusal = deletion_refusal(*await time_read(work, book_id, principal))
             if refusal is not None:
                 return refusal
-            for session in doomed:
+            own = [session for session, reader in stored if reader == principal.id]
+            for session in own:
                 await work.reading_sessions.discard(session)
-            await work.pages.remove_finishes(book_id, None if everyone else principal.id)
-            if not everyone:
-                await work.books.unlink(book_id, principal.id)
-                if await work.books.has_owner(book_id) or len(doomed) < len(stored):
-                    return None
-                await work.pages.remove_finishes(book_id, None)
+            await work.pages.remove_finishes(book_id, principal.id)
+            await work.books.unlink(book_id, principal.id)
+            if await work.books.has_owner(book_id) or len(own) < len(stored):
+                return None
+            await work.pages.remove_finishes(book_id, None)
             await work.books.remove(book_id)
         return None

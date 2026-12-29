@@ -483,7 +483,7 @@ def _add_set_book_languages(
         operation_id="setBookLanguages",
         tags=["accounts"],
         summary="Set the book languages of an account",
-        description="The languages replace the earlier ones, in the order given. The add-book form of the account offers them and starts at the first. An account sets its own book languages, and a parent those of every account.",
+        description="The languages replace the earlier ones, in the order given. The add-book form of the account offers them and starts at the first. An account sets its own, and a parent those of a reader.",
         response_description="The account with its new book languages.",
         dependencies=wiring.dependencies.get("set_book_languages"),
     )
@@ -542,7 +542,7 @@ def _add_set_app_language(
         operation_id="setAppLanguage",
         tags=["accounts"],
         summary="Set the app language of an account",
-        description="The language replaces the earlier one, and is cleared when left out. The browser app shows its text in it on every device, and in the language of the browser while there is none. An account sets its own app language, and a parent that of every account.",
+        description="The language replaces the earlier one, and is cleared when left out. The browser app shows its text in it on every device, and in the language of the browser while there is none. An account sets its own, and a parent those of a reader.",
         response_description="The account with its new app language.",
         dependencies=wiring.dependencies.get("set_app_language"),
     )

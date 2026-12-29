@@ -12,11 +12,10 @@ interface Made {
 
 interface Signed {
   readonly accountId?: string | null;
-  readonly isParent?: boolean;
   readonly unsent?: boolean;
 }
 
-function made(answer: Answer<unknown>, { accountId = "bookworm", isParent = false, unsent = false }: Signed = {}): Made {
+function made(answer: Answer<unknown>, { accountId = "bookworm", unsent = false }: Signed = {}): Made {
   const sent: string[] = [];
   const deleted: string[] = [];
   const deletion = createBookDeletion({
@@ -27,7 +26,6 @@ function made(answer: Answer<unknown>, { accountId = "bookworm", isParent = fals
       },
     },
     accountId: signal(accountId),
-    isParent: signal(isParent),
     holdsUnsent: () => unsent,
     onDeleted: (bookId) => deleted.push(bookId),
     onNotSignedIn: () => undefined,
@@ -73,10 +71,4 @@ test("SCREEN-042 a book with reading that is not yet saved is not deleted", asyn
 
   expect(sent).toEqual([]);
   expect(deletion.failure.value).toEqual({ bookId: "fox", message: "deleteBookUnsent" });
-});
-
-test("SCREEN-042 a parent is told that the book goes for everyone", () => {
-  const { deletion } = made({ kind: "unreachable" }, { isParent: true });
-
-  expect(deletion.question.value).toBe("deleteBookQuestionParent");
 });

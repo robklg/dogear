@@ -18,7 +18,7 @@ export function DeleteBook({ logic, bookId }: { readonly logic: Logic; readonly 
         ask={() => {
           deletion.ask(bookId);
         }}
-        warning={text[deletion.question.value]}
+        warning={text.deleteBookQuestion}
         confirmLabel={text.deleteBookConfirm}
         cancelLabel={text.deleteBookCancel}
         confirm={() => void deletion.confirm()}

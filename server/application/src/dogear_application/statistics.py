@@ -28,7 +28,7 @@ from dogear_derived.statistics import (
     total,
 )
 from dogear_derived.words import Learned, WordKey, learned_at, learned_of, learned_up_to
-from dogear_domain.accounts import Account, sees_every_book
+from dogear_domain.accounts import Account
 from dogear_domain.identifiers import AccountId, BookId
 from dogear_domain.language import Language
 from dogear_domain.reading import HandedInReadingSession
@@ -144,8 +144,7 @@ class StatisticsUseCases:
     ) -> Sequence[Statistic] | Rejected[Literal["book_unknown"]]:
         """The statistics of the account in the book since it last finished it."""
         async with self.database.begin() as work:
-            every = sees_every_book(principal)
-            if not await work.books.is_seen(book_id, principal.id, every_book=every):
+            if not await work.books.is_seen(book_id, principal.id, every_book=False):
                 return Rejected("book_unknown")
             history = await history_of(work, principal)
             sessions = since_last_finish(

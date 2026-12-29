@@ -46,10 +46,10 @@ import {
   type ThemeEditor,
 } from "../logic";
 import type { MessageKey } from "../messages";
-import { BookOfAnotherSamples } from "./BookOfAnother";
 import { CelebrationSamples } from "./Celebration";
 import { ChallengeScreens } from "./Challenges";
 import "./gallery.css";
+import { HouseholdSamples } from "./Household";
 import { GraphSamples, ProgressScreens } from "./Progress";
 import { ReadingCameraSamples } from "./ReadingCamera";
 import { ScanSamples } from "./Scan";
@@ -387,7 +387,7 @@ function Components(): JSX.Element {
         <PracticeScreens />
         <WordScreens />
         <ProgressScreens />
-        <BookOfAnotherSamples />
+        <HouseholdSamples />
         <ChallengeScreens />
         <CelebrationSamples />
       </Samples>

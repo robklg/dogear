@@ -36,7 +36,7 @@ _Avoid_: wizard, tutorial
 
 ## Reading
 
-**Book**: A work a reader is reading or has read, with its properties such as page count and word count. It belongs to the account that added it, and only an account that it belongs to starts to read in it. A parent sees every book of the household.
+**Book**: A work a reader is reading or has read, with its properties such as page count and word count. It belongs to the account that added it, and only an account that it belongs to starts to read in it.
 
 **Current book**: The book the books screen offers to open: the one a reader last chose, added or started on the device, else the book added last.
 

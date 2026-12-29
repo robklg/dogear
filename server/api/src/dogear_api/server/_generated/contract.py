@@ -491,7 +491,6 @@ class FinishBook:
         responses={
             "204": Declared(),
             "401": Declared(media_type="application/json", model=models.Problem),
-            "409": Declared(media_type="application/json", model=models.Problem),
             "422": Declared(media_type="application/json", model=models.Problem),
             "500": Declared(media_type="application/json", model=models.Fault),
         },

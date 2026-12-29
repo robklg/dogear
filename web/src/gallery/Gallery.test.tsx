@@ -61,16 +61,18 @@ test("SCAN-065 SCAN-066 the gallery shows photos that are being read and that ca
   }
 });
 
-test("SCREEN-096 SCREEN-097 the gallery shows the screens of a book of another account", () => {
+test("SCREEN-015 SCREEN-099 the gallery shows the screens of a parent", () => {
   render(<Gallery />);
 
   for (const theme of ["light", "dark"]) {
     const samples = screen.getByRole("region", { name: `The ${theme} theme` });
-    const names = Array.from(samples.querySelectorAll<HTMLElement>("[data-sample^='book-of-another-']"), (sample) =>
+    const names = Array.from(samples.querySelectorAll<HTMLElement>("[data-sample^='parent-']"), (sample) =>
       sample.getAttribute("data-sample"),
     );
     expect(names).toEqual(
-      ["books", "book", "unfinished", "two", "nobody"].map((name) => `book-of-another-${name}`),
+      ["app-bar", "household", "reader", "reader-settings", "reader-settings-edit", "account", "books"].map(
+        (name) => `parent-${name}`,
+      ),
     );
   }
 });

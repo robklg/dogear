@@ -25,7 +25,7 @@ export function BookLanguages({ editor, title, level }: BookLanguagesProps): JSX
   return (
     <section aria-labelledby={titleId} aria-busy={editor.pending.value}>
       <Heading id={titleId}>{title}</Heading>
-      <ul>
+      <ul class="book-languages">
         {held.map((code) => {
           const name = languageName(code, locale.value);
           return (

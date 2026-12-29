@@ -50,7 +50,6 @@ from dogear_derived.reading import (
     read_count,
 )
 from dogear_derived.words import held_by
-from dogear_domain.accounts import sees_every_book
 from dogear_domain.assessment import AnswerRejection, answer_question
 from dogear_domain.identifiers import (
     AccountId,
@@ -113,7 +112,7 @@ type GivenWords = Sequence[tuple[str, Way]]
 type Unknown = Literal["reading_session_unknown"]
 type PagesCompleteRejection = LanguageRejection | Unknown | Literal["reading_session_not_completed"]
 type AnswerQuestionRejection = Unknown | AnswerRejection | Literal["question_unknown"]
-type BookRefusal = Literal["book_unknown", "book_not_owned"]
+type BookRefusal = Literal["book_unknown"]
 type StartRejection = BookRefusal | Literal["reading_session_conflict", "reading_session_discarded"]
 type PagePhotoRejection = Literal["page_photo_too_large", "page_photo_malformed"]
 type NewScanRejection = (
@@ -171,15 +170,10 @@ async def not_readable(
 
     The book is held, for a write that names it.
     """
-    account = await work.accounts.account(reader)
-    if account is None:
-        return Rejected("book_unknown")
     # A deletion and this write take turns, so this one sees what that one left.
     await work.books.hold(book)
     if await work.books.is_seen(book, reader, every_book=False):
         return None
-    if await work.books.is_seen(book, reader, every_book=sees_every_book(account)):
-        return Rejected("book_not_owned")
     return Rejected("book_unknown")
 
 

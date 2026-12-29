@@ -42,7 +42,6 @@ export const ProblemCode = {
   book_author_too_long: 'book_author_too_long',
   book_page_count_out_of_range: 'book_page_count_out_of_range',
   book_unknown: 'book_unknown',
-  book_not_owned: 'book_not_owned',
   book_read_too_much: 'book_read_too_much',
   book_cover_unknown: 'book_cover_unknown',
   book_search_blank: 'book_search_blank',
@@ -477,7 +476,7 @@ export interface NewBook {
      * @pattern ^([0-9]{1,12}|gb-[A-Za-z0-9_-]{1,32})$
      */
   coverId?: string;
-  /** A book that the account sees, whose cover the core server copies to the new book. It counts in place of `coverId`. */
+  /** A book of the account, whose cover the core server copies to the new book. It counts in place of `coverId`. */
   coverOfBook?: string;
 }
 
@@ -497,7 +496,10 @@ export interface Book {
   pageCount?: number;
   /** Whether the core server holds a cover of the book. */
   hasCover: boolean;
-  /** The names of the accounts that the book belongs to, by name, for a parent and a book that is not one of their own. Empty where nobody has it any more. Left out for a book of the account that asks. */
+  /**
+     * The accounts of an earlier version. It is never sent.
+     * @deprecated
+     */
   belongsTo?: string[];
 }
 
@@ -596,7 +598,7 @@ export interface CandidateList {
 }
 
 /**
- * The books of the household.
+ * The books of an account.
  */
 export interface BookList {
   /** The books, in the order in which they were added. */

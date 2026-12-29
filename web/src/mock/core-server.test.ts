@@ -788,7 +788,7 @@ describe.each(standIns)("$name", ({ open }) => {
     expect(progress).toContainEqual({ key: "pages", value: 1 });
   });
 
-  test("BOOK-018 a reader is told of no other account", async () => {
+  test("BOOK-016 a reader is told of no other account", async () => {
     const { server } = await signedInWithBook();
 
     const listed = await dataOf(server.listBooks());
@@ -1619,7 +1619,7 @@ describe("the statistics over time of a reading session with pages of many words
 });
 
 // The mock household knows a parent by another name, so household.test.ts holds this case for it.
-test("BOOK-016 BOOK-018 a parent sees whose a reader's book is, and neither reads nor finishes it", async () => {
+test("BOOK-016 a parent lists only their own books, and neither reads nor finishes a book of a reader", async () => {
   const server = fakeCoreServer([bookworm, storyteller]);
   await dataOf(server.signIn({ name: bookworm.name, password: PASSWORD }));
   const { id: bookId } = await dataOf(server.addBook({ title: "The Fox and the Crow", language: knownLanguage("en") }));
@@ -1628,12 +1628,11 @@ test("BOOK-016 BOOK-018 a parent sees whose a reader's book is, and neither read
 
   const listed = await dataOf(server.listBooks());
 
-  expect(listed.map(({ id, belongsTo }) => [id, belongsTo])).toEqual([
-    [bookId, [bookworm.name]],
-    [own.id, undefined],
-  ]);
-  expect(await server.startReadingSession(first, { bookId, startedAt })).toEqual(rejected("book_not_owned"));
-  expect(await server.finishBook(bookId, { finishedAt: stoppedAt })).toEqual(rejected("book_not_owned"));
+  expect(listed.map(({ id }) => id)).toEqual([own.id]);
+  expect(await server.startReadingSession(first, { bookId, startedAt })).toEqual(rejected("book_unknown"));
+  expect(await server.finishBook(bookId, { finishedAt: stoppedAt })).toEqual(rejected("book_unknown"));
+  expect(await server.getBookProgress(bookId)).toEqual(rejected("book_unknown"));
+  expect(await server.deleteBook(bookId)).toEqual(rejected("book_unknown"));
   expect(await server.getReadingSession(first)).toEqual(rejected("reading_session_unknown"));
   expect(await server.listFinishedBooks()).toEqual({ kind: "confirmed", data: [] });
   expect(await server.startReadingSession(first, { bookId: unknownBook, startedAt })).toEqual(rejected("book_unknown"));
@@ -1663,43 +1662,46 @@ function ownedBook() {
   return { server, bookId, belongsTo };
 }
 
-test("BOOK-018 a book of two readers has both names by name, a shared one none, and one that nobody has an empty list", () => {
-  const { server, bookId, belongsTo } = ownedBook();
-  const told = () => {
-    const listed = server.listBooks(storyteller);
-    return listed.kind === "confirmed" ? listed.data.find((book) => book.id === bookId) : undefined;
-  };
-
-  belongsTo(owl.id, bookworm.id);
-  expect(told()?.belongsTo).toEqual(["bookworm", "owl"]);
-  belongsTo(storyteller.id, bookworm.id);
-  expect(told()).not.toHaveProperty("belongsTo");
-  // The empty owner stands for nobody.
-  belongsTo("");
-  expect(told()?.belongsTo).toEqual([]);
-});
-
 test("BOOK-016 a reading session in a book that is no longer one's own goes on, and only its start is answered again", () => {
   const { server, bookId, belongsTo } = ownedBook();
   server.startReadingSession(storyteller, first, { bookId, startedAt });
+  server.startReadingSession(storyteller, second, { bookId, startedAt });
   belongsTo(bookworm.id);
 
   expect(server.startReadingSession(storyteller, first, { bookId, startedAt })).toMatchObject(confirmed);
   expect(server.startReadingSession(storyteller, first, { bookId, startedAt: later })).toEqual({
     kind: "refused",
-    code: "book_not_owned",
+    code: "book_unknown",
   });
   expect(server.stopReading(storyteller, first, { stoppedAt })).toMatchObject(confirmed);
   expect(server.recordTimer(storyteller, first, { intervals: [{ startedAt, stoppedAt }] })).toMatchObject(confirmed);
   expect(server.submitSummary(storyteller, first, summary)).toMatchObject(confirmed);
-  server.startReadingSession(storyteller, second, { bookId, startedAt });
-  expect(server.discardReadingSession(storyteller, first)).not.toMatchObject({ code: "book_not_owned" });
+  expect(server.discardReadingSession(storyteller, second)).toMatchObject(confirmed);
+  expect(server.getBookProgress(storyteller, bookId)).toEqual({ kind: "refused", code: "book_unknown" });
 });
 
-test("BOOK-005 a book keeps the cover of a book that the account sees, else it is added without", () => {
+test("BOOK-016 a parent is given the cover of a book of a reader, and another reader is not", () => {
   const { server, belongsTo } = ownedBook();
+  const added = server.addBook(storyteller, { title: "The Owl", language: "en", coverId: "8461797" });
+  const bookId = added.kind === "confirmed" ? added.data.id : "";
+  server.holdSignIn(storyteller);
+  belongsTo(bookworm.id);
+  const cover = (account: typeof storyteller | typeof owl) => {
+    server.holdSignIn(account);
+    return server.getBookCover(account, bookId);
+  };
+
+  expect(cover(storyteller)).toMatchObject(confirmed);
+  expect(cover(owl)).toEqual({ kind: "refused", code: "book_cover_unknown" });
+});
+
+test("BOOK-005 a book keeps the cover of a book of the account, else it is added without", () => {
+  const { server } = ownedBook();
   const withCover = server.addBook(storyteller, { title: "The Owl", language: "en", coverId: "8461797" });
   const coverOfBook = withCover.kind === "confirmed" ? withCover.data.id : "";
+  server.holdSignIn(bookworm);
+  const readers = server.addBook(bookworm, { title: "The Hare", language: "en", coverId: "8461797" });
+  const ofReader = readers.kind === "confirmed" ? readers.data.id : "";
   const copy = (account: typeof storyteller | typeof owl, of: string) => {
     server.holdSignIn(account);
     return server.addBook(account, { title: "The Owl", language: "en", coverOfBook: of });
@@ -1707,6 +1709,48 @@ test("BOOK-005 a book keeps the cover of a book that the account sees, else it i
 
   expect(copy(storyteller, coverOfBook)).toMatchObject({ data: { hasCover: true } });
   expect(copy(storyteller, unknownBook)).toMatchObject({ data: { hasCover: false } });
-  belongsTo(bookworm.id);
+  expect(copy(storyteller, ofReader)).toMatchObject({ data: { hasCover: false } });
   expect(copy(owl, coverOfBook)).toMatchObject({ data: { hasCover: false } });
 });
+
+test("BOOK-017 a parent who deletes a shared book leaves the part of the reader, and the last one removes it", () => {
+  const { server, bookId, belongsTo } = ownedBook();
+  belongsTo(storyteller.id, bookworm.id);
+  server.holdSignIn(bookworm);
+  server.startReadingSession(bookworm, first, { bookId, startedAt });
+  server.finishBook(bookworm, bookId, { finishedAt: later });
+  server.holdSignIn(storyteller);
+  server.startReadingSession(storyteller, second, { bookId, startedAt });
+
+  expect(server.deleteBook(storyteller, bookId)).toMatchObject(confirmed);
+
+  expect(server.getReadingSession(storyteller, second)).toEqual({ kind: "refused", code: "reading_session_unknown" });
+  expect(server.listBooks(storyteller)).toMatchObject({ data: [] });
+  server.holdSignIn(bookworm);
+  expect(server.getReadingSession(bookworm, first)).toMatchObject(confirmed);
+  expect(server.listBooks(bookworm)).toMatchObject({ data: [{ id: bookId }] });
+  expect(server.deleteBook(bookworm, bookId)).toMatchObject(confirmed);
+  expect(server.listBooks(bookworm)).toMatchObject({ data: [] });
+});
+
+test.each(["setBookLanguages", "setAppLanguage"] as const)(
+  "ACC-006 %s changes a reader and the parent's own account, and no other parent",
+  async (operation) => {
+    const otherParent = { ...storyteller, id: "00000000-0000-4000-8000-00000000000f", name: "teller" };
+    const server = fakeCoreServer([bookworm, owl, storyteller, otherParent]);
+    const change = async (accountId: string) =>
+      operation === "setBookLanguages"
+        ? server.setBookLanguages(accountId, [knownLanguage("nl")])
+        : server.setAppLanguage(accountId, knownLanguage("nl"));
+    await dataOf(server.signIn({ name: storyteller.name, password: PASSWORD }));
+
+    expect(await change(bookworm.id)).toMatchObject(confirmed);
+    expect(await change(storyteller.id)).toMatchObject(confirmed);
+    expect(await change(otherParent.id)).toEqual(rejected("account_not_a_reader"));
+    expect(await change(unknownBook)).toEqual(rejected("account_not_found"));
+
+    await dataOf(server.signIn({ name: bookworm.name, password: PASSWORD }));
+    expect(await change(owl.id)).toEqual(rejected("not_a_parent"));
+    expect(await change(unknownBook)).toEqual(rejected("not_a_parent"));
+  },
+);

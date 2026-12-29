@@ -1,5 +1,5 @@
 // Deleting a book, after a question whether the person means it.
-import { computed, signal, type ReadonlySignal } from "@preact/signals";
+import { signal, type ReadonlySignal } from "@preact/signals";
 
 import type { MessageKey } from "../messages";
 import { failureMessage } from "./message-keys";
@@ -13,8 +13,6 @@ export interface Failure {
 export interface BookDeletion {
   /** The book that the person is asked about, whether to delete it, or null. */
   readonly asked: ReadonlySignal<string | null>;
-  /** What is lost, as the question says it. A parent deletes for every reader. */
-  readonly question: ReadonlySignal<MessageKey>;
   /** The book that stayed and why, or null. */
   readonly failure: ReadonlySignal<Failure | null>;
   readonly ask: (bookId: string) => void;
@@ -29,7 +27,6 @@ export interface BookDeletionPorts {
   readonly api: Pick<BookApi, "deleteBook">;
   /** The account whose sign-in the core server confirmed, or null. Requests leave under it. */
   readonly accountId: ReadonlySignal<string | null>;
-  readonly isParent: ReadonlySignal<boolean>;
   /** Whether the device holds a handed-in reading session of the book that the core server lacks. */
   readonly holdsUnsent: (bookId: string) => boolean;
   readonly onDeleted: (bookId: string) => void;
@@ -85,7 +82,6 @@ export function createBookDeletion(ports: BookDeletionPorts): BookDeletion {
 
   return {
     asked,
-    question: computed(() => (ports.isParent.value ? "deleteBookQuestionParent" : "deleteBookQuestion")),
     failure,
     ask: (bookId) => {
       failure.value = null;

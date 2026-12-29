@@ -71,6 +71,12 @@ lower-case letters.
 Rationale: a row written outside the core server cannot bring back a second code
 for one language.
 
+### BOOK-019 A book belongs to who read in it
+The migrations shall make a book one of every account that holds a reading
+session in it.
+Rationale: a parent who read in a book of a reader keeps that reading, and no
+book is without an account.
+
 ### MIG-001 The migrations build the declared schema
 The migrations shall build, on an empty database and in one line of
 revisions, the schema that `postgres/schema.py` declares.

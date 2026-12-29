@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/preact";
+import { fireEvent, screen, waitFor } from "@testing-library/preact";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { reportFault, takeFaults, type Account, type Fault, type Theme } from "./logic";
@@ -350,9 +350,13 @@ test("SCREEN-034 a parent chooses the language of a reader, and their own stays"
   const { server, page, app } = await onAccountScreen(storytellerParent, [storytellerParent, bookworm]);
   app.logic.navigation.open("household");
   await heading("The household");
-  const reader = await screen.findByRole("region", { name: "Bookworm" });
+  fireEvent.click(await screen.findByRole("link", { name: "Bookworm Reader" }));
+  await heading("Bookworm");
+  fireEvent.click(screen.getByRole("link", { name: "View or edit settings" }));
+  await heading("Settings of Bookworm");
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
 
-  chooseLanguage(within(reader).getByLabelText("Language of the app"), "nl");
+  chooseLanguage(screen.getByLabelText("Language of the app"), "nl");
   await settled();
 
   expect(page.lang).toBe("en");
@@ -363,15 +367,12 @@ test("SCREEN-034 a parent chooses the language of a reader, and their own stays"
   ]);
 });
 
-test("SCREEN-034 a parent who chooses their own language on the household screen sees it at once", async () => {
-  const { app } = await onAccountScreen(storytellerParent);
-  app.logic.navigation.open("household");
-  await heading("The household");
-  const own = await screen.findByRole("region", { name: "Storyteller" });
+test("SCREEN-034 a parent chooses their own language on the account screen and sees it at once", async () => {
+  await onAccountScreen(storytellerParent);
 
-  chooseLanguage(within(own).getByLabelText("Language of the app"), "nl");
+  chooseLanguage(screen.getByLabelText("Language of the app"), "nl");
 
-  expect(await heading("Het huishouden")).toBeDefined();
+  expect(await heading("Je account")).toBeDefined();
 });
 
 test("SCREEN-014 without book languages the add-book form follows a change of the app language", async () => {
@@ -412,7 +413,7 @@ test("SCREEN-034 a reader is offered their own app language only", async () => {
   await onAccountScreen(bookworm, [bookworm, storytellerParent]);
 
   expect(screen.getAllByLabelText("Language of the app")).toHaveLength(1);
-  expect(screen.queryByRole("link", { name: "Everyone in the household" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "The household" })).toBeNull();
 });
 
 test("the form for a book starts in the language of the app", async () => {

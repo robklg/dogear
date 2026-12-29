@@ -38,7 +38,6 @@ FOX = Candidate(
     cover_id="8461797",
 )
 PICTURE = Cover(b"\xff\xd8\xff\xe0 a picture of a fox")
-# A parent sees every book, so an empty list says that none is stored.
 PARENT = Account(id=AccountId(UUID(int=1)), name=AccountName("A parent"), role="parent")
 READER = Account(id=AccountId(UUID(int=101)), name=AccountName("Reader 101"), role="reader")
 OTHER = Account(id=AccountId(UUID(int=102)), name=AccountName("Reader 102"), role="reader")
@@ -51,7 +50,8 @@ async def household(with_readers: MemoryDatabase) -> None:
 
 
 async def listed(books: BookUseCases) -> list[Book]:
-    return [each.book for each in await books.list_all(PARENT)]
+    """The books of the parent, who adds those of the tests that list them."""
+    return list(await books.list_all(PARENT))
 
 
 async def covered(books: BookUseCases, catalogue: ScriptedCatalogue) -> Book:
@@ -78,25 +78,29 @@ async def test_a_book_keeps_the_cover_of_a_book_that_the_account_sees(
 ) -> None:
     other = await covered(books, catalogue)
 
-    book = await copied(books, PARENT, BookDetails(cover_of=other.id))
+    book = await copied(books, READER, BookDetails(cover_of=other.id))
     assert await books.delete(READER, other.id) is None
 
     assert book.has_cover
-    assert await books.stored_cover(PARENT, book.id) == PICTURE
+    assert await books.stored_cover(READER, book.id) == PICTURE
     assert catalogue.asked_covers == []
 
 
 @pytest.mark.requirement("BOOK-005")
-@pytest.mark.parametrize("why", ["without a cover", "not stored", "not seen"])
+@pytest.mark.parametrize(
+    "why", ["without a cover", "not stored", "not seen", "of a reader, for a parent"]
+)
 @pytest.mark.usefixtures("household")
 async def test_a_book_is_added_without_a_cover_that_no_book_gives(
     books: BookUseCases, catalogue: ScriptedCatalogue, why: str
 ) -> None:
-    adder, named = PARENT, BookId(UUID(int=999))
+    adder, named = READER, BookId(UUID(int=999))
     if why == "without a cover":
         named = (await copied(books, READER, BookDetails())).id
     if why == "not seen":
         adder, named = OTHER, (await covered(books, catalogue)).id
+    if why == "of a reader, for a parent":
+        adder, named = PARENT, (await covered(books, catalogue)).id
 
     book = await copied(books, adder, BookDetails(cover_of=named))
 
@@ -112,9 +116,9 @@ async def test_the_cover_of_a_book_counts_in_place_of_that_of_a_candidate(
     other = await covered(books, catalogue)
     catalogue.covers["1"] = Cover(b"\xff\xd8\xff\xe0 a picture of a crow")
 
-    book = await copied(books, PARENT, BookDetails(cover_id="1", cover_of=other.id))
+    book = await copied(books, READER, BookDetails(cover_id="1", cover_of=other.id))
 
-    assert await books.stored_cover(PARENT, book.id) == PICTURE
+    assert await books.stored_cover(READER, book.id) == PICTURE
     assert catalogue.asked_covers == []
 
 

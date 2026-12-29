@@ -33,6 +33,7 @@ export interface TierEditor {
   readonly pending: ReadonlySignal<boolean>;
   /** Why the last change was not made, or null. The values show what the core server holds. */
   readonly failure: ReadonlySignal<MessageKey | null>;
+  readonly clearFailure: () => void;
   /** An empty text clears the birth date, and the given tier with it. */
   readonly setBirthDate: (birthDate: string) => Promise<void>;
   readonly choose: (value: string) => Promise<void>;
@@ -89,6 +90,9 @@ export function createTierEditor({ api, account, onNotSignedIn }: TierEditorPort
     canAskSummary: computed(() => canAskSummary(held.value.tier)),
     pending,
     failure,
+    clearFailure: () => {
+      failure.value = null;
+    },
     setBirthDate: async (birthDate) => {
       const { birthDate: before = "", givenTier } = held.peek();
       if (birthDate === before || (birthDate !== "" && birthDate < FIRST_TYPED_DATE)) {

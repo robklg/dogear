@@ -616,13 +616,6 @@ class MemoryBooks(Books):
         )
 
     @override
-    async def owners(self) -> Mapping[BookId, AbstractSet[AccountId]]:
-        found: dict[BookId, set[AccountId]] = {}
-        for book, account in self.state.owners:
-            found.setdefault(book, set()).add(account)
-        return found
-
-    @override
     async def cover(self, book_id: BookId) -> Cover | None:
         return self.state.covers.get(book_id)
 

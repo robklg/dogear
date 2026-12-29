@@ -65,7 +65,7 @@ values typed on it.
 Rationale: a reader who goes back to check something does not type it again.
 
 ### SCREEN-010 The books screen offers the current book
-While the household has books, the books screen shall show the current book large,
+While the account has books, the books screen shall show the current book large,
 with one action on the cover and the primary action that opens its book screen,
 and every other book as a spine on a shelf that makes its book current and tells
 whether it has an unfinished reading session.
@@ -74,8 +74,8 @@ books screen starts a timer.
 
 ### SCREEN-035 A book opens on its book screen
 When a reader opens a book, the browser app shall show its book screen, with
-the action to start reading where the book is one of the account and, where the
-book has a bookmark, where the reader is, when they last read and the retelling.
+the action to start reading and, where the book has a bookmark, where the reader
+is, when they last read and the retelling.
 Rationale: a reader who comes back after some days knows again where they
 were, and every book has one place for what is done with it.
 
@@ -116,16 +116,31 @@ and the sign-in screen is for whoever holds the device.
 
 ### SCREEN-034 The app language is a choice
 The account screen shall offer the languages of the app, each in its own name,
-and the language of the device. Where the account is a parent, the household
-screen shall offer them for each account.
-Rationale: a person who cannot read the current language finds theirs by its
-own name, and a parent sets up the app for a reader.
+and the language of the device. The settings screen of a reader shall offer them
+as SCREEN-099 says.
+Rationale: a person who cannot read the current language finds theirs by its own
+name, and a parent sets up the app for a reader.
 
-### SCREEN-015 A parent manages the book languages of the household
-Where the signed-in account is a parent, the browser app shall offer a
-household screen that lists every account of the household with its book
-languages and lets them be changed.
-Rationale: a parent sets up the languages of a reader who cannot do it yet.
+### SCREEN-098 The household is one step away
+Where the signed-in account is a parent, while the app bar offers the account,
+the browser app shall offer the household screen in the app bar.
+Rationale: a parent reaches the readers from every screen, and the books screen
+stays about their own books.
+
+### SCREEN-015 The household screen lists the accounts
+Where the signed-in account is a parent, the household screen shall list every
+account of the household by name and role, with the way to the screen of each
+reader, and none for a parent.
+Rationale: a parent looks at one reader at a time. The reading and the settings
+of another parent are theirs.
+
+### SCREEN-099 The languages of a reader are changed after a step
+The settings screen of a reader, one step from the screen of that reader, shall
+show the app language and the book languages of the reader as text, with a note
+that the reader can change them, and offer them for change only after the parent
+chose to edit.
+Rationale: a reader decides about their own account. A step before the change
+keeps a parent from overriding a choice in passing.
 
 ### SCREEN-016 The find-book screen picks the language of the search
 The find-book screen shall offer chips under the search field: "Any language"
@@ -220,7 +235,7 @@ Rationale: a reader who cannot finish now is not stuck, and loses nothing.
 While the current book has an unfinished reading session, the book screen shall
 offer, in place of a start, only to go on with it where the reader left it, to
 read on in it at once where its timer stands, or to discard it after a warning
-and, in a book of the account, start a new one.
+and start a new one.
 Rationale: a reading session is finished or given up by the choice of the
 reader, and never by accident.
 
@@ -233,11 +248,10 @@ Rationale: a summary is practice for a goal, and writing is a lot to ask of
 some readers. Text that a reader wrote is not lost.
 
 ### SCREEN-032 A parent sets the tier
-Where the signed-in account is a parent, the household screen shall offer for
-each reader the birth date and, where there is one, the tiers above that of
-the age.
-Rationale: a parent knows how old a reader is, and whether they can do more
-than others of that age.
+The settings screen of a reader shall offer the birth date and, where there is
+one, the tiers above that of the age.
+Rationale: a parent knows how old a reader is, and whether they can do more than
+others of that age. Only a parent can set them.
 
 ### SCREEN-037 Questions after a reading session
 When questions arrive, the browser app shall offer them one at a time, and
@@ -370,7 +384,7 @@ Rationale: a reader sees what they put into the book. The statistics wait for
 the core server, and reading never waits for them.
 
 ### SCREEN-044 A book is finished after a question
-While a book of the account is not finished, the book screen and the screen of a
+While a book is not finished, the book screen and the screen of a
 submitted reading session shall offer to record it as finished, and record it
 only after a question.
 Rationale: a finish removes the bookmark, so a tap by mistake costs the reader
@@ -629,20 +643,6 @@ While the core server tells that it keeps photos, the browser app shall say on t
 account screen for how many days and why.
 Rationale: every account can take a photo that shows more than a page. A line at
 each photo would stand between a reader and the book.
-
-### SCREEN-096 A book of another account says whose it is
-Where a book does not belong to the account, the browser app shall name the
-accounts that it belongs to, or say that nobody has it any more: in a line at the
-current book and on the book screen, and in the name of the button of its spine.
-Rationale: a parent sees the books of every reader on one shelf, also two with
-the same title, and knows whose book is open.
-
-### SCREEN-097 A book of another account becomes one's own
-While the book screen shows a book that does not belong to the account, the
-browser app shall offer, in place of a start, to add that book as one of the
-account, which fills the add-book form with its properties and its cover.
-Rationale: a parent who wants to read along gets there in two taps, and searches
-for nothing that the household already holds.
 
 ### SCAN-008 A reader photographs the pages read
 While a reading session awaits its summary, also after the reader read on, the
