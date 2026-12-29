@@ -678,6 +678,7 @@ button.page-thumb {
 
 /* A thumbnail of the camera while reading is no button: it has no details and no action. */
 span.page-thumb {
+  position: relative;
   display: block;
   box-sizing: border-box;
   width: 6.25rem;
@@ -757,17 +758,41 @@ button.page-thumb.gap {
   font-weight: 700;
 }
 
-.spinner {
+/* The dots of a tag that can still change stand behind it and do not move, so the number stays where it is. */
+.page-tag > .dots {
+  position: absolute;
+}
+
+/* Over the whole thumbnail of a photo that is being read: a veil, a ring above the middle and the word where the
+   tag will stand. */
+.being-read {
+  /* Declared here, so that it takes the paper of the theme around it. */
+  --shade: color-mix(in srgb, var(--paper) 70%, transparent);
   position: absolute;
   inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--shade);
+}
+
+.being-read > :last-child {
+  align-self: stretch;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--text-small);
+  line-height: 1.2;
+  text-align: center;
+}
+
+.spinner {
   box-sizing: border-box;
-  width: 2rem;
-  height: 2rem;
-  margin: auto;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-block: auto;
   border: 0.25rem solid var(--ink);
-  border-top-color: var(--paper);
+  border-top-color: transparent;
   border-radius: 999px;
-  background: transparent;
 }
 
 /* One line of help under the picture, where the title is hidden to the eye. */
@@ -1862,7 +1887,7 @@ a.tile {
   }
 
   .spinner {
-    animation: turn 1s linear infinite;
+    animation: turn 1.6s linear infinite;
   }
 
   @keyframes flash {
@@ -1875,6 +1900,11 @@ a.tile {
   .dots::after {
     display: inline-block;
     animation: dots 1.2s step-end infinite;
+  }
+
+  /* Those of a thumbnail stand still: a row of photos that moves takes the eye from them. */
+  .page-tag > .dots::after {
+    animation: none;
   }
 
   @keyframes dots {

@@ -113,6 +113,12 @@ _Avoid_: ticket, bug report
 
 **Retake request**: That the camera asks a reader who photographs while reading to take an earlier photo again. It is made once for each photo, and not for a photo that was taken in place of another one.
 
+**Awaited photo**: A photo of pages that has no answer yet: the app prepares or sends it, or it waits to be sent again.
+
+**Photo being read**: A photo of pages that the app prepares or sends, or one with its answer while the app first asks for its marks or removes a photo that those marks can depend on. A photo answered before the app opened the reading session is none.
+
+**Provisional photo**: A photo that was read, is not being read and has no mark, but can still get one: its marks or those of a retake of it are not known, or it gives the first or last page with text while another is awaited or being read.
+
 **Likely next page**: The page after the highest page number read in a reading session, which the camera names. It is a derived value.
 
 **Finished book**: The fact that a reader read a book to the end. The book is finished until the reader hands in a reading session in it that stopped later.

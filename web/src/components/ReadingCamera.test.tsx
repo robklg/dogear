@@ -249,6 +249,22 @@ describe("the camera while reading", () => {
     expect(await heading("You are reading")).toBeDefined();
   });
 
+  test("SCAN-059 an awaited photo shows that it is read, and with its answer the plain picture", async () => {
+    const reader = await reading();
+    await openCamera();
+    reader.server.pause();
+    await take();
+
+    const [item] = row();
+    expect(item?.querySelector(".being-read")?.textContent).toBe("Reading…");
+    expect(item?.querySelector(".being-read .spinner")).not.toBeNull();
+    reader.server.resume();
+
+    await waitFor(() => {
+      expect(item?.innerHTML).toMatch(/^<span class="page-thumb"><img src="[^"]*" alt=""><\/span>$/);
+    });
+  });
+
   test("SCAN-059 a marked, a refused and a waiting photo have the thumbnail of a good one", async () => {
     const reader = await reading();
     const recorded = reader.server.getReadingSession;
@@ -269,11 +285,17 @@ describe("the camera while reading", () => {
 
     const items = row();
     expect(items).toHaveLength(4);
-    for (const item of items) {
+    for (const item of items.slice(0, 3)) {
       await waitFor(() => {
         expect(item.innerHTML).toMatch(/^<span class="page-thumb"><img src="[^"]*" alt=""><\/span>$/);
       });
     }
+    // The waiting one shows that its answer is awaited, and no failure.
+    await waitFor(() => {
+      expect(items[3]?.innerHTML).toMatch(
+        /^<span class="page-thumb"><img src="[^"]*" alt=""><span class="being-read"><span class="spinner"><\/span><span>Reading…<\/span><\/span><\/span>$/,
+      );
+    });
     expect(screen.queryByRole("button", { name: /Photo \d/ })).toBeNull();
     expect(said().statuses).toEqual(["Photos taken: 4."]);
   });

@@ -262,22 +262,37 @@ describe("the photos while reading", () => {
     );
   });
 
-  test.each<[string, (reader: Reader) => void]>([
-    ["read", () => undefined],
-    ["marked", (reader) => { reader.server.cutOffNextScan(); }],
-    ["to be turned", (reader) => { reader.server.nextScanReads([{ number: 3, words: 11, orientation: "left" }]); }],
-    ["refused", (reader) => { reader.server.rejectNextScan("page_not_recognised"); }],
-    ["one too many", (reader) => { reader.server.rejectNextScan("scans_too_many"); }],
-    ["waiting", (reader) => { reader.server.goDown(); }],
-  ])("SCAN-059 of a photo that is %s only that it was taken shows", async (_how, prepare) => {
+  test.each<[string, boolean, (reader: Reader) => void]>([
+    ["read", false, () => undefined],
+    ["marked", false, (reader) => { reader.server.cutOffNextScan(); }],
+    ["to be turned", false, (reader) => { reader.server.nextScanReads([{ number: 3, words: 11, orientation: "left" }]); }],
+    ["refused", false, (reader) => { reader.server.rejectNextScan("page_not_recognised"); }],
+    ["one too many", false, (reader) => { reader.server.rejectNextScan("scans_too_many"); }],
+    ["waiting", true, (reader) => { reader.server.goDown(); }],
+  ])("SCAN-059 of a photo that is %s only that it was taken and whether its answer is awaited shows", async (_how, isAwaited, prepare) => {
     const reader = await reading();
     await open(reader);
     prepare(reader);
 
     await take(reader);
 
-    expect(camera(reader).taken.value.map((photo) => Object.keys(photo))).toEqual([["id", "image"]]);
+    expect(camera(reader).taken.value.map((photo) => Object.keys(photo))).toEqual([["id", "image", "isAwaited"]]);
+    expect(camera(reader).taken.value.map((photo) => photo.isAwaited)).toEqual([isAwaited]);
     expect(camera(reader).request.value).toBeNull();
+  });
+
+  test("SCAN-059 the answer of a photo is awaited while it is sent, and no longer before its marks are there", async () => {
+    const reader = await reading();
+    await open(reader);
+    reader.server.pause();
+    await take(reader);
+    expect(camera(reader).taken.value.map((photo) => photo.isAwaited)).toEqual([true]);
+    reader.server.getReadingSession = async () => new Promise(() => undefined);
+
+    reader.server.resume();
+    await settled();
+
+    expect(camera(reader).taken.value.map((photo) => photo.isAwaited)).toEqual([false]);
   });
 
   test("SCAN-059 SCREEN-025 a photo that waits is told on the summary screen and not on the reading screen", async () => {

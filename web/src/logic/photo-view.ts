@@ -5,7 +5,8 @@ import { rejectionMessage } from "./message-keys";
 import { orientationOf, quartersToUpright } from "./orientation";
 import { isWholeRegion } from "./photo-part";
 import type { PhotoPage, PhotoToRetake, Quarters, RejectionCode, ScannedPage } from "./ports";
-import { canDeliver, type Taken } from "./taken";
+import type { OrderedPhoto } from "./provisional";
+import { canDeliver, isAnswered, type Taken } from "./taken";
 
 export interface PagePhoto {
   /** The identifier under which the core server records the photo. */
@@ -31,8 +32,12 @@ export interface PagePhoto {
   readonly name: MessageKey;
   /** What the details say of its page numbers, or null until it is read and where the number is not certain. */
   readonly pagesLine: MessageKey | null;
-  /** Whether it waits for its answer. */
+  /** Whether it is being read: it is sent, or the marks that follow its answer are on their way. */
   readonly busy: boolean;
+  /** Whether it has no answer of its own. */
+  readonly isAwaited: boolean;
+  /** Whether it was read, shows no mark and can still get one. */
+  readonly isProvisional: boolean;
   /** Whether sending the same photo again can succeed. */
   readonly retry: boolean;
   /** Whether the core server gave no pages for it. */
@@ -56,6 +61,10 @@ export interface Judged {
   readonly notUsed: ReadonlySet<string>;
   /** The reason for each photo that is better taken again. */
   readonly marks: ReadonlyMap<string, PhotoToRetake["reason"]>;
+  /** The photos that are read and whose marks are on their way. */
+  readonly beingRead: ReadonlySet<string>;
+  /** The photos that can still get a mark. */
+  readonly provisional: ReadonlySet<string>;
 }
 
 /**
@@ -126,6 +135,23 @@ function seenPages(
       name: pageName(number, index, pages.length),
     };
   });
+}
+
+/** The photo as the search for the ends of what was read takes it. */
+export function orderedPhoto(
+  { id, retakeOf, part, outcome }: Taken,
+  {
+    entry,
+    isUsed,
+    isKnown,
+  }: { readonly entry: readonly PhotoPage[] | undefined; readonly isUsed: boolean; readonly isKnown: boolean },
+): OrderedPhoto {
+  const pages = outcome.kind === "read" ? seenPages(outcome.pages, entry, new Set()) : [];
+  return { id, retakeOf, isRegion: isRegion(part), isUsed, isKnown, pages };
+}
+
+function isRegion(part: Taken["part"]): boolean {
+  return part !== null && !isWholeRegion(part.region);
 }
 
 /** The numbers of the pages that the other photos give. */
@@ -208,9 +234,17 @@ function asNotUsed(photo: PagePhoto): PagePhoto {
   return { ...photo, tag: "unusedTag", message: "photoNotUsed", notes: [] };
 }
 
-function shown(taken: Taken, index: number, pages: readonly SeenPage[]): PagePhoto {
+/** A photo of which nothing is told yet. */
+type Unread = Omit<PagePhoto, "message" | "retry" | "failed">;
+
+/** A photo that is being read: nothing of what was read and no mark is told (SCAN-065). */
+function asBeingRead(unread: Unread): PagePhoto {
+  return { ...unread, message: "pageSending", busy: true, retry: false, failed: false };
+}
+
+function unreadOf(taken: Taken, index: number): Unread {
   const { id, thumbnailId, image, scaled, outcome } = taken;
-  const unread = {
+  return {
     id,
     thumbnailId,
     image: scaled === null ? null : image,
@@ -224,15 +258,22 @@ function shown(taken: Taken, index: number, pages: readonly SeenPage[]): PagePho
     name: "photoName",
     pagesLine: null,
     busy: false,
+    isAwaited: !isAnswered(outcome),
+    isProvisional: false,
     mark: null,
     needsRetake: false,
     mayAsk: false,
     turn: null,
-  } as const;
+  };
+}
+
+function shown(taken: Taken, index: number, pages: readonly SeenPage[]): PagePhoto {
+  const { outcome } = taken;
+  const unread = unreadOf(taken, index);
   const failed = { ...unread, tag: "failedTag", failed: true } as const;
   switch (outcome.kind) {
     case "sending":
-      return { ...unread, message: "pageSending", busy: true, retry: false, failed: false };
+      return asBeingRead(unread);
     case "read": {
       const given = pages.filter((page) => page.isGiven);
       const counting = given.length === 0 ? pages : given;
@@ -291,7 +332,18 @@ export function lastPageOf(
  * looks cut off or unreadable on turned text is not told (SCAN-056).
  */
 export function photoView(taken: Taken, index: number, judged: Judged): PagePhoto {
-  return askingFor(taken, judgedView(taken, index, judged));
+  if (judged.beingRead.has(taken.id)) {
+    return askingFor(taken, asBeingRead(unreadOf(taken, index)));
+  }
+  return askingFor(taken, asProvisional(taken, judged, judgedView(taken, index, judged)));
+}
+
+/** Say of a photo that it can still get a mark, where it shows none, counts and has a page with words. */
+function asProvisional(taken: Taken, { notUsed, provisional }: Judged, view: PagePhoto): PagePhoto {
+  const { id, outcome, isFine } = taken;
+  const isOpen = view.mark === null && view.turn === null && !isFine && !notUsed.has(id);
+  const hasWords = outcome.kind === "read" && outcome.pages.some((page) => page.words > 0);
+  return { ...view, isProvisional: isOpen && hasWords && provisional.has(id) };
 }
 
 function judgedView(taken: Taken, index: number, { given, notUsed, marks }: Judged): PagePhoto {
@@ -313,6 +365,5 @@ function judgedView(taken: Taken, index: number, { given, notUsed, marks }: Judg
       notes: [...view.notes, { message: "turnPhotoNote", values: {} }],
     };
   }
-  const isRegion = part !== null && !isWholeRegion(part.region);
-  return (isRegion ? withMarkOfRegion : withMark)(view, pages, marks.get(id));
+  return (isRegion(part) ? withMarkOfRegion : withMark)(view, pages, marks.get(id));
 }

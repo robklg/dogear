@@ -3,19 +3,21 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 
 import type { Gap, Logic, PagePhoto } from "../logic";
 import { fill, messages, sayOf } from "../messages";
+import { BeingRead } from "./ui/BeingRead";
 import { Icon } from "./ui/Icon";
 import { usePicture } from "./usePicture";
 
-/** What the thumbnail shows of the photo: that it is read, what was read, or that it failed. */
+/** What the thumbnail shows of the photo: that it is being read, what was read, or that it failed. */
 function Tag({ photo }: { readonly photo: PagePhoto }): JSX.Element {
   if (photo.tag === null) {
-    return <span class="spinner" />;
+    return <BeingRead label={messages.value.readingTag} />;
   }
   const { words, tagNumbers } = photo;
   return (
     <span class="page-tag">
       {photo.mark === null ? null : <Icon name="again" />}
       {fill(messages.value[photo.tag], { words, numbers: tagNumbers })}
+      {photo.isProvisional ? <span class="dots" /> : null}
     </span>
   );
 }
@@ -25,7 +27,8 @@ function nameOf(photo: PagePhoto): string {
   const text = messages.value;
   const state = fill(text[photo.message], { words: photo.words });
   const name = fill(text[photo.name], { number: photo.nth, numbers: photo.numbers, state });
-  return photo.notes.reduce((all, note) => fill(text.photoNameMarked, { name: all, reason: sayOf(note) }), name);
+  const said = [...photo.notes.map(sayOf), ...(photo.isProvisional ? [text.photoProvisional] : [])];
+  return said.reduce((all, reason) => fill(text.photoNameMarked, { name: all, reason }), name);
 }
 
 function Thumbnail({ logic, photo }: { readonly logic: Logic; readonly photo: PagePhoto }): JSX.Element {

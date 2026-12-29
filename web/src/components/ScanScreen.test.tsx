@@ -16,7 +16,7 @@ import {
   type Device,
   type OpenApp,
 } from "../test/app";
-import { pagePhoto } from "../test/fakes";
+import { pagePhoto, settled } from "../test/fakes";
 
 // A test that gives the device a camera takes it away again, also when it fails.
 afterEach(() => {
@@ -165,6 +165,122 @@ test("SCAN-012 a tap on a thumbnail shows the photo with its page and words, and
     const recorded = await server.getReadingSession(sent?.readingSessionId ?? "");
     expect(recorded).toMatchObject({ kind: "confirmed" });
     expect(recorded).not.toHaveProperty("data.wordsRead");
+  });
+});
+
+/** Keep back each count that the screen asks for, until the returned function answers them. */
+function holdCounts(server: Device["server"]): () => void {
+  const recorded = server.getReadingSession;
+  let answer = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  server.getReadingSession = async (id) => {
+    await held;
+    return recorded(id);
+  };
+  return answer;
+}
+
+/** The thumbnail shows that its photo is being read, and tells nothing of it. */
+function expectBeingRead(): HTMLElement {
+  const thumbnail = screen.getByRole("button", { name: "Photo 1: reading…" });
+  expect(thumbnail.querySelector(".being-read")?.textContent).toBe("Reading…");
+  expect(thumbnail.querySelector(".being-read .spinner")).not.toBeNull();
+  expect(thumbnail.querySelector("img")).not.toBeNull();
+  expect(thumbnail.querySelector(".page-tag")).toBeNull();
+  return thumbnail;
+}
+
+test("SCAN-065 a photo that is being read says so, and tells no number, word or way to take it again", async () => {
+  const { server } = await deviceAtThePages();
+  const answerCounts = holdCounts(server);
+  server.cutOffNextScan();
+  server.pause();
+  await choosePhoto();
+  await waitFor(expectBeingRead);
+  server.resume();
+  await waitFor(() => {
+    expect(server.scans).toHaveLength(1);
+  });
+  await act(settled);
+
+  // The answer is there and the marks are not.
+  expectBeingRead();
+  press("Photo 1: reading…");
+  const details = screen.getByRole("dialog", { name: "Photo 1" });
+  expect(Array.from(details.querySelectorAll("p"), (p) => p.textContent)).toEqual(["reading…"]);
+  expect(screen.queryByRole("button", { name: "Take it again" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Turn it" })).toBeNull();
+  press("Close");
+  answerCounts();
+
+  await waitFor(() => {
+    expect(tags()).toEqual(["12 again?"]);
+  });
+  expect(document.querySelector(".being-read")).toBeNull();
+});
+
+test("SCAN-065 the thumbnail that has the focus stays, with the focus, when the answer comes", async () => {
+  const { server } = await deviceAtThePages();
+  server.pause();
+  await choosePhoto();
+  const thumbnail = await screen.findByRole("button", { name: "Photo 1: reading…" });
+  thumbnail.focus();
+
+  server.resume();
+  await waitFor(() => {
+    expect(tags()).toEqual(["12"]);
+  });
+
+  expect(screen.getByRole("button", { name: "Photo 1: Page 12. 11 words." })).toBe(thumbnail);
+  expect(document.activeElement).toBe(thumbnail);
+});
+
+test("SCAN-066 a photo that can still get a mark shows dots and says so", async () => {
+  const { server } = await deviceAtThePages();
+  await choosePhoto();
+  await waitFor(() => {
+    expect(tags()).toEqual(["12"]);
+  });
+  server.pause();
+  await choosePhoto();
+
+  const name = "Photo 1: Page 12. 11 words. This can still change.";
+  const thumbnail = await screen.findByRole("button", { name });
+  expect(thumbnail.querySelector(".page-tag > .dots")).not.toBeNull();
+  press(name);
+  expect(screen.getByRole("dialog", { name: "Photo 1" }).textContent).toContain("This can still change.");
+  press("Close");
+  server.resume();
+
+  await waitFor(() => {
+    expect(photos()[0]).toBe("Photo 1: Page 12. 11 words.");
+  });
+  await waitFor(() => {
+    expect(document.querySelector(".dots")).toBeNull();
+  });
+  press("Photo 1: Page 12. 11 words.");
+  expect(screen.getByRole("dialog", { name: "Photo 1" }).textContent).not.toContain("This can still change.");
+});
+
+test("SCAN-065 SCAN-021 the summary screen tells of no retake until the marks are there", async () => {
+  const { server } = await deviceAtThePages();
+  const answerCounts = holdCounts(server);
+  server.cutOffNextScan();
+  await choosePhoto();
+  await waitFor(() => {
+    expect(server.scans).toHaveLength(1);
+  });
+  press("Done");
+  await heading("What did you read?");
+  await act(settled);
+  expect(screen.getByRole("main").textContent).not.toContain("better taken again");
+
+  answerCounts();
+
+  await waitFor(() => {
+    expect(screen.getByRole("main").textContent).toContain("better taken again");
   });
 });
 

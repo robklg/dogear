@@ -10,8 +10,10 @@ export interface ReadingCamera {
   /** Whether the reading screen offers the camera. */
   readonly offered: ReadonlySignal<boolean>;
   readonly isOpen: ReadonlySignal<boolean>;
-  /** The photos of the reading session on the device, without what became of them. */
-  readonly taken: ReadonlySignal<readonly { readonly id: string; readonly image: Blob | null }[]>;
+  /** The photos of the reading session on the device, with nothing of what became of them but whether each waits. */
+  readonly taken: ReadonlySignal<
+    readonly { readonly id: string; readonly image: Blob | null; readonly isAwaited: boolean }[]
+  >;
   /** The retake request, or null. */
   readonly request: ReadonlySignal<{
     readonly image: Blob | null;
@@ -114,7 +116,9 @@ export function createReadingCamera({ reading, scanning }: ReadingCameraPorts): 
   return {
     offered: computed(() => reading.session.value.kind === "paused" || reading.canPause.value),
     isOpen,
-    taken: computed(() => scanning.photos.value.map(({ thumbnailId, image }) => ({ id: thumbnailId, image }))),
+    taken: computed(() =>
+      scanning.photos.value.map(({ thumbnailId, image, isAwaited }) => ({ id: thumbnailId, image, isAwaited })),
+    ),
     request: computed(() => {
       const photo = isOpen.value ? askedPhoto.value : null;
       return photo === null ? null : { image: photo.image, sentence: sentenceOf(photo), isChosen: isChosen.value };

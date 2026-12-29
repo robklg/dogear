@@ -1,11 +1,12 @@
 // The camera for pages while the reader reads (SCAN-057). A photo shows only
-// that it was taken (SCAN-059).
+// that it was taken and whether its answer is awaited (SCAN-059).
 import type { JSX } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 
 import type { Logic, ReadingCamera as ReadingCameraLogic } from "../logic";
 import { fill, messages, sayOf } from "../messages";
 import { PageViewfinder, Problem, usePageCamera } from "./PageCamera";
+import { BeingRead } from "./ui/BeingRead";
 import { Button } from "./ui/Button";
 import { FileButton } from "./ui/FileButton";
 import { ScreenFrame } from "./ui/ScreenFrame";
@@ -40,11 +41,14 @@ function Request({ logic }: { readonly logic: Logic }): JSX.Element {
   return <div role="status">{request === null ? null : <Asked logic={logic} request={request} />}</div>;
 }
 
-function Taken({ image }: { readonly image: Blob | null }): JSX.Element {
+function Taken({ image, isAwaited }: { readonly image: Blob | null; readonly isAwaited: boolean }): JSX.Element {
   const url = usePicture(image);
   return (
     <li>
-      <span class="page-thumb">{image === null ? null : <img src={url} alt="" />}</span>
+      <span class="page-thumb">
+        {image === null ? null : <img src={url} alt="" />}
+        {isAwaited ? <BeingRead label={messages.value.readingTag} /> : null}
+      </span>
     </li>
   );
 }
@@ -63,7 +67,7 @@ function Row({ logic }: { readonly logic: Logic }): JSX.Element {
     <>
       <ol ref={list} class="page-strip" aria-label={text.pagePhotosLabel}>
         {photos.map((photo) => (
-          <Taken key={photo.id} image={photo.image} />
+          <Taken key={photo.id} image={photo.image} isAwaited={photo.isAwaited} />
         ))}
       </ol>
       <p role="status" class="visually-hidden">

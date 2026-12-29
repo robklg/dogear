@@ -13,6 +13,7 @@ import { Goals } from "../components/Goals";
 import { KeptPhotosNote } from "../components/KeptPhotosNote";
 import { OnboardingStep } from "../components/OnboardingScreen";
 import { Theme } from "../components/Theme";
+import { BeingRead } from "../components/ui/BeingRead";
 import { Button } from "../components/ui/Button";
 import { Cover } from "../components/ui/Cover";
 import { EndActions } from "../components/ui/EndActions";
@@ -618,7 +619,7 @@ function Components(): JSX.Element {
           <li>
             <button type="button" class="page-thumb" aria-label="Photo 1: reading…">
               <img src={picture} alt="" />
-              <span class="spinner" />
+              <BeingRead label="Reading…" />
             </button>
           </li>
           <li>

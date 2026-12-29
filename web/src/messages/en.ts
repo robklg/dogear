@@ -353,6 +353,8 @@ export const en = {
   pagePhotosLabel: "Your photos",
   photoNumber: "Photo {number}:",
   pageSending: "reading…",
+  readingTag: "Reading…",
+  photoProvisional: "This can still change.",
   pageRead: "{words} words.",
   pageNotSent: "not sent yet.",
   sendPhotoAgain: "Send again",

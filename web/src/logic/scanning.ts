@@ -1,6 +1,6 @@
 // The photos of the pages of a reading session. The device keeps each photo,
 // what became of it and each removal in its store, so that a reload loses none.
-import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
+import { batch, computed, effect, signal, type ReadonlySignal } from "@preact/signals";
 
 import type { MessageKey, PlainSentence, Sentence } from "../messages";
 import { createBackoff } from "./backoff";
@@ -8,7 +8,7 @@ import type { DeviceReadingSession, Step } from "./device-record";
 import { askingFor, missingNoticeOf, withGaps, type Gap, type MissingNotice } from "./missing-pages";
 import { isReadUpright, TURNING } from "./orientation";
 import { WHOLE } from "./photo-part";
-import { lastPageOf, numbersOf, photoView, type PagePhoto } from "./photo-view";
+import { lastPageOf, numbersOf, orderedPhoto, photoView, type PagePhoto } from "./photo-view";
 import type {
   Clock,
   MissingPlace,
@@ -29,6 +29,7 @@ import type {
   StoredPhoto,
   UuidSource,
 } from "./ports";
+import { canStillBeMarked } from "./provisional";
 import { createRead } from "./read";
 import { recoveryOf } from "./recovery";
 import { createSelecting, type Selecting, type Source } from "./selecting";
@@ -212,9 +213,19 @@ interface Counted {
   readonly notUsed: readonly string[];
   readonly missing: readonly MissingPlace[];
   readonly given: readonly PhotoPages[];
+  /** How often the core server had gained or lost pages when this was asked for. */
+  readonly at: number;
 }
 
-function countedBy(recorded: RecordedReadingSession): Counted {
+/** What a read photo waits for until its marks are known. */
+interface AwaitedMarks {
+  /** The count from which on they are known. */
+  readonly from: number;
+  /** Whether a request on the way to them got no answer: it is then not being read, also during the next attempt. */
+  readonly isUnanswered: boolean;
+}
+
+function countedBy(recorded: RecordedReadingSession, at: number): Counted {
   const { wordsRead, pagesRead, photosToRetake = [], photosNotUsed = [] } = recorded;
   const { missingPages = [], missingBetweenPhotos = [], photoPages = [] } = recorded;
   const counts = wordsRead === undefined || pagesRead === undefined;
@@ -224,6 +235,7 @@ function countedBy(recorded: RecordedReadingSession): Counted {
     notUsed: photosNotUsed,
     missing: [...missingPages, ...missingBetweenPhotos],
     given: photoPages,
+    at,
   };
 }
 
@@ -267,8 +279,13 @@ export function createScanning(ports: ScanningPorts): Scanning {
   // The photos that the reader removed or replaced, until the core server has answered for each.
   const removals = signal<readonly RecordedPhoto[]>([]);
   // The removals of refused photos, as far as this page knows them. Such a photo gave no page, so its removal
-  // changes no count.
-  const pageless = new Set<string>();
+  // changes no count. The answer to a photo can come after its removal is recorded.
+  const pageless = signal<ReadonlySet<string>>(new Set());
+  // The removals that got no answer at least once.
+  const unanswered = new Set<string>();
+  // The removals whose photo this page can no longer tell the replacement of: those from the store, and those
+  // from before the shown reading session was opened.
+  const unlinked = signal<ReadonlySet<string>>(new Set());
   // The photos and removals of which a request is under way.
   const underWay = signal<ReadonlySet<string>>(new Set());
   const turningMode = ports.turning ?? TURNING;
@@ -318,15 +335,25 @@ export function createScanning(ports: ScanningPorts): Scanning {
     }),
     maySend: computed(() => ports.sender.value !== null),
     request: async (id) => {
+      const at = changes.peek();
       const answer = await ports.api.getReadingSession(id);
-      return answer.kind === "confirmed" ? { kind: "confirmed", data: countedBy(answer.data) } : answer;
+      if (answer.kind !== "confirmed" && answer.kind !== "rejected") {
+        // A photo that was answered after this count was asked for has its own count to come.
+        const marks = [...unjudged.peek()].map(
+          ([photo, awaited]) => [photo, awaited.from <= at ? { ...awaited, isUnanswered: true } : awaited] as const,
+        );
+        unjudged.value = new Map(marks);
+      }
+      return answer.kind === "confirmed" ? { kind: "confirmed", data: countedBy(answer.data, at) } : answer;
     },
     onNotSignedIn: ports.onNotSignedIn,
   });
-  // The count of the core server, unless it may still hold a removed page or cannot be asked.
-  const isRemoving = computed(() =>
-    removals.value.some((removal) => removal.sessionId === sessionId.value && !pageless.has(removal.id)),
+  /** The removals of the shown reading session after which its count and marks can be others. */
+  const pending = computed(() =>
+    removals.value.filter((removal) => removal.sessionId === sessionId.value && !pageless.value.has(removal.id)),
   );
+  // The count of the core server, unless it may still hold a removed page or cannot be asked.
+  const isRemoving = computed(() => pending.value.length > 0);
   const serverCount = computed(() => {
     return isRemoving.value || counting.state.value.kind === "unreachable" ? null : (counting.value.value?.counted ?? null);
   });
@@ -352,6 +379,84 @@ export function createScanning(ports: ScanningPorts): Scanning {
     const hidden = hiddenBy(taken.value);
     return taken.value.filter((photo) => photo.sessionId === sessionId.value && !hidden.has(photo.id));
   });
+  // The read photos of the shown reading session that wait for their marks.
+  const unjudged = signal<ReadonlyMap<string, AwaitedMarks>>(new Map());
+  const countedAt = computed(() => counting.value.value?.at ?? -1);
+
+  /**
+   * Whether a count that was made at this moment does not tell the marks yet. While a photo is still to be removed, such
+   * as one that the new photo replaced, a count may judge that one.
+   */
+  function isToCome({ from }: AwaitedMarks, at: number): boolean {
+    return from > at || isRemoving.value;
+  }
+
+  // The count from which on the marks of a photo without an entry are known.
+  const judgedFrom = signal(0);
+  // A photo without an entry may have replaced an unlinked removal.
+  const isUnlinkedPending = computed(() => pending.value.some(({ id }) => unlinked.value.has(id)));
+  effect(() => {
+    // Another reading session, which this reads, unlinks the removals anew.
+    const shown = sessionId.value;
+    const before = removals.peek().filter((removal) => removal.sessionId === shown);
+    unlinked.value = new Set(before.map(({ id }) => id));
+  });
+
+  // An entry that is reached goes, so that a later loss of the count does not veil its photo again.
+  effect(() => {
+    const at = countedAt.value;
+    const shown = sessionId.value;
+    const held = new Set(taken.value.flatMap((photo) => (photo.sessionId === shown ? [photo.id] : [])));
+    const kept = [...unjudged.value].filter(([id, marks]) => isToCome(marks, at) && held.has(id));
+    if (kept.length < unjudged.value.size) {
+      unjudged.value = new Map(kept);
+    }
+  });
+
+  /** Before the answer of a photo is told: its marks come with the count that is asked for after it. */
+  function awaitMarks({ id, sessionId: session }: Taken): void {
+    if (session === sessionId.peek()) {
+      // A request on the way to them can have failed already, or cannot be made now.
+      const isUnanswered = ports.sender.peek() === null || pending.peek().some((removal) => unanswered.has(removal.id));
+      unjudged.value = new Map([...unjudged.peek(), [id, { from: changes.peek() + 1, isUnanswered }]]);
+    }
+  }
+
+  function amendAwaited(changed: Partial<AwaitedMarks>): void {
+    unjudged.value = new Map([...unjudged.peek()].map(([id, marks]) => [id, { ...marks, ...changed }]));
+  }
+
+  // The end of the sign-in cuts off each request for marks.
+  effect(() => {
+    if (ports.sender.value === null) {
+      amendAwaited({ isUnanswered: true });
+    }
+  });
+
+  // Whether the count that brings the marks can be asked for.
+  const canCount = computed(() => {
+    const id = sessionId.value;
+    const isAsked = id !== null && countedSession.value === id && !ports.unstopped.value.has(id);
+    return isAsked && ports.sender.value !== null;
+  });
+
+  /** Whether the marks of a read photo are still to come. A count that is refused brings none. */
+  function lacksMarks(id: string): boolean {
+    const marks = unjudged.value.get(id);
+    const at = countedAt.value;
+    // Before the first count, `at` is below every count.
+    const isAwaiting = marks === undefined ? at < judgedFrom.value || isUnlinkedPending.value : isToCome(marks, at);
+    return isAwaiting && counting.state.value.kind !== "refused";
+  }
+
+  // The read photos whose marks are not known, and among them those of which they are on their way.
+  const unmarked = computed(
+    () => new Set(ofSession.value.flatMap(({ id, outcome }) => (outcome.kind === "read" && lacksMarks(id) ? [id] : []))),
+  );
+  const beingRead = computed(
+    () => new Set([...unmarked.value].filter((id) => unjudged.value.get(id)?.isUnanswered === false && canCount.value)),
+  );
+
   // The marks of the core server stay while it cannot be asked. Whether a retake that has no answer
   // yet is any better is not known, so its photo is not marked meanwhile. A photo that is not read
   // shows that, also when the core server has it and only the answer was lost.
@@ -371,8 +476,26 @@ export function createScanning(ports: ScanningPorts): Scanning {
   const given = computed(
     () => new Map((isRemoving.value ? [] : (counting.value.value?.given ?? [])).map((of) => [of.scanId, of.pages])),
   );
+  // The photos that can still get a mark: those whose own marks are not on their way, and those that a photo
+  // which is not known yet can change.
+  const provisional = computed(() => {
+    const ordered = ofSession.value.map((photo) =>
+      orderedPhoto(photo, {
+        entry: given.value.get(photo.id),
+        isUsed: !notUsed.value.has(photo.id),
+        isKnown: isAnswered(photo.outcome) && !unmarked.value.has(photo.id),
+      }),
+    );
+    return new Set([...unmarked.value, ...canStillBeMarked(ordered)]);
+  });
   const photos = computed(() => {
-    const judged = { given: given.value, notUsed: notUsed.value, marks: marks.value };
+    const judged = {
+      given: given.value,
+      notUsed: notUsed.value,
+      marks: marks.value,
+      beingRead: beingRead.value,
+      provisional: provisional.value,
+    };
     return ofSession.value.map((photo, index) => photoView(photo, index, judged));
   });
   // A photo that is on its way or is removed may be the missing page. What the core server named stays
@@ -579,6 +702,12 @@ export function createScanning(ports: ScanningPorts): Scanning {
     const signIn = signIns;
     const answer = await ports.api.removeScan(removal.sessionId, removal.id);
     end(removal.id);
+    if (answer.kind !== "confirmed" && answer.kind !== "rejected") {
+      unanswered.add(removal.id);
+      if (!pageless.peek().has(removal.id) && removal.sessionId === sessionId.peek()) {
+        amendAwaited({ isUnanswered: true });
+      }
+    }
     if (answer.kind === "unreachable" || answer.kind === "failed") {
       planRetry();
       return;
@@ -591,7 +720,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
     }
     // Removed, or refused for a reading session that the core server does not have. A count that
     // was asked for before may still hold the page.
-    const tookPages = !pageless.has(removal.id);
+    const tookPages = !pageless.peek().has(removal.id);
     if (tookPages && removal.sessionId === sessionId.peek()) {
       counting.update((known) => ({
         counted: null,
@@ -599,13 +728,23 @@ export function createScanning(ports: ScanningPorts): Scanning {
         notUsed: [],
         missing: [],
         given: [],
+        at: known?.at ?? -1,
       }));
     }
-    dropRemoval(removal.id);
-    planRetry();
-    if (tookPages) {
-      tell(removal.sessionId);
-    }
+    // In one step: the photo that took the place of this one waits for the count that is asked for now.
+    batch(() => {
+      if (tookPages && removal.sessionId === sessionId.peek()) {
+        amendAwaited({ from: changes.peek() + 1 });
+        if (unlinked.peek().has(removal.id)) {
+          judgedFrom.value = changes.peek() + 1;
+        }
+      }
+      dropRemoval(removal.id);
+      planRetry();
+      if (tookPages) {
+        tell(removal.sessionId);
+      }
+    });
   }
 
   function sendRemovals(): void {
@@ -635,7 +774,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
     if (mayBeHeld(photo.outcome)) {
       // Before the removal is recorded: what reads the removals reads this too.
       if (photo.outcome.kind === "refused") {
-        pageless.add(photo.id);
+        pageless.value = new Set([...pageless.peek(), photo.id]);
       }
       recordRemoval(photo);
     } else {
@@ -737,7 +876,7 @@ export function createScanning(ports: ScanningPorts): Scanning {
       // answer says that it holds nothing of the photo.
       if (mayBeHeld(outcome)) {
         if (outcome.kind === "refused") {
-          pageless.add(photo.id);
+          pageless.value = new Set([...pageless.peek(), photo.id]);
         }
         sendRemovals();
       } else {
@@ -764,10 +903,15 @@ export function createScanning(ports: ScanningPorts): Scanning {
       return;
     }
     if (outcome.kind === "read") {
-      keepRead(answered);
-      planRetry();
-      forgetAnswered(photo);
-      tell(photo.sessionId);
+      // In one step, so that the photo shows as being read until the marks are there, and the mark that its retake
+      // answers does not come back in between.
+      batch(() => {
+        awaitMarks(answered);
+        keepRead(answered);
+        planRetry();
+        forgetAnswered(photo);
+        tell(photo.sessionId);
+      });
     } else {
       keepUnread(answered);
       planRetry();
@@ -945,6 +1089,8 @@ export function createScanning(ports: ScanningPorts): Scanning {
         stored.push(takenOf(record));
       }
     }
+    // Unlinked first, so that no photo shows as judged in between.
+    unlinked.value = new Set([...unlinked.peek(), ...removed.map(({ id }) => id)]);
     removals.value = [...removed, ...removals.peek()];
     show(inThumbnails([...stored, ...taken.peek()].sort(byMoment)));
     const storedIds = new Set(stored.map(({ id }) => id));

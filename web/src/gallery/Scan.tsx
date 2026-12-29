@@ -2,11 +2,13 @@
 import type { ComponentChildren, JSX } from "preact";
 
 import { RegionPanel } from "../components/RegionPanel";
+import { BeingRead } from "../components/ui/BeingRead";
 import { Button } from "../components/ui/Button";
 import { FileButton } from "../components/ui/FileButton";
 import { Icon } from "../components/ui/Icon";
 import { ScreenFrame } from "../components/ui/ScreenFrame";
 import { messages } from "../messages";
+import { nl } from "../messages/nl";
 
 const nothing = (): void => undefined;
 
@@ -28,27 +30,46 @@ export function drawnPage(width: number, height: number): string {
 const portrait = drawnPage(150, 200);
 const wide = drawnPage(200, 150);
 
+/** A row of photos shows the newest one, as the app scrolls it, so that a sample cuts off none of its state. */
+export function showNewest(row: HTMLOListElement | null): void {
+  if (row !== null) {
+    row.scrollLeft = row.scrollWidth;
+  }
+}
+
 interface Thumb {
   readonly name: string;
   /** Null while the photo waits to be made smaller. */
   readonly picture: string | null;
   readonly tag: string | null;
   readonly again?: boolean;
+  /** It can still get a mark. */
+  readonly provisional?: boolean;
 }
 
-function Strip({ label, photos }: { readonly label: string; readonly photos: readonly Thumb[] }): JSX.Element {
+function Strip({
+  label,
+  photos,
+  reading = messages.value.readingTag,
+}: {
+  readonly label: string;
+  readonly photos: readonly Thumb[];
+  /** The word on a photo that is being read. */
+  readonly reading?: string;
+}): JSX.Element {
   return (
-    <ol class="page-strip" aria-label={label}>
+    <ol ref={showNewest} class="page-strip" aria-label={label}>
       {photos.map((photo) => (
         <li key={photo.name}>
           <button type="button" class="page-thumb" aria-label={photo.name}>
             {photo.picture === null ? null : <img src={photo.picture} alt="" />}
             {photo.tag === null ? (
-              <span class="spinner" />
+              <BeingRead label={reading} />
             ) : (
               <span class="page-tag">
                 {photo.again === true ? <Icon name="again" /> : null}
                 {photo.tag}
+                {photo.provisional === true ? <span class="dots" /> : null}
               </span>
             )}
           </button>
@@ -64,6 +85,46 @@ const THUMBS: readonly Thumb[] = [
   { name: "Photo 3: page 13 again", picture: wide, tag: "13 again?", again: true },
   { name: "Photo 4: reading", picture: null, tag: null },
 ];
+
+const BEING_READ: readonly Thumb[] = [
+  { name: "Photo 1: page 10", picture: portrait, tag: "10" },
+  { name: "Photo 2: page 11, can still change", picture: wide, tag: "11", provisional: true },
+  { name: "Photo 3: reading", picture: portrait, tag: null },
+  { name: "Photo 4: page 13 again", picture: wide, tag: "13 again?", again: true },
+];
+
+const BEING_READ_DUTCH: readonly Thumb[] = [
+  { name: "Foto 1: 214 woorden", picture: portrait, tag: "214 woorden", provisional: true },
+  { name: "Foto 2: bladzijde 112–113", picture: wide, tag: "112–113", provisional: true },
+  { name: "Foto 3: bezig met lezen", picture: portrait, tag: null },
+];
+
+/** The photos while some are read, in both languages, and the details of one that can still change. */
+function BeingReadSamples(): JSX.Element {
+  return (
+    <>
+      <Screen name="scan-being-read">
+        <Strip label="Photos while one is read" photos={BEING_READ} />
+        <Ways first={openCamera} />
+      </Screen>
+      <Screen name="scan-being-read-dutch">
+        <Strip label="Photos while one is read, in Dutch" photos={BEING_READ_DUTCH} reading={nl.readingTag} />
+        <Ways first={openCamera} />
+      </Screen>
+      <Panel name="scan-provisional-details" label="Photo 2">
+        <img src={wide} alt="" />
+        <p>Page 11.</p>
+        <p>98 words.</p>
+        <p>{messages.value.photoProvisional}</p>
+        <div class="page-actions compact">
+          <Button press={nothing}>{messages.value.selectPartAction}</Button>
+          <Button press={nothing}>{messages.value.removePhoto}</Button>
+          <Button press={nothing}>{messages.value.closePhoto}</Button>
+        </div>
+      </Panel>
+    </>
+  );
+}
 
 function Ways({ first }: { readonly first: ComponentChildren }): JSX.Element {
   return (
@@ -215,6 +276,7 @@ export function ScanSamples(): JSX.Element {
           </div>
         </dialog>
       </div>
+      <BeingReadSamples />
       <RegionSamples />
     </>
   );

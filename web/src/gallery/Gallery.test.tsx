@@ -46,6 +46,21 @@ test("SCAN-057 the gallery shows the button and the camera for pages while readi
   }
 });
 
+test("SCAN-065 SCAN-066 the gallery shows photos that are being read and that can still change", () => {
+  render(<Gallery />);
+
+  for (const theme of ["light", "dark"]) {
+    const samples = screen.getByRole("region", { name: `The ${theme} theme` });
+    const sample = (name: string): Element | null => samples.querySelector(`[data-sample='${name}']`);
+    for (const name of ["scan-being-read", "scan-being-read-dutch"]) {
+      expect(sample(name)?.querySelector(".being-read .spinner")).not.toBeNull();
+      expect(sample(name)?.querySelector(".page-tag > .dots")).not.toBeNull();
+    }
+    expect(sample("scan-being-read-dutch")?.textContent).toContain("Bezig…");
+    expect(sample("scan-provisional-details")?.textContent).toContain("This can still change.");
+  }
+});
+
 test("SCREEN-094 the gallery shows the note of the kept photos for seven days and for one", () => {
   render(<Gallery />);
 

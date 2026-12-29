@@ -767,11 +767,12 @@ tap. A pause that the reader chose ends only by their choice.
 
 ### SCAN-059 A photo is not judged while the reader reads
 While the reading screen or its camera is shown, the browser app shall show of a
-photo only that it was taken, offer no details of it and tell of no missing page,
-apart from SCAN-060 and SCAN-061, whatever SCAN-012, SCAN-021, SCAN-025,
-SCAN-028, SCAN-046 and SCAN-056 say.
-Rationale: a judgement calls the reader back from the book. The scan screen tells
-all of it.
+photo only that it was taken and, in that camera, whether its answer is awaited,
+offer no details of it and tell of no missing page, apart from SCAN-060 and
+SCAN-061, whatever SCAN-012, SCAN-021, SCAN-025, SCAN-028, SCAN-046 and SCAN-056
+say.
+Rationale: a judgement calls the reader back from the book, and that a photo is
+still being read is none. The scan screen tells all of it.
 
 ### SCAN-060 A retake is asked for once while reading
 While the camera of SCAN-057 is open, the browser app shall ask to retake each
@@ -789,6 +790,23 @@ the camera for pages shall name the page after the highest one as the one that
 likely comes next, up to the page count of the book.
 Rationale: a reader who photographs now and then does not remember where they
 stopped photographing.
+
+### SCAN-065 A photo that is being read shows it
+While a photo of pages is being read, the scan screen shall say so in words on its
+veiled thumbnail, in its details and to assistive technology, move nothing where
+the device asks for reduced motion, and no screen shall tell its numbers, its
+words or a mark of it, whatever SCAN-012, SCAN-021, SCAN-025, SCAN-046 and
+SCAN-056 say.
+Rationale: a photo that looks accepted and is marked later confuses a reader. The
+likely next page and the totals are of the whole reading session.
+
+### SCAN-066 A photo that can still get a mark says so
+While a photo is provisional, because its marks are not known, those of a retake
+of it are not known yet, or it gives the first or last page with text while
+another photo is awaited or being read, the scan screen shall show so beside what
+was read, and say so in its details and accessible name.
+Rationale: a part of a page is fine at the end of what was read, and a mark once
+another page follows. Only the next photo tells.
 
 ## Decisions
 

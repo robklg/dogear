@@ -1,7 +1,7 @@
 import type { JSX, RefObject } from "preact";
 import { useRef } from "preact/hooks";
 
-import type { Gap, Logic, PagePhoto, Selected, Sentence } from "../logic";
+import type { Gap, Logic, PagePhoto, Selected } from "../logic";
 import { fill, messages, sayOf } from "../messages";
 import { PanelDialog } from "./PanelDialog";
 import { RegionPanel } from "./RegionPanel";
@@ -46,14 +46,15 @@ function Picture({ url }: { readonly url: string }): JSX.Element | null {
   return url === "" ? null : <img src={url} alt="" />;
 }
 
-/** What is said of the pages of a photo, one sentence each. */
-function Notes({ notes }: { readonly notes: readonly Sentence[] }): JSX.Element {
+/** What is said of the pages of a photo, one sentence each, and that it can still change. */
+function Notes({ photo }: { readonly photo: PagePhoto }): JSX.Element {
   return (
     <>
-      {notes.map((note) => {
+      {photo.notes.map((note) => {
         const said = sayOf(note);
         return <p key={said}>{said}</p>;
       })}
+      {photo.isProvisional ? <p>{messages.value.photoProvisional}</p> : null}
     </>
   );
 }
@@ -114,7 +115,7 @@ function Details({
       <Picture url={url} />
       {photo.pagesLine === null ? null : <p>{fill(text[photo.pagesLine], { numbers: photo.numbers })}</p>}
       <p class={photo.failed ? "alert" : undefined}>{fill(text[photo.message], { words: photo.words })}</p>
-      <Notes notes={photo.notes} />
+      <Notes photo={photo} />
       <Retake logic={logic} photo={photo} ask={ask} />
       <Turn logic={logic} photo={photo} />
       <div class="page-actions compact">
