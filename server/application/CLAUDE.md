@@ -16,7 +16,8 @@ Rationale: a device that is lost or shared does not stay signed in forever.
 
 ### SES-004 A reading session belongs to its reader
 If an account asks for a reading session of another account, then the core
-server shall answer as for a reading session that does not exist.
+server shall answer as for a reading session that does not exist, apart from a
+parent who asks for that of a reader (SES-021).
 Rationale: an identifier of a reading session gives no access to it.
 
 ### TIER-004 Who sees a birth date
@@ -325,6 +326,14 @@ each book of that reader, the one read last first, with the last page of its boo
 its figures (STAT-016) and the usual ones (STAT-017).
 Rationale: a parent sees where a reader is in each book and how it goes, in the numbers
 that the reader sees.
+
+### SES-021 A reading session of a reader
+When a parent asks for a handed-in reading session of a reader (ACC-012), the core server shall
+give what that reader gets of it, with its book, day (STAT-005) and the unknown words named in it,
+store nothing and ask no model. It shall answer one not handed in, or not of that reader, as one
+that does not exist.
+Rationale: a parent sees where a child struggled, in the numbers and texts that the child sees.
+That a parent looks changes nothing and costs nothing.
 
 ### WORD-005 Each unknown word is explained and asked
 When a reading session is assessed, the core server shall store for each of its

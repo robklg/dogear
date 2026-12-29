@@ -214,6 +214,22 @@ class HouseholdService(Protocol[PrincipalT_contra]):
         """
 
     @abstractmethod
+    async def get_reading_session_of_reader(
+        self,
+        *,
+        principal: PrincipalT_contra,
+        accountId: UUID,
+        readingSessionId: UUID,
+    ) -> (
+        models.ReadingSession
+        | HTTPResult[models.ReadingSession | models.Problem | models.Fault]
+        | Response
+    ):
+        """
+        Handle GET /accounts/{accountId}/reading-sessions/{readingSessionId}.
+        """
+
+    @abstractmethod
     async def list_books_of_reader(
         self,
         *,

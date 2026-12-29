@@ -208,6 +208,31 @@ function explainedAs(bookId: string, question: WordQuestion | undefined, before:
   return { bookId: before.bookId, explanation, ...sentence };
 }
 
+/** The identifier of the word named at this place of the reading session at this place. */
+function wordId(place: number, nth: number): string {
+  return `00000000-0000-4000-b000-${String(place * MOST_WORDS_NAMED + nth).padStart(12, "0")}`;
+}
+
+/**
+ * The words named in one of the reading sessions, each with the explanation of that reading session, or undefined
+ * where its reader was not asked (SES-021). The sessions come oldest first.
+ */
+export function wordsOfSession(sessions: readonly WithWords[], readingSessionId: string): UnknownWord[] | undefined {
+  const place = sessions.findIndex(({ readingSession }) => readingSession.id === readingSessionId);
+  const session = sessions[place];
+  return session?.named?.map(({ text }, nth) => ({
+    id: wordId(place, nth),
+    text,
+    language: session.language,
+    learned: learnedIn(sessions, text, session.language) !== -1,
+    ...explainedAs(
+      session.readingSession.bookId,
+      session.questions?.find((other) => other.word === text && !other.askedAgain),
+      undefined,
+    ),
+  }));
+}
+
 /** One page of the words, each once, the one named last first (WORD-008). The sessions come oldest first. */
 export function collectionOf(sessions: readonly WithWords[], page: number): UnknownWordPage {
   const words = new Map<string, UnknownWord>();
@@ -218,7 +243,7 @@ export function collectionOf(sessions: readonly WithWords[], page: number): Unkn
       const before = words.get(key);
       words.delete(key);
       words.set(key, {
-        id: `00000000-0000-4000-b000-${String(place * MOST_WORDS_NAMED + nth).padStart(12, "0")}`,
+        id: wordId(place, nth),
         text,
         language: session.language,
         learned: learnedIn(sessions, text, session.language) !== -1,

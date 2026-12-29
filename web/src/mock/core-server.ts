@@ -65,6 +65,7 @@ import {
   learnedUpTo,
   UNDERLINED,
   wordQuestionsOf,
+  wordsOfSession,
   type WithWords,
 } from "./words";
 import { figuresOf, usualFiguresOf, type ForFigures } from "./figures";
@@ -113,6 +114,9 @@ import { skillsOf } from "../logic/skills";
 import { tiers, type Tier } from "../logic/tiers";
 import { candidatesFor, knowsCover } from "./catalogue";
 import { coverBytes } from "./cover";
+
+/** A reading session as a parent is told it: what its reader gets of it, with its book and day. */
+export type ReadingSessionInFullAnswer = ReadingSession & { readonly book: Book; readonly day: string };
 
 /** The body of a hand-in, whose lists are only read. */
 type WithWordsBody<Body> = Omit<Body, "unknownWords" | "intervals"> & {
@@ -1026,6 +1030,31 @@ function listedOf(household: Household, book: Book, found: RecordedReadingSessio
   };
 }
 
+/** A reading session with its pages, and once handed in with its questions and score. */
+function recordedOf(household: Household, found: RecordedReadingSession): ReadingSession {
+  const quiz = handedIn(found) ? quizOf(scoredOf(household, found)) : {};
+  return { ...found.readingSession, ...progressOf(found), ...quiz };
+}
+
+/** A handed-in reading session of the reader as a parent is told it, or null where it is none. */
+function inFullOf(
+  household: Household,
+  reader: Account,
+  found: RecordedReadingSession | undefined,
+): ReadingSessionInFullAnswer | null {
+  const book = household.books.find(({ id }) => id === found?.readingSession.bookId);
+  if (found?.accountId !== reader.id || !handedIn(found) || book === undefined) {
+    return null;
+  }
+  const words = wordsOfSession(wordsOfAccount(household, reader.id), found.readingSession.id);
+  return {
+    ...recordedOf(household, found),
+    book,
+    day: dayOfRecorded(found),
+    ...(words === undefined ? {} : { unknownWords: words }),
+  };
+}
+
 /** The reading sessions of the account, the one that started last first. */
 function newestFirst(household: Household, accountId: string): readonly RecordedReadingSession[] {
   return household.readingSessions
@@ -1234,6 +1263,12 @@ export interface CoreServer {
     bookId?: string,
   ) => Outcome<ReadingSessionsOfReader>;
   readonly listBooksOfReader: (sender: Account | null, accountId: string) => Outcome<BookOfReader[]>;
+  /** One handed-in reading session of a reader, with its book, day and unknown words (SES-021). It makes no question. */
+  readonly getReadingSessionOfReader: (
+    sender: Account | null,
+    accountId: string,
+    readingSessionId: string,
+  ) => Outcome<ReadingSessionInFullAnswer>;
   /** What happened in a handed-in reading session with photographed pages. */
   readonly tellAgain: (sender: Account | null, readingSessionId: string, language: string) => Outcome<Retelling>;
   /** The reading session is gone, and its identifier starts no other. */
@@ -1437,9 +1472,7 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
     if (outcome.kind !== "confirmed" || found === undefined || sender === null) {
       return outcome;
     }
-    const isHandedIn = found.readingSession.state === "completed";
-    const quiz = isHandedIn ? quizOf(scoredOf(store.read(), found)) : {};
-    return confirmed({ ...outcome.data, ...progressOf(found), ...quiz });
+    return confirmed(recordedOf(store.read(), found));
   }
 
   function ownersOf(bookId: string): readonly string[] {
@@ -2042,6 +2075,14 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
       return isPage
         ? confirmed(sessionsOfReader(store.read(), told.data, page, bookId))
         : refused("request_malformed");
+    },
+    getReadingSessionOfReader: (sender, accountId, readingSessionId) => {
+      const told = aboutReader(sender, accountId, (reader) => reader);
+      if (told.kind !== "confirmed") {
+        return told;
+      }
+      const inFull = inFullOf(store.read(), told.data, recorded(readingSessionId));
+      return inFull === null ? refused("reading_session_unknown") : confirmed(inFull);
     },
     listBooksOfReader: (sender, accountId) =>
       aboutReader(sender, accountId, (reader) =>

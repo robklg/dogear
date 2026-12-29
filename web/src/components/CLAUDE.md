@@ -281,9 +281,17 @@ none.
 Rationale: a parent sees how a reader gets on with a book. What the figures mean
 for this child is the parent's to judge.
 
+### SCREEN-105 One reading session of a reader
+When a parent opens a handed-in reading session from its row, the browser app shall show its book,
+day, reading time, score with parts, summary, findings, questions with options, the chosen and the
+right one and quote, and unknown words with explanations, or that it is awaited or out of reach,
+change and judge nothing, and keep none of it.
+Rationale: a parent who sees that a reading session was a struggle finds out where. What it means
+for this child is the parent's to judge.
+
 ### SCREEN-102 A reader knows what a parent sees
-Where the signed-in account is that of a reader, the account screen shall say that
-a parent can see how much and how well they read.
+Where the signed-in account is that of a reader, the account screen shall say that a parent can see
+how much and how well they read, and their summaries and answers.
 Rationale: nobody is looked at without knowing it.
 
 ### SCREEN-032 A parent sets the tier

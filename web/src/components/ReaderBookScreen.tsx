@@ -25,6 +25,10 @@ function OfBook({ logic }: { readonly logic: Logic }): JSX.Element {
         shown={readerBookSessions.shown.value}
         earlier={readerBookSessions.earlier.value}
         showEarlier={readerBookSessions.showEarlier}
+        href={logic.navigation.pathOf("readerBookSession")}
+        open={(readingSessionId) => {
+          logic.readerSession.choose(readingSessionId, "readerBookSession");
+        }}
       />
     </>
   );

@@ -36,9 +36,9 @@ from dogear_derived.speed import (
     speed_of,
 )
 from dogear_derived.streak import brings_to_streak_day, makes_streak_day
-from dogear_domain.accounts import Account
+from dogear_domain.accounts import Account, ReaderRejection
 from dogear_domain.assessment import Answer, Assessment, Finding, Question, findings_told
-from dogear_domain.identifiers import BookId, ReadingSessionId
+from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId
 from dogear_domain.language import Language
 from dogear_domain.reading import (
     AwaitingSummary,
@@ -51,6 +51,7 @@ from dogear_domain.reading import (
     UnfinishedReadingSession,
     intervals_of,
 )
+from dogear_domain.rejection import Rejected
 from dogear_domain.words import NamedWords
 
 
@@ -332,6 +333,21 @@ class ReaderHistory:
                 language=self.languages[session.book],
                 stated=self.stated.get(session.id),
             )
+
+
+async def reader_asked_about(
+    work: UnitOfWork, principal: Account, account_id: AccountId
+) -> Account | Rejected[ReaderRejection]:
+    """The reader whose reading the principal is told (ACC-012)."""
+    # Before any lookup, so a reader learns nothing about which accounts exist.
+    if principal.role != "parent":
+        return Rejected("not_a_parent")
+    account = await work.accounts.account(account_id)
+    if account is None:
+        return Rejected("account_not_found")
+    if account.role != "reader":
+        return Rejected("account_not_a_reader")
+    return account
 
 
 async def history_of(work: UnitOfWork, reader: Account) -> ReaderHistory:

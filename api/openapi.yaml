@@ -646,6 +646,85 @@ paths:
           $ref: "#/components/responses/Refused"
         "500":
           $ref: "#/components/responses/Fault"
+  /accounts/{accountId}/reading-sessions/{readingSessionId}:
+    parameters:
+      - $ref: "#/components/parameters/AccountId"
+      - $ref: "#/components/parameters/ReadingSessionId"
+    get:
+      operationId: getReadingSessionOfReader
+      summary: Return one handed-in reading session of a reader
+      description: >-
+        What the reader gets of a reading session of theirs, with its book, its
+        day and the unknown words named in it. Only a parent may ask, only about
+        a reader and only for a reading session that is handed in. The request
+        stores nothing.
+      tags: [household]
+      responses:
+        "200":
+          description: The reading session of the reader.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadingSession"
+              example:
+                id: 018f4e9b-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+                bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                state: completed
+                startedAt: "2026-03-14T16:00:00Z"
+                stoppedAt: "2026-03-14T16:20:00Z"
+                summary:
+                  text: The crow gave the fox the cheese.
+                  writtenAt: "2026-03-14T16:25:00Z"
+                questions:
+                  - id: 018f4e9f-4d5e-7f6a-8b7c-9d0e1f2a3b4c
+                    text: What did the fox want?
+                    options: [the cheese, a song, a friend]
+                    rightOption: 0
+                    quote: The fox wanted the cheese.
+                    page: 12
+                    chosenOption: 1
+                summaryFindings:
+                  - kind: misunderstanding
+                    text: The crow did not give the cheese away. It fell when the crow sang.
+                    summaryQuote: The crow gave the fox the cheese.
+                    quote: The crow opened its beak to sing, and the cheese fell.
+                    page: 13
+                questionsAwaited: false
+                book:
+                  id: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                  title: The Fox and the Crow
+                  language: en
+                  author: Aesop
+                  pageCount: 48
+                  hasCover: true
+                day: "2026-03-14"
+                unknownWords:
+                  - id: 018f4ea1-6f7a-7b8c-8d9e-0f1a2b3c4d5e
+                    text: flattery
+                    language: en
+                    bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+                    learned: false
+                    explanation: Nice words that somebody says to get something.
+                    quote: The crow was pleased by the flattery of the fox.
+                    page: 13
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          $ref: "#/components/responses/NotAParent"
+        "404":
+          description: >-
+            The household has no account with this identifier, or the reader has
+            no handed-in reading session with that one.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                code: reading_session_unknown
+        "422":
+          $ref: "#/components/responses/Refused"
+        "500":
+          $ref: "#/components/responses/Fault"
   /accounts/{accountId}/books:
     parameters:
       - $ref: "#/components/parameters/AccountId"
@@ -3296,6 +3375,43 @@ components:
                   number: 12
                 - given: false
                   number: 13
+        book:
+          $ref: "#/components/schemas/Book"
+          description: The book of the reading session. Only the answer to getReadingSessionOfReader holds it, and always.
+          example:
+            id: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+            title: The Fox and the Crow
+            language: en
+            author: Aesop
+            pageCount: 48
+            hasCover: true
+        day:
+          type: string
+          format: date
+          description: >-
+            The day of the reading session where the reader was. For one that was
+            recorded without a day, the date of its start in UTC. Only the answer
+            to getReadingSessionOfReader holds it, and always.
+          example: "2026-03-14"
+        unknownWords:
+          type: array
+          description: >-
+            The words that the reader named in this reading session, in the order
+            of the hand-in, with the explanation of this reading session. Present,
+            also empty, where the reader looked for words. Only the answer to
+            getReadingSessionOfReader holds it.
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/UnknownWord"
+          example:
+            - id: 018f4ea1-6f7a-7b8c-8d9e-0f1a2b3c4d5e
+              text: flattery
+              language: en
+              bookId: 018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e
+              learned: false
+              explanation: Nice words that somebody says to get something.
+              quote: The crow was pleased by the flattery of the fox.
+              page: 13
         missingPages:
           type: array
           description: Where pages of this reading session are missing, in the order of the book. Present while there is one.

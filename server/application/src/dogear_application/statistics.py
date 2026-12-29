@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime
 from typing import Literal
 
 from dogear_application.ports import Database, UnitOfWork
-from dogear_application.quiz import ReaderHistory, history_of, quiz_of
+from dogear_application.quiz import ReaderHistory, history_of, quiz_of, reader_asked_about
 from dogear_derived.reading import (
     book_starts,
     bookmarks,
@@ -277,21 +277,6 @@ class ReadingOverTime:
 
     sessions: Sequence[SessionOverTime]
     titles: Mapping[BookId, str]
-
-
-async def reader_asked_about(
-    work: UnitOfWork, principal: Account, account_id: AccountId
-) -> Account | Rejected[ReaderRejection]:
-    """The reader whose reading the principal is told (ACC-012)."""
-    # Before any lookup, so a reader learns nothing about which accounts exist.
-    if principal.role != "parent":
-        return Rejected("not_a_parent")
-    account = await work.accounts.account(account_id)
-    if account is None:
-        return Rejected("account_not_found")
-    if account.role != "reader":
-        return Rejected("account_not_a_reader")
-    return account
 
 
 async def book_read_last(work: UnitOfWork, history: ReaderHistory) -> BookReadLast | None:

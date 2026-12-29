@@ -52,6 +52,55 @@ test("SCREEN-101 each message of the graphs that speaks to the reader has a coun
   }
 });
 
+// Every message that quiz.ts and score.ts can give on the screen of one reading session of a reader, and those that
+// stand in its place.
+const OF_A_SESSION: readonly MessageKey[] = [
+  "scoreNone",
+  "scoreOne",
+  "scoreMany",
+  "scorePartReading",
+  "scorePartStreak",
+  "scorePartSummary",
+  "scorePartInferential",
+  "scorePartWords",
+  "scorePartRightAnswers",
+  "scorePartExtra",
+  "scoreLimited",
+  "yourSummary",
+  "findingsTitle",
+  "findingMisunderstanding",
+  "findingMissing",
+  "bookSays",
+  "bookSaysPage",
+  "tellsYou",
+  "tellsYouPage",
+  "inferentialHint",
+  "wordAgainHint",
+  "wordAgainHintOther",
+  "yourAnswerTag",
+  "rightAnswerTag",
+  "answerRight",
+  "answerWrong",
+  "collectionUnexplained",
+  "generalMeaning",
+  "questionsTitle",
+  "questionNumber",
+];
+
+test("SCREEN-105 each message of a reading session that speaks to the reader has a counterpart about them", () => {
+  const about = wordingAbout("Bookworm");
+  const speaking = OF_A_SESSION.filter((key) => TO_YOU.en.test(en[key]) || TO_YOU.nl.test(nl[key]));
+  expect(speaking).not.toEqual([]);
+
+  for (const key of [...speaking, "answerRight", "answerWrong"] as const) {
+    const { message } = about({ message: key, values: {} });
+
+    expect(message, key).not.toBe(key);
+    expect(en[message], key).not.toMatch(TO_YOU.en);
+    expect(nl[message], key).not.toMatch(TO_YOU.nl);
+  }
+});
+
 test("SCREEN-101 a message without a counterpart, and each message for the reader themselves, stays", () => {
   const line = { message: "changeNone", values: {} } as const;
 

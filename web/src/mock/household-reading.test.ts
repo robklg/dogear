@@ -94,6 +94,7 @@ describe.each(standIns)("what a parent is told of a reader, as $name answers it"
       server.getStatisticsOfReader,
       async (id) => server.listReadingSessionsOfReader(id, 1),
       server.listBooksOfReader,
+      async (id) => server.getReadingSessionOfReader(id, first),
     ];
 
     for (const ask of asks) {
@@ -108,6 +109,69 @@ describe.each(standIns)("what a parent is told of a reader, as $name answers it"
     }
     await server.signOut();
     expect(await server.getReadingOfReader(readerId)).toEqual({ kind: "notSignedIn" });
+  });
+
+  test("SES-021 a parent gets a handed-in reading session as its reader does, with book, day and words", async () => {
+    const { server, readerId, asReader, asParent } = await household(open);
+    await asReader();
+    const bookId = await add(server, "The Fox and the Crow");
+    await read(server, { id: first, bookId, day: "2026-03-12", scanned: true, handIn: false, words: true });
+    await dataOf(
+      server.submitSummary(first, {
+        text: "The crow dropped the cheese.",
+        writtenAt: "2026-03-12T10:30:00.000Z",
+        unknownWords: [{ text: "perched", way: "typed" }],
+      }),
+    );
+    await dataOf(server.requestAssessment(first, { language: "en" }));
+    await dataOf(server.getReadingSession(first));
+    const own = await dataOf(server.getReadingSession(first));
+    await read(server, { id: second, bookId, day: "2026-03-13" });
+    await asParent();
+
+    const told = await dataOf(server.getReadingSessionOfReader(readerId, first));
+    const plain = await dataOf(server.getReadingSessionOfReader(readerId, second));
+
+    const { book, day, unknownWords, ...rest } = told;
+    expect(rest).toEqual(own);
+    expect(day).toBe("2026-03-12");
+    expect(book).toMatchObject({ id: bookId, title: "The Fox and the Crow" });
+    expect(unknownWords).toMatchObject([{ text: "perched", language: "en", bookId, learned: false }]);
+    expect(plain.summary).toBeUndefined();
+    expect(plain.unknownWords).toBeUndefined();
+  });
+
+  test("SES-021 a parent gets a reading session whose questions are awaited as it stands", async () => {
+    const { server, readerId, asReader, asParent } = await household(open);
+    await asReader();
+    const bookId = await add(server, "The Fox and the Crow");
+    await read(server, { id: first, bookId, day: "2026-03-12", scanned: true });
+    await asParent();
+
+    const told = await dataOf(server.getReadingSessionOfReader(readerId, first));
+    const again = await dataOf(server.getReadingSessionOfReader(readerId, first));
+
+    expect(told.questionsAwaited).toBe(true);
+    expect(told.questions).toBeUndefined();
+    expect(again).toEqual(told);
+  });
+
+  test("SES-021 one that is not handed in, not of that reader or not there is unknown", async () => {
+    const { server, readerId, asReader, asParent } = await household(open);
+    const own = await add(server, "The Lion and the Mouse");
+    await read(server, { id: third, bookId: own, day: "2026-03-14" });
+    await asReader();
+    const bookId = await add(server, "The Fox and the Crow");
+    await read(server, { id: first, bookId, day: "2026-03-12", stop: false });
+    await read(server, { id: second, bookId, day: "2026-03-13", handIn: false });
+    await asParent();
+
+    for (const id of [first, second, third, unknown]) {
+      expect(await server.getReadingSessionOfReader(readerId, id)).toEqual({
+        kind: "rejected",
+        code: "reading_session_unknown",
+      });
+    }
   });
 
   test("STAT-013 STAT-014 a reader without a reading session has no day, no book and no statistics", async () => {

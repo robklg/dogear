@@ -1,5 +1,5 @@
-// A line of the statistics over time speaks to the reader. A parent who looks at them reads each such line about
-// the reader instead (SCREEN-101).
+// Lines of the statistics over time and of a reading session speak to the reader. A parent who looks at them reads
+// each such line about the reader instead (SCREEN-101, SCREEN-105).
 import type { MessageKey } from "../messages";
 import type { Line } from "./progress";
 
@@ -21,6 +21,23 @@ const ABOUT: Readonly<Partial<Record<MessageKey, MessageKey>>> = {
   changeSpeedDown: "readerChangeSpeedDown",
   changeUnderstandingUp: "readerChangeUnderstandingUp",
   changeInferentialUp: "readerChangeInferentialUp",
+  // Of one reading session (SCREEN-105).
+  scoreOne: "readerScoreOne",
+  scoreMany: "readerScoreMany",
+  scoreLimited: "readerScoreLimited",
+  yourSummary: "readerSummaryTitle",
+  findingsTitle: "readerFindingsTitle",
+  findingMissing: "readerFindingMissing",
+  inferentialHint: "readerInferentialHint",
+  tellsYou: "readerTellsYou",
+  tellsYouPage: "readerTellsYouPage",
+  wordAgainHint: "readerWordAgain",
+  wordAgainHintOther: "readerWordAgainOther",
+  yourAnswerTag: "readerAnswerTag",
+  answerRight: "readerAnswerRight",
+  answerWrong: "readerAnswerWrong",
+  collectionUnexplained: "readerWordUnexplained",
+  generalMeaning: "readerGeneralMeaning",
 };
 
 export function wordingAbout(reader: string): Wording {

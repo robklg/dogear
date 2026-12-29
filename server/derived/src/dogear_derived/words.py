@@ -12,7 +12,8 @@ from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
 from dogear_derived.challenges import WORDS_ASKED
-from dogear_domain.identifiers import ReadingSessionId, UnknownWordId
+from dogear_domain.assessment import Explanation
+from dogear_domain.identifiers import BookId, ReadingSessionId, UnknownWordId
 from dogear_domain.language import Language
 from dogear_domain.reading import Words, quote_start, word_key
 from dogear_domain.words import (
@@ -38,6 +39,48 @@ class CollectedWord:
     @property
     def newest(self) -> RecordedWord:
         return self.namings[0]
+
+
+@dataclass(frozen=True, slots=True)
+class CollectionWord:
+    """One word of a reader as it is told, as it was named last, with one explanation."""
+
+    id: UnknownWordId
+    text: str
+    language: Language
+    # The book of the explanation, else of the newest naming.
+    book: BookId
+    learned: bool
+    explanation: str | None = None
+    # None without an explanation and for a general one.
+    quote: str | None = None
+    page: int | None = None
+
+
+def collection_word(
+    word: CollectedWord, explanations: Mapping[UnknownWordId, Explanation]
+) -> CollectionWord:
+    """The word with the newest explanation of a sentence, else the newest general one.
+
+    `explanations` holds those of the namings of the word that have one.
+    """
+    newest = word.newest
+    with_one = [naming for naming in word.namings if naming.id in explanations]
+    of_sentence = (each for each in with_one if not explanations[each.id].is_general)
+    explained = next(of_sentence, next(iter(with_one), None))
+    if explained is None:
+        return CollectionWord(newest.id, newest.text, newest.language, newest.book, word.learned)
+    explanation = explanations[explained.id]
+    return CollectionWord(
+        newest.id,
+        newest.text,
+        newest.language,
+        explained.book,
+        word.learned,
+        explanation.text,
+        None if explanation.is_general else explanation.quote,
+        explanation.page,
+    )
 
 
 def day_of(day: date | None, started_at: datetime) -> date:
@@ -187,4 +230,20 @@ def collection(words: Sequence[RecordedWord], askings: Sequence[Asking]) -> Sequ
     found: defaultdict[WordKey, list[RecordedWord]] = defaultdict(list)
     for word in sorted(words, key=lambda each: each.named_at, reverse=True):
         found[key_of(word)].append(word)
+    return [CollectedWord(namings, key in learned) for key, namings in found.items()]
+
+
+def named_in(
+    words: Sequence[RecordedWord], askings: Sequence[Asking], session: ReadingSessionId
+) -> Sequence[CollectedWord]:
+    """Each word that the reading session names, once, in the order of its hand-in.
+
+    It holds the namings of that reading session only. Whether it is learned comes from all
+    words and askings of the reader.
+    """
+    learned = learned_at(words, askings)
+    found: defaultdict[WordKey, list[RecordedWord]] = defaultdict(list)
+    for word in words:
+        if word.session == session:
+            found[key_of(word)].append(word)
     return [CollectedWord(namings, key in learned) for key, namings in found.items()]

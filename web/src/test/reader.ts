@@ -1,6 +1,6 @@
 // A household with a parent and a reader who has read, for the tests of what a parent is told of a reader.
 import { knownLanguage } from "../mock/language";
-import type { Account } from "../logic";
+import type { Account, Skill } from "../logic";
 import { fakeCoreServer, type FakeCoreServer } from "./fakes";
 
 export const storyteller: Account = {
@@ -36,9 +36,25 @@ export interface Read {
   readonly scanned?: boolean;
   /** Leave the reading session stopped and not handed in. */
   readonly unfinished?: boolean;
+  /** The goals at its start. Without the goal vocabulary no unknown word is taken. */
+  readonly goals?: readonly Skill[];
+  /** Hand in with this summary. */
+  readonly summary?: string;
+  /** The unknown words of the hand-in. */
+  readonly words?: readonly string[];
 }
 
 let made = 0;
+
+async function handIn(server: FakeCoreServer, id: string, { summary, words }: Read, at: string): Promise<void> {
+  const named =
+    words === undefined ? {} : { unknownWords: words.map((text) => ({ text, way: "typed" as const })) };
+  if (summary === undefined) {
+    await server.completeWithoutSummary(id, { completedAt: at, ...named });
+  } else {
+    await server.submitSummary(id, { text: summary, writtenAt: at, ...named });
+  }
+}
 
 /** A reading session of an account, as it reads on its own device. The sign-in ends afterwards. */
 export async function read(server: FakeCoreServer, account: Account, reading: Read): Promise<string> {
@@ -54,7 +70,11 @@ export async function read(server: FakeCoreServer, account: Account, reading: Re
   const id = `00000000-0000-4000-8000-${String(made).padStart(12, "0")}`;
   const startedAt = `${day}T10:00:00.000Z`;
   const stoppedAt = new Date(Date.parse(startedAt) + minutes * 60_000).toISOString();
-  await server.startReadingSession(id, { bookId, startedAt });
+  await server.startReadingSession(id, {
+    bookId,
+    startedAt,
+    ...(reading.goals === undefined ? {} : { goals: reading.goals }),
+  });
   await server.stopReading(id, { stoppedAt });
   if (scanned === true) {
     await server.scanPages(
@@ -65,7 +85,7 @@ export async function read(server: FakeCoreServer, account: Account, reading: Re
     );
   }
   if (unfinished !== true) {
-    await server.completeWithoutSummary(id, { completedAt: stoppedAt });
+    await handIn(server, id, reading, stoppedAt);
   }
   server.endSignIn();
   return bookId;

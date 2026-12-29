@@ -5,6 +5,7 @@ import type { Bookmarks } from "./bookmarks";
 import type { Books } from "./books";
 import type { ChosenReader } from "./chosen-reader";
 import type { ChosenReaderBook } from "./chosen-reader-book";
+import type { ChosenReaderSession } from "./chosen-reader-session";
 import type { KnownBooks } from "./reader-books";
 import type { FinishedBooks } from "./finished-books";
 import type { Household } from "./household";
@@ -28,7 +29,20 @@ export const householdRoutes: readonly Screen[] = [
   "readerGraphs",
   "readerBooks",
   "readerBook",
+  "readerSession",
+  "readerBookSession",
 ];
+
+/** The screens of the household that are of the chosen book. */
+const OF_BOOK: readonly Route[] = ["readerBook", "readerBookSession"];
+/** The screens of the household that are of the chosen reading session. */
+const OF_SESSION: readonly Route[] = ["readerSession", "readerBookSession"];
+
+/** A reading session of a reader that the core server answered as unknown. */
+export interface UnknownSession {
+  readonly readerId: string;
+  readonly readingSessionId: string;
+}
 
 /** What the screens show of the sign-in and of the reading session on the device. */
 export interface View {
@@ -126,6 +140,9 @@ export interface ViewPorts {
   readonly chosenReaderBook: Pick<ChosenReaderBook, "held">;
   /** The books that the core server told last of a reader, or null. */
   readonly knownBooks: ReadonlySignal<KnownBooks | null>;
+  readonly chosenReaderSession: Pick<ChosenReaderSession, "held">;
+  /** The chosen reading session that the core server answered as unknown, or null. */
+  readonly unknownSession: ReadonlySignal<UnknownSession | null>;
 }
 
 // The sentence by the number of pages: none read on the device, one, or more.
@@ -218,13 +235,35 @@ export function createView(ports: ViewPorts): View {
     return known?.readerId !== readerId || known.bookIds.includes(bookId);
   }
 
+  /** Whether the core server answered this reading session of this reader as unknown. */
+  function isUnknownSession(readerId: string | null, readingSessionId: string): boolean {
+    const unknown = ports.unknownSession.value;
+    return unknown?.readerId === readerId && unknown.readingSessionId === readingSessionId;
+  }
+
+  /**
+   * Whether the screen of one reading session can show: one of the chosen reader is chosen, and the core server has not
+   * answered it as unknown. While a choice was not read for this account yet, the chosen screen stays.
+   */
+  function mayShowSession(accountId: string): boolean {
+    const reader = ports.chosenReader.held.value;
+    const held = ports.chosenReaderSession.held.value;
+    if (reader?.accountId !== accountId || held?.accountId !== accountId) {
+      return true;
+    }
+    const { readerId, readingSessionId } = held;
+    const isOfReader = readingSessionId !== null && readerId === reader.readerId;
+    return isOfReader && !isUnknownSession(readerId, readingSessionId);
+  }
+
   /** The screen of the household that the path leads a parent to. */
   function householdRoute(chosen: Route, accountId: string): Route {
     if (chosen === "household") {
       return chosen;
     }
-    const isThere = mayShowReader(accountId) && (chosen !== "readerBook" || mayShowBook(accountId));
-    return isThere ? chosen : "household";
+    const hasBook = !OF_BOOK.includes(chosen) || mayShowBook(accountId);
+    const hasSession = !OF_SESSION.includes(chosen) || mayShowSession(accountId);
+    return mayShowReader(accountId) && hasBook && hasSession ? chosen : "household";
   }
 
   const route = computed<Route>(() => {

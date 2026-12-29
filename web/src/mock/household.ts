@@ -223,6 +223,11 @@ export function mockHouseholdHandlers(storage: HouseholdStorage): RequestHandler
     http.put<AccountPath, TierSettings>("*/accounts/:accountId/tier", async ({ params, request }) =>
       respond(server.setTier(server.signedIn(), params.accountId, await request.json())),
     ),
+    // Before "*/reading-sessions/:readingSessionId", which matches this path too. A parent who looks makes no
+    // question, so no assessment worker answers after it.
+    http.get<AccountPath & ReadingSessionPath>("*/accounts/:accountId/reading-sessions/:readingSessionId", ({ params }) =>
+      respond(server.getReadingSessionOfReader(server.signedIn(), params.accountId, params.readingSessionId)),
+    ),
     // Before "*/books" and "*/reading-sessions", which match these paths too.
     http.get<AccountPath>("*/accounts/:accountId/books", ({ params }) => {
       const told = server.listBooksOfReader(server.signedIn(), params.accountId);

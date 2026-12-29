@@ -141,7 +141,7 @@ export function submissionToRead(session: DeviceReadingSession, outbox: readonly
 }
 
 /** The questions of all kinds in the order to ask them: basic, inferential, then those about words. */
-function questionsOf(recorded: RecordedReadingSession | null): readonly Question[] {
+export function questionsOf(recorded: RecordedReadingSession | null): readonly Question[] {
   return [
     ...(recorded?.questions ?? []),
     ...(recorded?.inferentialQuestions ?? []),
@@ -195,7 +195,7 @@ function sourceOf(words: typeof SAID | typeof SHOWN, page: number | undefined): 
 }
 
 /** What the reading of a book tells of it, for a question about a word. */
-type BookOf = Pick<QuizPorts, "titleOf" | "languageOf">;
+export type BookOf = Pick<QuizPorts, "titleOf" | "languageOf">;
 
 /** The hint and the word of a word question. A word of an earlier reading session is told with its book. */
 function ofWord(
@@ -243,7 +243,7 @@ export function shownWordQuestion(
 }
 
 /** The question at this place of the list. Its kind follows from the list of the core server that holds it. */
-function shownOf(
+export function shownOf(
   recorded: RecordedReadingSession | null,
   question: Question,
   chosen: number | undefined,
@@ -274,7 +274,7 @@ const findingHeadings: ReadonlyMap<string, MessageKey> = new Map([
   ["missing", "findingMissing"],
 ]);
 
-function findingOf({ kind, text, quote, page }: SummaryFinding): ShownFinding {
+export function findingOf({ kind, text, quote, page }: SummaryFinding): ShownFinding {
   return { heading: findingHeadings.get(kind) ?? null, text, source: sourceOf(SAID, page), quote };
 }
 

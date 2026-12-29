@@ -14,7 +14,11 @@ from dogear_adapters.postgres.storage import PostgresDatabase
 from dogear_application.bookmarks import BookmarkUseCases
 from dogear_application.challenges import ChallengeUseCases, ChallengeView
 from dogear_application.ports import Ages, PasswordHash, RetellerRejection
-from dogear_application.reading import ReadingSessionView, view_of
+from dogear_application.reading import (
+    HouseholdReadingSessionUseCases,
+    ReadingSessionView,
+    view_of,
+)
 from dogear_application.rewards import RewardUseCases, ThemeUseCases
 from dogear_application.statistics import HouseholdReadingUseCases, StatisticsUseCases
 from dogear_application.words import WordUseCases
@@ -721,6 +725,79 @@ async def statements_of(use_case: Callable[[], Awaitable[object]]) -> list[str]:
     finally:
         event.remove(Engine, "before_cursor_execute", record)
     return statements
+
+
+async def name_words(database: PostgresDatabase, number: int, count: int) -> None:
+    """This many words named, explained and asked in the reading session of `read_on_a_day`."""
+    session = ReadingSessionId(UUID(int=3000 + number))
+    at = NOW + timedelta(days=number, minutes=20)
+    words = [UnknownWordId(UUID(int=20 * number + place)) for place in range(count)]
+    questions = tuple(
+        Question(
+            QuestionId(UUID(int=10**6 + word.int)),
+            "What?",
+            ("a", "b", "c"),
+            0,
+            "A fox.",
+            12,
+            "word",
+            word,
+        )
+        for word in words
+    )
+    async with database.begin() as work:
+        named = tuple(UnknownWord(word, f"word{word.int}", "typed") for word in words)
+        await work.unknown_words.add(NamedWords(session, named, at))
+        await work.assessments.record(
+            Assessment(
+                id=AssessmentId(UUID(int=10**7 + number)),
+                session=session,
+                findings=(),
+                questions=questions,
+                origin=Origin(ModelId("model-a"), RubricVersion("assessment-3")),
+                assessed_at=at,
+                explanations=tuple(Explanation(word, "A word.", "A fox.", 12) for word in words),
+            )
+        )
+
+
+@pytest.mark.requirement("ACC-012", "SES-021")
+async def test_a_reading_session_for_a_parent_only_reads_with_as_many_queries_for_more_of_it(
+    postgres: PostgresDatabase,
+) -> None:
+    parent = Account(id=AccountId(UUID(int=9001)), name=AccountName("Parent"), role="parent")
+    async with postgres.begin() as work:
+        assert await work.accounts.add(ACCOUNT, PasswordHash("a hash"))
+        assert await work.accounts.add(parent, PasswordHash("a hash"))
+    book = await add_book(postgres, 0)
+    household = HouseholdReadingSessionUseCases(postgres)
+    # Not on the day after another one, so both have the same days around them.
+    for number, count in ((100, 1), (102, 3)):
+        await read_on_a_day(postgres, book, number)
+        await name_words(postgres, number, count)
+
+    async def queries(number: int, words: int) -> int:
+        session = ReadingSessionId(UUID(int=3000 + number))
+        read = partial(household.of_reader, parent, ACCOUNT.id, session)
+        statements = await statements_of(read)
+        assert all(each.startswith("SELECT") for each in statements)
+        assert not any(" FOR UPDATE" in each or " FOR SHARE" in each for each in statements)
+        found = await read()
+        assert not isinstance(found, Rejected)
+        assert len(found.words or ()) == words
+        return len(statements)
+
+    # Each earlier reading session tells a reading speed (SPEED-001).
+    for number in range(3):
+        await read_on_a_day(postgres, book, number)
+    few = await queries(100, 1)
+    assert await queries(102, 3) == few
+
+    for number in range(3, 30):
+        await read_on_a_day(postgres, book, number)
+
+    assert await queries(100, 1) == few
+    assert await queries(102, 3) == few
 
 
 @pytest.mark.requirement("ACC-012", "STAT-013", "STAT-014")

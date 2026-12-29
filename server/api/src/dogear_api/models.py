@@ -2291,6 +2291,50 @@ class ReadingSession(ContractModel):
             max_length=60,
         ),
     ] = None
+    book: Annotated[
+        Book | None,
+        Field(
+            description="The book of the reading session. Only the answer to getReadingSessionOfReader holds it, and always.",
+            examples=[
+                {
+                    "id": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+                    "title": "The Fox and the Crow",
+                    "language": "en",
+                    "author": "Aesop",
+                    "pageCount": 48,
+                    "hasCover": True,
+                }
+            ],
+        ),
+    ] = None
+    day: Annotated[
+        date | None,
+        Field(
+            description="The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC. Only the answer to getReadingSessionOfReader holds it, and always.",
+            examples=["2026-03-14"],
+        ),
+    ] = None
+    unknownWords: Annotated[
+        list[UnknownWord] | None,
+        Field(
+            description="The words that the reader named in this reading session, in the order of the hand-in, with the explanation of this reading session. Present, also empty, where the reader looked for words. Only the answer to getReadingSessionOfReader holds it.",
+            examples=[
+                [
+                    {
+                        "id": "018f4ea1-6f7a-7b8c-8d9e-0f1a2b3c4d5e",
+                        "text": "flattery",
+                        "language": "en",
+                        "bookId": "018f4e9a-8c2d-7d4f-8e3b-6f7a8b9c0d1e",
+                        "learned": False,
+                        "explanation": "Nice words that somebody says to get something.",
+                        "quote": "The crow was pleased by the flattery of the fox.",
+                        "page": 13,
+                    }
+                ]
+            ],
+            max_length=20,
+        ),
+    ] = None
     missingPages: Annotated[
         list[MissingPages] | None,
         Field(

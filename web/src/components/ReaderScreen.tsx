@@ -134,6 +134,10 @@ function OfReader({ logic }: { readonly logic: Logic }): JSX.Element {
         shown={readerDays.shown.value}
         earlier={readerDays.earlier.value}
         showEarlier={readerDays.showEarlier}
+        href={navigation.pathOf("readerSession")}
+        open={(readingSessionId) => {
+          logic.readerSession.choose(readingSessionId, "readerSession");
+        }}
       />
     </>
   );

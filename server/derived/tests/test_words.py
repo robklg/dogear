@@ -5,14 +5,18 @@ from uuid import UUID
 import pytest
 
 from dogear_derived.words import (
+    CollectionWord,
     collection,
+    collection_word,
     held_by,
     learned_at,
     learned_of,
     learned_up_to,
+    named_in,
     to_ask_again,
 )
-from dogear_domain.identifiers import BookId, ReadingSessionId, UnknownWordId
+from dogear_domain.assessment import Explanation
+from dogear_domain.identifiers import BookId, ChallengeId, ReadingSessionId, UnknownWordId
 from dogear_domain.language import Language
 from dogear_domain.reading import Words, quoted_words
 from dogear_domain.words import Asking, RecordedWord
@@ -251,3 +255,80 @@ def test_words_of_one_hand_in_keep_their_order() -> None:
     words = [word(1, "morsel", 0), word(2, "flattery", 0)]
 
     assert [each.newest.text for each in collection(words, [])] == ["morsel", "flattery"]
+
+
+@pytest.mark.requirement("SES-021")
+def test_the_words_of_a_reading_session_stand_once_each_in_the_order_of_its_hand_in() -> None:
+    words = [
+        word(1, "morsel", 0),
+        word(2, "owl", 1),
+        word(3, "flattery", 2),
+        word(4, "Morsel!", 2),
+        word(5, "morsel", 2),
+        word(6, "morsel", 3),
+    ]
+
+    found = named_in(words, [], session(2))
+
+    assert [[naming.id.int for naming in each.namings] for each in found] == [[3], [4, 5]]
+
+
+@pytest.mark.requirement("SES-021")
+def test_a_word_of_a_reading_session_is_learned_by_what_came_later() -> None:
+    words = [word(1, "morsel", 0), word(2, "flattery", 0), word(3, "morsel", 4)]
+    askings = [asked(3, 6, right=True), asked(2, 0, right=True)]
+
+    found = named_in(words, askings, session(0))
+
+    assert [(each.newest.text, each.learned) for each in found] == [
+        ("morsel", True),
+        ("flattery", False),
+    ]
+
+
+@pytest.mark.requirement("SES-021", "WORD-003")
+def test_a_word_of_a_reading_session_is_learned_by_a_challenge_too() -> None:
+    at = START + timedelta(days=5)
+    challenge = ChallengeId(UUID(int=9))
+    in_challenge = Asking(UnknownWordId(UUID(int=1)), challenge, at, at.date(), right=True)
+
+    (found,) = named_in([word(1, "morsel", 0)], [in_challenge], session(0))
+
+    assert found.learned
+
+
+@pytest.mark.requirement("SES-021")
+def test_a_reading_session_without_a_named_word_has_none() -> None:
+    assert list(named_in([word(1, "morsel", 0)], [], session(1))) == []
+
+
+def explanation(number: int, text: str, quote: str) -> Explanation:
+    page = 12 if quote else None
+    return Explanation(UnknownWordId(UUID(int=number)), text, quote, page)
+
+
+@pytest.mark.requirement("WORD-008", "SES-021")
+def test_a_word_is_told_with_the_explanation_of_a_sentence_before_a_general_one() -> None:
+    (found,) = collection([word(1, "morsel", 0, book=7), word(2, "morsel", 1, book=8)], [])
+    general = explanation(2, "A small bit.", "")
+    of_sentence = explanation(1, "A bit of cheese.", "A morsel of cheese.")
+    naming = UnknownWordId(UUID(int=2))
+
+    told = collection_word(found, {naming: general, of_sentence.word: of_sentence})
+
+    assert told == CollectionWord(
+        naming,
+        "morsel",
+        ENGLISH,
+        BookId(UUID(int=7)),
+        learned=False,
+        explanation="A bit of cheese.",
+        quote="A morsel of cheese.",
+        page=12,
+    )
+    assert collection_word(found, {naming: general}) == CollectionWord(
+        naming, "morsel", ENGLISH, BookId(UUID(int=8)), learned=False, explanation="A small bit."
+    )
+    assert collection_word(found, {}) == CollectionWord(
+        naming, "morsel", ENGLISH, BookId(UUID(int=8)), learned=False
+    )

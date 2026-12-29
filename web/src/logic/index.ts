@@ -34,6 +34,8 @@ import { createChosenReader } from "./chosen-reader";
 import { createChosenReaderBook } from "./chosen-reader-book";
 import { createReaderBooks, type KnownBooks, type ReaderBooks } from "./reader-books";
 import { createReaderBookSessions, createReaderDays, type ReaderSessions } from "./reader-sessions";
+import { createChosenReaderSession } from "./chosen-reader-session";
+import { createReaderSession, type ReaderSession } from "./reader-session";
 import { createProgress, type JustFinished, type Progress } from "./progress";
 import { createBehind } from "./behind";
 import { confirmedMomentsOf } from "./device-record";
@@ -63,7 +65,7 @@ import { createSignInForm, type SignInForm } from "./sign-in-form";
 import { createSignOut, type SignOut } from "./sign-out";
 import { createUnfinished, type Unfinished } from "./unfinished";
 import { createUnsaved, type Unsaved } from "./unsaved";
-import { createView, householdRoutes, type View } from "./view";
+import { createView, householdRoutes, type UnknownSession, type View } from "./view";
 import { createTimeEditor, type TimeEditor } from "./reading-time";
 
 export type { Quiz, QuizState, ShownFinding, ShownOption, ShownQuestion } from "./quiz";
@@ -113,6 +115,16 @@ export {
 } from "./reader-sessions";
 export type { BookOfReader, ReadingSessionOfReader } from "./ports";
 export { wordingAbout } from "./wording";
+export {
+  shownReaderSession,
+  type ReaderSession,
+  type SessionRoute,
+  type ShownReaderSession,
+  type ShownSessionOption,
+  type ShownSessionQuestion,
+  type ShownSessionWord,
+} from "./reader-session";
+export type { ReadingSessionInFull } from "./ports";
 export { shownOverview, type ReaderOverview, type ShownOverview } from "./reader-overview";
 export type { GoalsEditor } from "./goals-editor";
 export type { Onboarding } from "./onboarding";
@@ -230,6 +242,8 @@ export interface Logic {
   readonly readerBooks: ReaderBooks;
   /** The reading sessions in the chosen book of the chosen reader. */
   readonly readerBookSessions: ReaderSessions;
+  /** One handed-in reading session of the chosen reader. */
+  readonly readerSession: ReaderSession;
   /** The score and the questions of a handed-in reading session. */
   readonly quiz: Quiz;
   /** The field in which a reader types their reading time. */
@@ -524,6 +538,12 @@ export function createLogic(ports: LogicPorts): Logic {
   });
   // Written by the read of the books of a reader, which is made after the view that needs it.
   const knownBooks = signal<KnownBooks | null>(null);
+  const chosenReaderSession = createChosenReaderSession({
+    storage,
+    accountId: computed(() => owner.value?.accountId ?? null),
+  });
+  // Written by the read of one reading session of a reader, which is made after the view that needs it.
+  const unknownSession = signal<UnknownSession | null>(null);
   const unsaved = createUnsaved({ signIn, reading, books, waitingSessions: scanning.waitingSessions });
   const unfinished = createUnfinished({
     api,
@@ -585,7 +605,9 @@ export function createLogic(ports: LogicPorts): Logic {
     household,
     chosenReaderBook,
     knownBooks,
-    recordedTime: computed(() => quiz.recorded.value?.readingTime),
+    chosenReaderSession,
+    unknownSession,
+    recordedTime:computed(() => quiz.recorded.value?.readingTime),
   });
   // Asked for only while the books screen or the screen of the submitted reading session shows it:
   // the core server derives it from every reading session.
@@ -713,6 +735,17 @@ export function createLogic(ports: LogicPorts): Logic {
     bookId: chosenBookId,
     booksNotice: readerBooks.notice,
     shown: computed(() => view.screen.value === "readerBook"),
+  });
+  const readerSession = createReaderSession({
+    ...ofReader,
+    api,
+    covers: ports.covers,
+    chosen: chosenReaderSession,
+    unknownSession,
+    shown: computed(() => view.screen.value === "readerSession" || view.screen.value === "readerBookSession"),
+    open: (route) => {
+      navigation.open(route);
+    },
   });
   // Asked for only while the statistics screen shows, and the celebration with a goal that has averages.
   const statisticsOverTime = createStatisticsOverTime({
@@ -898,7 +931,7 @@ export function createLogic(ports: LogicPorts): Logic {
     spines.wake();
     // Without the accounts a parent has no reader. A sign-in that the check just confirmed asks for them already.
     const accounts = showsHousehold.peek() ? household.wake() : Promise.resolve();
-    await Promise.all([accounts, readerOverview.wake(), readerGraphs.wake(), readerDays.wake(), readerBooks.wake(), readerBookSessions.wake(), reading.wake(),books.wake(), quiz.wake(), unfinished.wake(), bookmarks.wake(), bookProgress.wake(), finishedBooks.wake(), balance.wake(), themeShop.wake(), statisticsOverTime.wake(), wordNaming.wake(), collection.wake(), challenge.wake()]);
+    await Promise.all([accounts, readerOverview.wake(), readerGraphs.wake(), readerDays.wake(), readerBooks.wake(), readerBookSessions.wake(), readerSession.wake(), reading.wake(),books.wake(), quiz.wake(), unfinished.wake(), bookmarks.wake(), bookProgress.wake(), finishedBooks.wake(), balance.wake(), themeShop.wake(), statisticsOverTime.wake(), wordNaming.wake(), collection.wake(), challenge.wake()]);
   }
 
   return {
@@ -922,6 +955,7 @@ export function createLogic(ports: LogicPorts): Logic {
     readerDays,
     readerBooks,
     readerBookSessions,
+    readerSession,
     quiz,
     timeEditor,
     scanning,

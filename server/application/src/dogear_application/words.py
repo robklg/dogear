@@ -7,12 +7,18 @@ from typing import Literal
 from dogear_application import passages
 from dogear_application.ports import Clock, Database, HardWordFinder, StoryRequest, UnitOfWork
 from dogear_derived.tiers import ages_of, tier_of
-from dogear_derived.words import CollectedWord, collection, held_by, learned_at
-from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, UnknownWordId
-from dogear_domain.language import Language
+from dogear_derived.words import (
+    CollectedWord,
+    CollectionWord,
+    collection,
+    collection_word,
+    held_by,
+    learned_at,
+)
+from dogear_domain.identifiers import AccountId, ReadingSessionId
 from dogear_domain.reading import Reading, Words, quoted_words, word_key
 from dogear_domain.rejection import Rejected
-from dogear_domain.words import MOST_SUGGESTED, RecordedWord, usable_word
+from dogear_domain.words import MOST_SUGGESTED, usable_word
 
 # The words of the collection that one answer holds.
 WORDS_A_PAGE = 100
@@ -24,22 +30,6 @@ MOST_UNDERLINED_TOLD = 100
 class Suggestions:
     underlined: Sequence[str] = ()
     suggested: Sequence[str] = ()
-
-
-@dataclass(frozen=True, slots=True)
-class CollectionWord:
-    """One word of the collection, as it was named last, with its newest explanation."""
-
-    id: UnknownWordId
-    text: str
-    language: Language
-    # The book of the explanation, else of the newest naming.
-    book: BookId
-    learned: bool
-    explanation: str | None = None
-    # None without an explanation and for a general one.
-    quote: str | None = None
-    page: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,27 +144,4 @@ class WordUseCases:
             [naming.id for word in shown for naming in word.namings]
         )
 
-        def told(word: CollectedWord) -> CollectionWord:
-            newest: RecordedWord = word.newest
-            # The newest explanation of a sentence, else the newest general one.
-            with_one = [naming for naming in word.namings if naming.id in explanations]
-            of_sentence = (each for each in with_one if not explanations[each.id].is_general)
-            explained = next(of_sentence, next(iter(with_one), None))
-            found = CollectionWord(
-                newest.id, newest.text, newest.language, newest.book, word.learned
-            )
-            if explained is None:
-                return found
-            explanation = explanations[explained.id]
-            return CollectionWord(
-                newest.id,
-                newest.text,
-                newest.language,
-                explained.book,
-                word.learned,
-                explanation.text,
-                None if explanation.is_general else explanation.quote,
-                explanation.page,
-            )
-
-        return tuple(told(word) for word in shown)
+        return tuple(collection_word(word, explanations) for word in shown)

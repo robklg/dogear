@@ -64,6 +64,8 @@ test("SCREEN-100 the screen of a reader shows the way to the settings, the overv
     ["View or edit settings", "/household/reader/settings"],
     ["See the books", "/household/reader/books"],
     ["See the graphs", "/household/reader/graphs"],
+    ["The Fox and the Crow", "/household/reader/session"],
+    ["The Fox and the Crow", "/household/reader/session"],
   ]);
   expect(main.textContent.indexOf("View or edit settings")).toBeLessThan(main.textContent.indexOf("Read for"));
 });
@@ -172,9 +174,11 @@ test("SCREEN-102 a reader is told on the account screen that a parent can see th
   follow("Your account");
   await heading("Your account");
 
-  await told("A parent in your household can see how much and how well you read.");
+  await told("A parent in your household can see how much and how well you read, and your summaries and answers.");
   locale.value = "nl";
-  await told("Een ouder in je huishouden kan zien hoeveel en hoe goed je leest.");
+  await told(
+    "Een ouder in je huishouden kan zien hoeveel en hoe goed je leest, en ook je samenvattingen en antwoorden.",
+  );
 });
 
 test("SCREEN-102 the note shows before the sign-in is confirmed, and not for a parent", async () => {
@@ -195,5 +199,5 @@ test("SCREEN-102 the note shows before the sign-in is confirmed, and not for a p
   follow("Your account");
   await heading("Your account");
 
-  await told("A parent in your household can see how much and how well you read.");
+  await told("A parent in your household can see how much and how well you read, and your summaries and answers.");
 });

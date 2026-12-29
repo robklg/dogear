@@ -20,6 +20,7 @@ import {
   type FakeCoreServer,
   type FakeHistory,
   type FakeScheduler,
+  type FakeStorage,
 } from "./fakes";
 
 export const bookworm: Account = {
@@ -49,6 +50,8 @@ export interface OpenApp {
 export interface Device {
   readonly server: FakeCoreServer;
   readonly clock: FakeClock;
+  /** The storage of the browser. */
+  readonly storage: FakeStorage;
   /** The history of the browser: the page that the next `open` shows, and its moves. */
   readonly history: FakeHistory;
   /** Empty the store of photos, as a browser does that needs the space. */
@@ -69,6 +72,7 @@ export function device(householdBooks: readonly Book[] = [fox], account: Account
   return {
     server,
     clock,
+    storage,
     history,
     forgetPhotos: () => {
       for (const id of [...photoStore.records.keys()]) {

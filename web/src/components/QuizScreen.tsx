@@ -44,7 +44,11 @@ function Options({ question, choose }: OptionsProps): JSX.Element {
 }
 
 /** The sentence of the book, under what introduces it, where the question has one. */
-function Source({ question }: { readonly question: ShownQuestion }): JSX.Element | null {
+export function Source({
+  question,
+}: {
+  readonly question: Pick<ShownQuestion, "source" | "quote" | "aboutWord">;
+}): JSX.Element | null {
   const { source, quote, aboutWord } = question;
   if (source === null) {
     return null;
@@ -57,8 +61,14 @@ function Source({ question }: { readonly question: ShownQuestion }): JSX.Element
   );
 }
 
+interface MeaningProps {
+  readonly about: ShownQuestion["aboutWord"];
+  /** What is said below a general explanation. */
+  readonly note?: MessageKey | undefined;
+}
+
 /** After the answer of a word question: what the word means there. */
-function Meaning({ about }: { readonly about: ShownQuestion["aboutWord"] }): JSX.Element | null {
+export function Meaning({ about, note }: MeaningProps): JSX.Element | null {
   if (!about?.meaning) {
     return null;
   }
@@ -69,14 +79,20 @@ function Meaning({ about }: { readonly about: ShownQuestion["aboutWord"] }): JSX
         <dt lang={about.language ?? undefined}>{about.meaning.word}</dt>
         <dd>{about.meaning.explanation}</dd>
       </dl>
-      <GeneralNote isGeneral={about.meaning.isGeneral} />
+      <GeneralNote isGeneral={about.meaning.isGeneral} message={note} />
     </>
   );
 }
 
 /** Below an explanation without a sentence of the book: that it tells the general meaning (SCREEN-095). */
-export function GeneralNote({ isGeneral }: { readonly isGeneral: boolean }): JSX.Element | null {
-  return isGeneral ? <p class="hint">{messages.value.generalMeaning}</p> : null;
+export function GeneralNote({
+  isGeneral,
+  message = "generalMeaning",
+}: {
+  readonly isGeneral: boolean;
+  readonly message?: MessageKey | undefined;
+}): JSX.Element | null {
+  return isGeneral ? <p class="hint">{messages.value[message]}</p> : null;
 }
 
 function Hint({ question }: { readonly question: ShownQuestion }): JSX.Element | null {

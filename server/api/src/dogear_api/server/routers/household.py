@@ -211,6 +211,71 @@ def _add_list_reading_sessions_of_reader(
     )
 
 
+def _add_get_reading_session_of_reader(
+    router: APIRouter,
+    wiring: Wiring[Services[PrincipalT], PrincipalT],
+) -> None:
+    household: HouseholdService[PrincipalT] = wiring.services["household"]
+    get_reading_session_of_reader_handler = checked(
+        household.get_reading_session_of_reader,
+        "The household.get_reading_session_of_reader method of GET /accounts/{accountId}/reading-sessions/{readingSessionId}",
+        ("principal", "accountId", "readingSessionId"),
+        asynchronous=True,
+    )
+
+    get_reading_session_of_reader_authorize = wiring.authorizer()
+
+    async def get_reading_session_of_reader_principal(
+        *,
+        sign_in_1: Annotated[str | None, Security(sign_in)],
+    ) -> PrincipalT:
+        return await authenticate(
+            ((("signIn", ()),),),
+            {"signIn": sign_in_1},
+            get_reading_session_of_reader_authorize,
+            "APIKey",
+        )
+
+    async def get_reading_session_of_reader(
+        *,
+        principal: Annotated[PrincipalT, Depends(get_reading_session_of_reader_principal)],
+        accountId: Annotated[
+            UUID, Path(alias="accountId", description="The identifier of an account.")
+        ],
+        readingSessionId: Annotated[
+            UUID,
+            Path(
+                alias="readingSessionId",
+                description="The identifier of a reading session. The browser app chooses it.",
+            ),
+        ],
+    ) -> object:
+        return dispatch(
+            await get_reading_session_of_reader_handler(
+                principal=principal,
+                accountId=accountId,
+                readingSessionId=readingSessionId,
+            ),
+            contract.GetReadingSessionOfReader.RESPONSES,
+        )
+
+    router.add_api_route(
+        "/accounts/{accountId}/reading-sessions/{readingSessionId}",
+        get_reading_session_of_reader,
+        methods=["GET"],
+        status_code=200,
+        response_model=models.ReadingSession,
+        response_model_by_alias=True,
+        response_model_exclude_unset=True,
+        operation_id="getReadingSessionOfReader",
+        tags=["household"],
+        summary="Return one handed-in reading session of a reader",
+        description="What the reader gets of a reading session of theirs, with its book, its day and the unknown words named in it. Only a parent may ask, only about a reader and only for a reading session that is handed in. The request stores nothing.",
+        response_description="The reading session of the reader.",
+        dependencies=wiring.dependencies.get("get_reading_session_of_reader"),
+    )
+
+
 def _add_list_books_of_reader(
     router: APIRouter,
     wiring: Wiring[Services[PrincipalT], PrincipalT],
@@ -273,6 +338,7 @@ TEMPLATED_ROUTES: Final = (
     ("get_reading_of_reader", _add_get_reading_of_reader),
     ("get_statistics_of_reader", _add_get_statistics_of_reader),
     ("list_reading_sessions_of_reader", _add_list_reading_sessions_of_reader),
+    ("get_reading_session_of_reader", _add_get_reading_session_of_reader),
     ("list_books_of_reader", _add_list_books_of_reader),
 )
 

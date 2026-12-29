@@ -1,16 +1,29 @@
+import base64
+from datetime import date
 from uuid import UUID
 
 import httpx
 import pytest
 
+from dogear_adapters.fakes import ScriptedPageReader
 from dogear_api import models
 from dogear_api.composition import Wiring
+from dogear_application.ports import ReadPages
 from dogear_domain.accounts import Account, Role
+from dogear_domain.reading import ReadPage
 
 START = "2026-03-14T16:00:00Z"
 STOP = "2026-03-14T16:20:00Z"
-OPERATIONS = ("reading", "statistics", "reading-sessions", "books")
+OPERATIONS = (
+    "reading",
+    "statistics",
+    "reading-sessions",
+    "books",
+    f"reading-sessions/{UUID(int=201)}",
+)
 TITLE = "The Fox and the Crow"
+PHOTO = base64.b64encode(b"\xff\xd8\xff-a-page").decode()
+PAGE = "The crow was pleased by the flattery of the fox. It dropped a morsel of cheese."
 
 
 async def account(wiring: Wiring, name: str, role: Role) -> Account:
@@ -249,3 +262,111 @@ async def test_the_books_of_a_reader_leave_out_a_field_without_a_value(
             }
         ]
     }
+
+
+async def read_with_words(
+    wiring: Wiring, client: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> str:
+    """The signed-in reader reads a page with a word to ask about, and answers each question."""
+    added = await client.post("/books", json={"title": TITLE, "language": "en"})
+    book = str(models.Book.model_validate_json(added.content).id)
+    path = f"/reading-sessions/{UUID(int=201)}"
+    goals = ["comprehension", "vocabulary"]
+    _ = await client.put(path, json={"bookId": book, "startedAt": START, "goals": goals})
+    _ = await client.put(f"{path}/stop", json={"stoppedAt": STOP})
+    page = ReadPage(number=12, text=PAGE, framing="whole", legibility="clear")
+    page_reader.answer = ReadPages(pages=[page], model="a-model")
+    photo = {"photo": PHOTO, "mediaType": "image/jpeg", "takenAt": STOP}
+    _ = await client.put(f"{path}/scans/{UUID(int=301)}", json=photo)
+    body = {
+        "text": "A fox flatters a crow.",
+        "writtenAt": STOP,
+        "unknownWords": [{"text": "morsel", "way": "typed"}],
+    }
+    _ = await client.put(f"{path}/summary", json=body)
+    _ = await client.put(f"{path}/assessment-request", json={"language": "en"})
+    assert await wiring.assessment.assess_next()
+    found = models.ReadingSession.model_validate_json((await client.get(path)).content)
+    questions = [
+        *(found.questions or ()),
+        *(found.inferentialQuestions or ()),
+        *(found.wordQuestions or ()),
+    ]
+    for question in questions:
+        answer = {"option": question.rightOption}
+        assert (await client.put(f"{path}/answers/{question.id}", json=answer)).is_success
+    return book
+
+
+@pytest.mark.requirement("SES-021", "API-001")
+@pytest.mark.usefixtures("parent")
+async def test_a_reading_session_of_a_reader_holds_what_the_reader_gets_and_more(
+    wiring: Wiring, client: httpx.AsyncClient, child: Account, page_reader: ScriptedPageReader
+) -> None:
+    await sign_in(client, "Bookworm")
+    book_id = await read_with_words(wiring, client, page_reader)
+    own = await client.get(f"/reading-sessions/{UUID(int=201)}")
+    books = models.BookList.model_validate_json((await client.get("/books")).content)
+    await sign_in(client, "Parent")
+
+    response = await client.get(f"/accounts/{child.id}/reading-sessions/{UUID(int=201)}")
+
+    assert response.status_code == httpx.codes.OK
+    found = models.ReadingSession.model_validate_json(response.content)
+    more = {"book", "day", "unknownWords"}
+    assert found.model_dump(mode="json", exclude_unset=True, exclude=more) == own.json()
+    assert found.summaryFindings
+    assert found.inferentialQuestions
+    assert (found.book, found.day) == (books.books[0], date(2026, 3, 14))
+    assert found.unknownWords is not None
+    (word,) = found.unknownWords
+    assert word.model_dump(mode="json", exclude_unset=True, exclude={"id"}) == {
+        "text": "morsel",
+        "language": "en",
+        "bookId": book_id,
+        "learned": False,
+        "explanation": "What morsel means.",
+        "quote": "It dropped a morsel of cheese.",
+        "page": 12,
+    }
+
+
+@pytest.mark.requirement("SES-021", "API-001")
+@pytest.mark.usefixtures("parent")
+async def test_a_reading_session_without_a_search_holds_no_unknown_words(
+    client: httpx.AsyncClient, child: Account
+) -> None:
+    await sign_in(client, "Bookworm")
+    _ = await read_a_book(client, {"title": TITLE, "language": "en"})
+    await sign_in(client, "Parent")
+
+    response = await client.get(f"/accounts/{child.id}/reading-sessions/{UUID(int=201)}")
+
+    assert response.status_code == httpx.codes.OK
+    found = models.ReadingSession.model_validate_json(response.content)
+    assert not {"unknownWords", "summary"} & found.model_fields_set
+
+
+@pytest.mark.requirement("SES-021", "API-001")
+@pytest.mark.usefixtures("parent")
+async def test_a_reading_session_that_the_reader_has_not_is_unknown(
+    client: httpx.AsyncClient, child: Account
+) -> None:
+    await sign_in(client, "Bookworm")
+    _ = await read_a_book(client, {"title": TITLE, "language": "en"})
+    await sign_in(client, "Parent")
+
+    response = await client.get(f"/accounts/{child.id}/reading-sessions/{UUID(int=999)}")
+
+    assert (response.status_code, response.json()) == (404, {"code": "reading_session_unknown"})
+
+
+@pytest.mark.requirement("SES-021", "API-001")
+async def test_a_malformed_identifier_of_a_reading_session_is_refused(
+    client: httpx.AsyncClient, child: Account, parent: Account
+) -> None:
+    await sign_in(client, parent.name)
+
+    response = await client.get(f"/accounts/{child.id}/reading-sessions/a-fox")
+
+    assert (response.status_code, response.json()) == (422, {"code": "request_malformed"})

@@ -837,9 +837,23 @@ export interface BookOfReader {
   readonly usualFigures: readonly Statistic[];
 }
 
+/** A handed-in reading session of a reader, as a parent is told it: with its book, day and unknown words. */
+export interface ReadingSessionInFull extends RecordedReadingSession {
+  readonly id: string;
+  readonly startedAt: string;
+  readonly book: Book;
+  /** The day where the reader was, as `YYYY-MM-DD`. */
+  readonly day: string;
+  /** Missing where the reader handed in without a summary. */
+  readonly summary?: { readonly text: string };
+  /** The words named in this reading session. Missing where the reader was not asked. */
+  readonly unknownWords?: readonly UnknownWord[];
+}
+
 /** What a parent is told of the reading of a reader. Only a parent may ask, and only about a reader. */
 export interface HouseholdReadingApi {
   getReadingOfReader: (readerId: string) => Promise<Answer<ReadingOverview>>;
+  getReadingSessionOfReader: (readerId: string, readingSessionId: string) => Promise<Answer<ReadingSessionInFull>>;
   getStatisticsOfReader: (readerId: string) => Promise<Answer<ReaderStatistics>>;
   /** A page from 1, of one book where one is given. */
   listReadingSessionsOfReader: (

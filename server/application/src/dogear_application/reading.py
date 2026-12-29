@@ -8,7 +8,7 @@ state, and stores a fact once.
 import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import date, datetime
 from typing import Final, Literal, assert_never
 
 from dogear_application.ports import (
@@ -32,7 +32,7 @@ from dogear_application.ports import (
     UnitOfWork,
     WithRawAnswers,
 )
-from dogear_application.quiz import QuizView, history_of, quiz_of
+from dogear_application.quiz import QuizView, history_of, quiz_of, reader_asked_about
 from dogear_derived.missing import (
     MissingBetween,
     breaks_to_check,
@@ -49,8 +49,10 @@ from dogear_derived.reading import (
     photos_to_retake,
     read_count,
 )
-from dogear_derived.words import held_by
+from dogear_derived.words import CollectionWord, collection_word, day_of, held_by, named_in
+from dogear_domain.accounts import Account, ReaderRejection
 from dogear_domain.assessment import AnswerRejection, answer_question
+from dogear_domain.books import Book
 from dogear_domain.identifiers import (
     AccountId,
     BookId,
@@ -217,6 +219,60 @@ async def view_of(work: UnitOfWork, session: ReadingSession) -> ReadingSessionVi
         missing_between=missing_between_photos(scans, session.id, breaks),
         words=words,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class RecordedReadingSession:
+    """A handed-in reading session of a reader, as a parent is told of it."""
+
+    view: ReadingSessionView
+    book: Book
+    day: date
+    # None where the reader did not look for unknown words.
+    words: Sequence[CollectionWord] | None
+
+
+async def words_named_in(
+    work: UnitOfWork, reader: AccountId, session_id: ReadingSessionId
+) -> Sequence[CollectionWord] | None:
+    """The unknown words named in the reading session, with its own explanations of them."""
+    if session_id not in await work.unknown_words.of_sessions([session_id]):
+        return None
+    named = named_in(
+        await work.unknown_words.of_reader(reader),
+        await work.unknown_words.askings(reader),
+        session_id,
+    )
+    explanations = await work.unknown_words.explanations(
+        [naming.id for word in named for naming in word.namings]
+    )
+    return tuple(collection_word(word, explanations) for word in named)
+
+
+@dataclass(frozen=True, slots=True)
+class HouseholdReadingSessionUseCases:
+    """What a parent is told of one reading session. It reads, and can reach no model."""
+
+    database: Database
+
+    async def of_reader(
+        self, principal: Account, account_id: AccountId, session_id: ReadingSessionId
+    ) -> RecordedReadingSession | Rejected[ReaderRejection | Unknown]:
+        async with self.database.begin() as work:
+            reader = await reader_asked_about(work, principal, account_id)
+            if isinstance(reader, Rejected):
+                return reader
+            session = owned(await work.reading_sessions.read(session_id), reader.id)
+            if isinstance(session, Rejected):
+                return session
+            if not isinstance(session, Completed | CompletedWithoutSummary):
+                return Rejected("reading_session_unknown")
+            view = await view_of(work, session)
+            words = await words_named_in(work, reader.id, session_id)
+            book = await work.books.get(session.book)
+            if book is None:
+                raise LookupError(f"book {session.book} is not stored")
+        return RecordedReadingSession(view, book, day_of(session.day, session.started_at), words)
 
 
 def underlined_on(found: Sequence[str], pages: Sequence[Page]) -> tuple[str, ...]:

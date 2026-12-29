@@ -17,6 +17,8 @@ export type Route =
   | "readerGraphs"
   | "readerBooks"
   | "readerBook"
+  | "readerSession"
+  | "readerBookSession"
   | "themes"
   | "statistics"
   | "collection"
@@ -36,6 +38,9 @@ const table: Readonly<Record<Route, { readonly path: string; readonly parent: Ro
   readerGraphs: { path: "/household/reader/graphs", parent: "householdReader" },
   readerBooks: { path: "/household/reader/books", parent: "householdReader" },
   readerBook: { path: "/household/reader/book", parent: "readerBooks" },
+  // One screen with two paths, so that the table tells where the parent came from.
+  readerSession: { path: "/household/reader/session", parent: "householdReader" },
+  readerBookSession: { path: "/household/reader/book/session", parent: "readerBook" },
   themes: { path: "/themes", parent: "account" },
   statistics: { path: "/statistics", parent: "books" },
   collection: { path: "/words", parent: "books" },
@@ -82,8 +87,9 @@ export function createNavigation(history: BrowserHistory): Navigation {
 
   function read(): void {
     const { path, depth: written } = history.entry();
-    route.value = routeOfPath(path) ?? "books";
+    // The depth first: whoever watches the route runs at once, and may move from there.
     depth = written ?? 0;
+    route.value = routeOfPath(path) ?? "books";
   }
 
   function start(): void {

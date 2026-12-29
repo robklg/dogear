@@ -18,6 +18,19 @@ test.each([
     "readerBook",
     ["/", "/household", "/household/reader", "/household/reader/books", "/household/reader/book"],
   ],
+  ["/household/reader/session", "readerSession", ["/", "/household", "/household/reader", "/household/reader/session"]],
+  [
+    "/household/reader/book/session",
+    "readerBookSession",
+    [
+      "/",
+      "/household",
+      "/household/reader",
+      "/household/reader/books",
+      "/household/reader/book",
+      "/household/reader/book/session",
+    ],
+  ],
 ] as const)("SCREEN-015 a page opened on %s writes the screens before it", async (path, route, line) => {
   const history = fakeHistory(path);
   const navigation = createNavigation(history);

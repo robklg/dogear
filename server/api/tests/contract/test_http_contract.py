@@ -79,6 +79,7 @@ PARENT_OPERATIONS = frozenset(
         "GET /accounts/{accountId}/reading",
         "GET /accounts/{accountId}/statistics",
         "GET /accounts/{accountId}/reading-sessions",
+        "GET /accounts/{accountId}/reading-sessions/{readingSessionId}",
         "GET /accounts/{accountId}/books",
     }
 )
@@ -177,6 +178,12 @@ PREPARED: dict[str, tuple[State | None, State, State, State]] = {
         "assessed",
     ),
 }
+PREPARED["GET /accounts/{accountId}/reading-sessions/{readingSessionId}"] = (
+    None,
+    "awaiting_summary",
+    "assessed",
+    "assessed",
+)
 PREPARED["GET /reading-sessions/{readingSessionId}/word-suggestions"] = (
     None,
     "reading",
@@ -371,6 +378,7 @@ class Household:
                 "GET /accounts/{accountId}/reading",
                 "GET /accounts/{accountId}/statistics",
                 "GET /accounts/{accountId}/reading-sessions",
+                "GET /accounts/{accountId}/reading-sessions/{readingSessionId}",
                 "GET /accounts/{accountId}/books",
             }
             and kind_of(case.path_parameters.get("accountId")) != NOTHING

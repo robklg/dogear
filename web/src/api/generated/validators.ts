@@ -303,6 +303,132 @@ export const ListReadingSessionsOfReaderResponse = v.pipe(v.object({
 
 
 /**
+ * What the reader gets of a reading session of theirs, with its book, its day and the unknown words named in it. Only a parent may ask, only about a reader and only for a reading session that is handed in. The request stores nothing.
+ * @summary Return one handed-in reading session of a reader
+ */
+export const GetReadingSessionOfReaderResponse = v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the reading session.')),
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the reader reads.')),
+  state: v.pipe(v.picklist(['reading', 'awaiting_summary', 'completed']), v.description('How far the reading session has come.')),
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader started to read, which is the first start.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment of the last stop. Present after the state reading, absent in it.'))),
+  intervals: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  startedAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer started, with the offset of the place where the reader is. Its date in that offset is the day of the reading interval.')),
+  stoppedAt: v.exactOptional(v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the timer stopped. Absent while the timer runs.')))
+}), v.description('The time from one start of the timer of a reading session to the next stop.'))), v.maxLength(1000), v.description('The reading intervals, in order. Present where there is more than one.'))),
+  goals: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The goals in effect at the start, each as Skill lists it. Present while there is one.'))),
+  summary: v.exactOptional(v.pipe(v.object({
+  text: v.pipe(v.string(), v.description('The text of the summary.')),
+  writtenAt: v.pipe(v.string(), v.isoTimestamp(), v.description('The moment the reader submitted the summary.'))
+}), v.description('The summary of a completed reading session.'))),
+  assessment: v.exactOptional(v.pipe(v.object({
+  score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('A score of a summary.'))
+}), v.description('A score of an earlier version. It is never sent.'))),
+  questions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(3), v.description('The basic questions on what was read, in the order to ask them. Present while there is one.'))),
+  inferentialQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that answers the question.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.')))
+}), v.description('A multiple-choice question on what was read. It is answered once.'))), v.maxLength(20), v.description('The inferential questions on what was read, in the order to ask them, asked after the basic ones. Present while there is one.'))),
+  wordQuestions: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the question.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The question, in the app language.')),
+  options: v.pipe(v.array(v.pipe(v.string(), v.maxCodePoints(1000))), v.minLength(3), v.maxLength(3), v.description('The three options, in the order to show them.')),
+  rightOption: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The place of the right option, counted from 0. It comes with the question, so an answer is judged without a connection.')),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Empty where the app found the word on no page: the question and the explanation are then about its general meaning.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.'))),
+  chosenOption: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2), v.description('The option that the reader chose. Present once they have answered.'))),
+  askedAgain: v.pipe(v.boolean(), v.description('Whether the word is one of an earlier reading session.')),
+  word: v.exactOptional(v.pipe(v.string(), v.description('The word that is asked about, as the book prints it where a typed word was taken as a near match. Left out where the book of an earlier word was deleted, because the word went with the book. The question and its quote stay.'))),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where the quote is empty, in the app language. It comes with the question, and the app shows it after the answer. Left out where the book of an earlier word was deleted, because the explanation went with the book.'))),
+  bookId: v.exactOptional(v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in. Left out where that book was deleted.')))
+}), v.description('A multiple-choice question about what an unknown word means in its sentence, or in general where its quote is empty. It is answered once.'))), v.maxLength(20), v.description('The questions about words, asked after the inferential ones. Present while there is one.'))),
+  summaryFindings: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  kind: v.pipe(v.string(), v.description('misunderstanding or missing. An app shows a kind that it does not know as text alone.')),
+  text: v.pipe(v.string(), v.maxCodePoints(1000), v.description('What went differently or could be added, in the app language.')),
+  summaryQuote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The words of the summary that the finding is about, where it is about some.'))),
+  quote: v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that shows the finding.')),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('One thing that a summary got wrong or left out, with the sentence of the book that shows it.'))), v.maxLength(20), v.description('What the summary got wrong or left out. Present once every question has its answer and there is one.'))),
+  questionsAwaited: v.exactOptional(v.pipe(v.boolean(), v.description('Whether questions can still come. Present once the reading session is handed in.'))),
+  score: v.exactOptional(v.pipe(v.object({
+  unit: v.pipe(v.picklist(['stars', 'points']), v.description('Always points.')),
+  amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000000), v.description('How many.')),
+  understanding: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100), v.description('How well the reader understood what they read. Present once every basic question has its answer.')))
+}), v.description('The score for an earlier version of the app, which needs one of at least 1. An app reads `earned`.'))),
+  earned: v.exactOptional(v.pipe(v.object({
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points that the reading session earned.')),
+  parts: v.pipe(v.array(v.pipe(v.object({
+  key: v.pipe(v.string(), v.regex(new RegExp('^[a-z][a-z_]{0,39}$')), v.description('reading, streak, summary, inferential_questions, unknown_words or right_answers. An app shows a key that it does not know as something extra.')),
+  points: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The points of this part.')),
+  limited: v.exactOptional(v.pipe(v.boolean(), v.description('Present, and true, where the limit of the day left out part of it.')))
+}), v.description('The points of one thing that a reader did.'))), v.maxLength(50), v.description('What earned them, each key once. The points of the parts add up to points.'))
+}), v.description('What the reading session earned. Present once it is handed in and where it has a day.'))),
+  readingTime: v.exactOptional(v.pipe(v.object({
+  minutes: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100000000), v.description('The full minutes that count.')),
+  asked: v.pipe(v.boolean(), v.description('Whether the likely time counts because the timer ran far longer, so the reader is asked how long they read.'))
+}), v.description('How long the reader read, which the score counts. Absent while photos of the pages can still come and the reader has stated no time.'))),
+  wordsRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000000), v.description('The words of the pages of this reading session. A page on several photos counts once. Present once a page is read.'))),
+  pagesRead: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000), v.description('The number of pages of this reading session, counted as wordsRead is. Present once a page is read.'))),
+  lastPage: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The highest page number read in this reading session, where a page prints one.'))),
+  photosToRetake: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  reason: v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('What is wrong with the page. A part of it is missing, or its words cannot be read.'))
+}), v.description('A photo with a page that is better taken again.'))), v.maxLength(60), v.description('The photos with a page that is better taken again. Present while there is one.'))),
+  photosNotUsed: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(60), v.description('The identifiers of the photos of which no page counts, because other photos show their pages better. Present while there is one.'))),
+  photoPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  scanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo.')),
+  pages: v.pipe(v.array(v.pipe(v.object({
+  given: v.pipe(v.boolean(), v.description('Whether the passage takes this page from this photo.')),
+  number: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page in the passage, also where another photo gives it, or the one that follows from the page beside it. It never contradicts the number that a readable page beside it shows on this photo. Absent where the page has none, and where nothing tells which number is right.'))),
+  reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
+}), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
+}), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
+  book: v.exactOptional(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
+  title: v.pipe(v.string(), v.description('The title of the book.')),
+  language: v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.')),
+  author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
+  pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
+  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.')),
+  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The accounts of an earlier version. It is never sent.')))
+}), v.description('The book of the reading session. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  day: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  unknownWords: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the word as it was named last.')),
+  text: v.pipe(v.string(), v.description('The word as the reader named it, or as the book prints it where a typed word was taken as a near match.')),
+  language: v.pipe(v.string(), v.description('The book language of the word, as a code of ISO 639-1.')),
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in.')),
+  learned: v.pipe(v.boolean(), v.description('Whether the reader knew it when a later reading session or a challenge asked it again.')),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where no quote comes with it, in the app language. Present once a model has written it.'))),
+  quote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Left out where the explanation is a general one, because the app found the word on no page.'))),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('A word that a reader named because they did not know it.'))), v.maxLength(20), v.description('The words that the reader named in this reading session, in the order of the hand-in, with the explanation of this reading session. Present, also empty, where the reader looked for words. Only the answer to getReadingSessionOfReader holds it.'))),
+  missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
+  before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
+  count: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2), v.description('How many pages are missing. Fewer than lie between the two numbers where a photo shows a page without its number.'))
+}), v.description('Pages between two page numbers that no photo shows.'))), v.maxLength(120), v.description('Where pages of this reading session are missing, in the order of the book. Present while there is one.'))),
+  missingBetweenPhotos: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  afterScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo before the missing page.')),
+  beforeScanId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the photo after the missing page.'))
+}), v.description('Two photos between which the text does not run on.'))), v.maxLength(3), v.description('Between which photos of this reading session a page is missing, where no page prints a number, in the order of the photos. Present while there is one.')))
+}), v.description('A period in which a reader reads one book, in one or more reading intervals. It ends when the reader hands it in, with a summary or without.'))
+
+
+/**
  * Each book of a reader with its bookmark, the statistics of its latest reading and its figures beside the usual ones. Only a parent may ask, and only about a reader.
  * @summary List the books of a reader with how the reading goes
  */
@@ -520,6 +646,26 @@ export const ListUnfinishedReadingSessionsResponse = v.pipe(v.object({
   reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
 }), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
 }), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
+  book: v.exactOptional(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
+  title: v.pipe(v.string(), v.description('The title of the book.')),
+  language: v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.')),
+  author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
+  pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
+  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.')),
+  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The accounts of an earlier version. It is never sent.')))
+}), v.description('The book of the reading session. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  day: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  unknownWords: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the word as it was named last.')),
+  text: v.pipe(v.string(), v.description('The word as the reader named it, or as the book prints it where a typed word was taken as a near match.')),
+  language: v.pipe(v.string(), v.description('The book language of the word, as a code of ISO 639-1.')),
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in.')),
+  learned: v.pipe(v.boolean(), v.description('Whether the reader knew it when a later reading session or a challenge asked it again.')),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where no quote comes with it, in the app language. Present once a model has written it.'))),
+  quote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Left out where the explanation is a general one, because the app found the word on no page.'))),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('A word that a reader named because they did not know it.'))), v.maxLength(20), v.description('The words that the reader named in this reading session, in the order of the hand-in, with the explanation of this reading session. Present, also empty, where the reader looked for words. Only the answer to getReadingSessionOfReader holds it.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
@@ -627,6 +773,26 @@ export const StartReadingSessionResponse = v.pipe(v.object({
   reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
 }), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
 }), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
+  book: v.exactOptional(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
+  title: v.pipe(v.string(), v.description('The title of the book.')),
+  language: v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.')),
+  author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
+  pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
+  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.')),
+  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The accounts of an earlier version. It is never sent.')))
+}), v.description('The book of the reading session. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  day: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  unknownWords: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the word as it was named last.')),
+  text: v.pipe(v.string(), v.description('The word as the reader named it, or as the book prints it where a typed word was taken as a near match.')),
+  language: v.pipe(v.string(), v.description('The book language of the word, as a code of ISO 639-1.')),
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in.')),
+  learned: v.pipe(v.boolean(), v.description('Whether the reader knew it when a later reading session or a challenge asked it again.')),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where no quote comes with it, in the app language. Present once a model has written it.'))),
+  quote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Left out where the explanation is a general one, because the app found the word on no page.'))),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('A word that a reader named because they did not know it.'))), v.maxLength(20), v.description('The words that the reader named in this reading session, in the order of the hand-in, with the explanation of this reading session. Present, also empty, where the reader looked for words. Only the answer to getReadingSessionOfReader holds it.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
@@ -732,6 +898,26 @@ export const GetReadingSessionResponse = v.pipe(v.object({
   reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
 }), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
 }), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
+  book: v.exactOptional(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
+  title: v.pipe(v.string(), v.description('The title of the book.')),
+  language: v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.')),
+  author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
+  pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
+  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.')),
+  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The accounts of an earlier version. It is never sent.')))
+}), v.description('The book of the reading session. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  day: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  unknownWords: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the word as it was named last.')),
+  text: v.pipe(v.string(), v.description('The word as the reader named it, or as the book prints it where a typed word was taken as a near match.')),
+  language: v.pipe(v.string(), v.description('The book language of the word, as a code of ISO 639-1.')),
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in.')),
+  learned: v.pipe(v.boolean(), v.description('Whether the reader knew it when a later reading session or a challenge asked it again.')),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where no quote comes with it, in the app language. Present once a model has written it.'))),
+  quote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Left out where the explanation is a general one, because the app found the word on no page.'))),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('A word that a reader named because they did not know it.'))), v.maxLength(20), v.description('The words that the reader named in this reading session, in the order of the hand-in, with the explanation of this reading session. Present, also empty, where the reader looked for words. Only the answer to getReadingSessionOfReader holds it.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
@@ -838,6 +1024,26 @@ export const StopReadingResponse = v.pipe(v.object({
   reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
 }), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
 }), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
+  book: v.exactOptional(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
+  title: v.pipe(v.string(), v.description('The title of the book.')),
+  language: v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.')),
+  author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
+  pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
+  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.')),
+  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The accounts of an earlier version. It is never sent.')))
+}), v.description('The book of the reading session. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  day: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  unknownWords: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the word as it was named last.')),
+  text: v.pipe(v.string(), v.description('The word as the reader named it, or as the book prints it where a typed word was taken as a near match.')),
+  language: v.pipe(v.string(), v.description('The book language of the word, as a code of ISO 639-1.')),
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in.')),
+  learned: v.pipe(v.boolean(), v.description('Whether the reader knew it when a later reading session or a challenge asked it again.')),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where no quote comes with it, in the app language. Present once a model has written it.'))),
+  quote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Left out where the explanation is a general one, because the app found the word on no page.'))),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('A word that a reader named because they did not know it.'))), v.maxLength(20), v.description('The words that the reader named in this reading session, in the order of the hand-in, with the explanation of this reading session. Present, also empty, where the reader looked for words. Only the answer to getReadingSessionOfReader holds it.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
@@ -944,6 +1150,26 @@ export const RecordTimerResponse = v.pipe(v.object({
   reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
 }), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
 }), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
+  book: v.exactOptional(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
+  title: v.pipe(v.string(), v.description('The title of the book.')),
+  language: v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.')),
+  author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
+  pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
+  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.')),
+  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The accounts of an earlier version. It is never sent.')))
+}), v.description('The book of the reading session. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  day: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  unknownWords: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the word as it was named last.')),
+  text: v.pipe(v.string(), v.description('The word as the reader named it, or as the book prints it where a typed word was taken as a near match.')),
+  language: v.pipe(v.string(), v.description('The book language of the word, as a code of ISO 639-1.')),
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in.')),
+  learned: v.pipe(v.boolean(), v.description('Whether the reader knew it when a later reading session or a challenge asked it again.')),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where no quote comes with it, in the app language. Present once a model has written it.'))),
+  quote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Left out where the explanation is a general one, because the app found the word on no page.'))),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('A word that a reader named because they did not know it.'))), v.maxLength(20), v.description('The words that the reader named in this reading session, in the order of the hand-in, with the explanation of this reading session. Present, also empty, where the reader looked for words. Only the answer to getReadingSessionOfReader holds it.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
@@ -1063,6 +1289,26 @@ export const SubmitSummaryResponse = v.pipe(v.object({
   reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
 }), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
 }), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
+  book: v.exactOptional(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
+  title: v.pipe(v.string(), v.description('The title of the book.')),
+  language: v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.')),
+  author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
+  pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
+  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.')),
+  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The accounts of an earlier version. It is never sent.')))
+}), v.description('The book of the reading session. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  day: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  unknownWords: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the word as it was named last.')),
+  text: v.pipe(v.string(), v.description('The word as the reader named it, or as the book prints it where a typed word was taken as a near match.')),
+  language: v.pipe(v.string(), v.description('The book language of the word, as a code of ISO 639-1.')),
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in.')),
+  learned: v.pipe(v.boolean(), v.description('Whether the reader knew it when a later reading session or a challenge asked it again.')),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where no quote comes with it, in the app language. Present once a model has written it.'))),
+  quote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Left out where the explanation is a general one, because the app found the word on no page.'))),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('A word that a reader named because they did not know it.'))), v.maxLength(20), v.description('The words that the reader named in this reading session, in the order of the hand-in, with the explanation of this reading session. Present, also empty, where the reader looked for words. Only the answer to getReadingSessionOfReader holds it.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
@@ -1169,6 +1415,26 @@ export const CompleteWithoutSummaryResponse = v.pipe(v.object({
   reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
 }), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
 }), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
+  book: v.exactOptional(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
+  title: v.pipe(v.string(), v.description('The title of the book.')),
+  language: v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.')),
+  author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
+  pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
+  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.')),
+  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The accounts of an earlier version. It is never sent.')))
+}), v.description('The book of the reading session. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  day: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  unknownWords: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the word as it was named last.')),
+  text: v.pipe(v.string(), v.description('The word as the reader named it, or as the book prints it where a typed word was taken as a near match.')),
+  language: v.pipe(v.string(), v.description('The book language of the word, as a code of ISO 639-1.')),
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in.')),
+  learned: v.pipe(v.boolean(), v.description('Whether the reader knew it when a later reading session or a challenge asked it again.')),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where no quote comes with it, in the app language. Present once a model has written it.'))),
+  quote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Left out where the explanation is a general one, because the app found the word on no page.'))),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('A word that a reader named because they did not know it.'))), v.maxLength(20), v.description('The words that the reader named in this reading session, in the order of the hand-in, with the explanation of this reading session. Present, also empty, where the reader looked for words. Only the answer to getReadingSessionOfReader holds it.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
@@ -1479,6 +1745,26 @@ export const AnswerQuestionResponse = v.pipe(v.object({
   reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
 }), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
 }), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
+  book: v.exactOptional(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
+  title: v.pipe(v.string(), v.description('The title of the book.')),
+  language: v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.')),
+  author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
+  pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
+  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.')),
+  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The accounts of an earlier version. It is never sent.')))
+}), v.description('The book of the reading session. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  day: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  unknownWords: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the word as it was named last.')),
+  text: v.pipe(v.string(), v.description('The word as the reader named it, or as the book prints it where a typed word was taken as a near match.')),
+  language: v.pipe(v.string(), v.description('The book language of the word, as a code of ISO 639-1.')),
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in.')),
+  learned: v.pipe(v.boolean(), v.description('Whether the reader knew it when a later reading session or a challenge asked it again.')),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where no quote comes with it, in the app language. Present once a model has written it.'))),
+  quote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Left out where the explanation is a general one, because the app found the word on no page.'))),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('A word that a reader named because they did not know it.'))), v.maxLength(20), v.description('The words that the reader named in this reading session, in the order of the hand-in, with the explanation of this reading session. Present, also empty, where the reader looked for words. Only the answer to getReadingSessionOfReader holds it.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),
@@ -1615,6 +1901,26 @@ export const StateReadingTimeResponse = v.pipe(v.object({
   reason: v.exactOptional(v.pipe(v.picklist(['cut_off', 'unreadable']), v.description('Why the page is better taken again. Present where the photo gives the page and it is.')))
 }), v.description('What the passage takes from one page of a photo.'))), v.maxLength(2), v.description('The pages, the left one first, as in Scan.'))
 }), v.description('What the passage takes from the pages of one photo.'))), v.maxLength(60), v.description('What the passage takes from each photo that shows a page, in the order in which the photos were taken. Present once a page is read.'))),
+  book: v.exactOptional(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book.')),
+  title: v.pipe(v.string(), v.description('The title of the book.')),
+  language: v.pipe(v.string(), v.description('The language of the book as a code of ISO 639-1. The core server holds the bound.')),
+  author: v.exactOptional(v.pipe(v.string(), v.description('Who wrote the book. The names of several authors are separated by commas.'))),
+  pageCount: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(-2147483648), v.maxValue(2147483647), v.description('The number of pages of the book.'))),
+  hasCover: v.pipe(v.boolean(), v.description('Whether the core server holds a cover of the book.')),
+  belongsTo: v.exactOptional(v.pipe(v.array(v.pipe(v.string(), v.description('The name of an account.'))), v.description('The accounts of an earlier version. It is never sent.')))
+}), v.description('The book of the reading session. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  day: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC. Only the answer to getReadingSessionOfReader holds it, and always.'))),
+  unknownWords: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
+  id: v.pipe(v.string(), v.uuid(), v.description('The identifier of the word as it was named last.')),
+  text: v.pipe(v.string(), v.description('The word as the reader named it, or as the book prints it where a typed word was taken as a near match.')),
+  language: v.pipe(v.string(), v.description('The book language of the word, as a code of ISO 639-1.')),
+  bookId: v.pipe(v.string(), v.uuid(), v.description('The identifier of the book that the word was named in.')),
+  learned: v.pipe(v.boolean(), v.description('Whether the reader knew it when a later reading session or a challenge asked it again.')),
+  explanation: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('What the word means in its sentence, or in general where no quote comes with it, in the app language. Present once a model has written it.'))),
+  quote: v.exactOptional(v.pipe(v.string(), v.maxCodePoints(1000), v.description('The sentence of the book that holds the word. Left out where the explanation is a general one, because the app found the word on no page.'))),
+  page: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The page of the quote, where it prints a number.')))
+}), v.description('A word that a reader named because they did not know it.'))), v.maxLength(20), v.description('The words that the reader named in this reading session, in the order of the hand-in, with the explanation of this reading session. Present, also empty, where the reader looked for words. Only the answer to getReadingSessionOfReader holds it.'))),
   missingPages: v.exactOptional(v.pipe(v.array(v.pipe(v.object({
   after: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page before the missing ones.')),
   before: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100000), v.description('The number of the page after the missing ones.')),

@@ -72,7 +72,7 @@ from dogear_application.ports import (
     Tokens,
     UnderlineFinder,
 )
-from dogear_application.reading import ReadingUseCases
+from dogear_application.reading import HouseholdReadingSessionUseCases, ReadingUseCases
 from dogear_application.rewards import RewardUseCases, ThemeUseCases
 from dogear_application.statistics import HouseholdReadingUseCases, StatisticsUseCases
 from dogear_application.story_notes import ATTEMPT_TIME_LIMIT as STORY_NOTE_TIME_LIMIT
@@ -228,6 +228,10 @@ class Wiring:
         return HouseholdReadingUseCases(database=self.database)
 
     @property
+    def household_reading_sessions(self) -> HouseholdReadingSessionUseCases:
+        return HouseholdReadingSessionUseCases(database=self.database)
+
+    @property
     def rewards(self) -> RewardUseCases:
         return RewardUseCases(database=self.database)
 
@@ -310,7 +314,7 @@ def build_app(
             SignInCookie(secure=secure_cookie),
             None if wiring.retention is None else wiring.retention.days,
         ),
-        household=Household(wiring.household_reading),
+        household=Household(wiring.household_reading, wiring.household_reading_sessions),
         books=Books(wiring.books),
         reading=ReadingSessions(
             wiring.reading,

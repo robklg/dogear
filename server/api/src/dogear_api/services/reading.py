@@ -20,12 +20,13 @@ from dogear_application.quiz import QuestionState, QuizView
 from dogear_application.reading import ReadingSessionView, ReadingUseCases, Retake, Timed
 from dogear_application.rewards import RewardUseCases
 from dogear_application.statistics import FinishedBookView, SessionOverTime, StatisticsUseCases
-from dogear_application.words import CollectionWord, WordUseCases
+from dogear_application.words import WordUseCases
 from dogear_derived.reading import PagesOfPhoto
 from dogear_derived.score import Score
 from dogear_derived.speed import ReadingTime
 from dogear_derived.statistics import DayRead, Statistic
 from dogear_derived.streak import Streak
+from dogear_derived.words import CollectionWord
 from dogear_domain.accounts import Account
 from dogear_domain.assessment import Finding
 from dogear_domain.identifiers import (

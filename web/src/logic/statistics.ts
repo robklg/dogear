@@ -77,6 +77,9 @@ export const readerBookSessionStatistics: readonly StatisticKey[] = [
   "points",
 ];
 
+/** What a parent sees of one reading session of a reader as a statistic (SCREEN-105). */
+export const readerSessionStatistics: readonly StatisticKey[] = ["reading_minutes"];
+
 /** The figures of a book of a reader, each beside the usual one, in this order (SCREEN-104). */
 export const bookFigures: readonly StatisticKey[] = ["understanding", "reading_speed", "unknown_words_rate"];
 

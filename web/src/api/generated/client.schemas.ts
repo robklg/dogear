@@ -1055,6 +1055,15 @@ export interface ReadingSession {
      * @maxItems 60
      */
   photoPages?: PhotoPages[];
+  /** The book of the reading session. Only the answer to getReadingSessionOfReader holds it, and always. */
+  book?: Book;
+  /** The day of the reading session where the reader was. For one that was recorded without a day, the date of its start in UTC. Only the answer to getReadingSessionOfReader holds it, and always. */
+  day?: string;
+  /**
+     * The words that the reader named in this reading session, in the order of the hand-in, with the explanation of this reading session. Present, also empty, where the reader looked for words. Only the answer to getReadingSessionOfReader holds it.
+     * @maxItems 20
+     */
+  unknownWords?: UnknownWord[];
   /**
      * Where pages of this reading session are missing, in the order of the book. Present while there is one.
      * @maxItems 120

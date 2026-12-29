@@ -1,18 +1,29 @@
 """What a parent is told of the reading of a reader."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, replace
 from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Literal
 from uuid import UUID
 
 import pytest
 
-from dogear_adapters.fakes import MemoryDatabase, ScriptedPageReader
+from dogear_adapters.fakes import (
+    MemoryDatabase,
+    ScriptedAssessor,
+    ScriptedHardWordFinder,
+    ScriptedPageReader,
+)
 from dogear_application.assessment import AssessmentUseCases
 from dogear_application.books import BookUseCases
-from dogear_application.ports import PasswordHash, ReadPages
-from dogear_application.reading import GivenWords, ReadingSessionView, ReadingUseCases
+from dogear_application.ports import Judgement, PasswordHash, ReadPages
+from dogear_application.reading import (
+    GivenWords,
+    HouseholdReadingSessionUseCases,
+    ReadingSessionView,
+    ReadingUseCases,
+    RecordedReadingSession,
+)
 from dogear_application.rewards import RewardUseCases
 from dogear_application.statistics import (
     BookOfReader,
@@ -24,12 +35,14 @@ from dogear_application.statistics import (
     ReadingSessionsPage,
     StatisticsUseCases,
 )
+from dogear_application.words import WordUseCases
 from dogear_derived.statistics import DayRead, Statistic
 from dogear_derived.streak import Streak
 from dogear_domain.accounts import Account, AccountName, BirthDate, Role
+from dogear_domain.assessment import QuestionDraft, WordDraft
 from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
-from dogear_domain.reading import GivenInterval, Reading, ReadPage
+from dogear_domain.reading import CompletedWithoutSummary, GivenInterval, Reading, ReadPage
 from dogear_domain.rejection import Rejected
 from dogear_domain.skills import Skill
 
@@ -41,10 +54,21 @@ UNKNOWN = AccountId(UUID(int=199))
 START = datetime(2026, 3, 1, 16, 0, tzinfo=UTC)
 PHOTO = b"\xff\xd8\xff\xe0 a page"
 
-type Operation = Literal["overview", "statistics", "reading_sessions", "books"]
-OPERATIONS: tuple[Operation, ...] = ("overview", "statistics", "reading_sessions", "books")
+type Operation = Literal["overview", "statistics", "reading_sessions", "books", "reading_session"]
+OPERATIONS: tuple[Operation, ...] = (
+    "overview",
+    "statistics",
+    "reading_sessions",
+    "books",
+    "reading_session",
+)
 type Told = (
-    ReadingOverview | ReadingOverTime | ReadingSessionsPage | Sequence[BookOfReader] | Rejected[str]
+    ReadingOverview
+    | ReadingOverTime
+    | ReadingSessionsPage
+    | Sequence[BookOfReader]
+    | RecordedReadingSession
+    | Rejected[str]
 )
 
 
@@ -119,7 +143,25 @@ class Family:
             return await self.household.statistics(by, about)
         if operation == "reading_sessions":
             return await self.household.reading_sessions(by, about)
+        if operation == "reading_session":
+            of_reader = HouseholdReadingSessionUseCases(database=self.database).of_reader
+            return await of_reader(by, about, session_id(1))
         return await self.household.books(by, about)
+
+    async def opened(self, nth: int) -> RecordedReadingSession:
+        """What the parent is told of reading session `nth` of the reader."""
+        found = await self.asked_for(session_id(nth))
+        assert isinstance(found, RecordedReadingSession)
+        return found
+
+    async def asked_for(self, session: ReadingSessionId) -> RecordedReadingSession | Rejected[str]:
+        use_cases = HouseholdReadingSessionUseCases(database=self.database)
+        return await use_cases.of_reader(await self.stored(PARENT), READER, session)
+
+    async def reader_gets(self, nth: int) -> ReadingSessionView:
+        found = await self.reading.get(READER, session_id(nth))
+        assert isinstance(found, ReadingSessionView)
+        return found
 
     async def add_book(self, adder: AccountId = READER, title: str = "The Crow") -> Book:
         book = await self.books.add(adder, title, "en", 148)
@@ -1005,3 +1047,327 @@ async def test_the_usual_figures_come_from_other_books_of_the_same_language(
     assert values(found.usual_figures) == {"unknown_words_rate": 17}
     # The one Dutch book is the only one of its language.
     assert list((await family.book_of_reader(dutch.id)).usual_figures) == []
+
+
+# A page whose words are all in two sentences, so a quote is one of them.
+STORY = "The crow held a morsel of cheese. The fox used flattery to get it. " * 40
+EVERY_GOAL: tuple[Skill, ...] = ("comprehension", "vocabulary")
+
+
+async def story_read(
+    reading: ReadingUseCases,
+    book: Book,
+    nth: int,
+    goals: tuple[Skill, ...] = EVERY_GOAL,
+) -> datetime:
+    """Reading session `nth` of 20 minutes with a photo of the story, not handed in."""
+    page_reader = reading.page_reader
+    assert isinstance(page_reader, ScriptedPageReader)
+    page = ReadPage(number=12, text=STORY, framing="whole", legibility="clear")
+    page_reader.answer = ReadPages(pages=[page], model="a-model")
+    at = start_of(nth)
+    _ = await reading.start(READER, session_id(nth), book.id, at, goals)
+    _ = await reading.stop(READER, session_id(nth), at + timedelta(minutes=20))
+    scan = ScanId(UUID(int=1000 * nth))
+    _ = await reading.scan(READER, session_id(nth), scan, PHOTO, at + timedelta(minutes=21))
+    return at
+
+
+async def summed_up(
+    reading: ReadingUseCases,
+    book: Book,
+    nth: int,
+    named: Sequence[str] | None = (),
+    goals: tuple[Skill, ...] = EVERY_GOAL,
+) -> None:
+    """A reading session of the story, handed in with a summary and these words."""
+    at = await story_read(reading, book, nth, goals)
+    given: GivenWords | None = None if named is None else [(word, "typed") for word in named]
+    end = at + timedelta(hours=1)
+    _ = await reading.submit_summary(READER, session_id(nth), "A crow sang.", end, given)
+    assert await reading.pages_complete(READER, session_id(nth), "en") is None
+
+
+async def assess_all(assessment: AssessmentUseCases) -> None:
+    while await assessment.assess_next() is not None:
+        pass
+
+
+def words_told(found: RecordedReadingSession) -> list[tuple[str, str | None, bool]]:
+    assert found.words is not None
+    return [(word.text, word.explanation, word.learned) for word in found.words]
+
+
+@pytest.mark.requirement("SES-021")
+async def test_a_parent_is_told_what_the_reader_gets_of_a_reading_session(
+    family: Family, assessment: AssessmentUseCases, book: Book
+) -> None:
+    await summed_up(family.reading, book, 1, ["morsel"])
+    await assess_all(assessment)
+    await answer_all(family.reading, 1, wrong=1)
+
+    found = await family.opened(1)
+
+    assert found.view == await family.reader_gets(1)
+    assert (found.book, found.day) == (book, date(2026, 3, 2))
+    assert found.book in await family.books.list_all(await family.stored(READER))
+    assert found.view.quiz is not None
+    assert found.view.quiz.findings
+    assert {each.question.kind for each in found.view.quiz.questions} == {
+        "basic",
+        "inferential",
+        "word",
+    }
+    assert all(each.chosen is not None for each in found.view.quiz.questions)
+    assert words_told(found) == [("morsel", "What morsel means.", False)]
+
+
+@pytest.mark.requirement("SES-021")
+async def test_an_open_question_keeps_the_findings_back_from_a_parent_too(
+    family: Family, assessment: AssessmentUseCases, book: Book
+) -> None:
+    await summed_up(family.reading, book, 1)
+    await assess_all(assessment)
+
+    found = await family.opened(1)
+
+    assert found.view == await family.reader_gets(1)
+    assert found.view.quiz is not None
+    assert (found.view.quiz.is_open, list(found.view.quiz.findings)) == (True, [])
+
+
+@pytest.mark.requirement("SES-021")
+async def test_one_handed_in_without_a_summary_has_none_and_no_finding(
+    family: Family, assessment: AssessmentUseCases, book: Book
+) -> None:
+    await read(family.reading, book, 1, 11)
+    await assess_all(assessment)
+    await answer_all(family.reading, 1, wrong=0)
+
+    found = await family.opened(1)
+
+    assert isinstance(found.view.session, CompletedWithoutSummary)
+    assert found.view.quiz is not None
+    assert list(found.view.quiz.findings) == []
+    assert found.words is None
+
+
+@pytest.mark.requirement("SES-021")
+async def test_a_reading_session_whose_questions_are_awaited_stays_as_it_is(
+    family: Family, book: Book
+) -> None:
+    await summed_up(family.reading, book, 1)
+    pending = dict(family.database.state.pending)
+
+    found = await family.opened(1)
+
+    assert found.view.quiz is not None
+    assert (found.view.quiz.awaited, list(found.view.quiz.questions)) == (True, [])
+    assert family.database.state.pending == pending
+    assert [each.attempts for each in pending.values()] == [0]
+
+
+@pytest.mark.requirement("SES-021")
+async def test_one_whose_photos_can_still_come_has_no_reading_time(
+    family: Family, book: Book
+) -> None:
+    at = await story_read(family.reading, book, 1)
+    end = at + timedelta(hours=1)
+    _ = await family.reading.complete_without_summary(READER, session_id(1), end)
+
+    found = await family.opened(1)
+
+    assert found.view.quiz is not None
+    assert (found.view.quiz.reading_time, found.view.quiz.awaited) == (None, True)
+
+
+@pytest.mark.requirement("SES-021", "STAT-005")
+async def test_the_day_of_one_without_a_day_is_the_date_of_its_start_and_it_has_no_score(
+    family: Family, book: Book
+) -> None:
+    at = datetime(2026, 3, 3, 1, 0, tzinfo=timezone(timedelta(hours=2)))
+    async with family.database.begin() as work:
+        assert await work.reading_sessions.add(Reading(session_id(1), READER, book.id, at))
+    _ = await family.reading.stop(READER, session_id(1), at + timedelta(minutes=20))
+    await hand_in(family.reading, 1, at + timedelta(hours=1))
+
+    found = await family.opened(1)
+
+    assert found.day == date(2026, 3, 2)
+    assert found.view.quiz is not None
+    assert found.view.quiz.score is None
+
+
+@pytest.mark.requirement("SES-021")
+async def test_one_paused_over_midnight_is_told_with_the_day_of_its_first_interval(
+    family: Family, book: Book
+) -> None:
+    at = datetime(2026, 3, 2, 23, 40, tzinfo=UTC)
+    _ = await family.reading.start(READER, session_id(1), book.id, at)
+    intervals = [
+        GivenInterval(at, at + timedelta(minutes=10)),
+        GivenInterval(at + timedelta(minutes=30), at + timedelta(minutes=40)),
+    ]
+    _ = await family.reading.record_timer(READER, session_id(1), intervals)
+    await hand_in(family.reading, 1, at + timedelta(hours=1))
+
+    assert (await family.opened(1)).day == date(2026, 3, 2)
+
+
+@pytest.mark.requirement("SES-021")
+async def test_the_words_are_those_named_in_it_each_once_in_the_order_of_the_hand_in(
+    family: Family, assessment: AssessmentUseCases, book: Book
+) -> None:
+    await summed_up(family.reading, book, 1, ["cheese"])
+    # Two typing mistakes of one word of the story, and a word that no page holds.
+    await summed_up(family.reading, book, 2, ["flattary", "zephyr", "flatery", "crow"])
+    await assess_all(assessment)
+
+    found = await family.opened(2)
+
+    assert words_told(found) == [
+        ("flattery", "What flattery means.", False),
+        ("zephyr", "What zephyr usually means.", False),
+        ("crow", "What crow means.", False),
+    ]
+    assert found.words is not None
+    assert [word.quote is None for word in found.words] == [False, True, False]
+
+
+@pytest.mark.requirement("SES-021")
+async def test_a_word_is_told_with_the_explanation_of_this_reading_session(
+    family: Family, assessment: AssessmentUseCases, book: Book
+) -> None:
+    await summed_up(family.reading, book, 1, ["morsel"])
+    await assess_all(assessment)
+    assessor = assessment.assessor
+    assert isinstance(assessor, ScriptedAssessor)
+    await summed_up(family.reading, book, 2, ["morsel"])
+    # The later assessment explains the word again, in other words.
+    later = QuestionDraft("What is a morsel?", ("a", "b", "c"), 0, "", kind="word")
+    basic = [QuestionDraft(f"Question {nth}?", ("a", "b", "c"), 0, "The crow") for nth in range(3)]
+    inferential = QuestionDraft("Why?", ("a", "b", "c"), 0, "The crow", kind="inferential")
+    explained = WordDraft(
+        "morsel", "A later explanation.", replace(later, quote="The crow held a morsel of cheese.")
+    )
+    assessor.answers = [
+        Judgement([], [*basic, inferential], "scripted", "scripted-1", words=[explained])
+    ]
+    await assess_all(assessment)
+
+    assert words_told(await family.opened(1)) == [("morsel", "What morsel means.", False)]
+    assert words_told(await family.opened(2)) == [("morsel", "A later explanation.", False)]
+
+
+@pytest.mark.requirement("SES-021")
+async def test_a_word_without_an_explanation_has_none(family: Family, book: Book) -> None:
+    await summed_up(family.reading, book, 1, ["morsel"])
+
+    assert words_told(await family.opened(1)) == [("morsel", None, False)]
+
+
+@pytest.mark.requirement("SES-021", "WORD-003")
+async def test_a_word_that_a_later_reading_session_got_right_is_told_as_learned(
+    family: Family, assessment: AssessmentUseCases, book: Book
+) -> None:
+    await summed_up(family.reading, book, 1, ["morsel"])
+    await assess_all(assessment)
+    await summed_up(family.reading, book, 2)
+    await assess_all(assessment)
+    await answer_all(family.reading, 2, wrong=0)
+
+    assert words_told(await family.opened(1)) == [("morsel", "What morsel means.", True)]
+    assert words_told(await family.opened(2)) == []
+
+
+@pytest.mark.requirement("SES-021")
+@pytest.mark.parametrize(
+    ("goals", "named", "told"),
+    [(("vocabulary",), (), []), (("vocabulary",), None, None), ((), ("morsel",), None)],
+    ids=["none named", "no search", "no goal"],
+)
+async def test_the_words_are_empty_only_where_the_reader_looked_and_named_none(
+    family: Family,
+    book: Book,
+    goals: tuple[Skill, ...],
+    named: tuple[str, ...] | None,
+    told: list[str] | None,
+) -> None:
+    await summed_up(family.reading, book, 1, named, goals)
+
+    found = (await family.opened(1)).words
+
+    assert (None if found is None else list(found)) == told
+
+
+@pytest.mark.requirement("SES-021")
+async def test_a_reading_session_that_is_not_handed_in_is_unknown_to_a_parent(
+    family: Family, book: Book
+) -> None:
+    _ = await family.reading.start(READER, session_id(1), book.id, start_of(1))
+    _ = await record(family.reading, book, 2)
+
+    for nth in (1, 2):
+        assert await family.asked_for(session_id(nth)) == Rejected("reading_session_unknown")
+
+
+@pytest.mark.requirement("SES-021")
+async def test_one_that_is_not_of_the_reader_is_unknown_to_a_parent(
+    family: Family, book: Book
+) -> None:
+    await read(family.reading, book, 1, reader=OTHER_READER)
+    await read(family.reading, book, 2, reader=PARENT)
+
+    for nth in (1, 2, 99):
+        assert await family.asked_for(session_id(nth)) == Rejected("reading_session_unknown")
+
+
+@pytest.mark.requirement("SES-021")
+async def test_a_discarded_one_and_one_of_a_deleted_book_are_unknown_to_a_parent(
+    family: Family, book: Book
+) -> None:
+    _ = await record(family.reading, book, 1)
+    assert await family.reading.discard(READER, session_id(1)) is None
+    deleted = await family.add_book()
+    await read(family.reading, deleted, 2)
+    assert await family.books.delete(await family.stored(READER), deleted.id) is None
+
+    for nth in (1, 2):
+        assert await family.asked_for(session_id(nth)) == Rejected("reading_session_unknown")
+
+
+@pytest.mark.requirement("ACC-012")
+async def test_a_reader_is_told_nothing_of_their_own_reading_session_as_a_parent_is(
+    family: Family, book: Book
+) -> None:
+    await read(family.reading, book, 1)
+
+    assert await family.asked("reading_session", READER, READER) == Rejected("not_a_parent")
+
+
+@pytest.mark.requirement("SES-021", "ACC-012")
+async def test_what_a_reader_gets_stays_after_a_parent_opened_a_reading_session(
+    family: Family, assessment: AssessmentUseCases, book: Book
+) -> None:
+    await summed_up(family.reading, book, 1, ["morsel"])
+    await assess_all(assessment)
+    reader = await family.stored(READER)
+    words = WordUseCases(family.database, ScriptedHardWordFinder(), family.reading.clock)
+
+    async def answered() -> tuple[object, ...]:
+        return (
+            await family.reader_gets(1),
+            await RewardUseCases(family.database).balance(reader),
+            await family.statistics.over_time(reader),
+            await words.collection(READER),
+        )
+
+    before = await answered()
+    _ = await family.opened(1)
+
+    assert await answered() == before
+
+
+@pytest.mark.requirement("SES-021")
+def test_a_parent_who_opens_a_reading_session_can_reach_no_model() -> None:
+    assert [each.name for each in fields(HouseholdReadingSessionUseCases)] == ["database"]

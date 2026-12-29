@@ -1145,6 +1145,26 @@ main > .end-actions {
   overflow-wrap: anywhere;
 }
 
+/* A row that opens: its link covers the whole row, so that a thumb finds it. */
+.reader-days li {
+  position: relative;
+}
+
+.reader-days li a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+/* The line of a row that opens stands as that of one that does not: the row is what a thumb finds. */
+.reader-days li a {
+  justify-content: flex-start;
+  min-height: 0;
+  padding-block: 0;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+
 .reader-days li > * + * {
   margin-top: var(--space-1);
 }
@@ -1157,6 +1177,35 @@ main > .end-actions {
 
 .reader-days .statistics dd {
   font-size: var(--text-body);
+}
+
+/* --- One reading session of a reader, to read ----------------------------- */
+
+.asked {
+  overflow-wrap: anywhere;
+}
+
+.asked + .asked {
+  padding-top: var(--space-4);
+  border-top: var(--border) solid var(--soft);
+}
+
+.asked > * + * {
+  margin-top: var(--space-2);
+}
+
+/* The options as they were offered, as text. Every one looks the same, and its tags tell which is which. */
+.read-options > li {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) var(--space-4);
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+}
+
+.read-options > li + li,
+.read-words > li + li {
+  margin-top: var(--space-2);
 }
 
 .reader-books > li + li {

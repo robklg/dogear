@@ -30,6 +30,7 @@ OperationDependencies = TypedDict(
         "get_reading_of_reader": Sequence[params.Depends],
         "get_statistics_of_reader": Sequence[params.Depends],
         "list_reading_sessions_of_reader": Sequence[params.Depends],
+        "get_reading_session_of_reader": Sequence[params.Depends],
         "list_books_of_reader": Sequence[params.Depends],
         "list_books": Sequence[params.Depends],
         "add_book": Sequence[params.Depends],
@@ -278,6 +279,21 @@ class ListReadingSessionsOfReader:
     RESPONSES: Final = OperationResponses(
         responses={
             "200": Declared(media_type="application/json", model=models.ReadingSessionsOfReader),
+            "401": Declared(media_type="application/json", model=models.Problem),
+            "403": Declared(media_type="application/json", model=models.Problem),
+            "404": Declared(media_type="application/json", model=models.Problem),
+            "422": Declared(media_type="application/json", model=models.Problem),
+            "500": Declared(media_type="application/json", model=models.Fault),
+        },
+    )
+
+
+class GetReadingSessionOfReader:
+    """Plans of the get_reading_session_of_reader operation."""
+
+    RESPONSES: Final = OperationResponses(
+        responses={
+            "200": Declared(media_type="application/json", model=models.ReadingSession),
             "401": Declared(media_type="application/json", model=models.Problem),
             "403": Declared(media_type="application/json", model=models.Problem),
             "404": Declared(media_type="application/json", model=models.Problem),

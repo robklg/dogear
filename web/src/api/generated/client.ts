@@ -1108,6 +1108,79 @@ export const listReadingSessionsOfReader = async (accountId: string,
 
 
 
+export type getReadingSessionOfReaderResponse200 = {
+  data: ReadingSession
+  status: 200
+}
+
+export type getReadingSessionOfReaderResponse401 = {
+  data: NotSignedInResponse
+  status: 401
+}
+
+export type getReadingSessionOfReaderResponse403 = {
+  data: NotAParentResponse
+  status: 403
+}
+
+export type getReadingSessionOfReaderResponse404 = {
+  data: Problem
+  status: 404
+}
+
+export type getReadingSessionOfReaderResponse422 = {
+  data: RefusedResponse
+  status: 422
+}
+
+export type getReadingSessionOfReaderResponse500 = {
+  data: FaultResponse
+  status: 500
+}
+
+export type getReadingSessionOfReaderResponseSuccess = (getReadingSessionOfReaderResponse200) & {
+  headers: Headers;
+};
+export type getReadingSessionOfReaderResponseError = (getReadingSessionOfReaderResponse401 | getReadingSessionOfReaderResponse403 | getReadingSessionOfReaderResponse404 | getReadingSessionOfReaderResponse422 | getReadingSessionOfReaderResponse500) & {
+  headers: Headers;
+};
+
+export type getReadingSessionOfReaderResponse = (getReadingSessionOfReaderResponseSuccess | getReadingSessionOfReaderResponseError)
+
+export const getGetReadingSessionOfReaderUrl = (accountId: string,
+    readingSessionId: string,) => {
+
+
+
+
+  return `/api/accounts/${accountId}/reading-sessions/${readingSessionId}`
+}
+
+/**
+ * What the reader gets of a reading session of theirs, with its book, its day and the unknown words named in it. Only a parent may ask, only about a reader and only for a reading session that is handed in. The request stores nothing.
+ * @summary Return one handed-in reading session of a reader
+ */
+export const getReadingSessionOfReader = async (accountId: string,
+    readingSessionId: string, options?: RequestInit): Promise<getReadingSessionOfReaderResponse> => {
+
+  const res = await fetch(getGetReadingSessionOfReaderUrl(accountId,readingSessionId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getReadingSessionOfReaderResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getReadingSessionOfReaderResponse
+}
+
+
+
 export type listBooksOfReaderResponse200 = {
   data: BooksOfReader
   status: 200

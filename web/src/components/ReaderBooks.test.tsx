@@ -63,7 +63,9 @@ test("SCREEN-103 the screen of a reader lists the days under the ways to the boo
   expect(rows.map((row) => row.textContent).join(" ")).toContain("Not finished yet.");
   expect(rows[0]?.textContent).toContain("20 min");
   for (const row of rows) {
-    expect(within(row).queryByRole("link")).toBeNull();
+    // A handed-in reading session opens (SCREEN-105), one that is not handed in does not.
+    const isUnfinished = row.textContent.includes("Not finished yet.");
+    expect(within(row).queryAllByRole("link")).toHaveLength(isUnfinished ? 0 : 1);
     expect(within(row).queryByRole("button")).toBeNull();
   }
   const text = main().textContent;

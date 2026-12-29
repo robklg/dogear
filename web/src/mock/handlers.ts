@@ -23,6 +23,7 @@ import {
   getGetReadingSessionMockHandler,
   getGetReadingSessionResponseMock,
   getGetReadingOfReaderMockHandler,
+  getGetReadingSessionOfReaderMockHandler,
   getGetStatisticsMockHandler,
   getGetStatisticsOfReaderMockHandler,
   getListBooksOfReaderMockHandler,
@@ -81,6 +82,20 @@ function withEarned<Data extends { earned?: unknown }>(data: Data): Data {
   return data.earned === undefined ? data : { ...data, earned: EARNED };
 }
 
+/**
+ * A random reading session without what only the answer to a parent holds: the core server sends it nowhere else.
+ * A random one breaks the contract in some runs.
+ */
+function asToItsReader<Data extends { book?: unknown; day?: unknown; unknownWords?: unknown }>(data: Data): Data {
+  const own = { ...data };
+  delete own.book;
+  delete own.day;
+  delete own.unknownWords;
+  return own;
+}
+
+const BOOK = { id: "00000000-0000-4000-8000-000000000001", title: "The Fox and the Crow", language: LANGUAGE };
+
 /** A random account without its theme, so that the device decides. */
 function withoutTheme<Data extends { theme?: string }>(account: Data): Data {
   const plain = { ...account };
@@ -102,8 +117,18 @@ export function mockApiHandlers(): RequestHandler[] {
     getSetGoalsMockHandler(() => withoutTheme(getSetGoalsResponseMock(ACCOUNT))),
     getSetThemeMockHandler(() => withoutTheme(getSetThemeResponseMock(ACCOUNT))),
     getCompleteWithoutSummaryMockHandler(({ params }) => ({
-      ...getCompleteWithoutSummaryResponseMock(),
+      ...asToItsReader(getCompleteWithoutSummaryResponseMock()),
       id: params.readingSessionId,
+    })),
+    // Before the handler of a reading session, whose path matches this one too. A random book has no language.
+    getGetReadingSessionOfReaderMockHandler(({ params }) => ({
+      id: params.readingSessionId,
+      bookId: BOOK.id,
+      state: "completed",
+      startedAt: "2026-03-14T10:00:00.000Z",
+      stoppedAt: "2026-03-14T10:20:00.000Z",
+      day: "2026-03-14",
+      book: { ...BOOK, hasCover: false },
     })),
     // Random days and languages are none. Before the books and the unfinished reading sessions of the account,
     // whose paths match these too.
@@ -119,9 +144,11 @@ export function mockApiHandlers(): RequestHandler[] {
     getGetBookProgressMockHandler({ statistics: [{ key: "reading_sessions", value: 1 }] }),
     getListBookmarksMockHandler(() => ({ bookmarks: getListBookmarksResponseMock().bookmarks.map(withEarned) })),
     getListUnfinishedReadingSessionsMockHandler(() => ({
-      readingSessions: getListUnfinishedReadingSessionsResponseMock().readingSessions.map(withEarned),
+      readingSessions: getListUnfinishedReadingSessionsResponseMock().readingSessions.map((session) =>
+        asToItsReader(withEarned(session)),
+      ),
     })),
-    getGetReadingSessionMockHandler(() => withEarned(getGetReadingSessionResponseMock())),
+    getGetReadingSessionMockHandler(() => asToItsReader(withEarned(getGetReadingSessionResponseMock()))),
     // A random balance is in the hundred millions.
     getGetBalanceMockHandler({ points: 240 }),
     // A random theme is none that the app knows.
@@ -154,29 +181,29 @@ export function mockApiHandlers(): RequestHandler[] {
     getRecogniseTextMockHandler(() => getRecogniseTextResponseMock({ language: LANGUAGE })),
     // The answer to a write names the reading session of the request.
     getStartReadingSessionMockHandler(({ params }) => ({
-      ...getStartReadingSessionResponseMock(),
+      ...asToItsReader(getStartReadingSessionResponseMock()),
       id: params.readingSessionId,
     })),
     getStopReadingMockHandler(({ params }) => ({
-      ...getStopReadingResponseMock(),
+      ...asToItsReader(getStopReadingResponseMock()),
       id: params.readingSessionId,
     })),
     getRecordTimerMockHandler(({ params }) => ({
-      ...getRecordTimerResponseMock(),
+      ...asToItsReader(getRecordTimerResponseMock()),
       id: params.readingSessionId,
     })),
     // Random days fill no year.
     getListDaysReadMockHandler({ days: [] }),
     getSubmitSummaryMockHandler(({ params }) => ({
-      ...getSubmitSummaryResponseMock(),
+      ...asToItsReader(getSubmitSummaryResponseMock()),
       id: params.readingSessionId,
     })),
     getAnswerQuestionMockHandler(({ params }) => ({
-      ...getAnswerQuestionResponseMock(),
+      ...asToItsReader(getAnswerQuestionResponseMock()),
       id: params.readingSessionId,
     })),
     getStateReadingTimeMockHandler(({ params }) => ({
-      ...getStateReadingTimeResponseMock(),
+      ...asToItsReader(getStateReadingTimeResponseMock()),
       id: params.readingSessionId,
     })),
     ...getDogearMock(),

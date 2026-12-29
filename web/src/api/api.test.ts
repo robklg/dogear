@@ -29,6 +29,7 @@ import {
   setBookLanguages,
   setTier,
   getReadingOfReader,
+  getReadingSessionOfReader,
   getStatisticsOfReader,
   listBooksOfReader,
   listReadingSessionsOfReader,
@@ -226,6 +227,12 @@ const requests = [
     async () => listReadingSessionsOfReader(account.id, 1),
   ],
   ["listBooksOfReader", "get", "*/accounts/:id/books", async () => listBooksOfReader(account.id)],
+  [
+    "getReadingSessionOfReader",
+    "get",
+    "*/accounts/:id/reading-sessions/:readingSessionId",
+    async () => getReadingSessionOfReader(account.id, readingSessionId),
+  ],
   [
     "setAppLanguage",
     "put",
@@ -761,6 +768,28 @@ describe("a confirmed request", () => {
       kind: "confirmed",
       data: { sessions: [], titles: new Map() },
     });
+  });
+
+  test("getReadingSessionOfReader takes an answer without its book or day, or with no code of ISO 639-1, as a failure", async () => {
+    const answer = {
+      id: bookId,
+      bookId,
+      state: "completed",
+      startedAt: "2026-03-14T10:00:00.000Z",
+      book,
+      day: "2026-03-14",
+    };
+    const outside = [
+      { ...answer, book: undefined },
+      { ...answer, day: undefined },
+      { ...answer, book: { ...book, language: "xx" } },
+    ];
+
+    for (const body of outside) {
+      mockApi.use(http.get("*/accounts/:id/reading-sessions/:readingSessionId", () => HttpResponse.json(body)));
+      expect(await getReadingSessionOfReader(account.id, bookId)).toEqual({ kind: "failed" });
+      expect(takeFaults()).toMatchObject([{ kind: "outsideContract", operation: "getReadingSessionOfReader" }]);
+    }
   });
 
   test("getReadingOfReader takes a language of a book that is no code of ISO 639-1 as a failure", async () => {

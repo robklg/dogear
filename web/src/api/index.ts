@@ -27,6 +27,7 @@ import {
   type ReaderStatistics,
   type ReadingOverview,
   type BookOfReader,
+  type ReadingSessionInFull,
   type ReadingSessionsOfReader,
   type ReadingSessionStatistics,
   type Recognition,
@@ -149,6 +150,14 @@ const readingSessionsOfReaderSchema = v.object({
 const booksOfReaderOfContract = contract.ListBooksOfReaderResponse.pipe[0].entries.books;
 const booksOfReaderSchema = v.object({
   books: v.array(v.object({ ...booksOfReaderOfContract.pipe[0].item.pipe[0].entries, book: bookSchema })),
+});
+
+// The answer to a parent always holds the book and the day, which the schema of a reading session leaves optional.
+const sessionOfReaderEntries = contract.GetReadingSessionOfReaderResponse.pipe[0].entries;
+const sessionOfReaderSchema = v.object({
+  ...sessionOfReaderEntries,
+  book: bookSchema,
+  day: sessionOfReaderEntries.day.wrapped,
 });
 
 /** Each start with the offset of the device at that moment, which tells the core server its day (SES-015). */
@@ -797,6 +806,19 @@ export async function listReadingSessionsOfReader(
       client.listReadingSessionsOfReader(readerId, { page, ...(bookId === undefined ? {} : { book: bookId }) }, inTime()),
     200,
     shaped(readingSessionsOfReaderSchema),
+  );
+}
+
+/** One handed-in reading session of a reader, with its book, its day and its unknown words. */
+export async function getReadingSessionOfReader(
+  readerId: string,
+  readingSessionId: string,
+): Promise<Answer<ReadingSessionInFull>> {
+  return answerTo(
+    "getReadingSessionOfReader",
+    async () => client.getReadingSessionOfReader(readerId, readingSessionId, inTime()),
+    200,
+    shaped(sessionOfReaderSchema),
   );
 }
 

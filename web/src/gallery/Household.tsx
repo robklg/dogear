@@ -9,6 +9,7 @@ import { Members } from "../components/HouseholdScreen";
 import { ReaderBook } from "../components/ReaderBook";
 import { BookList, Sentence } from "../components/ReaderBooksScreen";
 import { ReaderDays } from "../components/ReaderDays";
+import { ReaderSessionParts } from "../components/ReaderSessionScreen";
 import { BooksLink, GraphsLink, Overview, SettingsLink } from "../components/ReaderScreen";
 import { ReaderSettings } from "../components/ReaderSettingsScreen";
 import { OverTime } from "../components/StatisticsScreen";
@@ -38,6 +39,9 @@ import {
   type ReadingSessionStatistics,
   type ShownOverview,
   wordingAbout,
+  shownReaderSession,
+  type ReadingSessionInFull,
+  type ShownReaderSession,
 } from "../logic";
 
 const nothing = (): void => undefined;
@@ -191,7 +195,116 @@ function ReaderSample({ name, shown, days = null, earlier: more = "none" }: Read
           earlier={more}
           showEarlier={nothing}
           level={3}
+          href="/household/reader/session"
+          open={nothing}
         />
+      </ScreenFrame>
+    </Sample>
+  );
+}
+
+const finding = { quote: "The fox sat under the tree and praised the crow's voice.", page: 12 };
+const crowQuestion = {
+  id: "who",
+  text: "Who had the cheese first?",
+  options: ["The crow", "The fox", "The farmer"],
+  rightOption: 0,
+  quote: "A crow sat on a branch with a piece of cheese in her beak.",
+  page: 11,
+  chosenOption: 0,
+};
+const sang = {
+  ...crowQuestion,
+  id: "why",
+  text: "What made the crow open her beak?",
+  options: ["She wanted to sing", "She was hungry", "She saw the farmer"],
+  chosenOption: 1,
+  quote: "She opened her beak to sing, and down fell the cheese.",
+};
+const learnt = {
+  ...crowQuestion,
+  id: "praise",
+  text: "Why did the fox praise the crow?",
+  options: ["To get the cheese", "To make a friend", "To hear a song"],
+  chosenOption: 0,
+  quote: "The fox wanted the cheese, so he praised her.",
+};
+
+function wordQuestion(id: string, word: string, askedAgain: boolean) {
+  return {
+    id,
+    text: `What does “${word}” mean here?`,
+    options: ["Kind words that are not meant", "A kind of bird", "Something to eat"],
+    rightOption: 0,
+    quote: `The crow liked the ${word}.`,
+    page: 12,
+    chosenOption: 0,
+    askedAgain,
+    word,
+    explanation: `Here “${word}” means kind words that the fox does not mean.`,
+    bookId: fox.id,
+  };
+}
+
+const named = { language: english, bookId: fox.id, learned: false };
+
+/** A reading session as the core server tells it to a parent, on the fixed day. */
+function inFull(over: Partial<ReadingSessionInFull> = {}): ShownReaderSession {
+  const answer: ReadingSessionInFull = {
+    id: "session",
+    state: "completed",
+    startedAt: `${TODAY}T16:05:00`,
+    stoppedAt: `${TODAY}T16:25:00`,
+    day: TODAY,
+    book: { ...fox, language: english },
+    earned: {
+      points: 19,
+      parts: [
+        { key: "reading", points: 10 },
+        { key: "summary", points: 5 },
+        { key: "right_answers", points: 4 },
+      ],
+    },
+    ...over,
+  };
+  return shownReaderSession(answer, { today: TODAY, locale: "en", coverOf: () => "" });
+}
+
+const summary = { text: "The crow had a cheese. The fox asked for it, and the crow gave it to him." };
+
+const whole = inFull({
+  summary,
+  summaryFindings: [
+    { ...finding, kind: "misunderstanding", text: "The crow did not give the cheese: it fell when she sang." },
+    { ...finding, kind: "missing", text: "The fox praised her voice to make her sing." },
+  ],
+  questions: [crowQuestion, sang],
+  inferentialQuestions: [learnt],
+  wordQuestions: [wordQuestion("own", "flattery", false), wordQuestion("again", "praise", true)],
+  unknownWords: [
+    { ...named, id: "flattery", text: "flattery", explanation: "Kind words that are not meant.", quote: "Flattery." },
+    { ...named, id: "lantern", text: "lantern", explanation: "A lamp that you can carry." },
+    { ...named, id: "perched", text: "perched" },
+  ],
+});
+const unanswered = { ...sang, chosenOption: undefined as never };
+const stillOpen = inFull({ summary, questions: [crowQuestion, unanswered], unknownWords: [] });
+const noSummary = inFull();
+const awaited = inFull({
+  summary,
+  questionsAwaited: true,
+  unknownWords: [
+    { ...named, id: "flattery", text: "flattery" },
+    { ...named, id: "perched", text: "perched" },
+  ],
+});
+
+function SessionSample({ name, shown }: { readonly name: string; readonly shown: ShownReaderSession | null }): JSX.Element {
+  return (
+    <Sample name={name}>
+      <ScreenFrame title="Reading session of Bookworm" back={nothing}>
+        <Status message={shown === null ? "readerReadingOffline" : null} />
+        {shown === null ? null : <ReaderSessionParts shown={shown} level={3} />}
       </ScreenFrame>
     </Sample>
   );
@@ -365,9 +478,16 @@ export function HouseholdSamples(): JSX.Element {
             earlier="offered"
             showEarlier={nothing}
             level={3}
+            href="/household/reader/book/session"
+            open={nothing}
           />
         </ScreenFrame>
       </Sample>
+      <SessionSample name="parent-reader-session" shown={whole} />
+      <SessionSample name="parent-reader-session-open" shown={stillOpen} />
+      <SessionSample name="parent-reader-session-no-summary" shown={noSummary} />
+      <SessionSample name="parent-reader-session-awaited" shown={awaited} />
+      <SessionSample name="parent-reader-session-offline" shown={null} />
       <Sample name="parent-reader-graphs">
         <ScreenFrame title="Graphs of Bookworm" back={nothing}>
           {readerGraphs === null ? null : (
