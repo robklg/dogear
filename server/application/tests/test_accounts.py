@@ -372,6 +372,35 @@ async def test_values_that_are_left_out_are_cleared(accounts: AccountUseCases) -
     assert changed == reader
 
 
+@pytest.mark.requirement("TIER-001")
+async def test_a_parent_gives_a_tier_below_that_of_the_age_and_takes_it_back(
+    accounts: AccountUseCases,
+) -> None:
+    parent = await account_of(accounts, "Parent", "parent")
+    reader = await account_of(accounts, "Reader", "reader")
+
+    given = await accounts.set_tier(parent, reader.id, BORN, "starter")
+    assert isinstance(given, Account)
+    lowered = accounts.tier_of(given)
+    cleared = await accounts.set_tier(parent, reader.id, BORN, None)
+
+    assert isinstance(cleared, Account)
+    assert (lowered, accounts.tier_of(cleared)) == ("starter", "explorer")
+
+
+@pytest.mark.requirement("TIER-001")
+async def test_a_parent_gives_a_tier_to_a_reader_without_a_birth_date(
+    accounts: AccountUseCases,
+) -> None:
+    parent = await account_of(accounts, "Parent", "parent")
+    reader = await account_of(accounts, "Reader", "reader")
+
+    given = await accounts.set_tier(parent, reader.id, None, "explorer")
+
+    assert isinstance(given, Account)
+    assert accounts.tier_of(given) == "explorer"
+
+
 @pytest.mark.requirement("TIER-003")
 @pytest.mark.parametrize("target", ["own", "another", "unknown"])
 async def test_a_reader_cannot_set_a_tier(accounts: AccountUseCases, target: str) -> None:

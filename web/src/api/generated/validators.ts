@@ -33,13 +33,13 @@ export const SignInResponse = v.pipe(v.object({
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
-  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
   goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
   theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
-  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
-  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
   photosKeptDays: v.exactOptional(v.pipe(v.number(), v.integer(), v.description('For how many days the core server keeps the photos of pages that this account sends, to look into a complaint. Left out where it keeps none.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
@@ -52,13 +52,13 @@ export const GetAccountResponse = v.pipe(v.object({
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
-  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
   goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
   theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
-  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
-  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
   photosKeptDays: v.exactOptional(v.pipe(v.number(), v.integer(), v.description('For how many days the core server keeps the photos of pages that this account sends, to look into a complaint. Left out where it keeps none.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
@@ -72,13 +72,13 @@ export const SetGoalsResponse = v.pipe(v.object({
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
-  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
   goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
   theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
-  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
-  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
   photosKeptDays: v.exactOptional(v.pipe(v.number(), v.integer(), v.description('For how many days the core server keeps the photos of pages that this account sends, to look into a complaint. Left out where it keeps none.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
@@ -92,13 +92,13 @@ export const SetThemeResponse = v.pipe(v.object({
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
-  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
   goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
   theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
-  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
-  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
   photosKeptDays: v.exactOptional(v.pipe(v.number(), v.integer(), v.description('For how many days the core server keeps the photos of pages that this account sends, to look into a complaint. Left out where it keeps none.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
@@ -151,13 +151,13 @@ export const ListAccountsResponse = v.pipe(v.object({
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
-  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
   goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
   theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
-  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
-  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
   photosKeptDays: v.exactOptional(v.pipe(v.number(), v.integer(), v.description('For how many days the core server keeps the photos of pages that this account sends, to look into a complaint. Left out where it keeps none.')))
 }), v.description('The identity with which a reader or a parent signs in.'))), v.description('The accounts, ordered by name.'))
 }), v.description('The accounts of the household.'))
@@ -172,13 +172,13 @@ export const SetBookLanguagesResponse = v.pipe(v.object({
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
-  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
   goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
   theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
-  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
-  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
   photosKeptDays: v.exactOptional(v.pipe(v.number(), v.integer(), v.description('For how many days the core server keeps the photos of pages that this account sends, to look into a complaint. Left out where it keeps none.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
@@ -192,19 +192,19 @@ export const SetAppLanguageResponse = v.pipe(v.object({
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
-  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
   goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
   theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
-  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
-  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
   photosKeptDays: v.exactOptional(v.pipe(v.number(), v.integer(), v.description('For how many days the core server keeps the photos of pages that this account sends, to look into a complaint. Left out where it keeps none.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
 
 /**
- * Both values replace the earlier ones, and one that is left out is cleared. The tier of an account is the higher of the tier of its age and the given tier, and the highest one without a birth date. Only a parent sets them, and only for a reader.
+ * Both values replace the earlier ones, and one that is left out is cleared. The tier of an account is the given tier, else the tier of its age, else the highest one. Only a parent sets them, and only for a reader.
  * @summary Set the birth date of a reader and the tier a parent gives
  */
 export const SetTierResponse = v.pipe(v.object({
@@ -212,13 +212,13 @@ export const SetTierResponse = v.pipe(v.object({
   name: v.pipe(v.string(), v.description('The name of the account.')),
   role: v.pipe(v.picklist(['reader', 'parent']), v.description('Whether the account belongs to a reader or to a parent.')),
   bookLanguages: v.pipe(v.array(v.pipe(v.string(), v.description('A code of ISO 639-1. The core server holds the bound.'))), v.description('The languages of the books of the account, the first one first. The list is empty until the account sets it.')),
-  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
+  tier: v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.')),
   goals: v.pipe(v.array(v.pipe(v.string(), v.description('A skill. A client skips one that it does not know.'))), v.description('The skills that the account chose to improve, each as Skill lists it. Empty until it chooses.')),
   theme: v.exactOptional(v.pipe(v.string(), v.description('The theme of the account, as Theme lists it. Present once it is set.'))),
   appLanguage: v.exactOptional(v.pipe(v.string(), v.description('The language of the app for this account, as a code of ISO 639-1. Present once it is set.'))),
   birthDate: v.exactOptional(v.pipe(v.string(), v.isoDate(), v.description('The birth date of a reader. Present only for a parent, once it is set.'))),
-  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
-  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  givenTier: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
+  tierByAge: v.exactOptional(v.pipe(v.picklist(['starter', 'explorer', 'navigator']), v.description('A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.'))),
   photosKeptDays: v.exactOptional(v.pipe(v.number(), v.integer(), v.description('For how many days the core server keeps the photos of pages that this account sends, to look into a complaint. Left out where it keeps none.')))
 }), v.description('The identity with which a reader or a parent signs in.'))
 
@@ -1196,7 +1196,7 @@ export const ScanPagesResponse = v.pipe(v.object({
 
 
 /**
- * A repeat with the same content returns the recorded reading session.
+ * It also takes a summary of a reading session that was handed in without one, while no question of it has an answer. The summary takes the place of that hand-in, and the questions stay as they are. A repeat with the same content returns the recorded reading session.
  * @summary Complete a reading session with a summary of the passage
  */
 export const SubmitSummaryResponse = v.pipe(v.object({

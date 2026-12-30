@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { asksSummary, canAskSummary, tiers, tiersAbove } from "./tiers";
+import { asksSummary, canAskSummary, canSkipSummary, tiers } from "./tiers";
 
 test.each([
   ["starter", false],
@@ -17,10 +17,6 @@ test.each(tiers)("SCREEN-031 the tier %s asks no summary without the goal compre
   expect(asksSummary(tier, ["vocabulary", "reading_speed"])).toBe(false);
 });
 
-test("SCREEN-032 a parent is offered only the tiers above that of the age", () => {
-  expect(tiers.map((tier) => [tier, tiersAbove(tier)])).toEqual([
-    ["starter", ["explorer", "navigator"]],
-    ["explorer", ["navigator"]],
-    ["navigator", []],
-  ]);
+test("SCREEN-106 only the tier explorer can skip a summary", () => {
+  expect(tiers.filter(canSkipSummary)).toEqual(["explorer"]);
 });

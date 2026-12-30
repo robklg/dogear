@@ -75,6 +75,11 @@ function pausedMinutes({ startedAt, stoppedAt, pauses }: HeldSession): number | 
     : Math.floor(timerMilliseconds({ startedAt, stoppedAt, pauses }) / MINUTE);
 }
 
+/** What the reader wrote. A skipped summary is an empty hand-in, and what was typed for it is the draft. */
+function writtenOf({ summary, draft }: HeldSession): string {
+  return summary === null || summary.text === "" ? draft : summary.text;
+}
+
 export function createUnsaved({ signIn, reading, books, waitingSessions }: UnsavedPorts): Unsaved {
   const asked = signal<string | null>(null);
 
@@ -105,7 +110,7 @@ export function createUnsaved({ signIn, reading, books, waitingSessions }: Unsav
                   session.startedAt === null || session.stoppedAt === null
                     ? null
                     : readForOf(session.startedAt, session.stoppedAt, locale.value, pausedMinutes(session)),
-                summary: session.summary?.text ?? session.draft,
+                summary: writtenOf(session),
                 reason,
                 refused: session.refusal?.final === true,
                 canDiscard: session.refusal?.final === true || session.refusal?.code === "book_unknown",

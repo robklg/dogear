@@ -20,6 +20,9 @@ import {
   elapsedMilliseconds,
   emptyRecord,
   endedElsewhere,
+  endSkip,
+  openSkipped,
+  skipSummary,
   finishBook,
   finishedWith,
   forget,
@@ -129,6 +132,17 @@ export interface Reading {
   readonly readOnIn: (session: UnfinishedReadingSession) => void;
   readonly changeDraft: (text: string) => void;
   readonly submit: () => void;
+  /** Go on without the summary that is asked (SCREEN-106). The reader can still write it. */
+  readonly skipSummary: () => void;
+  /** Show a reading session with a skipped summary, unless another one is open. */
+  readonly openSkipped: (readingSessionId: string) => void;
+  /**
+   * The reading sessions with a skipped summary of which a question has its answer from elsewhere, while the device
+   * still holds typed text: the way back stays, and a hand-in will be refused.
+   */
+  readonly answeredElsewhere: ReadonlySignal<ReadonlySet<string>>;
+  /** The reader left the summary screen: end the way back where the answer is elsewhere and no text is left. */
+  readonly leftSkipped: (readingSessionId: string) => void;
   /** The reader goes on from the photos of the pages to the summary, or back to them. */
   readonly markScanned: (scanned: boolean) => void;
   /** The reader says that these missing pages are fine. */
@@ -231,6 +245,11 @@ function discardAny(record: DeviceRecord, id: string): DeviceRecord {
   return record.sessions.some((session) => session.id === id) ? discard(record, id) : discardRecorded(record, id);
 }
 
+/** Whether a question of any kind has its answer. */
+function hasAnswer({ questions = [], inferentialQuestions = [], wordQuestions = [] }: RecordedReadingSession): boolean {
+  return [...questions, ...inferentialQuestions, ...wordQuestions].some(({ chosenOption }) => chosenOption !== undefined);
+}
+
 function isFact(write: PendingWrite): boolean {
   return ["start", "stop", "timer", "summary", "finish"].includes(write.kind);
 }
@@ -241,6 +260,7 @@ export function createReading(ports: ReadingPorts): Reading {
   const now = signal(clock.now());
   const endedNotice = signal<MessageKey | null>(null);
   const takenTime = signal<HeldReadingTime | null>(null);
+  const answeredElsewhere = signal<ReadonlySet<string>>(new Set());
   const retry = createBackoff(ports.scheduler);
   // For what the core server had confirmed and lacks. It grows apart from the
   // retries, so a core server that loses the same thing each time is asked ever less.
@@ -583,6 +603,18 @@ export function createReading(ports: ReadingPorts): Reading {
     submit: () => {
       act((current) => submitSummary(current, now.peek(), !ports.summaryAsked.peek()));
     },
+    skipSummary: () => {
+      act((current) => skipSummary(current, now.peek()));
+    },
+    openSkipped: (id) => {
+      update((current) => openSkipped(current, id));
+    },
+    answeredElsewhere,
+    leftSkipped: (id) => {
+      if (answeredElsewhere.peek().has(id)) {
+        update((current) => endSkip(current, id));
+      }
+    },
     markScanned: (scanned) => {
       update((current) => markScanned(current, scanned));
     },
@@ -630,6 +662,9 @@ export function createReading(ports: ReadingPorts): Reading {
       if (state === "completed") {
         if (held.summary === null) {
           update((current) => endedElsewhere(current, id));
+        } else if (held.skipped === true && hasAnswer(recorded)) {
+          answeredElsewhere.value = new Set([...answeredElsewhere.peek(), id]);
+          update((current) => endSkip(current, id));
         }
         return;
       }

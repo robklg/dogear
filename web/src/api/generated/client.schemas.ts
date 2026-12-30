@@ -158,7 +158,7 @@ export const AccountRole = {
 } as const;
 
 /**
- * A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.
+ * A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.
  */
 export type Tier = typeof Tier[keyof typeof Tier];
 

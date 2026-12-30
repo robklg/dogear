@@ -313,6 +313,31 @@ async def test_a_parent_gets_the_birth_date_and_the_given_tier_of_a_reader(
     assert [found for found in accounts if found.name == "Bookworm"] == [changed]
 
 
+@pytest.mark.requirement("TIER-001")
+@pytest.mark.requirement("TIER-004")
+@pytest.mark.parametrize(
+    ("body", "tier"),
+    [
+        ({"birthDate": "2010-03-14", "givenTier": "starter"}, "starter"),
+        ({"givenTier": "explorer"}, "explorer"),
+        ({"birthDate": "2017-03-14"}, "explorer"),
+    ],
+    ids=["below the age", "without a birth date", "cleared"],
+)
+async def test_the_tier_of_a_reader_is_the_given_one_else_that_of_the_age(
+    wiring: Wiring, client: httpx.AsyncClient, body: dict[str, str], tier: str
+) -> None:
+    reader_id = await account_id_of(wiring, "Bookworm", "reader")
+    await signed_in_as_parent(wiring, client)
+    _ = await client.put(f"/accounts/{reader_id}/tier", json=SETTINGS)
+
+    response = await client.put(f"/accounts/{reader_id}/tier", json=body)
+
+    changed = models.Account.model_validate_json(response.content)
+    assert (response.status_code, changed.tier.root) == (httpx.codes.OK, tier)
+    assert ("givenTier" in response.json()) == ("givenTier" in body)
+
+
 @pytest.mark.requirement("TIER-004")
 async def test_a_reader_gets_the_tier_and_never_the_birth_date(
     wiring: Wiring, client: httpx.AsyncClient

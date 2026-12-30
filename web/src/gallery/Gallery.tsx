@@ -5,7 +5,9 @@ import type { ComponentChildren, JSX } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 
 import { AskFirst } from "../components/AskFirst";
+import { WriteSummary } from "../components/BookScreen";
 import { BalanceBlock } from "../components/BooksScreen";
+import { Skip } from "../components/SummaryScreen";
 import { CoverView } from "../components/CoverView";
 import { Findings } from "../components/Findings";
 import { Asked } from "../components/QuizScreen";
@@ -220,6 +222,94 @@ function PracticeScreens(): JSX.Element {
   );
 }
 
+/** The book of a reading session and how long it was read, as the screens of a stopped one show them. */
+function ReadBook({ moment }: { readonly moment?: string }): JSX.Element {
+  return (
+    <div>
+      <div class="session-book">
+        <Cover url={picture} title="The Fox and the Crow" />
+        <p class="about">The Fox and the Crow</p>
+      </div>
+      {moment === undefined ? null : <p class="hint moment">{moment}</p>}
+      <p class="hint">You read 3 pages for 20 minutes.</p>
+    </div>
+  );
+}
+
+interface SummarySampleProps {
+  readonly name: string;
+  readonly skippable?: boolean;
+  /** Of the screen that opens again after a skip. */
+  readonly moment?: string;
+}
+
+/** The summary screen: with the skip or without, before the hand-in or after it. */
+function SummarySample({ name, skippable = false, moment }: SummarySampleProps): JSX.Element {
+  return (
+    <div class="window" data-sample={name}>
+      <ScreenFrame
+        title="What did you read?"
+        back={nothing}
+        later={moment === undefined ? nothing : undefined}
+        primary={{ label: "Hand in", act: nothing, sendsFields: true, unavailable: true }}
+      >
+        <ReadBook {...(moment === undefined ? {} : { moment })} />
+        <TextArea
+          label="Say in your own words what happened."
+          hint="Who was in it? What happened?"
+          hintFirst
+          value=""
+          onChange={nothing}
+        />
+        {skippable ? <Skip skip={nothing} /> : null}
+      </ScreenFrame>
+    </div>
+  );
+}
+
+const withoutSummary = scoreWith(["reading", 20], ["streak", 5], ["right_answers", 4]);
+
+/** The skip of a summary and the ways back to it (SCREEN-106, SCREEN-107). */
+function SkipSamples(): JSX.Element {
+  return (
+    <>
+      <SummarySample name="summary-explorer" skippable />
+      <SummarySample name="summary-navigator" />
+      <div class="window" data-sample="summary-starter">
+        <ScreenFrame title="Ready to hand in?" back={nothing} later={nothing} primary={{ label: "Hand in", act: nothing }}>
+          <ReadBook />
+        </ScreenFrame>
+      </div>
+      <div class="window" data-sample="summary-skipped">
+        <ScreenFrame title="Well done!" back={nothing} primary={{ label: "Done", act: nothing }}>
+          <p class="hint">You can still write the summary until you answer a question.</p>
+          <Score score={withoutSummary} />
+          <div>
+            <p>Your questions are ready.</p>
+            <Button press={nothing}>Answer the questions</Button>
+          </div>
+          <ReadBook />
+          <p>Your reading is saved.</p>
+        </ScreenFrame>
+      </div>
+      <SummarySample name="summary-after-back" skippable moment="Saturday, March 14 at 4:20 PM" />
+      <div class="window" data-sample="book-write-summary">
+        <ScreenFrame title="The Fox and the Crow" back={nothing} primary={{ label: "Start reading", act: nothing }}>
+          <div class="session-book">
+            <Cover url={picture} title="The Fox and the Crow" />
+            <div class="about">
+              <p class="author">Aesop</p>
+              <p>You are at page 41 of 120.</p>
+            </div>
+          </div>
+          <Button press={nothing}>Answer the questions</Button>
+          <WriteSummary hint="summaryStillOpen" write={nothing} />
+        </ScreenFrame>
+      </div>
+    </>
+  );
+}
+
 /** A spine in the colour of a cover, as thick as the page count tells. */
 function spineOf(colour: readonly [number, number, number], pageCount: number): SpineShown {
   return { thickness: thicknessOf(pageCount), ...lookOf(colour) };
@@ -386,6 +476,7 @@ function Components(): JSX.Element {
           </ScreenFrame>
         </Window>
         <PracticeScreens />
+        <SkipSamples />
         <WordScreens />
         <ProgressScreens />
         <HouseholdSamples />

@@ -60,7 +60,7 @@ import type {
 } from "./ports";
 import { createReading, recordKey, version1Key, type Owner, type Reading } from "./reading";
 import { ACCOUNT_KEY, createSignIn, type SignIn } from "./sign-in";
-import { asksSummary } from "./tiers";
+import { asksSummary, canSkipSummary } from "./tiers";
 import { createSignInForm, type SignInForm } from "./sign-in-form";
 import { createSignOut, type SignOut } from "./sign-out";
 import { createUnfinished, type Unfinished } from "./unfinished";
@@ -325,11 +325,21 @@ export function createLogic(ports: LogicPorts): Logic {
   });
   // The goals of the shown reading session and the tier that the account has now. `reading` is
   // made below, and is read only once it is.
+  const tier = computed(() => deviceAccount.value?.tier ?? "navigator");
+  /** Whether the shown reading session is one whose skipped summary the reader can still write. */
+  const isSkipped = computed(() => {
+    const shown = reading.session.value;
+    return shown.kind === "submitted" && shown.draft !== undefined;
+  });
   const summaryAsked = computed((): boolean => {
     const shown = reading.session.value;
     const held = shown.kind === "none" ? undefined : reading.sessions.value.find(({ id }) => id === shown.id);
-    return asksSummary(deviceAccount.value?.tier ?? "navigator", held?.goals ?? []);
+    // A summary that was asked once stays asked, whatever tier the account has now.
+    return isSkipped.value || asksSummary(tier.value, held?.goals ?? []);
   });
+  const summarySkippable = computed(
+    () => isSkipped.value || (summaryAsked.value && canSkipSummary(tier.value)),
+  );
   // A language that the app has no text for counts as none.
   const appLanguage = computed(() => {
     const chosen = deviceAccount.value?.appLanguage;
@@ -600,6 +610,7 @@ export function createLogic(ports: LogicPorts): Logic {
     scanning,
     bookmarks,
     summaryAsked,
+    summarySkippable,
     isOnboarding: onboarding.isOpen,
     chosenReader,
     household,

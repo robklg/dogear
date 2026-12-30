@@ -89,11 +89,30 @@ test("SCREEN-015 SCREEN-099 the gallery shows the screens of a parent", () => {
         "reader-session-offline",
         "reader-graphs",
         "reader-settings",
+        "reader-settings-above",
+        "reader-settings-below",
+        "reader-settings-no-birth-date",
         "reader-settings-edit",
         "account",
         "books",
       ].map((name) => `parent-${name}`),
     );
+  }
+});
+
+test("SCREEN-106 SCREEN-107 the gallery shows the skip of a summary and the ways back to it", () => {
+  render(<Gallery />);
+
+  for (const theme of ["light", "dark"]) {
+    const samples = screen.getByRole("region", { name: `The ${theme} theme` });
+    const names = Array.from(
+      samples.querySelectorAll<HTMLElement>("[data-sample^='summary-'], [data-sample='book-write-summary']"),
+      (sample) => sample.getAttribute("data-sample"),
+    );
+    expect(names).toEqual([
+      ...["explorer", "navigator", "starter", "skipped", "after-back"].map((name) => `summary-${name}`),
+      "book-write-summary",
+    ]);
   }
 });
 

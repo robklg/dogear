@@ -124,7 +124,7 @@ class Tier(RootModel[Literal["starter", "explorer", "navigator"]]):
     root: Annotated[
         Literal["starter", "explorer", "navigator"],
         Field(
-            description="A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.",
+            description="A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.",
             examples=["explorer"],
         ),
     ]

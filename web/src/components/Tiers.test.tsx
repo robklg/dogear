@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { createLogic, type Account } from "../logic";
 import { knownLanguage } from "../mock/language";
@@ -110,7 +110,7 @@ test.each([
   },
 );
 
-test.each(["explorer", "navigator"] as const)(
+test.each(["navigator"] as const)(
   "SCREEN-031 SCREEN-026 a reader of the tier %s with the goal comprehension has to write a summary",
   async (tier) => {
     const { server } = await deviceAfterReading({ ...young, tier });
@@ -326,20 +326,36 @@ function tierOptions(): (string | null)[] {
     .map((option) => option.textContent);
 }
 
-test("SCREEN-032 a reader has a birth date field without Edit, and no tier without a birth date", async () => {
-  await household();
+const UNKNOWN_AGE = "By age (Navigator)";
+const EVERY_TIER = ["Starter", "Explorer", "Navigator"];
+
+function chosenTier(): string | undefined {
+  return reader().getByLabelText<HTMLSelectElement>("Tier").selectedOptions[0]?.textContent ?? undefined;
+}
+
+test("SCREEN-032 without a birth date the parent is offered each tier and the tier by age", async () => {
+  const server = await household();
 
   expect(reader().getByLabelText("Birth date")).toBeTruthy();
-  expect(reader().queryByLabelText("Tier")).toBeNull();
+  expect(tierOptions()).toEqual([UNKNOWN_AGE, ...EVERY_TIER]);
+  expect(chosenTier()).toBe(UNKNOWN_AGE);
+  const setTier = vi.spyOn(server, "setTier");
+  choose("Tier", "Explorer");
+  await waitFor(() => {
+    expect(chosenTier()).toBe("Explorer");
+  });
+  expect(setTier).toHaveBeenLastCalledWith(bookworm.id, { givenTier: "explorer" });
 });
 
 const asked = "A summary is asked after reading, with the goal “Understanding what I read”.";
+const skippable = `${asked} The reader can skip it.`;
 const notAsked = "No summary is asked after reading.";
 
 test("SCREEN-031 the settings screen of a reader says whether a summary can be asked at a tier", async () => {
   await household();
   const section = screen.getByRole("main");
   expect(section.textContent).toContain(asked);
+  expect(section.textContent).not.toContain("The reader can skip it.");
 
   giveBirthDate(YOUNG);
   await waitFor(() => {
@@ -347,32 +363,62 @@ test("SCREEN-031 the settings screen of a reader says whether a summary can be a
   });
   choose("Tier", "Explorer");
   await waitFor(() => {
-    expect(section.textContent).toContain(asked);
+    expect(section.textContent).toContain(skippable);
   });
 });
 
-test("SCREEN-032 with a birth date the parent is offered the tiers above that of the age", async () => {
+test("SCREEN-032 with a birth date the parent is offered each tier, also below that of the age", async () => {
   await household();
 
-  giveBirthDate(YOUNG);
+  giveBirthDate("2000-01-01");
 
   await waitFor(() => {
-    expect(tierOptions()).toEqual(["By age (Starter)", "Explorer", "Navigator"]);
+    expect(tierOptions()).toEqual(["By age (Navigator)", ...EVERY_TIER]);
   });
+  choose("Tier", "Starter");
   const section = screen.getByRole("main");
-  expect(section.textContent).toContain(notAsked);
-  choose("Tier", "Navigator");
+  await waitFor(() => {
+    expect(section.textContent).toContain(notAsked);
+  });
+  expect(chosenTier()).toBe("Starter");
+  choose("Tier", "By age (Navigator)");
   await waitFor(() => {
     expect(section.textContent).toContain(asked);
   });
+  expect(chosenTier()).toBe("By age (Navigator)");
+});
+
+test("SCREEN-032 a given tier that equals that of the age shows as given, and stays without a birth date", async () => {
+  await household();
+  giveBirthDate("2000-01-01");
+  await waitFor(() => {
+    expect(tierOptions()[0]).toBe("By age (Navigator)");
+  });
+  choose("Tier", "Navigator");
+  await waitFor(() => {
+    expect(chosenTier()).toBe("Navigator");
+  });
+
+  giveBirthDate("");
+  await waitFor(() => {
+    expect(tierOptions()[0]).toBe(UNKNOWN_AGE);
+  });
+  expect(chosenTier()).toBe("Navigator");
+
+  giveBirthDate(YOUNG);
+  await waitFor(() => {
+    expect(tierOptions()[0]).toBe("By age (Starter)");
+  });
+  expect(chosenTier()).toBe("Navigator");
 });
 
 test("SCREEN-032 a date is saved when the parent leaves the field, and not while they type", async () => {
   await household();
   giveBirthDate(YOUNG);
   await waitFor(() => {
-    expect(tierOptions()).toHaveLength(3);
+    expect(tierOptions()[0]).toBe("By age (Starter)");
   });
+  expect(tierOptions()).toHaveLength(4);
   choose("Tier", "Navigator");
   const section = screen.getByRole("main");
   await waitFor(() => {
@@ -383,7 +429,7 @@ test("SCREEN-032 a date is saved when the parent leaves the field, and not while
   enter("Birth date", "");
   enter("Birth date", YOUNG.replace("-01-01", "-01-02"));
   await settled();
-  expect(tierOptions()).toHaveLength(3);
+  expect(tierOptions()).toHaveLength(4);
   giveBirthDate(YOUNG.replace("-01-01", "-01-12"));
   await settled();
 
@@ -395,7 +441,7 @@ test("SCREEN-032 a date that is left incomplete changes nothing", async () => {
   await household();
   giveBirthDate(YOUNG);
   await waitFor(() => {
-    expect(tierOptions()).toHaveLength(3);
+    expect(tierOptions()[0]).toBe("By age (Starter)");
   });
   const field = reader().getByLabelText<HTMLInputElement>("Birth date");
 
@@ -405,7 +451,7 @@ test("SCREEN-032 a date that is left incomplete changes nothing", async () => {
   await settled();
 
   expect(field.value).toBe(YOUNG);
-  expect(tierOptions()).toHaveLength(3);
+  expect(tierOptions()).toHaveLength(4);
 });
 
 test("SCREEN-032 a year that is still being typed is not sent", async () => {
@@ -442,7 +488,7 @@ test.each([
     expect(said().alerts).toEqual([message]);
   });
   expect(reader().getByLabelText<HTMLInputElement>("Birth date").value).toBe("");
-  expect(reader().queryByLabelText("Tier")).toBeNull();
+  expect(chosenTier()).toBe(UNKNOWN_AGE);
 });
 
 test("SCREEN-031 the field stays while a reader clears it, also where the tier stops asking a summary", async () => {

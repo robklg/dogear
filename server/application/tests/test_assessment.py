@@ -317,6 +317,19 @@ async def test_the_worker_learns_the_passage_the_summary_and_the_ages_of_the_tie
     assert (request.youngest, request.oldest) == ages
 
 
+@pytest.mark.requirement("TIER-001")
+async def test_the_worker_learns_the_ages_of_a_given_tier_below_that_of_the_age(app: App) -> None:
+    async with app.database.begin() as work:
+        await work.accounts.set_tier(READER, BirthDate(date(2010, 1, 1)), "starter")
+    await read_session(app)
+    await complete_pages(app)
+
+    _ = await app.assessment.assess_next()
+
+    (request,) = app.assessor.assessed
+    assert (request.youngest, request.oldest) == (0, 8)
+
+
 @pytest.mark.requirement("ASM-014")
 @pytest.mark.parametrize("text", [None, ""])
 async def test_a_reading_session_without_text_gets_no_assessment(
@@ -573,6 +586,99 @@ async def test_without_a_summary_there_is_no_finding(app: App) -> None:
 
     assert app.database.state.assessments[SESSION].findings == ()
     assert (await quiz(app)).findings == ()
+
+
+def parts(view: QuizView) -> dict[str, int]:
+    assert view.score is not None
+    return {part.key: part.points for part in view.score.parts}
+
+
+async def add_summary(app: App) -> ReadingSessionView | Rejected[str]:
+    return await app.reading.submit_summary(READER, SESSION, SUMMARY, START + timedelta(minutes=30))
+
+
+@pytest.mark.requirement("SES-022")
+@pytest.mark.requirement("SCORE-004")
+async def test_a_later_summary_earns_its_points_and_changes_nothing_else(app: App) -> None:
+    await read_session(app, summary=None)
+    before = await quiz(app)
+    scans = dict(app.database.state.scans)
+    pending = app.database.pending_assessments()
+
+    added = await add_summary(app)
+
+    assert isinstance(added, ReadingSessionView)
+    assert added.quiz is not None
+    assert "summary" not in parts(before)
+    assert parts(added.quiz) == parts(before) | {"summary": 15}
+    assert app.database.pending_assessments() == pending
+    assert len(pending) == 1
+    assert app.database.state.scans == scans
+
+
+@pytest.mark.requirement("SES-022")
+async def test_an_assessment_that_is_not_made_yet_judges_a_later_summary(app: App) -> None:
+    await read_session(app, summary=None)
+    _ = await add_summary(app)
+    await complete_pages(app)
+
+    _ = await app.assessment.assess_next()
+
+    assert [request.summary for request in app.assessor.assessed] == [SUMMARY]
+    assert app.database.state.assessments[SESSION].findings != ()
+
+
+@pytest.mark.requirement("SES-022")
+async def test_an_assessment_that_was_made_stays_when_a_summary_follows(app: App) -> None:
+    _ = await assessment_of(app, summary=None, goals=COMPREHENSION)
+    made = app.database.state.assessments[SESSION]
+    asked = (await quiz(app)).questions
+
+    added = await add_summary(app)
+
+    assert isinstance(added, ReadingSessionView)
+    assert app.database.state.assessments[SESSION] == made
+    assert made.findings == ()
+    assert (await quiz(app)).questions == asked
+    assert app.database.pending_assessments() == []
+    assert len(app.assessor.assessed) == 1
+
+
+@pytest.mark.requirement("SES-022")
+@pytest.mark.parametrize("kind", ["basic", "inferential"])
+async def test_after_an_answer_no_summary_is_added(app: App, kind: QuestionKind) -> None:
+    _ = await assessment_of(app, summary=None, goals=COMPREHENSION)
+    asked = next(
+        each.question for each in (await quiz(app)).questions if each.question.kind == kind
+    )
+    answered = await app.reading.answer(READER, SESSION, asked.id, 0)
+
+    refused = await add_summary(app)
+
+    assert refused == Rejected("reading_session_not_awaiting_summary")
+    assert await app.reading.get(READER, SESSION) == answered
+
+
+@pytest.mark.requirement("SES-022")
+@pytest.mark.requirement("SES-003")
+async def test_a_repeated_later_summary_is_confirmed_after_an_answer(app: App) -> None:
+    _ = await assessment_of(app, summary=None)
+    _ = await add_summary(app)
+    await answer_all(app, "right")
+
+    repeated = await add_summary(app)
+
+    assert repeated == await app.reading.get(READER, SESSION)
+
+
+@pytest.mark.requirement("SES-022")
+async def test_a_reading_session_that_is_still_reading_takes_no_summary(app: App) -> None:
+    book = await add_book(app)
+    _ = await app.reading.start(READER, SESSION, book.id, START)
+
+    refused = await add_summary(app)
+
+    assert refused == Rejected("reading_session_not_awaiting_summary")
 
 
 @pytest.mark.requirement("QUIZ-002")

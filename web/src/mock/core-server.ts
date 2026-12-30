@@ -132,6 +132,8 @@ export interface RecordedReadingSession {
   readonly readingSession: ReadingSession;
   /** When the reader handed it in without a summary. */
   readonly completedAt?: string;
+  /** Set where the summary came after the questions were made, so no finding is about it. */
+  readonly summaryAfterQuestions?: boolean;
   /** The pages of each photo, by the identifier of the photo. */
   readonly scans?: Readonly<Record<string, readonly ScannedPage[]>>;
   /** The photos that are cut off. */
@@ -375,8 +377,8 @@ function withTier(account: Account, { birthDate, givenTier }: TierSettings): Acc
     birthDate === undefined
       ? undefined
       : (tiers.filter((tier) => yearsLater(birthDate, AGE_FROM[tier]) <= today).at(-1) ?? "starter");
-  const byAge = tierByAge ?? "navigator";
-  const tier = givenTier !== undefined && tiers.indexOf(givenTier) > tiers.indexOf(byAge) ? givenTier : byAge;
+  // A given tier stands in place of the tier of the age (TIER-001).
+  const tier = givenTier ?? tierByAge ?? "navigator";
   return {
     id,
     name,
@@ -1033,7 +1035,11 @@ function listedOf(household: Household, book: Book, found: RecordedReadingSessio
 /** A reading session with its pages, and once handed in with its questions and score. */
 function recordedOf(household: Household, found: RecordedReadingSession): ReadingSession {
   const quiz = handedIn(found) ? quizOf(scoredOf(household, found)) : {};
-  return { ...found.readingSession, ...progressOf(found), ...quiz };
+  const told: ReadingSession = { ...found.readingSession, ...progressOf(found), ...quiz };
+  if (found.summaryAfterQuestions === true) {
+    delete (told as { summaryFindings?: unknown }).summaryFindings;
+  }
+  return told;
 }
 
 /** A handed-in reading session of the reader as a parent is told it, or null where it is none. */
@@ -1352,11 +1358,13 @@ function handingIn(intervals: readonly ReadingInterval[] | undefined, complete: 
   };
 }
 
-// As the core server: the text is stored without its surrounding white space.
-function summarize({ text, writtenAt }: NewSummary): Step {
+// As the core server: the text is stored without its surrounding white space. A reading session that was handed in
+// without a summary takes one while no question of it has an answer (SES-022).
+function summarize({ text, writtenAt }: NewSummary, isAnswered: boolean): Step {
   const trimmed = text.trim();
   return (readingSession) => {
-    if (readingSession.state === "awaiting_summary") {
+    const isAddable = readingSession.state === "completed" && readingSession.summary === undefined && !isAnswered;
+    if (readingSession.state === "awaiting_summary" || isAddable) {
       if (trimmed === "") {
         return "summary_blank";
       }
@@ -1877,10 +1885,21 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
     stopReading: (sender, readingSessionId, { stoppedAt }) => step(sender, readingSessionId, stopAt(stoppedAt)),
     recordTimer: (sender, readingSessionId, { intervals }) =>
       step(sender, readingSessionId, (readingSession) => recordTimer(readingSession, intervals)),
-    submitSummary: (sender, readingSessionId, { unknownWords, intervals, ...summary }) =>
-      handIn(recorded(readingSessionId), unknownWords, () =>
-        step(sender, readingSessionId, handingIn(intervals, summarize(summary))),
-      ),
+    submitSummary: (sender, readingSessionId, { unknownWords, intervals, ...summary }) => {
+      const before = recorded(readingSessionId);
+      const isAnswered =
+        before !== undefined && askedOf(before).some(({ chosenOption }) => chosenOption !== undefined);
+      const outcome = handIn(before, unknownWords, () =>
+        step(sender, readingSessionId, handingIn(intervals, summarize(summary, isAnswered))),
+      );
+      const found = recorded(readingSessionId);
+      // The assessment was made without this summary, so it tells nothing of it.
+      const isLate = before?.readingSession.state === "completed" && before.questions !== undefined;
+      if (outcome.kind === "confirmed" && found !== undefined && isLate && before.readingSession.summary === undefined) {
+        record({ ...found, summaryAfterQuestions: true });
+      }
+      return outcome;
+    },
     completeWithoutSummary: (sender, readingSessionId, { completedAt, unknownWords, intervals }) => {
       const before = recorded(readingSessionId);
       const outcome = handIn(before, unknownWords, () =>
@@ -1889,7 +1908,8 @@ export function createCoreServer(store: HouseholdStore, rules: CoreServerRules):
           readingSessionId,
           handingIn(intervals, (readingSession) => {
             if (readingSession.state !== "awaiting_summary") {
-              return isSameMoment(completedAt, before?.completedAt)
+              // A summary that followed took the place of the hand-in without one.
+              return readingSession.summary === undefined && isSameMoment(completedAt, before?.completedAt)
                 ? readingSession
                 : "reading_session_not_awaiting_summary";
             }

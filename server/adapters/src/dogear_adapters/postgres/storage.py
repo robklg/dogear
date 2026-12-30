@@ -961,6 +961,13 @@ class PostgresReadingSessions(ReadingSessions):
             }
         )
         _ = await self.connection.execute(statement)
+        # A summary takes the place of a hand-in without one (SES-022), which a set moment tells.
+        handed_in_without = (
+            update(reading_sessions)
+            .where(session_key == session.id)
+            .values({session_completed_at: None})
+        )
+        _ = await self.connection.execute(handed_in_without)
 
     @override
     async def record_completion(self, session: CompletedWithoutSummary) -> None:

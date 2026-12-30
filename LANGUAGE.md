@@ -32,7 +32,9 @@ _Avoid_: wizard, tutorial
 
 **Birth date**: The day a reader was born. Only a parent sets it and sees it.
 
-**Tier**: A named level that decides how a reader is asked, whether a summary can be asked and for whom a retelling is written, by their age or as a parent gave it.
+**Tier**: A named level that decides how a reader is asked, whether a summary can be asked and skipped, and for whom a retelling is written: the given tier, else that of their age, else the highest.
+
+**Given tier**: The tier that a parent gave a reader. It stands in place of the tier of their age, above or below it, until a parent chooses the tier by age.
 
 ## Reading
 
@@ -50,7 +52,7 @@ _Avoid_: wizard, tutorial
 
 **Recognition**: The title, the author, the translator, the ISBN and the language of a book, as an LLM reads them from a photo of its cover or from a search text. A part it cannot read is missing. It is not stored.
 
-**Reading session**: A period in which a reader reads one book, in one or more reading intervals. It ends when the reader hands it in, with a summary or, where none is asked, without.
+**Reading session**: A period in which a reader reads one book, in one or more reading intervals. It ends when the reader hands it in, with a summary or, where none is asked or the reader skips it, without.
 _Avoid_: sitting, reading block
 
 **Reading interval**: The time from one start of the timer of a reading session to the next stop. A reading session has one or more. Its day is the date on which it started, where the reader was.
@@ -132,6 +134,8 @@ _Avoid_: grid, rack
 
 **Summary**: What a reader writes in their own words after a reading session.
 _Avoid_: recap, synopsis
+
+**Skipped summary**: A summary that was asked of a reader of the tier explorer and that they went on without. It earns no points. The reader can still write it until a question of the reading session has an answer.
 
 **Quiz**: A short set of questions about a passage that tests comprehension.
 _Avoid_: exam, questionnaire

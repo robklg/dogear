@@ -694,8 +694,8 @@ def _add_submit_summary(
         operation_id="submitSummary",
         tags=["reading"],
         summary="Complete a reading session with a summary of the passage",
-        description="A repeat with the same content returns the recorded reading session.",
-        response_description="The summary is stored. Its assessment follows.",
+        description="It also takes a summary of a reading session that was handed in without one, while no question of it has an answer. The summary takes the place of that hand-in, and the questions stay as they are. A repeat with the same content returns the recorded reading session.",
+        response_description="The summary is stored. An assessment that is not made yet judges it.",
         dependencies=wiring.dependencies.get("submit_summary"),
     )
 

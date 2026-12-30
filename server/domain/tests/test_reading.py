@@ -9,10 +9,12 @@ from dogear_domain.reading import (
     AwaitingSummary,
     Completed,
     CompletedWithoutSummary,
+    Pause,
     Reading,
     StatedReadingTime,
     Summary,
     SummaryText,
+    add_summary,
     complete_with_summary,
     complete_without_summary,
     dated,
@@ -284,6 +286,63 @@ def test_a_handed_in_session_takes_no_summary_and_no_stop() -> None:
     assert summarised == Rejected("reading_session_not_awaiting_summary")
     assert stopped == Rejected("reading_session_not_reading")
     assert may_discard(HANDED_IN) == Rejected("reading_session_completed")
+
+
+@pytest.mark.requirement("SES-022")
+@pytest.mark.parametrize("at", [STOP, WRITTEN], ids=["at the stop", "later"])
+def test_a_summary_takes_the_place_of_a_hand_in_without_one(at: datetime) -> None:
+    handed_in = replace(
+        HANDED_IN,
+        goals=("comprehension",),
+        day=START.date(),
+        pauses=(Pause(START + timedelta(minutes=5), START + timedelta(minutes=8), START.date()),),
+    )
+
+    added = add_summary(handed_in, SUMMARY, f"  {TEXT}\n", at, answered=False)
+
+    assert added == Completed(
+        id=SESSION,
+        reader=READER,
+        book=BOOK,
+        started_at=START,
+        stopped_at=STOP,
+        summary=Summary(id=SUMMARY, text=SummaryText(TEXT), written_at=at),
+        goals=handed_in.goals,
+        day=handed_in.day,
+        pauses=handed_in.pauses,
+    )
+    assert isinstance(added, Completed)
+    assert state_reading_time(added, 10, at=LATER) == state_reading_time(handed_in, 10, at=LATER)
+
+
+@pytest.mark.requirement("SES-022")
+def test_a_summary_after_an_answer_is_refused() -> None:
+    added = add_summary(HANDED_IN, SUMMARY, TEXT, WRITTEN, answered=True)
+
+    assert added == Rejected("reading_session_not_awaiting_summary")
+
+
+@pytest.mark.requirement("SES-022")
+@pytest.mark.parametrize(
+    ("text", "at", "code"),
+    [
+        (" \n ", WRITTEN, "summary_blank"),
+        ("a" * 4001, WRITTEN, "summary_too_long"),
+        (TEXT, STOP - timedelta(seconds=1), "summary_written_before_stop"),
+    ],
+    ids=["blank", "too long", "before the stop"],
+)
+def test_a_summary_after_a_hand_in_is_checked_as_any_summary(
+    text: str, at: datetime, code: str
+) -> None:
+    assert add_summary(HANDED_IN, SUMMARY, text, at, answered=False) == Rejected(code)
+
+
+@pytest.mark.requirement("SES-022")
+def test_the_longest_summary_is_added() -> None:
+    added = add_summary(HANDED_IN, SUMMARY, "a" * 4000, WRITTEN, answered=False)
+
+    assert isinstance(added, Completed)
 
 
 @pytest.mark.requirement("SES-014")

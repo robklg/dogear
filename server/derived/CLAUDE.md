@@ -7,11 +7,11 @@ nothing and is synchronous.
 ## Requirements
 
 ### TIER-001 The tier of a reader
-The core server shall derive the tier of an account as the higher of the tier of
-its age and the tier a parent gave it, and as the highest tier where it has no
-birth date.
-Rationale: a parent can ask more of a reader than their age does. An account
-without a birth date is asked as the oldest readers are.
+The core server shall derive the tier of an account as the tier that a parent
+gave it, above or below that of its age, else as the tier of its age, and as the
+highest tier where it has neither a given tier nor a birth date.
+Rationale: an age is only the default, and a parent knows what suits a reader.
+What a parent chose stays after a birthday, until they choose the tier by age.
 
 ### SCORE-001 Understanding
 The core server shall derive the understanding of a reading session as 100 less

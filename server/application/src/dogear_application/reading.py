@@ -84,6 +84,7 @@ from dogear_domain.reading import (
     ScanRejection,
     StopRejection,
     SummaryRejection,
+    add_summary,
     complete_with_summary,
     complete_without_summary,
     dated,
@@ -457,7 +458,17 @@ class ReadingUseCases:
             timed = with_intervals(session, intervals)
             if isinstance(timed, Rejected):
                 return timed
-            completed = complete_with_summary(timed, SummaryId(self.identifiers.new()), text, at)
+            summary_id = SummaryId(self.identifiers.new())
+            if isinstance(timed, CompletedWithoutSummary):
+                # The hold on the session makes this and an answer take turns.
+                answered = bool(await work.assessments.answers(session_id))
+                added = add_summary(timed, summary_id, text, at, answered=answered)
+                if isinstance(added, Rejected):
+                    return added
+                # The hand-in stored all else already (SES-022).
+                await work.reading_sessions.record_summary(added)
+                return await view_of(work, added)
+            completed = complete_with_summary(timed, summary_id, text, at)
             if isinstance(completed, Rejected):
                 return completed
             if completed != session:

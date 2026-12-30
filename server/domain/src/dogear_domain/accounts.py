@@ -74,7 +74,7 @@ class Account:
     role: Role
     book_languages: tuple[Language, ...] = ()
     birth_date: BirthDate | None = None
-    # A tier that a parent gave. It only raises the tier of the age.
+    # A tier that a parent gave. It stands in place of the tier of the age.
     given_tier: Tier | None = None
     # The language of the app for this account. Without one, the browser decides.
     app_language: Language | None = None

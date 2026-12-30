@@ -42,6 +42,7 @@ import {
   shownReaderSession,
   type ReadingSessionInFull,
   type ShownReaderSession,
+  type TierEditor,
 } from "../logic";
 
 const nothing = (): void => undefined;
@@ -341,6 +342,35 @@ const hint = { message: "readerFiguresHint", values: { reader: "Bookworm" } } as
 const unchanged = async (): Promise<void> => Promise.resolve();
 const bookLanguages = ["nl", "en"].flatMap((code) => languageCodeOf(code) ?? []);
 
+const tierNames = { starter: "tierStarter", explorer: "tierExplorer", navigator: "tierNavigator" } as const;
+
+/** The tier field of a reader with this birth date, or none where it is empty. */
+function tierOf(
+  birthDate: string,
+  byAge: keyof typeof tierNames,
+  given: "" | keyof typeof tierNames,
+  summaryHint: "tierAsksNoSummary" | "tierAsksSkippableSummary" | "tierAsksSummary",
+): TierEditor {
+  return {
+    birthDate: signal(birthDate),
+    choices: signal([
+      { value: "", name: tierNames[byAge], byAge: true },
+      ...(["starter", "explorer", "navigator"] as const).map((tier) => ({
+        value: tier,
+        name: tierNames[tier],
+        byAge: false,
+      })),
+    ]),
+    chosen: signal(given),
+    hint: signal(summaryHint),
+    pending: signal(false),
+    failure: signal(null),
+    clearFailure: nothing,
+    setBirthDate: unchanged,
+    choose: unchanged,
+  };
+}
+
 const reader: ReaderMember = {
   id: "reader",
   name: "Bookworm",
@@ -360,20 +390,7 @@ const reader: ReaderMember = {
     add: unchanged,
     remove: unchanged,
   },
-  tier: {
-    birthDate: signal("2018-03-14"),
-    choices: signal([
-      { value: "", name: "tierStarter" },
-      { value: "explorer", name: "tierExplorer" },
-    ] as const),
-    chosen: signal(""),
-    canAskSummary: signal(false),
-    pending: signal(false),
-    failure: signal(null),
-    clearFailure: nothing,
-    setBirthDate: unchanged,
-    choose: unchanged,
-  },
+  tier: tierOf("2018-03-14", "starter", "", "tierAsksNoSummary"),
   appLanguageText: signal("Same as this device"),
   bookLanguageNames: signal(["Dutch", "English"]),
 };
@@ -419,12 +436,18 @@ function AppBar(): JSX.Element {
   );
 }
 
-function SettingsSample({ name, editing }: { readonly name: string; readonly editing: boolean }): JSX.Element {
+interface SettingsSampleProps {
+  readonly name: string;
+  readonly editing: boolean;
+  readonly tier?: TierEditor;
+}
+
+function SettingsSample({ name, editing, tier = reader.tier }: SettingsSampleProps): JSX.Element {
   return (
     <Sample name={name}>
       <ScreenFrame title="Settings of Bookworm" back={nothing}>
         <ReaderSettings
-          reader={reader}
+          reader={{ ...reader, tier }}
           editing={editing}
           action={editing ? "doneAction" : "readerSettingsEdit"}
           toggle={nothing}
@@ -496,6 +519,21 @@ export function HouseholdSamples(): JSX.Element {
         </ScreenFrame>
       </Sample>
       <SettingsSample name="parent-reader-settings" editing={false} />
+      <SettingsSample
+        name="parent-reader-settings-above"
+        editing={false}
+        tier={tierOf("2018-03-14", "starter", "navigator", "tierAsksSummary")}
+      />
+      <SettingsSample
+        name="parent-reader-settings-below"
+        editing={false}
+        tier={tierOf("2010-03-14", "navigator", "explorer", "tierAsksSkippableSummary")}
+      />
+      <SettingsSample
+        name="parent-reader-settings-no-birth-date"
+        editing={false}
+        tier={tierOf("", "navigator", "", "tierAsksSummary")}
+      />
       <SettingsSample name="parent-reader-settings-edit" editing />
       <Sample name="parent-account">
         <ScreenFrame title="Your account" back={nothing}>

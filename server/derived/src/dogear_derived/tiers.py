@@ -35,14 +35,12 @@ def ages_of(tier: Tier) -> tuple[int, int | None]:
 
 
 def tier_of(account: Account, day: date) -> Tier:
-    """The higher of the tier of the age and the tier a parent gave.
+    """The tier a parent gave, above or below that of the age, else that of the age.
 
-    An account without a birth date has the highest tier, so nothing is asked less of it.
+    An account with neither has the highest tier, so nothing is asked less of it.
     """
+    if account.given_tier is not None:
+        return account.given_tier
     if account.birth_date is None:
         return TIERS[-1]
-    by_age = tier_by_age(account.birth_date, day)
-    given = account.given_tier
-    if given is None or TIERS.index(given) <= TIERS.index(by_age):
-        return by_age
-    return given
+    return tier_by_age(account.birth_date, day)

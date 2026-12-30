@@ -10,7 +10,7 @@ import type { KnownBooks } from "./reader-books";
 import type { FinishedBooks } from "./finished-books";
 import type { Household } from "./household";
 import type { JustFinished } from "./progress";
-import { formatElapsed, MINUTE, readingTimeInWords } from "./format";
+import { formatElapsed, MINUTE, momentInWords, readingTimeInWords } from "./format";
 import type { Account, RecordedReadingTime } from "./ports";
 import { timeShown, type TimeShown } from "./reading-time";
 import type { Navigation, Route } from "./navigation";
@@ -79,6 +79,26 @@ export interface View {
   readonly summaryOptional: ReadonlySignal<boolean>;
   /** Whether the draft can be handed in: within the limit, and not blank unless a summary is optional. */
   readonly canHandIn: ReadonlySignal<boolean>;
+  /** Whether the summary screen offers to skip the summary (SCREEN-106). */
+  readonly summarySkippable: ReadonlySignal<boolean>;
+  /** Whether the summary screen is that of a handed-in reading session whose summary was skipped. */
+  readonly writingSummary: ReadonlySignal<boolean>;
+  /** When that reading session stopped, as a person reads it, or null on every other screen. */
+  readonly summaryMoment: ReadonlySignal<string | null>;
+  /** Whether the reader of the submitted reading session can still write its skipped summary (SCREEN-107). */
+  readonly canWriteSummary: ReadonlySignal<boolean>;
+  /** What the screen of the submitted reading session says about that, or null. */
+  readonly summaryStillOpen: ReadonlySignal<MessageKey | null>;
+  /** The reading session of the current book whose skipped summary the book screen offers, or null. */
+  readonly skippedOfBook: ReadonlySignal<string | null>;
+  /** What the book screen says beside that offer, or null. */
+  readonly bookSummaryHint: ReadonlySignal<MessageKey | null>;
+  /** Open the summary screen of a reading session with a skipped summary. */
+  readonly writeSummary: (readingSessionId: string) => void;
+  /** Go back from it to the screen that it was opened from. It sends nothing, and the typed text stays. */
+  readonly leaveSummary: () => void;
+  /** Skip the summary, or on the reopened screen leave it. */
+  readonly skipSummary: () => void;
   /** How many characters the summary still has, or has too many: a message and its value. Null far from the limit. */
   readonly summaryRoom: ReadonlySignal<{ readonly message: MessageKey; readonly values: { readonly count: string } } | null>;
   /** That the draft nears or passes the limit, or null. It changes at those two points and not at each key. */
@@ -122,17 +142,23 @@ export interface ViewPorts {
     | "leaveSubmitted"
     | "setAside"
     | "statedTimes"
+    | "skipSummary"
+    | "openSkipped"
+    | "answeredElsewhere"
+    | "leftSkipped"
   >;
   /** The reading time that the core server counts for the submitted reading session, once it has told one. */
   readonly recordedTime: ReadonlySignal<RecordedReadingTime | undefined>;
   readonly books: Pick<Books, "titleOf" | "coverOf" | "current" | "notice" | "fromDevice">;
   readonly navigation: Pick<Navigation, "route" | "home" | "open">;
   readonly scanning: Pick<Scanning, "pages" | "sending" | "waiting" | "unread">;
-  readonly bookmarks: Pick<Bookmarks, "has">;
+  readonly bookmarks: Pick<Bookmarks, "has" | "readingSessionId">;
   readonly finishedBooks: Pick<FinishedBooks, "isFinished">;
   readonly justFinished: ReadonlySignal<JustFinished | null>;
   /** Whether the shown reading session asks a summary to hand in. */
   readonly summaryAsked: ReadonlySignal<boolean>;
+  /** Whether the reader of the shown reading session can skip the summary. */
+  readonly summarySkippable: ReadonlySignal<boolean>;
   /** Whether the onboarding stands in place of the chosen screen. */
   readonly isOnboarding: ReadonlySignal<boolean>;
   readonly chosenReader: Pick<ChosenReader, "held">;
@@ -280,9 +306,38 @@ export function createView(ports: ViewPorts): View {
     return ofBook === "book" && books.current.value === null ? "books" : ofBook;
   });
 
-  const screen = computed(() =>
+  const beneath = computed(() =>
     screenFor(signIn.state.value, session.value, route.value, ports.isOnboarding.value),
   );
+  /** Whether the reader of the shown reading session can still write its skipped summary. */
+  const canWriteSummary = computed(() => session.value.kind === "submitted" && session.value.draft !== undefined);
+  // The reading session whose skipped summary the reader writes. It opens over the screen of the submitted reading
+  // session or over its book screen, and has no path of its own: a reload lands beneath.
+  const writing = signal<string | null>(null);
+  const screen = computed<Screen>(() => {
+    const under = beneath.value;
+    const shown = session.value;
+    const isWriting = shown.kind === "submitted" && shown.id === writing.value && canWriteSummary.value;
+    return isWriting && (under === "submitted" || under === "book") ? "summary" : under;
+  });
+  function leaveSummary(): void {
+    const id = writing.peek();
+    if (id !== null) {
+      writing.value = null;
+      reading.leftSkipped(id);
+    }
+  }
+  // Another screen beneath, as after the browser's own Back, leaves the summary.
+  beneath.subscribe(leaveSummary);
+  const skippedOfBook = computed(() => {
+    const bookId = books.current.value?.id;
+    const marked = reading.sessions.value.filter((held) => held.skipped === true && held.bookId === bookId);
+    const [last] = marked.toSorted((one, other) => Date.parse(other.startedAt ?? "") - Date.parse(one.startedAt ?? ""));
+    return last?.id ?? null;
+  });
+  /** An answer from elsewhere makes the hint untrue: the way back only keeps the typed text then. */
+  const hintOf = (id: string): MessageKey | null =>
+    reading.answeredElsewhere.value.has(id) ? null : "summaryStillOpen";
   const draft = computed(() => draftOf(session.value));
   const room = computed(() => roomFor(draft.value));
 
@@ -350,7 +405,43 @@ export function createView(ports: ViewPorts): View {
       const { kind, count } = room.value;
       return { message: ROOM[kind][count === 1 ? "one" : "many"], values: { count: String(count) } };
     }),
-    summaryRoomNotice: computed(() => (room.value === null ? null : ROOM[room.value.kind].notice)),
+    // A handed-in reading session shows its field only on the summary screen.
+    summaryRoomNotice: computed(() => {
+      const isHidden = session.value.kind === "submitted" && screen.value !== "summary";
+      return room.value === null || isHidden ? null : ROOM[room.value.kind].notice;
+    }),
+    summarySkippable: ports.summarySkippable,
+    writingSummary: computed(() => screen.value === "summary" && session.value.kind === "submitted"),
+    summaryMoment: computed(() => {
+      const shown = session.value;
+      return screen.value === "summary" && shown.kind === "submitted"
+        ? momentInWords(shown.stoppedAt, locale.value)
+        : null;
+    }),
+    canWriteSummary,
+    summaryStillOpen: computed(() => {
+      const shown = session.value;
+      return shown.kind === "submitted" && canWriteSummary.value ? hintOf(shown.id) : null;
+    }),
+    skippedOfBook,
+    bookSummaryHint: computed(() => {
+      const id = skippedOfBook.value;
+      // The questions on the book screen are those of the bookmark. Answering those of another one ends nothing here.
+      const beside = bookmarks.readingSessionId.value;
+      return id === null || (beside !== null && beside !== id) ? null : hintOf(id);
+    }),
+    writeSummary: (id) => {
+      reading.openSkipped(id);
+      writing.value = id;
+    },
+    leaveSummary,
+    skipSummary: () => {
+      if (writing.peek() === null) {
+        reading.skipSummary();
+      } else {
+        leaveSummary();
+      }
+    },
     summary: computed(() => summaryOf(session.value)),
     summarySaved: computed(
       () => summaryOf(session.value) !== "" && summaryIsSaved(session.value, reading.sessions.value),

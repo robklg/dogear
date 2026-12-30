@@ -11,7 +11,7 @@ from dogear_application.ports import CheckedBreak, ReadPages
 from dogear_application.quiz import QuizView
 from dogear_application.reading import ReadingSessionView, ReadingUseCases
 from dogear_derived.speed import ReadingTime
-from dogear_domain.accounts import BirthDate
+from dogear_domain.accounts import BirthDate, Tier
 from dogear_domain.books import Book
 from dogear_domain.identifiers import AccountId, BookId, ReadingSessionId, ScanId
 from dogear_domain.reading import ReadPage
@@ -111,6 +111,20 @@ def counted(minutes: int, *, asked: bool) -> ReadingTime:
 async def test_the_points_of_a_timer_that_ran_on_are_those_of_the_likely_time(
     reading: ReadingUseCases, books: BookUseCases
 ) -> None:
+    await hand_in(reading, await add_book(books))
+
+    assert await told(reading) == (40, counted(20, asked=True))
+
+
+@pytest.mark.requirement("TIER-001")
+@pytest.mark.requirement("SPEED-003")
+@pytest.mark.parametrize("given", [None, "starter", "explorer", "navigator"])
+async def test_a_given_tier_changes_no_usual_reading_speed(
+    reading: ReadingUseCases, books: BookUseCases, database: MemoryDatabase, given: Tier | None
+) -> None:
+    async with database.begin() as work:
+        await work.accounts.set_tier(READER, BirthDate(BORN), given)
+
     await hand_in(reading, await add_book(books))
 
     assert await told(reading) == (40, counted(20, asked=True))

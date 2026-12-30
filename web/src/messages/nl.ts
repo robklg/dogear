@@ -304,6 +304,7 @@ export const nl: Messages = {
   tierExplorer: "Ontdekker",
   tierNavigator: "Navigator",
   tierAsksSummary: "Na het lezen wordt een samenvatting gevraagd, met het doel “{goal}”.",
+  tierAsksSkippableSummary: "Na het lezen wordt een samenvatting gevraagd, met het doel “{goal}”. De lezer kan die overslaan.",
   tierAsksNoSummary: "Na het lezen wordt geen samenvatting gevraagd.",
 
   readingTitle: "Je bent aan het lezen",
@@ -326,6 +327,10 @@ export const nl: Messages = {
   summaryHint: "Wie kwamen erin voor? Wat gebeurde er?",
   summaryLabel: "Vertel in je eigen woorden wat er gebeurde.",
   submitSummaryAction: "Inleveren",
+  skipSummaryAction: "Samenvatting overslaan",
+  skipSummaryCost: "Als je hem overslaat, verdien je geen ezelsoren voor een samenvatting.",
+  writeSummaryAction: "Schrijf een samenvatting",
+  summaryStillOpen: "Je kunt de samenvatting nog schrijven tot je een vraag beantwoordt.",
   summaryCharacterLeft: "Nog {count} teken over",
   summaryCharactersLeft: "Nog {count} tekens over",
   summaryCharacterTooMany: "{count} teken te veel",

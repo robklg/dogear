@@ -137,8 +137,8 @@ not tell when that is.
 ### TIER-002 Bounds of a birth date
 If a birth date lies after tomorrow or more than 120 years ago, then the core
 server shall refuse it.
-Rationale: an age decides the tier of a reader. Time zones ahead of the core
-server reach tomorrow first.
+Rationale: the default tier and the usual reading speed follow from a birth
+date. Time zones ahead of the core server reach tomorrow first.
 
 ### TIER-003 Who sets a tier
 If an account that is not a parent sets a birth date or a tier, or a parent sets
@@ -152,6 +152,16 @@ server shall complete it at that moment, whatever the tier.
 Rationale: the app decides who may leave out a summary. A reader can send days
 later, after a birthday or a change by a parent, and a refusal would leave the
 reading session stuck.
+
+### SES-022 A summary after a hand-in without one
+When a summary comes of a reading session that was handed in without one, the
+core server shall record it in place of that hand-in, which it then refuses if
+repeated, and change nothing else, while no question of that reading session has
+an answer, and else refuse the summary with
+`reading_session_not_awaiting_summary`.
+Rationale: a reader who skipped the summary can change their mind. The questions
+tell what happened, so a summary after their answers is no practice. The device
+replaces the empty hand-in, so its late repeat says nothing new.
 
 ### SES-010 Stated reading time
 The core server shall record for a handed-in reading session the reading time

@@ -1,7 +1,7 @@
 import type { ComponentChildren, JSX } from "preact";
 
 import type { Book, Logic, ShownBookmark } from "../logic";
-import { fill, messages } from "../messages";
+import { fill, messages, type MessageKey } from "../messages";
 import { changeScreen } from "../motion";
 import { ChallengeNote } from "./ChallengeNote";
 import { DeleteBook } from "./DeleteBook";
@@ -82,6 +82,36 @@ function OpenQuestions({ logic }: { readonly logic: Logic }): JSX.Element | null
   );
 }
 
+/** The offer to write a skipped summary, with until when where that can be said. */
+export function WriteSummary({
+  hint,
+  write,
+}: {
+  readonly hint: MessageKey | null;
+  readonly write: () => void;
+}): JSX.Element {
+  const text = messages.value;
+  return (
+    <div>
+      <Button press={write}>{text.writeSummaryAction}</Button>
+      {hint === null ? null : <p class="hint">{text[hint]}</p>}
+    </div>
+  );
+}
+
+/** The way to a skipped summary of this book, while the reader can still write it. */
+function SkippedSummary({ logic }: { readonly logic: Logic }): JSX.Element | null {
+  const id = logic.view.skippedOfBook.value;
+  return id === null ? null : (
+    <WriteSummary
+      hint={logic.view.bookSummaryHint.value}
+      write={() => {
+        logic.view.writeSummary(id);
+      }}
+    />
+  );
+}
+
 /** Start to read, or go on where a reading session is unfinished. Each of several has its own way on. */
 function primaryOf(logic: Logic, title: string): PrimaryAction | undefined {
   const text = messages.value;
@@ -115,6 +145,7 @@ function Parts({ logic, book, beforeStart }: PartsProps): JSX.Element {
       <SoFar logic={logic} />
       {last === null ? null : <LastTime logic={logic} shown={last} />}
       <OpenQuestions logic={logic} />
+      <SkippedSummary logic={logic} />
       <EndActions>
         <FinishBook logic={logic} bookId={book.id} />
         <DeleteBook logic={logic} bookId={book.id} />

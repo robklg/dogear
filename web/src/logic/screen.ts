@@ -64,7 +64,7 @@ export function summaryIsSaved(session: DeviceReadingSession, held: readonly Hel
 }
 
 export function draftOf(session: DeviceReadingSession): string {
-  return session.kind === "awaitingSummary" ? session.draft : "";
+  return session.kind === "awaitingSummary" || session.kind === "submitted" ? (session.draft ?? "") : "";
 }
 
 export function summaryOf(session: DeviceReadingSession): string {

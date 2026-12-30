@@ -715,7 +715,7 @@
    "put": {
     "operationId": "setTier",
     "summary": "Set the birth date of a reader and the tier a parent gives",
-    "description": "Both values replace the earlier ones, and one that is left out is cleared. The tier of an account is the higher of the tier of its age and the given tier, and the highest one without a birth date. Only a parent sets them, and only for a reader.",
+    "description": "Both values replace the earlier ones, and one that is left out is cleared. The tier of an account is the given tier, else the tier of its age, else the highest one. Only a parent sets them, and only for a reader.",
     "tags": [
      "accounts"
     ],
@@ -2259,7 +2259,7 @@
    "put": {
     "operationId": "submitSummary",
     "summary": "Complete a reading session with a summary of the passage",
-    "description": "A repeat with the same content returns the recorded reading session.",
+    "description": "It also takes a summary of a reading session that was handed in without one, while no question of it has an answer. The summary takes the place of that hand-in, and the questions stay as they are. A repeat with the same content returns the recorded reading session.",
     "tags": [
      "reading"
     ],
@@ -2280,7 +2280,7 @@
     },
     "responses": {
      "200": {
-      "description": "The summary is stored. Its assessment follows.",
+      "description": "The summary is stored. An assessment that is not made yet judges it.",
       "content": {
        "application/json": {
         "schema": {
@@ -2324,7 +2324,7 @@
       "$ref": "#/components/responses/ReadingSessionUnknown"
      },
      "409": {
-      "description": "The reading session does not await a summary.",
+      "description": "The reading session does not await a summary, has another one, or has an answer to a question.",
       "content": {
        "application/json": {
         "schema": {
@@ -3918,7 +3918,7 @@
      "explorer",
      "navigator"
     ],
-    "description": "A named level that decides how a reader is asked and whether a summary can be asked. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.",
+    "description": "A named level that decides how a reader is asked and whether a summary can be asked and skipped: the given tier, else that of the age, else the highest. As givenTier the one a parent gave, and as tierByAge the one of the age alone; both present only for a parent.",
     "example": "explorer"
    },
    "Skill": {

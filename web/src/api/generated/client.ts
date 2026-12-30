@@ -864,7 +864,7 @@ export const getSetTierUrl = (accountId: string,) => {
 }
 
 /**
- * Both values replace the earlier ones, and one that is left out is cleared. The tier of an account is the higher of the tier of its age and the given tier, and the highest one without a birth date. Only a parent sets them, and only for a reader.
+ * Both values replace the earlier ones, and one that is left out is cleared. The tier of an account is the given tier, else the tier of its age, else the highest one. Only a parent sets them, and only for a reader.
  * @summary Set the birth date of a reader and the tier a parent gives
  */
 export const setTier = async (accountId: string,
@@ -2485,7 +2485,7 @@ export const getSubmitSummaryUrl = (readingSessionId: string,) => {
 }
 
 /**
- * A repeat with the same content returns the recorded reading session.
+ * It also takes a summary of a reading session that was handed in without one, while no question of it has an answer. The summary takes the place of that hand-in, and the questions stay as they are. A repeat with the same content returns the recorded reading session.
  * @summary Complete a reading session with a summary of the passage
  */
 export const submitSummary = async (readingSessionId: string,

@@ -446,6 +446,30 @@ class StorageContract:
         assert (held, read) == (HANDED_IN, HANDED_IN)
         assert list(unfinished) == []
 
+    @pytest.mark.requirement("SES-022")
+    async def test_a_summary_takes_the_place_of_a_hand_in_without_one(
+        self, database: Database
+    ) -> None:
+        async with database.begin() as work:
+            _ = await work.accounts.add(ACCOUNT, HASH)
+            await work.books.add(BOOK, NOW, ACCOUNT.id)
+            _ = await work.reading_sessions.add(READING)
+            await work.reading_sessions.record_stop(AWAITING)
+            await work.reading_sessions.record_completion(HANDED_IN)
+
+        async with database.begin() as work:
+            await work.reading_sessions.record_summary(COMPLETED)
+
+        async with database.begin() as work:
+            held = await work.reading_sessions.get(READING.id)
+            read = await work.reading_sessions.read(READING.id)
+            listed = await work.reading_sessions.handed_in(ACCOUNT.id)
+            unfinished = await work.reading_sessions.unfinished(ACCOUNT.id)
+
+        assert (held, read) == (COMPLETED, COMPLETED)
+        assert list(listed) == [COMPLETED]
+        assert list(unfinished) == []
+
     @pytest.mark.requirement("TIER-003")
     async def test_the_tier_settings_of_an_account_are_set_replaced_and_cleared(
         self, database: Database

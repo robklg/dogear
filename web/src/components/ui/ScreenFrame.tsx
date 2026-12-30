@@ -30,9 +30,9 @@ export interface PrimaryAction {
 interface ScreenFrameProps {
   readonly title: string;
   /** The way back to the screen before this one. The frame shows it at the top. */
-  readonly back?: () => void;
+  readonly back?: (() => void) | undefined;
   /** Leave the reading session for the books, and finish it later. The frame shows it at the top too. */
-  readonly later?: () => void;
+  readonly later?: (() => void) | undefined;
   /** Let the timer of the reading session run again. The frame shows it at the top, beside `later`. */
   readonly readOn?: (() => void) | undefined;
   /** The frame shows it at the bottom of the window, where a thumb reaches it. */

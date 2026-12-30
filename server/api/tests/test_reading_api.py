@@ -602,6 +602,48 @@ async def test_a_reader_hands_in_a_reading_session_without_a_summary(
     assert problem(discarded) == "reading_session_completed"
 
 
+@pytest.mark.requirement("SES-022")
+@pytest.mark.requirement("SCORE-004")
+async def test_a_summary_follows_a_hand_in_without_one(reader: httpx.AsyncClient) -> None:
+    _ = await started(reader)
+    _ = await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP})
+    body = {"completedAt": WRITTEN}
+    without = session(await reader.put(f"{SESSION}/completion", json=body))
+
+    added = session(await reader.put(f"{SESSION}/summary", json=SUMMARY))
+    empty = await reader.put(f"{SESSION}/completion", json=body)
+
+    assert without.earned == earned()
+    assert added.earned == earned(summary=15)
+    assert added.summary is not None
+    assert added.summary.text == SUMMARY["text"]
+    assert (empty.status_code, problem(empty)) == (409, "reading_session_not_awaiting_summary")
+
+
+@pytest.mark.requirement("SES-022")
+@pytest.mark.requirement("API-001")
+async def test_a_summary_after_an_answer_is_refused_with_a_code(
+    wiring: Wiring, reader: httpx.AsyncClient, page_reader: ScriptedPageReader
+) -> None:
+    page = ReadPage(number=12, text=LONG_PAGE, framing="whole", legibility="clear")
+    page_reader.answer = ReadPages(pages=[page], model="a-model")
+    _ = await started(reader)
+    _ = await reader.put(f"{SESSION}/stop", json={"stoppedAt": STOP})
+    photo = {"photo": PHOTO, "mediaType": "image/jpeg", "takenAt": STOP}
+    _ = await reader.put(SCAN, json=photo)
+    _ = await reader.put(f"{SESSION}/completion", json={"completedAt": WRITTEN})
+    _ = await reader.put(f"{SESSION}/assessment-request", json={"language": "en"})
+    assert await wiring.assessment.assess_next()
+    assessed = session(await reader.get(SESSION))
+    assert assessed.questions is not None
+    question = assessed.questions[0]
+    _ = await reader.put(f"{SESSION}/answers/{question.id}", json={"option": question.rightOption})
+
+    refused = await reader.put(f"{SESSION}/summary", json=SUMMARY)
+
+    assert (refused.status_code, problem(refused)) == (409, "reading_session_not_awaiting_summary")
+
+
 @pytest.mark.requirement("SES-002")
 @pytest.mark.requirement("API-001")
 async def test_a_refused_hand_in_names_the_reason_as_a_code(reader: httpx.AsyncClient) -> None:

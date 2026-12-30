@@ -601,7 +601,7 @@ def _add_set_tier(
         operation_id="setTier",
         tags=["accounts"],
         summary="Set the birth date of a reader and the tier a parent gives",
-        description="Both values replace the earlier ones, and one that is left out is cleared. The tier of an account is the higher of the tier of its age and the given tier, and the highest one without a birth date. Only a parent sets them, and only for a reader.",
+        description="Both values replace the earlier ones, and one that is left out is cleared. The tier of an account is the given tier, else the tier of its age, else the highest one. Only a parent sets them, and only for a reader.",
         response_description="The account with its new values.",
         dependencies=wiring.dependencies.get("set_tier"),
     )

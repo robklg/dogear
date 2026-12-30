@@ -1384,6 +1384,93 @@ test("ACC-009 a change of the tier keeps the goals and the theme", async () => {
   expect(changed).toMatchObject({ goals: ["vocabulary"], theme: "dark" });
 });
 
+test.each([
+  ["above", "2020-01-01", "navigator"],
+  ["below", "2000-01-01", "starter"],
+  ["without a birth date", undefined, "explorer"],
+] as const)("TIER-001 a given tier %s of the age stands in its place", async (_, birthDate, givenTier) => {
+  const server = fakeCoreServer([bookworm, storyteller]);
+  await dataOf(server.signIn({ name: storyteller.name, password: PASSWORD }));
+
+  const settings = birthDate === undefined ? { givenTier } : { birthDate, givenTier };
+  expect(await dataOf(server.setTier(bookworm.id, settings))).toMatchObject({ tier: givenTier, givenTier });
+  const byAge = await dataOf(server.setTier(bookworm.id, birthDate === undefined ? {} : { birthDate }));
+  expect(byAge).not.toHaveProperty("givenTier");
+});
+
+describe("SES-022 a summary after a hand-in without one", () => {
+  const completedAt = writtenAt;
+
+  /** A reading session with a page that was handed in without a summary. */
+  async function handedIn(server: Api): Promise<void> {
+    await dataOf(server.signIn({ name: bookworm.name, password: PASSWORD }));
+    const goals: Skill[] = ["comprehension"];
+    const book = await dataOf(server.addBook({ title: "The Fox and the Crow", language: knownLanguage("en") }));
+    await dataOf(server.startReadingSession(first, { bookId: book.id, startedAt, goals }));
+    await dataOf(server.stopReading(first, { stoppedAt }));
+    await dataOf(server.scanPages(first, second, photoOf(100), stoppedAt));
+    await dataOf(server.completeWithoutSummary(first, { completedAt }));
+  }
+
+  test.each(standIns)("$name takes it in place of the hand-in, whose repeat it then refuses", async ({ open }) => {
+    const server = open();
+    await handedIn(server);
+    expect(await server.completeWithoutSummary(first, { completedAt })).toMatchObject(confirmed);
+
+    expect(await server.submitSummary(first, summary)).toMatchObject(confirmed);
+
+    expect(await dataOf(server.getReadingSession(first))).toMatchObject({ summary: { text: summary.text } });
+    expect(await server.submitSummary(first, summary)).toMatchObject(confirmed);
+    expect(await server.submitSummary(first, { ...summary, text: "Another." })).toEqual(
+      rejected("reading_session_not_awaiting_summary"),
+    );
+    expect(await server.completeWithoutSummary(first, { completedAt })).toEqual(
+      rejected("reading_session_not_awaiting_summary"),
+    );
+  });
+
+  test.each(standIns)("$name refuses a blank one, one too long and one from before the stop", async ({ open }) => {
+    const server = open();
+    await handedIn(server);
+
+    expect(await server.submitSummary(first, { text: " ", writtenAt })).toEqual(rejected("summary_blank"));
+    const long = "a".repeat(SUMMARY_MAX_LENGTH + 1);
+    expect(await server.submitSummary(first, { text: long, writtenAt })).toEqual(rejected("summary_too_long"));
+    expect(await server.submitSummary(first, { ...summary, writtenAt: startedAt })).toEqual(
+      rejected("summary_written_before_stop"),
+    );
+  });
+
+  test.each(standIns)("$name refuses it once a question has an answer", async ({ open }) => {
+    const server = open();
+    await handedIn(server);
+    await dataOf(server.requestAssessment(first, { language: knownLanguage("en") }));
+    // The mock household finds the questions at the request after the first.
+    await dataOf(server.getReadingSession(first));
+    const { questions } = await dataOf(server.getReadingSession(first));
+    await dataOf(server.answerQuestion(first, questions?.[0]?.id ?? "", { option: 0 }));
+
+    expect(await server.submitSummary(first, summary)).toEqual(rejected("reading_session_not_awaiting_summary"));
+    expect(await dataOf(server.getReadingSession(first))).not.toHaveProperty("summary");
+  });
+
+  test("SES-022 a summary that came after its questions has no findings", async () => {
+    const server = fakeCoreServer([bookworm]);
+    await handedIn(server);
+    await dataOf(server.requestAssessment(first, { language: knownLanguage("en") }));
+    const before = await dataOf(server.getReadingSession(first));
+
+    await dataOf(server.submitSummary(first, summary));
+    for (const question of [...(before.questions ?? []), ...(before.inferentialQuestions ?? [])]) {
+      await dataOf(server.answerQuestion(first, question.id, { option: 0 }));
+    }
+
+    const after = await dataOf(server.getReadingSession(first));
+    expect(after.questions?.map(({ id }) => id)).toEqual(before.questions?.map(({ id }) => id));
+    expect(after).not.toHaveProperty("summaryFindings");
+  });
+});
+
 describe("the book languages and the household, as the core server answers them", () => {
   const nl = "nl";
 

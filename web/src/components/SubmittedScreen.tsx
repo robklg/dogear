@@ -71,11 +71,32 @@ function Finished({ logic, bookId }: { readonly logic: Logic; readonly bookId: s
   ) : null;
 }
 
+/** The way back to a skipped summary, while the reader can still write it. */
+function toSummaryOf(logic: Logic): (() => void) | undefined {
+  const shown = logic.reading.session.value;
+  return shown.kind === "submitted" && logic.view.canWriteSummary.value
+    ? () => {
+        logic.view.writeSummary(shown.id);
+      }
+    : undefined;
+}
+
+/** Until when a skipped summary can still be written, so a reader knows what an answer ends. */
+function StillOpen({ logic }: { readonly logic: Logic }): JSX.Element | null {
+  const stillOpen = logic.view.summaryStillOpen.value;
+  return stillOpen === null ? null : <p class="hint">{messages.value[stillOpen]}</p>;
+}
+
 export function SubmittedScreen({ logic }: { readonly logic: Logic }): JSX.Element {
   const text = messages.value;
   const bookId = logic.view.bookId.value;
   return (
-    <ScreenFrame title={text.submittedTitle} primary={{ label: text.doneAction, act: logic.view.showBooks }}>
+    <ScreenFrame
+      title={text.submittedTitle}
+      back={toSummaryOf(logic)}
+      primary={{ label: text.doneAction, act: logic.view.showBooks }}
+    >
+      <StillOpen logic={logic} />
       <Score score={logic.quiz.score.value} />
       <Streak logic={logic} />
       <ChallengeNote line={logic.challenge.submittedLine.value} />

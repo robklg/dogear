@@ -3,7 +3,7 @@ import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import type { MessageKey } from "../messages";
 import { failureMessage } from "./message-keys";
 import type { Account, AccountApi, TierSettings } from "./ports";
-import { canAskSummary, isTier, tiersAbove, type Tier } from "./tiers";
+import { canAskSummary, canSkipSummary, isTier, tiers, type Tier } from "./tiers";
 
 export const tierName: Readonly<Record<Tier, MessageKey>> = {
   starter: "tierStarter",
@@ -11,30 +11,32 @@ export const tierName: Readonly<Record<Tier, MessageKey>> = {
   navigator: "tierNavigator",
 };
 
-/** One choice of the tier of a reader: the tier of their age, or one above it. */
+/** One choice of the tier of a reader: the tier by age, or a given one. */
 export interface TierChoice {
-  /** The given tier that the choice stands for. Empty for the tier of the age. */
+  /** The given tier that the choice stands for. Empty for the tier by age. */
   readonly value: "" | Tier;
   /** The name of the tier that the reader gets. */
   readonly name: MessageKey;
+  /** Whether this is the choice of the tier by age. */
+  readonly byAge: boolean;
 }
 
 /** The birth date and the tier of one reader, as a parent sets them. */
 export interface TierEditor {
   /** As YYYY-MM-DD, or empty while there is none. */
   readonly birthDate: ReadonlySignal<string>;
-  /** The tier of the age first. Empty while there is no birth date. */
+  /** The tier by age first, then each tier. */
   readonly choices: ReadonlySignal<readonly TierChoice[]>;
   /** The value of the choice that holds. */
   readonly chosen: ReadonlySignal<string>;
-  /** Whether a summary can be asked of the reader. */
-  readonly canAskSummary: ReadonlySignal<boolean>;
+  /** What the tier of the reader means for a summary. */
+  readonly hint: ReadonlySignal<"tierAsksNoSummary" | "tierAsksSkippableSummary" | "tierAsksSummary">;
   /** Whether a change waits for its answer. */
   readonly pending: ReadonlySignal<boolean>;
   /** Why the last change was not made, or null. The values show what the core server holds. */
   readonly failure: ReadonlySignal<MessageKey | null>;
   readonly clearFailure: () => void;
-  /** An empty text clears the birth date, and the given tier with it. */
+  /** An empty text clears the birth date. The given tier stays. */
   readonly setBirthDate: (birthDate: string) => Promise<void>;
   readonly choose: (value: string) => Promise<void>;
 }
@@ -53,11 +55,7 @@ export function createTierEditor({ api, account, onNotSignedIn }: TierEditorPort
   const held = signal(account);
   const pending = signal(false);
   const failure = signal<MessageKey | null>(null);
-  // A given tier that the age has reached holds no longer.
-  const chosen = computed(() => {
-    const { givenTier, tierByAge, tier } = held.value;
-    return givenTier !== undefined && tier !== tierByAge ? givenTier : "";
-  });
+  const chosen = computed(() => held.value.givenTier ?? "");
 
   async function change(settings: TierSettings): Promise<void> {
     if (pending.peek()) {
@@ -78,16 +76,21 @@ export function createTierEditor({ api, account, onNotSignedIn }: TierEditorPort
   return {
     birthDate: computed(() => held.value.birthDate ?? ""),
     choices: computed(() => {
-      const byAge = held.value.tierByAge;
-      return byAge === undefined
-        ? []
-        : [
-            { value: "" as const, name: tierName[byAge] },
-            ...tiersAbove(byAge).map((tier) => ({ value: tier, name: tierName[tier] })),
-          ];
+      const { tierByAge } = held.value;
+      return [
+        // Without a birth date the highest tier holds (TIER-001).
+        { value: "" as const, name: tierName[tierByAge ?? "navigator"], byAge: true },
+        ...tiers.map((tier) => ({ value: tier, name: tierName[tier], byAge: false })),
+      ];
     }),
     chosen,
-    canAskSummary: computed(() => canAskSummary(held.value.tier)),
+    hint: computed(() => {
+      const { tier } = held.value;
+      if (!canAskSummary(tier)) {
+        return "tierAsksNoSummary";
+      }
+      return canSkipSummary(tier) ? "tierAsksSkippableSummary" : "tierAsksSummary";
+    }),
     pending,
     failure,
     clearFailure: () => {
@@ -98,12 +101,18 @@ export function createTierEditor({ api, account, onNotSignedIn }: TierEditorPort
       if (birthDate === before || (birthDate !== "" && birthDate < FIRST_TYPED_DATE)) {
         return;
       }
-      await change(birthDate === "" ? {} : { birthDate, ...(givenTier === undefined ? {} : { givenTier }) });
+      await change({
+        ...(birthDate === "" ? {} : { birthDate }),
+        ...(givenTier === undefined ? {} : { givenTier }),
+      });
     },
     choose: async (value) => {
       const { birthDate } = held.peek();
-      if (birthDate !== undefined && value !== chosen.peek()) {
-        await change({ birthDate, ...(isTier(value) ? { givenTier: value } : {}) });
+      if (value !== chosen.peek()) {
+        await change({
+          ...(birthDate === undefined ? {} : { birthDate }),
+          ...(isTier(value) ? { givenTier: value } : {}),
+        });
       }
     },
   };

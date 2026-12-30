@@ -51,29 +51,42 @@ TEN_YEARS_OLD = date(2016, 1, 1)
 
 @pytest.mark.requirement("TIER-001")
 @pytest.mark.parametrize(
-    ("given", "tier"),
+    ("born", "by_age"),
     [
-        ("navigator", "navigator"),
-        ("explorer", "explorer"),
-        ("starter", "explorer"),
-        (None, "explorer"),
+        (date(2018, 3, 14), "starter"),
+        (date(2017, 3, 14), "explorer"),
+        (date(2015, 3, 14), "explorer"),
+        (date(2014, 3, 14), "navigator"),
     ],
+    ids=["8 years", "9 years", "11 years", "12 years"],
 )
-def test_a_given_tier_only_raises(given: Tier | None, tier: Tier) -> None:
-    assert tier_of(account(TEN_YEARS_OLD, given), TODAY) == tier
+@pytest.mark.parametrize("given", ["starter", "explorer", "navigator", None])
+def test_a_given_tier_stands_in_place_of_that_of_the_age(
+    born: date, by_age: Tier, given: Tier | None
+) -> None:
+    assert tier_of(account(born, given), TODAY) == (by_age if given is None else given)
 
 
 @pytest.mark.requirement("TIER-001")
-def test_a_given_tier_ends_where_the_age_reaches_it() -> None:
-    reader = account(TEN_YEARS_OLD, "explorer")
-
-    assert tier_of(reader, date(2028, 1, 1)) == "navigator"
+@pytest.mark.parametrize(
+    ("born", "given"),
+    [(date(2014, 3, 14), "explorer"), (date(2017, 3, 14), "starter")],
+    ids=["12th birthday", "9th birthday"],
+)
+@pytest.mark.parametrize("day", [date(2026, 3, 13), date(2026, 3, 14)])
+def test_a_given_tier_stays_after_a_birthday(born: date, given: Tier, day: date) -> None:
+    assert tier_of(account(born, given), day) == given
 
 
 @pytest.mark.requirement("TIER-001")
-@pytest.mark.parametrize("given", [None, "starter"])
-def test_an_account_without_a_birth_date_has_the_highest_tier(given: Tier | None) -> None:
-    assert tier_of(account(None, given), TODAY) == "navigator"
+@pytest.mark.parametrize("given", ["starter", "explorer", "navigator"])
+def test_a_given_tier_holds_without_a_birth_date(given: Tier) -> None:
+    assert tier_of(account(None, given), TODAY) == given
+
+
+@pytest.mark.requirement("TIER-001")
+def test_an_account_without_a_birth_date_and_a_given_tier_has_the_highest_one() -> None:
+    assert tier_of(account(None), TODAY) == "navigator"
 
 
 @pytest.mark.requirement("TIER-001")

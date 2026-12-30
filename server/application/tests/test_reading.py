@@ -308,14 +308,50 @@ async def test_a_repeated_hand_in_without_a_summary_changes_nothing(
     assert await reading.complete_without_summary(READER, SESSION, WRITTEN) == view
 
 
-@pytest.mark.requirement("SES-008")
-async def test_a_reading_session_takes_one_of_a_summary_and_a_hand_in_without_one(
+@pytest.mark.requirement("SES-022")
+async def test_a_summary_takes_the_place_of_a_hand_in_without_one(
     reading: ReadingUseCases, book: BookId
 ) -> None:
-    refused = Rejected("reading_session_not_awaiting_summary")
-    _ = await handed_in(reading, book)
+    before = await handed_in(reading, book)
 
-    assert await reading.submit_summary(READER, SESSION, TEXT, WRITTEN) == refused
+    added = await reading.submit_summary(READER, SESSION, TEXT, WRITTEN)
+
+    assert isinstance(added, ReadingSessionView)
+    assert isinstance(added.session, Completed)
+    assert added.session.summary.text == TEXT
+    assert isinstance(before.session, CompletedWithoutSummary)
+    assert added.session.stopped_at == before.session.stopped_at
+    assert await reading.get(READER, SESSION) == added
+    assert await reading.unfinished(READER) == []
+
+
+@pytest.mark.requirement("SES-022")
+@pytest.mark.requirement("SES-003")
+async def test_after_a_summary_took_its_place_the_empty_hand_in_is_refused(
+    reading: ReadingUseCases, book: BookId
+) -> None:
+    before = await handed_in(reading, book)
+    assert await reading.complete_without_summary(READER, SESSION, WRITTEN) == before
+    added = await reading.submit_summary(READER, SESSION, TEXT, WRITTEN)
+
+    repeated = await reading.submit_summary(READER, SESSION, TEXT, WRITTEN)
+    other = await reading.submit_summary(READER, SESSION, "A crow sings.", WRITTEN)
+    empty = await reading.complete_without_summary(READER, SESSION, WRITTEN)
+
+    assert repeated == added
+    assert other == empty == Rejected("reading_session_not_awaiting_summary")
+    assert await reading.get(READER, SESSION) == added
+
+
+@pytest.mark.requirement("SES-022")
+@pytest.mark.requirement("SES-004")
+async def test_another_account_adds_no_summary(reading: ReadingUseCases, book: BookId) -> None:
+    before = await handed_in(reading, book)
+
+    refused = await reading.submit_summary(OTHER_READER, SESSION, TEXT, WRITTEN)
+
+    assert refused == Rejected("reading_session_unknown")
+    assert await reading.get(READER, SESSION) == before
 
 
 @pytest.mark.requirement("SES-008")

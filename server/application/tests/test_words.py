@@ -483,6 +483,35 @@ async def test_a_word_answered_right_when_asked_again_is_learned_and_not_asked_m
     assert await word_questions(app, third) == []
 
 
+@pytest.mark.requirement("SES-022")
+async def test_a_later_summary_keeps_the_named_words_and_their_questions(app: App) -> None:
+    session = await read(app, 0, ["morsel"])
+    asked = await word_questions(app, session)
+
+    added = await app.reading.submit_summary(
+        READER, session, "A crow drops a cheese.", START + timedelta(minutes=30), [("fox", "typed")]
+    )
+
+    assert isinstance(added, ReadingSessionView)
+    assert recorded(app, session) == ["morsel"]
+    assert await word_questions(app, session) == asked
+    assert app.database.pending_assessments() == []
+
+
+@pytest.mark.requirement("SES-022")
+async def test_after_an_answer_to_a_word_question_no_summary_is_added(app: App) -> None:
+    session = await read(app, 0, ["morsel"])
+    await answer(app, session)
+    answered = await view_of(app, session)
+
+    refused = await app.reading.submit_summary(
+        READER, session, "A crow drops a cheese.", START + timedelta(minutes=30)
+    )
+
+    assert refused == Rejected("reading_session_not_awaiting_summary")
+    assert await view_of(app, session) == answered
+
+
 @pytest.mark.requirement("WORD-004")
 async def test_a_wrong_answer_asks_the_word_again_another_day(app: App) -> None:
     _ = await read(app, 0, ["morsel"])
@@ -589,6 +618,18 @@ async def test_a_reader_is_suggested_the_underlined_and_the_hard_words(app: App)
 
     assert found == Suggestions(underlined=["morsel"], suggested=["flattery", "pleased"])
     assert app.finder.asked == [("en", [PAGE], 12, None)]
+
+
+@pytest.mark.requirement("TIER-001")
+async def test_hard_words_are_asked_for_the_ages_of_a_lower_given_tier(app: App) -> None:
+    async with app.database.begin() as work:
+        await work.accounts.set_tier(READER, None, "starter")
+    session = await stopped(app, 0)
+    await photograph(app, session, PAGE)
+
+    _ = await suggestions(app, session)
+
+    assert app.finder.asked == [("en", [PAGE], 0, 8)]
 
 
 @pytest.mark.requirement("WORD-006")

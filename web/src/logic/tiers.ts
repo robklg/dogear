@@ -22,7 +22,7 @@ export function asksSummary(tier: Tier, goals: readonly Skill[]): boolean {
   return canAskSummary(tier) && goals.includes("comprehension");
 }
 
-/** The tiers that raise a reader of the tier of their age. */
-export function tiersAbove(tier: Tier): readonly Tier[] {
-  return tiers.slice(tiers.indexOf(tier) + 1);
+/** Whether a reader of the tier can skip a summary that is asked. */
+export function canSkipSummary(tier: Tier): boolean {
+  return tier === "explorer";
 }

@@ -830,6 +830,38 @@ def complete_with_summary(
             assert_never(session)
 
 
+def add_summary(
+    session: CompletedWithoutSummary,
+    summary_id: SummaryId,
+    text: str,
+    at: datetime,
+    *,
+    answered: bool,
+) -> Completed | Rejected[SummaryRejection]:
+    """A summary of a reading session that was handed in without one.
+
+    It takes the place of that hand-in, while no question of the session has an answer.
+    """
+    if answered:
+        return Rejected("reading_session_not_awaiting_summary")
+    parsed = parse_summary_text(text)
+    if isinstance(parsed, Rejected):
+        return parsed
+    if at < session.stopped_at:
+        return Rejected("summary_written_before_stop")
+    return Completed(
+        id=session.id,
+        reader=session.reader,
+        book=session.book,
+        started_at=session.started_at,
+        stopped_at=session.stopped_at,
+        summary=Summary(id=summary_id, text=parsed, written_at=at),
+        goals=session.goals,
+        day=session.day,
+        pauses=session.pauses,
+    )
+
+
 def complete_without_summary(
     session: ReadingSession, at: datetime
 ) -> CompletedWithoutSummary | Rejected[CompletionRejection]:

@@ -302,6 +302,7 @@ export const en = {
   tierExplorer: "Explorer",
   tierNavigator: "Navigator",
   tierAsksSummary: "A summary is asked after reading, with the goal “{goal}”.",
+  tierAsksSkippableSummary: "A summary is asked after reading, with the goal “{goal}”. The reader can skip it.",
   tierAsksNoSummary: "No summary is asked after reading.",
 
   readingTitle: "You are reading",
@@ -324,6 +325,10 @@ export const en = {
   summaryHint: "Who was in it? What happened?",
   summaryLabel: "Say in your own words what happened.",
   submitSummaryAction: "Hand in",
+  skipSummaryAction: "Skip the summary",
+  skipSummaryCost: "If you skip it, you earn no dog-ears for a summary.",
+  writeSummaryAction: "Write a summary",
+  summaryStillOpen: "You can still write the summary until you answer a question.",
   summaryCharacterLeft: "{count} character left",
   summaryCharactersLeft: "{count} characters left",
   summaryCharacterTooMany: "{count} character too many",

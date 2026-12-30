@@ -206,7 +206,7 @@ the next retry. A photo calls nobody back from the book (SCAN-059).
 While a summary is near or past the longest that the core server takes, the
 summary screen shall show how many characters are left or too many, and it
 shall hand in only a summary that is within that length and, except by
-SCREEN-031, not blank.
+SCREEN-031 and SCREEN-106, not blank.
 Rationale: a reader learns of the limit while they write, and no text is cut
 off.
 
@@ -241,11 +241,28 @@ reader, and never by accident.
 
 ### SCREEN-031 A summary is asked as practice
 Where a reading session does not hold the goal comprehension, or the tier of
-the account is starter, the summary screen shall ask no summary, hand in
-without one while there is no text, and show text that the device already
-holds, to hand in as a summary or to clear.
+the account is starter, and no summary of it was skipped, the summary screen
+shall ask no summary, hand in without one while there is no text, and show text
+that the device already holds, to hand in as a summary or to clear.
 Rationale: a summary is practice for a goal, and writing is a lot to ask of
 some readers. Text that a reader wrote is not lost.
+
+### SCREEN-106 A summary can be skipped
+Where a summary is asked of a reader of the tier explorer, the summary screen
+shall offer to skip it, say that a skipped summary earns no points, go on at
+once without a confirmation, and keep the text typed so far.
+Rationale: a summary is much to ask after some reading sessions. A reader who
+writes one earns more than one who does not, and a reader decides that with the
+cost in sight.
+
+### SCREEN-107 A skip can be taken back
+While no question of a reading session with a skipped summary has an answer, or
+its typed text remains, the browser app shall lead back to its summary screen
+from its submitted and book screens. An answer on the device drops that text.
+It says until when only before any answer, beside its own questions.
+Rationale: a reader who skips too soon can still write, whatever they read next
+and whatever tier a parent gives them meanwhile. They know what an answer ends
+before they give it.
 
 ### SCREEN-100 The reading of a reader at a glance
 The screen of a reader shall show, under the way to their settings, the reading
@@ -295,10 +312,10 @@ how much and how well they read, and their summaries and answers.
 Rationale: nobody is looked at without knowing it.
 
 ### SCREEN-032 A parent sets the tier
-The settings screen of a reader shall offer the birth date and, where there is
-one, the tiers above that of the age.
-Rationale: a parent knows how old a reader is, and whether they can do more than
-others of that age. Only a parent can set them.
+The settings screen of a reader shall offer the birth date and, with or without
+one, each tier and the tier by age, with the name of the tier that it gives.
+Rationale: an age is only the default, and a parent knows what suits a reader.
+Only a parent can set them.
 
 ### SCREEN-037 Questions after a reading session
 When questions arrive, the browser app shall offer them one at a time, and

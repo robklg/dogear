@@ -70,7 +70,13 @@ export type DeviceReadingSession =
       /** Present once the reader is done with naming words. */
       readonly wordsDone?: true;
     } & Stopped)
-  | ({ readonly kind: "submitted"; readonly summary: string; readonly left: boolean } & Stopped);
+  /** `draft` is set while the reader, who skipped the summary, can still write it. */
+  | ({
+      readonly kind: "submitted";
+      readonly summary: string;
+      readonly left: boolean;
+      readonly draft?: string;
+    } & Stopped);
 
 /** A fact that the device recorded and the core server has not confirmed. */
 export type PendingWrite =
@@ -172,6 +178,11 @@ export interface HeldSession {
   readonly wordsDone?: boolean;
   /** The summary that the reader handed in, or null. An empty text: handed in without a summary. */
   readonly summary: { readonly text: string; readonly writtenAt: string } | null;
+  /**
+   * Set where the reader skipped the summary and can still write it, until a question has an answer. The device
+   * keeps the reading session meanwhile.
+   */
+  readonly skipped?: true;
   /** Whether the reader left the screen of the submitted reading session. */
   readonly left: boolean;
   /** Whether the reader will finish it later, so it shows no screen. */
@@ -253,7 +264,8 @@ function asShown(session: HeldSession): Exclude<DeviceReadingSession, { readonly
     return summary === null ? { kind: "reading", ...started } : null;
   }
   if (summary !== null) {
-    return { kind: "submitted", ...started, stoppedAt, summary: summary.text, left };
+    const open = session.skipped === true ? { draft: session.draft } : {};
+    return { kind: "submitted", ...started, stoppedAt, summary: summary.text, left, ...open };
   }
   return paused === true
     ? { kind: "paused", ...started, stoppedAt }
@@ -567,9 +579,14 @@ export function acceptedText(text: string): string {
   return text.replaceAll(NULL_CHARACTER, "");
 }
 
+/** Whether the shown reading session is one whose skipped summary the reader can still write. */
+function isSkippedShown(shown: DeviceReadingSession): shown is Extract<DeviceReadingSession, { kind: "submitted" }> {
+  return shown.kind === "submitted" && shown.draft !== undefined;
+}
+
 export function changeDraft(record: DeviceRecord, text: string): DeviceRecord {
   const shown = readingSessionOf(record);
-  if (shown.kind !== "awaitingSummary") {
+  if (shown.kind !== "awaitingSummary" && !isSkippedShown(shown)) {
     return record;
   }
   const draft = acceptedText(text);
@@ -582,19 +599,80 @@ export function changeDraft(record: DeviceRecord, text: string): DeviceRecord {
  */
 export function submitSummary(record: DeviceRecord, now: number, mayBeBlank = false): DeviceRecord {
   const shown = readingSessionOf(record);
+  if (isSkippedShown(shown)) {
+    return canHandIn(shown.draft ?? "", false) ? addSummary(record, shown, now) : record;
+  }
   if (shown.kind !== "awaitingSummary" || !canHandIn(shown.draft, mayBeBlank)) {
     return record;
   }
   const text = shown.draft.trim() === "" ? "" : shown.draft;
-  const summary = { text, writtenAt: momentNotBefore(shown.stoppedAt, now) };
-  return changeSession({ ...record, shownId: shown.id }, shown.id, (session) => ({
+  return handIn(record, shown.id, { text, writtenAt: momentNotBefore(shown.stoppedAt, now) }, (session) => ({
     ...session,
     draft: "",
+  }));
+}
+
+/** The reader goes on without the summary that is asked: the draft stays, and they can still write it. */
+export function skipSummary(record: DeviceRecord, now: number): DeviceRecord {
+  const shown = readingSessionOf(record);
+  if (shown.kind !== "awaitingSummary") {
+    return record;
+  }
+  const summary = { text: "", writtenAt: momentNotBefore(shown.stoppedAt, now) };
+  return handIn(record, shown.id, summary, (session) => ({ ...session, skipped: true }));
+}
+
+function handIn(
+  record: DeviceRecord,
+  id: string,
+  summary: NonNullable<HeldSession["summary"]>,
+  change: (session: HeldSession) => HeldSession,
+): DeviceRecord {
+  return changeSession({ ...record, shownId: id }, id, (session) => ({
+    ...change(session),
     summary,
     left: false,
     // A refusal of the earlier text says nothing of this one.
     refusal: session.refusal?.step === "summary" ? null : session.refusal,
   }));
+}
+
+/** The session without the mark of a skipped summary, and without what was typed for it. */
+function unmarked(session: HeldSession): HeldSession {
+  const rest: Mutable<HeldSession> = { ...session, draft: "" };
+  delete rest.skipped;
+  return rest;
+}
+
+/** A summary that follows a skip takes the place of the hand-in without one, and is sent. */
+function addSummary(
+  record: DeviceRecord,
+  shown: Extract<DeviceReadingSession, { kind: "submitted" }>,
+  now: number,
+): DeviceRecord {
+  const summary = { text: shown.draft ?? "", writtenAt: momentNotBefore(shown.stoppedAt, now) };
+  return handIn(record, shown.id, summary, (session) => ({
+    ...unmarked(session),
+    confirmed: session.confirmed === "summary" ? "stop" : session.confirmed,
+  }));
+}
+
+/** Show a reading session with a skipped summary, unless another reading session is open. */
+export function openSkipped(record: DeviceRecord, id: string): DeviceRecord {
+  const isMarked = record.sessions.some((session) => session.id === id && session.skipped === true);
+  if (!isMarked || record.shownId === id || !canStart(readingSessionOf(record))) {
+    return record;
+  }
+  return changeSession({ ...record, shownId: id }, id, (session) =>
+    session.setAside ? { ...session, setAside: false } : session,
+  );
+}
+
+/** An answer of a question is known from elsewhere: the skip ends, unless the device holds typed text. */
+export function endSkip(record: DeviceRecord, id: string): DeviceRecord {
+  return changeSession(record, id, (session) =>
+    session.skipped === true && session.draft.trim() === "" ? unmarked(session) : session,
+  );
 }
 
 /**
@@ -708,6 +786,15 @@ export function writesOf(session: HeldSession): readonly PendingWrite[] {
 }
 
 /**
+ * Whether the core server takes what follows a hand-in: the device handed in, or the core server said that the
+ * reading session is past its stop and awaits no summary, so it is completed there.
+ */
+function isCompletedThere({ summary, refusal, stopPassed }: HeldSession): boolean {
+  const awaitsNone = stopPassed && refusal?.code === "reading_session_not_awaiting_summary";
+  return summary !== null && (refusal?.final !== true || awaitsNone);
+}
+
+/**
  * What of the record is still to send, in the order of the reading sessions.
  * The core server takes the complete pages and the answers after the hand-in,
  * so they wait while the device has none of it to send.
@@ -715,9 +802,7 @@ export function writesOf(session: HeldSession): readonly PendingWrite[] {
 export function pendingWritesOf(record: DeviceRecord): readonly PendingWrite[] {
   const { sessions, finishes, discards, completions, answers, readingTimes } = record;
   const unanswered = finishes.filter(({ refusal }) => refusal === null);
-  const notHandedIn = new Set(
-    sessions.filter(({ summary, refusal }) => summary === null || refusal?.final === true).map(({ id }) => id),
-  );
+  const notHandedIn = new Set(sessions.filter((session) => !isCompletedThere(session)).map(({ id }) => id));
   const afterHandIn = [
     ...completions.map((completion) => ({ kind: "pagesComplete", ...completion }) as const),
     ...answers.map((answer) => ({ kind: "answer", ...answer }) as const),
@@ -763,9 +848,14 @@ export function answerQuestion(
   option: number,
 ): DeviceRecord {
   const answer = { readingSessionId, questionId, option };
-  return record.answers.some((held) => isSameQuestion(held, answer))
-    ? record
-    : { ...record, answers: [...record.answers, answer] };
+  if (record.answers.some((held) => isSameQuestion(held, answer))) {
+    return record;
+  }
+  // A summary after an answer is no practice, so the first answer ends a skip.
+  const ended = changeSession(record, readingSessionId, (session) =>
+    session.skipped === true ? unmarked(session) : session,
+  );
+  return { ...ended, answers: [...ended.answers, answer] };
 }
 
 /** The reader states how long they read. A later statement replaces an earlier one. */
@@ -1077,11 +1167,14 @@ function isEndedWithoutText(session: HeldSession): boolean {
 
 /**
  * The reading sessions that the device needs no longer, because no photo of
- * them waits: confirmed and not shown, or ended elsewhere without a text here.
+ * them waits: confirmed, not shown and without a skipped summary that the reader
+ * can still write, or ended elsewhere without a text here.
  */
 export function finishedWith({ sessions, shownId }: DeviceRecord, withPhotos: ReadonlySet<string>): readonly string[] {
+  const isDone = ({ confirmed, id, skipped }: HeldSession): boolean =>
+    confirmed === "summary" && id !== shownId && skipped !== true;
   return sessions
-    .filter((session) => (session.confirmed === "summary" && session.id !== shownId) || isEndedWithoutText(session))
+    .filter((session) => isDone(session) || isEndedWithoutText(session))
     .map(({ id }) => id)
     .filter((id) => !withPhotos.has(id));
 }
@@ -1230,6 +1323,7 @@ function sessionOf(value: unknown): HeldSession | null {
     ...(fineMissing === undefined ? {} : { fineMissing }),
     ...(fineBetweenPhotos === undefined ? {} : { fineBetweenPhotos }),
     ...(value["pagesTold"] === true ? { pagesTold: true } : {}),
+    ...(value["skipped"] === true ? { skipped: true } : {}),
     ...wordsOf(value),
   };
 }
