@@ -33,7 +33,12 @@ nothing about people.
   of the 69 cut pages that the first reading called `clipped`, and
   `claude-sonnet-5-6` took the mark off all 13 whole pages.
   To take the mark away where the text runs on to the next page was measured
-  too, and lost real cuts. Decide whether the second look is asked only for a
+  too, and lost real cuts. As the page reader, `claude-sonnet-5-6` marked 1 of
+  66 readings of whole pages and `claude-haiku-5-5`, the default, 26, on photos
+  of one book and without a rule fixed before the run. An instance chooses the
+  model with `DOGEAR_PAGE_MODEL`. Decide whether Sonnet becomes the default, by a
+  run with a rule of its own on photos of more books, spreads and pages with
+  pictures. If Haiku stays, decide whether the second look is asked only for a
   page called `clipped`, with a rule of its own and photos of single pages
   that no run has used, or whether the mark asks less of a reader.
 - **A cut page that the page reader calls whole.** The first reading called 19

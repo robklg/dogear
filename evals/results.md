@@ -1,12 +1,12 @@
 # Results of the evaluation
 
 The first part is about the check of a summary. "Memory of earlier reading
-sessions" compares what that check knows of the book so far. The last eleven
+sessions" compares what that check knows of the book so far. The last twelve
 sections are about the framing and the legibility of a page, about whether
 the text runs on from page to page, about whether a question is of its kind,
 about whether a model finds pencil underlines on a photo, about turned
 photos and regions, about a second look at a page that is called cut off,
-about whether an explanation is of the word in its sentence, about whether a
+about another model as the page reader, about whether an explanation is of the word in its sentence, about whether a
 dictionary helps an explanation, about whether a basic question is answered
 from memory, about whether a retelling fits the text and the reader, and about
 whether a rewording makes questions natural.
@@ -461,6 +461,47 @@ What the results do not show:
   page.
 - The wait is measured mostly on regions, which have fewer than half the image
   tokens of a whole photo (about 1,800 against 4,070).
+
+## Another model as the page reader
+
+Measured on 2026-12-31 in one run, with the request of the worker
+(`page-reading-1`, effort low) and each picture read three times by each model.
+The pictures are 22 photos of whole pages, one photo that cuts off the last lines
+of its page, one blurred photo, and 20 cuts that a program made of ten of the
+whole ones: eight at the bottom, seven at the right, three at the left and two at
+the top, most of them through the outermost line or the outermost letters. The
+photos and the script are not in the repository. No rule was fixed before the
+run, so it chooses no model, and the worker's default is unchanged.
+
+| Of the readings | `claude-haiku-5-5` | `claude-sonnet-5-6` |
+|---|---|---|
+| Whole pages called `partial` or `clipped` | 22 of 66 | 1 of 66 |
+| Whole pages with a mark for framing or legibility | 26 of 66 | 1 of 66 |
+| Cut pages called whole | 3 of 63 | 3 of 63 |
+| Cut pages without any mark | 0 of 63 | 3 of 63 |
+| Whole pages without their printed number | 0 of 66 | 3 of 66 |
+| Usable answers, all pictures | 132 of 132 | 132 of 132 |
+| Median wait | 3.1 s | 5.1 s |
+| Longest wait | 12.3 s | 8.9 s |
+| Cost of a photo, about | $0.001 | $0.02 |
+
+- `claude-sonnet-5-6` gave the same words in all three readings of each whole
+  page. `claude-haiku-5-5` left out or repeated a few words on some.
+- The three cuts that `claude-sonnet-5-6` called whole are one picture, read three
+  times. It ends just below a line, and the last line of the page is gone.
+- The words that `claude-sonnet-5-6` read on the blurred photo were those of a
+  sharp photo of the same page, three times. It called the page clear, and
+  `claude-haiku-5-5` called it partly legible.
+
+The run cost $2.66.
+
+What the results do not show:
+
+- The photos are of one book without pictures, by one person with one phone on
+  one day, and some show the same page. Spreads are not among them.
+- One reader of the photos judged by eye which pages are whole, and knew the
+  judgements that `claude-haiku-5-5` had given before.
+- The cuts are of ten photos, so they tell less than 60 separate ones.
 
 ## Whether an explanation is of the word in its sentence
 
