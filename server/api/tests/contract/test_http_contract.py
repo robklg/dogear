@@ -16,7 +16,7 @@ operation never gave an answer that the contract documents as a success.
 
 import asyncio
 from collections.abc import Generator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import count
 from pathlib import Path
@@ -62,6 +62,7 @@ from dogear_domain.identifiers import (
 from dogear_domain.language import Language
 from dogear_domain.reading import ReadPage
 from dogear_domain.rejection import Rejected
+from dogear_domain.skills import SKILLS
 
 CONTRACT = Path(__file__).parents[4] / "api" / "openapi.yaml"
 SIGN_IN_COOKIE = "dogear_sign_in"
@@ -305,7 +306,7 @@ class Household:
         ):
             case.path_parameters["questionId"] = question
 
-    async def sign_in(self, credentials: tuple[str, str] = CREDENTIALS) -> str:
+    async def sign_in(self, credentials: tuple[str, str]) -> str:
         signed_in = await self.wiring.accounts.sign_in(*credentials)
         assert isinstance(signed_in, SignedIn)
         return signed_in.token
@@ -479,37 +480,76 @@ def app(wiring: Wiring) -> FastAPI:
     return build_app(wiring)
 
 
-async def read_for_a_theme(wiring: Wiring, reader: Account) -> None:
-    """Handed-in reading sessions with a day, in a book of their own."""
+async def read_on_days(wiring: Wiring, reader: Account, days: int) -> None:
+    """Handed-in reading sessions on days in a row, in a book of their own."""
     book = await wiring.books.add(reader.id, "The Owl", "en", None)
     assert isinstance(book, Book)
-    for number in range(DAYS_THAT_EARN_A_THEME):
+    for number in range(days):
         session = ReadingSessionId(wiring.identifiers.new())
-        start = STARTED - timedelta(days=DAYS_THAT_EARN_A_THEME - number)
+        start = STARTED - timedelta(days=days - number)
         stop = start + READ_FOR_A_THEME
         _ = await wiring.reading.start(reader.id, session, book.id, start)
         _ = await wiring.reading.stop(reader.id, session, stop)
         _ = await wiring.reading.complete_without_summary(reader.id, session, stop)
         assert await wiring.reading.pages_complete(reader.id, session, "en") is None
-    assert await wiring.rewards.balance(reader) >= PRICE_OF_THE_FIRST
+
+
+async def prepare_household(wiring: Wiring, operation: str, name: str) -> Household:
+    """A reader with something of each kind that an answer can tell, so that none is empty.
+
+    The reader has goals, book languages, a streak, a finished book, a book with
+    a bookmark and reading sessions that are not handed in.
+    """
+    created = await wiring.accounts.create(name, "reader", CREDENTIALS[1])
+    assert isinstance(created, Account)
+    reader = await wiring.accounts.set_goals(created, SKILLS)
+    assert isinstance(reader, Account)
+    assert isinstance(
+        await wiring.accounts.set_book_languages(reader, reader.id, ["en", "nl"]), Account
+    )
+    details = BookDetails("Aesop", COVER_ID)
+    book = await wiring.books.add(reader.id, "The Fox and the Crow", "en", 48, details)
+    assert isinstance(book, Book)
+    assert book.has_cover
+    household = Household(wiring, reader, book)
+    _ = await household.reading_session("assessed")
+    assert await wiring.reading.finish_book(reader.id, book.id, WRITTEN) is None
+    bookmarked = await wiring.books.add(reader.id, "The Crow and the Pitcher", "en", 52, details)
+    assert isinstance(bookmarked, Book)
+    _ = await replace(household, book=bookmarked).reading_session("assessed")
+    _ = await household.reading_session("reading")
+    _ = await household.reading_session("awaiting_summary")
+    await read_on_days(wiring, reader, DAYS_THAT_EARN_A_THEME if operation == BUY_THEME else 1)
+    if operation == BUY_THEME:
+        assert await wiring.rewards.balance(reader) >= PRICE_OF_THE_FIRST
+    return household
+
+
+def operations_of(loaded: schemathesis.BaseSchema) -> list[str]:
+    return [result.ok().label for result in loaded.get_all_operations() if isinstance(result, Ok)]
 
 
 @pytest.fixture(scope="session")
-def household(wiring: Wiring) -> Household:
-    async def prepare() -> Household:
-        name, password = CREDENTIALS
-        reader = await wiring.accounts.create(name, "reader", password)
-        parent = await wiring.accounts.create(
-            *PARENT_CREDENTIALS[:1], "parent", PARENT_CREDENTIALS[1]
+def households(wiring: Wiring) -> dict[str, Household]:
+    """A reader for each operation.
+
+    The work of a request grows with what its reader has read, so the reading
+    sessions that one operation prepares slow down no other.
+    """
+
+    async def prepare() -> dict[str, Household]:
+        name, password = PARENT_CREDENTIALS
+        assert isinstance(await wiring.accounts.create(name, "parent", password), Account)
+        # The reader of the examples, who signs in with them.
+        assert isinstance(
+            await wiring.accounts.create(CREDENTIALS[0], "reader", CREDENTIALS[1]), Account
         )
-        assert isinstance(parent, Account)
-        assert isinstance(reader, Account)
-        details = BookDetails("Aesop", COVER_ID)
-        book = await wiring.books.add(reader.id, "The Fox and the Crow", "en", 48, details)
-        assert isinstance(book, Book)
-        assert book.has_cover
-        await read_for_a_theme(wiring, reader)
-        return Household(wiring, reader, book)
+        return {
+            operation: await prepare_household(wiring, operation, f"{CREDENTIALS[0]} {number}")
+            for number, operation in enumerate(
+                operations_of(schemathesis.openapi.from_path(CONTRACT)), start=1
+            )
+        }
 
     return asyncio.run(prepare())
 
@@ -519,19 +559,20 @@ def operation_of(_case: schemathesis.Case, context: schemathesis.AuthContext) ->
 
 
 @pytest.fixture(scope="session")
-def contract(app: FastAPI, household: Household) -> schemathesis.BaseSchema:
+def contract(app: FastAPI, households: dict[str, Household]) -> schemathesis.BaseSchema:
     loaded = schemathesis.openapi.from_path(CONTRACT)
     loaded.app = app
     # Every operation signs in here, before Hypothesis draws: a draw must not use
     # the random state, and signing in does.
     tokens = {
-        result.ok().label: asyncio.run(
+        operation: asyncio.run(
             household.sign_in(
-                PARENT_CREDENTIALS if result.ok().label in PARENT_OPERATIONS else CREDENTIALS
+                PARENT_CREDENTIALS
+                if operation in PARENT_OPERATIONS
+                else (household.reader.name, CREDENTIALS[1])
             )
         )
-        for result in loaded.get_all_operations()
-        if isinstance(result, Ok)
+        for operation, household in households.items()
     }
 
     # Schemathesis asks for the sign-in of a request and leaves it out of a
@@ -556,10 +597,9 @@ def answers(contract: schemathesis.BaseSchema) -> Generator[Answers]:
     """Guard the test itself: an operation that only refuses has one shape of answer checked."""
     answers = Answers()
     yield answers
-    operations = [
-        result.ok().label for result in contract.get_all_operations() if isinstance(result, Ok)
+    unchecked = [
+        operation for operation in operations_of(contract) if answers.lacks_success(operation)
     ]
-    unchecked = [operation for operation in operations if answers.lacks_success(operation)]
     assert not unchecked, (
         "No request got an answer that the contract documents as a success, so only"
         f" refusals were checked of: {', '.join(unchecked)}. Sign the request in and"
@@ -570,9 +610,9 @@ def answers(contract: schemathesis.BaseSchema) -> Generator[Answers]:
 
 @schema.parametrize()
 def test_the_core_server_keeps_the_http_contract(
-    case: schemathesis.Case, household: Household, answers: Answers
+    case: schemathesis.Case, households: dict[str, Household], answers: Answers
 ) -> None:
-    asyncio.run(household.prepare(case))
+    asyncio.run(households[label_of(case)].prepare(case))
     answers.ask(label_of(case))
     # The bounds of a title or a summary live in the domain, so the core server
     # refuses some requests that are valid by the contract. It answers them with
