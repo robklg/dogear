@@ -37,6 +37,8 @@ dev = [
     "schemathesis==4.36.4",
     "types-pyyaml==6.0.12.20261220",
 ]
+# `make site` builds the website of the guide of deploy/ with it.
+site = ["zensical==0.1.8"]
 
 # --- Types -----------------------------------------------------------------
 # Mode "all" turns every rule into an error, including the rules against Any

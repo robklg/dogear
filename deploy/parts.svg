@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 270" role="img" aria-label="The parts of an instance and how they connect">
+<style>
+text{font:15px system-ui,sans-serif;fill:#1f2933;text-anchor:middle}
+.l{font-size:13px;fill:#52606d}
+rect{fill:#fff;stroke:#52606d;stroke-width:1.5}
+.app{fill:#d5f0ec;stroke:#00796b}
+.out{stroke-dasharray:5 4}
+path{fill:none;stroke:#52606d;stroke-width:1.5;marker-end:url(#a)}
+marker path{fill:#52606d;stroke:none;marker-end:none}
+.bg{fill:#f5f7fa;stroke:none}
+</style>
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z"/></marker></defs>
+<rect class="bg" width="960" height="270" rx="10"/>
+<path d="M160 115H228"/>
+<path d="M320 107L398 60"/>
+<path d="M320 123L398 170"/>
+<path d="M540 165L618 62"/>
+<path d="M540 175H618"/>
+<path d="M540 185L618 232"/>
+<path d="M780 175H838"/>
+<text class="l" x="194" y="106">HTTPS</text>
+<text class="l" x="352" y="76">/</text>
+<text class="l" x="350" y="162">/api</text>
+<rect x="10" y="95" width="150" height="40" rx="6"/><text x="85" y="120">Phone or computer</text>
+<rect x="230" y="95" width="90" height="40" rx="6"/><text x="275" y="120">Proxy</text>
+<rect class="app" x="400" y="35" width="140" height="40" rx="6"/><text x="470" y="60">Browser app</text>
+<rect class="app" x="400" y="155" width="140" height="40" rx="6"/><text x="470" y="180">Core server</text>
+<rect x="620" y="35" width="160" height="40" rx="6"/><text x="700" y="60">PostgreSQL</text>
+<rect class="app" x="620" y="155" width="160" height="40" rx="6"/><text x="700" y="180">Assessment worker</text>
+<rect class="out" x="620" y="215" width="160" height="40" rx="6"/><text x="700" y="240">Book catalogue</text>
+<rect class="out" x="840" y="155" width="110" height="40" rx="6"/><text x="895" y="180">Claude API</text>
+</svg>

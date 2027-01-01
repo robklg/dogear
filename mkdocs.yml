@@ -1,0 +1,56 @@
+# The website of the guide to run an instance. It shows the README files of
+# deploy/, the ones that GitHub shows too, and holds no text of its own.
+# `make site` builds it with Zensical, which reads this format; .github/workflows/site.yml publishes it.
+site_name: Dogear
+site_description: Run your own instance of Dogear, an app for kids who want to improve their reading.
+site_url: !ENV [SITE_URL, ""]
+repo_url: !ENV [REPOSITORY_URL, ""]
+repo_name: Source code
+edit_uri: ""
+docs_dir: deploy
+site_dir: .work/site
+# Nothing but the guide: no manifest, and no .env of an instance.
+exclude_docs: |
+  *
+  !*/
+  !README.md
+  !parts.svg
+
+nav:
+  - Before you start: README.md
+  - One server: server/README.md
+  - Kubernetes: kubernetes/README.md
+
+theme:
+  name: material
+  # `make site` copies the icon of the app.
+  logo: icon.svg
+  favicon: icon.svg
+  # No request to Google: the fonts of the device.
+  font: false
+  features:
+    - content.code.copy
+    - navigation.footer
+    - navigation.tabs
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      accent: teal
+      toggle: {icon: material/weather-night, name: Dark}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      accent: teal
+      toggle: {icon: material/weather-sunny, name: Light}
+
+markdown_extensions:
+  - tables
+  - toc: {permalink: true}
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+validation:
+  links:
+    anchors: warn

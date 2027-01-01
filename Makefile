@@ -32,7 +32,7 @@ export DOGEAR_DICTIONARY ?= fixed
 
 .PHONY: help setup hooks doctor generate format check check-fast lint types test-unit \
 	test-contract test-flows contract-diff migration-diff review-flags privacy-check build \
-	deploy-lint publish release run lan-cert run-lan run-server run-worker run-web eval account export-kept db-up db-migrate db-reset db-down clean
+	deploy-lint publish site release run lan-cert run-lan run-server run-worker run-web eval account export-kept db-up db-migrate db-reset db-down clean
 
 # CI names a directory in REPORT. A test level then keeps there what its test
 # runner prints, with the name and the outcome of each test: the behaviour
@@ -243,6 +243,11 @@ publish: ## Build each image and push it: make publish REGISTRY=ghcr.io/<owner> 
 			attempt=$$((attempt + 1)); \
 		done; \
 	done
+
+# Zensical reads mkdocs.yml. The site loads nothing from another host.
+site: ## Build the website of the guide of deploy/ into .work/site
+	uv run --locked --only-group site zensical build --strict --clean --config-file mkdocs.yml
+	cp web/public/icon.svg .work/site/icon.svg
 
 release: ## Write this commit into a checkout of the deploy repository: make release DEPLOY_DIR=<path> REGISTRY=ghcr.io/<owner>
 	$(PYTHON) -m tools.release "$(DEPLOY_DIR)" "$(REGISTRY)" $(IMAGES)

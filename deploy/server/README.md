@@ -11,49 +11,49 @@ You need:
   uses about 300 MB of memory when idle; building it takes more, so 2 GB is a
   sensible minimum.
 - a name for the app, one of these:
-  - **a public name**, such as `dogear.example.com`, that points to the server, with
-    ports 80 and 443 open to the internet. The certificate then needs no work.
-  - **a name on your home network**, such as `dogear.home.arpa`, that your router or
-    local DNS server points to the server. Nothing is open to the internet. Each
-    device has to trust the certificate once.
+    - **a public name**, such as `dogear.example.com`, that points to the server, with
+      ports 80 and 443 open to the internet. The certificate then needs no work.
+    - **a name on your home network**, such as `dogear.home.arpa`, that your router or
+      local DNS server points to the server. Nothing is open to the internet. Each
+      device has to trust the certificate once.
 
 ## Install
 
-1. Get the code. `<owner>` is the account in the address of this repository.
+1. Get the code. `<owner>` is the account that holds the app on GitHub.
 
-   ```sh
-   git clone https://github.com/<owner>/dogear.git
-   cd dogear/deploy/server
-   ```
+    ```sh
+    git clone https://github.com/<owner>/dogear.git
+    cd dogear/deploy/server
+    ```
 
 2. Make your settings, and keep them to yourself: the file holds your secrets.
 
-   ```sh
-   cp example.env .env
-   chmod 600 .env
-   openssl rand -hex 24    # a password for the database
-   ```
+    ```sh
+    cp example.env .env
+    chmod 600 .env
+    openssl rand -hex 24    # a password for the database
+    ```
 
-   Open `.env` and fill in the name, that password and the key of the Claude API.
-   Every other setting is optional; add a line for
-   [each one](../README.md#settings) that you want to change.
+    Open `.env` and fill in the name, that password and the key of the Claude API.
+    Every other setting is optional; add a line for
+    [each one](../README.md#settings) that you want to change.
 
 3. Build and start the app. The first time takes a few minutes.
 
-   ```sh
-   docker compose up --detach --build
-   ```
+    ```sh
+    docker compose up --detach --build
+    ```
 
 4. Create an account for yourself and one for each reader. The command asks for the
-   password.
+    password.
 
-   ```sh
-   docker compose exec core-server python -m dogear_api.cli create-account <name> parent
-   docker compose exec core-server python -m dogear_api.cli create-account <name> reader
-   ```
+    ```sh
+    docker compose exec core-server python -m dogear_api.cli create-account <name> parent
+    docker compose exec core-server python -m dogear_api.cli create-account <name> reader
+    ```
 
 5. Open `https://` and your name in a browser, and sign in. On a phone, add the page
-   to the home screen to use it like an app.
+    to the home screen to use it like an app.
 
 ## Trust the certificate on a home network
 

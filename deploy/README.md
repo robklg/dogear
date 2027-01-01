@@ -14,16 +14,7 @@ If you hesitate, take the server.
 
 ## What runs
 
-```mermaid
-flowchart LR
-    device[Phone or computer] -->|HTTPS| proxy[Proxy]
-    proxy -->|"/"| browser[Browser app]
-    proxy -->|"/api"| core[Core server]
-    core --> database[(PostgreSQL)]
-    core --> worker[Assessment worker]
-    worker --> claude[Claude API]
-    core --> catalogue[Book catalogue]
-```
+![A phone or computer reaches the proxy over HTTPS. The proxy sends /api to the core server and everything else to the browser app. The core server uses PostgreSQL, the book catalogue and the assessment worker, and the worker uses the Claude API.](parts.svg)
 
 - The **browser app** is a set of static files.
 - The **core server** holds the accounts and all reading. Everything it stores is
@@ -40,7 +31,7 @@ the server guide shows how.
 **A key for the Claude API**, from the [Claude Console](https://platform.claude.com).
 The app uses it to read photos of pages, to ask questions and to check summaries.
 You pay Anthropic for what the app uses, so set a spend limit there. In
-[our measurements](../evals/results.md), reading a photo of a page costs about
+our measurements (`evals/results.md` in the code), reading a photo of a page costs about
 $0.001 with the default model and $0.02 with the larger one. The questions and
 the check of a summary add a few cents to a reading session.
 

@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The website of the guide of deploy/, on GitHub Pages. A pull request builds
+# it, and a push of the main branch publishes it. It needs no secret. In the
+# settings of the repository, Pages has "GitHub Actions" as its source.
+name: Site
+
+on:
+  pull_request:
+    paths: &paths
+      - "deploy/**"
+      - mkdocs.yml
+      - uv.lock
+      - .github/workflows/site.yml
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.16"
+      - name: Run make site
+        env:
+          SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: make site
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: .work/site
+
+  publish:
+    name: Publish the site
+    if: ${{ github.event_name == 'push' }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: github-pages
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

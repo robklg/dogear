@@ -17,7 +17,7 @@ You need:
 ## Write your instance
 
 Make a **private** repository with these four files. Replace `<owner>` by the account
-in the address of this repository, in lower case, and `<commit>` by the full hash of a
+that holds the app on GitHub, in lower case, and `<commit>` by the full hash of a
 commit on `main` with a green check mark: CI publishes images only for a commit that
 passed every check.
 
@@ -239,16 +239,16 @@ If you develop the app in a fork, its CI can write each commit of `main` that pa
 every check into your repository, and Argo CD then deploys it.
 
 1. Enable the workflows of the fork. Its first run on `main` publishes the images under
-   your account. If the three packages are private, make them public or give the cluster a
-   pull secret.
+    your account. If the three packages are private, make them public or give the cluster a
+    pull secret.
 2. Create a deploy key with write access on your deploy repository.
 3. In the fork, create the environment `production`, limited to the branch `main`, with
-   the secret `DEPLOY_KEY` (the private key) and the variable `DEPLOY_REPOSITORY`
-   (`<owner>/<deploy repository>`).
+    the secret `DEPLOY_KEY` (the private key) and the variable `DEPLOY_REPOSITORY`
+    (`<owner>/<deploy repository>`).
 4. In the `kustomization.yaml` of your deploy repository, replace the URL under
-   `resources` by `base` and remove `images`. CI writes the directory `base/`, with the
-   manifests and the image tags together. Change nothing in it by hand. Make this
-   change once CI has written `base/`.
+    `resources` by `base` and remove `images`. CI writes the directory `base/`, with the
+    manifests and the image tags together. Change nothing in it by hand. Make this
+    change once CI has written `base/`.
 
 ## Back up
 
