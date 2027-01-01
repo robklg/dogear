@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The whole app on one server, with Docker Compose. README.md beside this file
+# says how to use it. Every value of an instance comes from the file .env, which
+# example.env is the start of.
+name: dogear-server
+
+# No container of the app has rights that it does not need.
+x-restricted: &restricted
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-database-url: &database-url
+  DOGEAR_DATABASE_URL: postgresql+psycopg://dogear:${POSTGRES_PASSWORD:?set it in .env}@postgres:5432/dogear
+
+services:
+  # The only service that the network reaches. It gets and renews the certificate.
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      DOGEAR_HOST: ${DOGEAR_HOST:?set it in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - proxy-data:/data
+    networks: [front]
+    depends_on: [browser-app, core-server]
+
+  browser-app:
+    <<: *restricted
+    build: {context: ../.., target: browser-app}
+    networks: [front]
+
+  # Applies the migrations and ends, before the core server starts.
+  migrate:
+    <<: *restricted
+    restart: "no"
+    build: {context: ../.., target: core-server}
+    command: [python, -m, dogear_adapters.postgres.migrate]
+    environment: *database-url
+    networks: [database]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  core-server:
+    <<: *restricted
+    build: {context: ../.., target: core-server}
+    environment:
+      <<: *database-url
+      DOGEAR_WORKER_URL: http://worker:8001
+      DOGEAR_BOOK_CATALOGUE: ${DOGEAR_BOOK_CATALOGUE:-open_library}
+      DOGEAR_FALLBACK_CATALOGUE: ${DOGEAR_FALLBACK_CATALOGUE:-none}
+      GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
+      DOGEAR_DICTIONARY: ${DOGEAR_DICTIONARY:-none}
+      DOGEAR_DICTIONARY_CONTACT: ${DOGEAR_DICTIONARY_CONTACT:-}
+      DOGEAR_KEEP_PHOTOS: ${DOGEAR_KEEP_PHOTOS:-}
+    networks: [front, worker, database]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://localhost:8000/api/readiness')"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+
+  # It checks no sign-in, so it shares a network with the core server only.
+  worker:
+    <<: *restricted
+    build: {context: ../.., target: worker}
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      DOGEAR_LLM_PROVIDER: ${DOGEAR_LLM_PROVIDER:-anthropic}
+      DOGEAR_RECOGNISER: ${DOGEAR_RECOGNISER:-anthropic}
+      DOGEAR_PAGE_READER: ${DOGEAR_PAGE_READER:-anthropic}
+      # Empty: the default model of each task.
+      DOGEAR_ASSESSMENT_MODEL: ${DOGEAR_ASSESSMENT_MODEL:-}
+      DOGEAR_PHOTO_MODEL: ${DOGEAR_PHOTO_MODEL:-}
+      DOGEAR_TEXT_MODEL: ${DOGEAR_TEXT_MODEL:-}
+      DOGEAR_PAGE_MODEL: ${DOGEAR_PAGE_MODEL:-}
+      DOGEAR_PAGE_BREAK_MODEL: ${DOGEAR_PAGE_BREAK_MODEL:-}
+      DOGEAR_STORY_NOTE_MODEL: ${DOGEAR_STORY_NOTE_MODEL:-}
+      DOGEAR_RETELLING_MODEL: ${DOGEAR_RETELLING_MODEL:-}
+      DOGEAR_HARD_WORD_MODEL: ${DOGEAR_HARD_WORD_MODEL:-}
+      DOGEAR_UNDERLINE_MODEL: ${DOGEAR_UNDERLINE_MODEL:-}
+    networks: [worker]
+
+  postgres:
+    image: postgres:18.7
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dogear
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_DB: dogear
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready --username dogear --dbname dogear]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+networks:
+  front:
+  worker:
+  # Nothing in it reaches the internet.
+  database:
+    internal: true
+
+volumes:
+  proxy-data:
+  postgres-data:

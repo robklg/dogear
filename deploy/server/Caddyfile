@@ -1,0 +1,10 @@
+# The address of the app. Caddy gets a certificate for it by itself: from a public
+# authority for a public name, and from one of its own for a name of a home network.
+{$DOGEAR_HOST} {
+	handle /api/* {
+		reverse_proxy core-server:8000
+	}
+	handle {
+		reverse_proxy browser-app:8080
+	}
+}

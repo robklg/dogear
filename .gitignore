@@ -22,3 +22,6 @@ test-results/
 .DS_Store
 .idea/
 .vscode/
+
+# The settings and secrets of an instance that runs from this working copy
+deploy/server/.env
