@@ -1,4 +1,29 @@
-# Run your own Dogear
+# Dogear
+
+Kids get better at reading by doing it often and by thinking about what they read.
+From the outside, both are hard to see: was it ten minutes or half an hour, and did
+the story come across? Dogear is an app that goes along with the paper books
+a child already reads. It makes each bit of reading count, and asks about the pages
+that were really read.
+
+<p>
+<img src="screens/reading.png" width="31%" alt="The reading screen: the book, a timer at 18:24 and the advice to put the phone down.">
+<img src="screens/question.png" width="31%" alt="A question about the story, answered right, with the sentence of the book that shows the answer.">
+<img src="screens/score.png" width="31%" alt="The score: 66 dog-ears, for reading, a summary, the questions and looking for new words.">
+</p>
+
+- **Add a book** by its title, its ISBN or a photo of the cover.
+- **Read.** Start the timer, put the phone down and read. Afterwards, take a photo of
+  the pages: that is how the app knows what to ask about.
+- **Think about it.** A few questions follow, and the app shows the sentence in the
+  book that holds the answer. Each reader chooses what to get better at:
+  understanding, new words or reading faster. The goal can add a short summary or
+  an explanation of difficult words.
+- **See it add up.** Reading earns dog-ears, which buy new colours for the app. A
+  wrong answer never costs any. Streaks and graphs show the progress, also to a
+  parent.
+
+## Run your own
 
 Dogear is made for one household: you run an instance for the readers and
 parents in it. There are two ways to do that.

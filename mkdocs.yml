@@ -1,8 +1,8 @@
-# The website of the guide to run an instance. It shows the README files of
+# The website: what Dogear is, and the guide to run an instance. It shows the README files of
 # deploy/, the ones that GitHub shows too, and holds no text of its own.
 # `make site` builds it with Zensical, which reads this format; .github/workflows/site.yml publishes it.
 site_name: Dogear
-site_description: Run your own instance of Dogear, an app for kids who want to improve their reading.
+site_description: Dogear is an app for kids who want to improve their reading. See what it does and run your own.
 site_url: !ENV [SITE_URL, ""]
 repo_url: !ENV [REPOSITORY_URL, ""]
 repo_name: Source code
@@ -15,9 +15,10 @@ exclude_docs: |
   !*/
   !README.md
   !parts.svg
+  !screens/*.png
 
 nav:
-  - Before you start: README.md
+  - Dogear: README.md
   - One server: server/README.md
   - Kubernetes: kubernetes/README.md
 

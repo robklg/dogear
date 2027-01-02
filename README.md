@@ -25,7 +25,8 @@ To try the app on a phone on the same network, install mkcert and run
 `mkcert -install`. Install the root certificate in `mkcert -CAROOT` on the
 phone and trust it. Then run `make lan-cert` and `make run-lan`.
 
-To run your own instance, see [deploy/README.md](deploy/README.md).
+To see what the app does and run your own instance, read
+[deploy/README.md](deploy/README.md).
 
 There is no public sign-up. `make account NAME=bookworm ROLE=reader` creates
 an account and asks for its password.
